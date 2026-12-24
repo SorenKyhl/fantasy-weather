@@ -35,6 +35,8 @@ jobs:
       - run: python scripts/build_dataset.py
       - run: python scripts/export_app_data.py
       - run: node scripts/update-live.mjs
+        env:
+          NODE_OPTIONS: --dns-result-order=ipv4first
       - run: node --test
       - run: node build-demo.js
       - name: Commit if changed

@@ -37,12 +37,37 @@ function num(v) {
   return Number.isFinite(n) ? n : null
 }
 
+// Keep what we already have, so a failed request never erases a day.
+let previous = {stations: {}, issued: {}}
+try { previous = JSON.parse(readFileSync(new URL('public/data/weather-live.json', ROOT), 'utf8')) } catch {}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+async function getJson(url) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, {headers: {'User-Agent': 'fantasy-weather live scoring'}, signal: AbortSignal.timeout(30000)})
+      if (!res.ok) throw Error(`HTTP ${res.status}`)
+      return await res.json()
+    } catch (e) {
+      if (attempt >= 4) throw e
+      await sleep(2000 * 2 ** attempt)
+    }
+  }
+}
+
 const stations = {}
 const issued = {}
+let failures = 0
 for (const date of dates) {
-  const res = await fetch(URL_FOR(date), {headers: {'User-Agent': 'fantasy-weather live scoring'}})
-  if (!res.ok) { console.error(`${date}: HTTP ${res.status}, skipped`); continue }
-  const {features = []} = await res.json()
+  let features
+  try { ({features = []} = await getJson(URL_FOR(date))) }
+  catch (e) {
+    failures++
+    console.error(`${date}: ${e.cause?.code ?? e.message}; keeping previous data`)
+    for (const [id, days] of Object.entries(previous.stations ?? {})) if (days[date]) (stations[id] ??= {})[date] = days[date]
+    for (const [id, days] of Object.entries(previous.issued ?? {})) if (days[date]) (issued[id] ??= {})[date] = days[date]
+    continue
+  }
   let kept = 0
   for (const {properties: p} of features) {
     const id = byCli.get(p.station)
@@ -55,7 +80,9 @@ for (const date of dates) {
     kept++
   }
   console.error(`${date}: ${kept} of ${byCli.size} stations`)
+  await sleep(1000)
 }
+if (failures === dates.length) { console.error('Every request failed; leaving weather-live.json unchanged'); process.exit(1) }
 
 const out = {
   source: 'NWS Daily Climate Reports (CLI) via Iowa Environmental Mesonet. Preliminary; replaced by NOAA GHCN-Daily when published.',

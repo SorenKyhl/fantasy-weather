@@ -23,6 +23,8 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/update-live.mjs
+        env:
+          NODE_OPTIONS: --dns-result-order=ipv4first
       - run: node build-demo.js
       - name: Commit if changed
         run: |
