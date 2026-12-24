@@ -10,7 +10,7 @@ function savedRules(){
 let scorer=createScorer(history,savedRules())
 const cache=new Map()
 export const rules=()=>scorer.config
-export const categories=()=>scorer.positions
+export const categories=()=>[...scorer.positions,{key:'flex',label:'Flex',describe:'Best weekly score from rain, snow or temperature. Only one category counts.'}]
 export const stations=scorer.stations
 export function configure(field,value){
   const config=field==='reset'?{}:structuredClone(rules())
@@ -40,11 +40,11 @@ export function settingsPanel(){
     return `<label>${label}<select name="${field}">${Object.entries(options).map(([key,title])=>`<option value="${key}" ${key===value?'selected':''}>${title}</option>`).join('')}</select></label>`
   }
   return `<section class="pool settings"><h3>Summit League · Scoring</h3>
-    <p>Changes recalculate this replay immediately and stay in this browser. Rain includes melted snow and ice. Split snow adds one starter per team.</p>
+    <p>Changes recalculate this replay immediately and stay in this browser. Rain includes melted snow and ice. Each team starts two cities per category and one flex. Flex scores the best of the three each week. Split snow assigns one snow slot to each belt.</p>
     ${select('Dry weeks','dryWeeks',{zero:'Zero points',penalty:'Penalty'})}
     ${select('Snow slots','snowSlots',{single:'Single',split:'Snow belt + Sun belt'})}
     ${select('Snow eligibility','snowEligibility',{calibrated:'Calibrated',all:'All reporting cities'})}
     <h3>Position methods</h3>
-    ${categories().map(p=>select(p.label,p.key,Object.fromEntries(p.methods.map(m=>[m,METHODS[m].label])),p.method)+'<p>'+METHODS[p.method].describe+'</p>').join('')}
+    ${scorer.positions.map(p=>select(p.label,p.key,Object.fromEntries(p.methods.map(m=>[m,METHODS[m].label])),p.method)+'<p>'+METHODS[p.method].describe+'</p>').join('')}
     <button data-reset="true">Restore defaults</button></section>`
 }

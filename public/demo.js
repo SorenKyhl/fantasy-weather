@@ -1,14 +1,19 @@
-import {catalog as cities} from './cities.js'
-import {replay,dates,categories,rules,configure,settingsPanel,stations} from './scoring/replay.js'
-const catalog=[...cities,...stations.filter(s=>!cities.some(c=>c.name===s.city)).map(s=>({name:s.city,state:s.state,region:s.region,art:'forest'}))]
-const extras=['Washington','Charlotte','Memphis','Austin','Oklahoma City','Reno','Atlanta','Dallas'].map(n=>catalog.findIndex(c=>c.name===n))
+import {catalog,slots,badgeFor} from './cities.js'
+import {replay,dates,categories,rules,configure,settingsPanel} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 const note='NOAA GHCN-Daily · Jan 3 – Feb 20, 2022 · Projections are simulated from three prior winters. Unreported or ineligible slots are excluded.'
 
 const teams = ['Storm Chasers','Frost Giants','Rainmakers','Jet Stream','Heat Wave','Cold Front','Sun Dogs','High Pressure']
 const rosters = [
-  [8,0,4,5], [6,7,13,14], [12,10,9,15], [16,17,18,19],
-  [2,1,21,22], [3,20,23,24], [26,27,29,28], [25,32,31,30]
+  // Rain ×2, snow ×2, temperature ×2, flex, bench
+  [8,51,0,47,4,55,40,5],
+  [6,52,7,49,13,58,41,14],
+  [12,57,10,50,9,59,42,15],
+  [16,61,17,53,18,60,43,19],
+  [2,62,1,54,21,48,64,22],
+  [3,63,20,56,23,44,67,24],
+  [26,38,27,11,29,45,68,28],
+  [25,36,32,34,31,46,69,30]
 ]
 const current = 4
 const format = n => n==null?'—':(n/100).toFixed(2)
@@ -19,22 +24,23 @@ export function games(week) {
   return ring.slice(0,4).map((team,i)=>[team,ring[7-i]])
 }
 
-const positions=['Rain','Snow','Temp','Sun belt']
-const keys=()=>['rain',split()?'snowBelt':'snow','temperature',...(split()?['sunBelt']:[])]
-const options=()=>[...keys(),...categories().map(p=>p.key).filter(k=>!keys().includes(k))]
+const labels=()=>split()?slots.with(2,'Snow belt').with(3,'Sun belt'):slots
+const keys=()=>['rain','rain',...(split()?['snowBelt','sunBelt']:['snow','snow']),'temperature','temperature','flex']
+const options=()=>[...new Set([...keys(),...categories().map(p=>p.key)])]
 const futureRoster=[...rosters[0]]
 export function performanceFor(index,week,pos) {
   const city=catalog[index]
   const r=replay(city.name,options()[pos],week)
-  const reading=r.reason || (r.signed!=null ? r.signed+'°F vs avg' : (r.unit==='°F below 32'?r.value.toFixed(1):r.observed)+' '+r.unit)
+  const winner={rain:'Rain',snow:'Snow',snowBelt:'Snow',sunBelt:'Snow',temperature:'Temp'}[r.winner]
+  const reading=r.reason || (winner?winner+' · ':'') + (r.signed!=null ? r.signed+'°F vs avg' : (r.unit==='°F below 32'?r.value.toFixed(1):r.observed)+' '+r.unit)
   const cents=n=>n==null?null:Math.round(n*100)
-  return {index,pos,city,score:cents(r.points),projected:cents(r.projected),reading,reason:r.reason}
+  return {index,pos,city,winner:r.winner,score:cents(r.points),projected:cents(r.projected),reading,reason:r.reason}
 }
 
 export function lineup(id,week) {
   const roster=[...(id===0 && week>current?futureRoster:rosters[id])]
-  if(split()) roster.splice(3,0,extras[id])
-  return roster.map((index,pos)=>performanceFor(index,week,pos===roster.length-1?0:pos))
+  const positions=keys()
+  return roster.map((index,i)=>performanceFor(index,week,options().indexOf(positions[i]??'flex')))
 }
 
 export function total(id,week,field='score') {
@@ -95,7 +101,8 @@ export function showDemo(main,{art,icon,colors},initial='Matchups') {
       function stat(p) {
         return `<div class="stat">${future?'—':format(p.score)}<small>${format(p.projected)}</small></div>`
       }
-      return `<div class="duel">${player(left)}${stat(left)}<em style="--c:${colors[[1,3,2,4,0][pos]]}">${(split()?['RAIN','BELT','TEMP','SUN','BN']:['RAIN','SNOW','TEMP','BN'])[pos]}</em>${stat(right)}${player(right)}</div>`
+      const [label,color]=badgeFor(labels()[pos])
+      return `<div class="duel">${player(left)}${stat(left)}<em style="--c:${colors[color]}">${label}</em>${stat(right)}${player(right)}</div>`
     }
     const board=`<section class="board" style="--left:${colors[a]};--right:${colors[b]}">
       <div class="scoreboard">
@@ -104,9 +111,9 @@ export function showDemo(main,{art,icon,colors},initial='Matchups') {
         <div class="odds"><b>${chance}%</b><small>${final?'RESULT':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
         <div class="meter"><div style="width:${chance}%"></div></div>
       </div>
-      <div class="label">Starters <small>Points / <span>Projected</span></small></div>
+      <div class="label">7 starters <small>Points / <span>Projected</span></small></div>
       ${keys().map((_,i)=>slot(i)).join('')}
-      <div class="label">Bench <small>Excluded from totals</small></div>${slot(keys().length)}
+      <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}
     </section>`
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
       ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${future?proj(i):score(i)}</b></span>`).join('')}</button>`).join('')}
@@ -130,6 +137,7 @@ export function showDemo(main,{art,icon,colors},initial='Matchups') {
     } else if(data.action){
       page=players.act(data)
     } else if (data.focus!==undefined) {focus=Number(data.focus);page='Matchups'}
+    if (data.page==='Players') players.browse()
     if (data.page) page=data.page
     if (data.week) week+=Number(data.week)
     draw()
@@ -161,9 +169,9 @@ function playerCenter(art,draw) {
   let pos=0, period=0, tab='Available', profile=null, back='Players', query='', transaction=null
   let priority=3, message=''
   const claims=[], dropped=new Set()
-  const owner=i=>extras.includes(i)?extras.indexOf(i):futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
+  const owner=i=>futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
   const waiver=i=>dropped.has(i)||[33,35,37,39].includes(i)
-  const status=i=>extras.includes(i)&&!split()?'Belt reserve':owner(i)>=0?teams[owner(i)]:waiver(i)?'Waivers':'Free agent'
+  const status=i=>owner(i)>=0?teams[owner(i)]:waiver(i)?'Waivers':'Free agent'
   const pending=i=>claims.some(c=>c.add===i)
   const action=(name,label,attrs='')=>`<button data-action="${name}" ${attrs}>${label}</button>`
   const name=i=>catalog[i].name
@@ -209,7 +217,7 @@ function playerCenter(art,draw) {
   }
   function content(){
     if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from Storm Chasers for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
-      ${futureRoster.map((i,j)=>action('drop',`${j===3?'Bench':positions[j]} · ${name(i)} <span>Drop</span>`,`class="drop" data-id="${i}"`)).join('')}`
+      ${futureRoster.map((i,j)=>action('drop',`${labels()[j]} · ${name(i)} <span>Drop</span>`,`class="drop" data-id="${i}"`)).join('')}`
     if(profile!==null) return card(profile)
     return `<div class="subnav">${['Available','Waivers','Leaders'].map(t=>action('tab',t+(t==='Waivers'&&claims.length?' ('+claims.length+')':''),`data-tab="${t}" aria-pressed="${tab===t}"`)).join('')}</div>
     ${tab==='Waivers'?wire():''}
@@ -227,6 +235,7 @@ function playerCenter(art,draw) {
   return {
     html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload.</p>`,
     open(i,p,from){profile=i;pos=p;back=from;transaction=null;message=''},
+    browse(){profile=transaction=null;message=''},
     resetPosition(){pos=0},
     select(el){if(el.name==='position') pos=Number(el.value);else period=Number(el.value)},
     filter(value,root){query=value;root.querySelector('#pool').innerHTML=rows()},

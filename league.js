@@ -1,7 +1,8 @@
-import {catalog} from './public/cities.js'
+import {catalog,slots} from './public/cities.js'
 
 const bots = ['Cold Front','Rainmakers','High Pressure','The Cyclones','Sun Dogs','Jet Stream','Cirrus Club']
-export const slots = ['Rainfall','Snowfall','Temperature','Bench']
+export {slots}
+const legacySlots = ['Rainfall','Snowfall','Temperature','Bench']
 
 function label(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 32) throw Error('Enter a name of 1–32 characters.')
@@ -10,14 +11,14 @@ function label(value) {
 
 export function create({name,team,size,solo},key) {
   if (![2,4,6,8].includes(size)) throw Error('Invalid league size.')
-  return {name:label(name),size,solo:!!solo,started:!!solo,
+  return {slots,name:label(name),size,solo:!!solo,started:!!solo,
     teams:[label(team),...(solo?bots.slice(0,size-1):[])],
-    keys:[key],cities:catalog.slice(0,size*5), picks:[],lineups:Array.from({length:size},()=>[])}
+    keys:[key],cities:catalog.slice(0,size*(slots.length+1)), picks:[],lineups:Array.from({length:size},()=>[])}
 }
 
 function turn(g) {
   const n = g.picks.length
-  if (!g.started || n >= g.size*slots.length) return null
+  if (!g.started || n >= g.size*(g.slots??legacySlots).length) return null
   return Math.floor(n/g.size)%2 ? g.size-1-n%g.size : n%g.size
 }
 
@@ -25,7 +26,7 @@ export function view(g,key) {
   const me = g.keys.indexOf(key)
   if (me < 0) return {name:g.name,full:g.teams.length===g.size,count:g.teams.length,size:g.size,me}
   const {keys,...state} = g
-  return {...state,me,slots,turn:turn(g),complete:g.started && turn(g)===null}
+  return {...state,me,slots:g.slots??legacySlots,turn:turn(g),complete:g.started && turn(g)===null}
 }
 
 export function move(g,action,key) {

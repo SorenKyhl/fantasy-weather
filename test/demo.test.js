@@ -19,10 +19,10 @@ test('demo records cover completed weeks and totals exclude reserves',()=>{
     const roster=lineup(id,4)
     roster.forEach(p=>cities.add(p.city.name))
     for(const field of ['score','projected']){
-      assert.equal(total(id,4,field),roster[0][field]+roster[1][field]+roster[2][field])
+      assert.equal(total(id,4,field),roster.slice(0,7).reduce((sum,p)=>sum+p[field],0))
     }
   }
-  assert.equal(cities.size,32)
+  assert.equal(cities.size,64)
 })
 
 test('city logs agree with matchup points and projections at each position',async()=>{
@@ -45,10 +45,30 @@ test('replay uses NOAA observations and scores its projection in the same units'
   assert.equal(replay('Miami','snow',4).points,null)
   try {
     configure('snow','raw')
-    assert.equal(lineup(0,4)[1].score,520)
+    assert.equal(lineup(0,4)[2].score,520)
     configure('snowSlots','split')
     const teams=Array.from({length:8},(_,i)=>lineup(i,4))
-    assert.equal(new Set(teams.flat().map(p=>p.index)).size,40)
+    assert.equal(new Set(teams.flat().map(p=>p.index)).size,64)
     assert.equal(total(0,4),teams[0].slice(0,-1).reduce((sum,p)=>sum+p.score,0))
   } finally {configure('reset')}
+})
+
+test('both snow modes have seven starters and a bench with only the best flex result counted',async()=>{
+  const {configure,replay}=await import('../public/scoring/replay.js')
+  try {
+    for(const mode of ['single','split']){
+      configure('snowSlots',mode)
+      const snow=mode==='split'?['snowBelt','sunBelt']:['snow','snow']
+      for(let id=0;id<8;id++) for(let week=1;week<=7;week++){
+        const team=lineup(id,week)
+        assert.equal(team.length,8)
+        const keys=['rain','rain',...snow,'temperature','temperature']
+        const expected=keys.map((key,i)=>replay(team[i].city.name,key,week).points)
+        const flex=team[6]
+        const best=Math.max(...keys.map(k=>replay(flex.city.name,k,week).points).filter(Number.isFinite))
+        assert.equal(flex.score,Math.round(best*100))
+        assert.equal(total(id,week),[...expected,best].reduce((sum,n)=>sum+Math.round(n*100),0))
+      }
+    }
+  } finally { configure('reset') }
 })

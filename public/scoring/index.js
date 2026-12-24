@@ -144,7 +144,13 @@ export function createScorer(history, overrides = {}) {
     return b
   }
 
+  function flexKeys(){
+    return ['rain',...(config.snowSlots==='split'?['snowBelt','sunBelt']:['snow']),'temperature']
+  }
+
   function eligible(idOrCity, key) {
+    if(key==='flex') return flexKeys().some(k=>eligible(idOrCity,k).ok)
+      ? {ok:true} : {ok:false,reason:'No eligible flex category'}
     const s = station(idOrCity), p = position(key)
     const stats = seasonStats(s.id, key)
     if (stats.weeks < minWeeks) return {ok: false, reason: `${s.city} has too little ${p.label.toLowerCase()} history to set a normal`}
@@ -161,6 +167,14 @@ export function createScorer(history, overrides = {}) {
   }
 
   function score(idOrCity, key, date, {method} = {}) {
+    if(key==='flex'){
+      // A tie counts once. Keep the first category in rain, snow, temperature order.
+      const results=flexKeys().map(k=>score(idOrCity,k,date))
+      const best=results.filter(r=>Number.isFinite(r.points)).sort((a,b)=>b.points-a.points)[0]
+      if(best) return {...best,position:'flex',winner:best.position}
+      const {city,stationId,weekStart}=results[0]
+      return {city,stationId,weekStart,position:'flex',points:null,reason:'No eligible category with a complete report'}
+    }
     const s = station(idOrCity), p = position(key)
     const weekStart = mondayOf(date)
     const m = method ?? config.methods[key]

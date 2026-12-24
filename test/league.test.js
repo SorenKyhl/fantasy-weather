@@ -25,9 +25,9 @@ test('snake order, completion and roster isolation',()=>{
   const g=make()
   move(g,join,'b')
   move(g,start,'a')
-  for (const [i,key] of [...'abbaabba'].entries()) move(g,draft(g.cities[i].name),key)
+  for (const [i,key] of [...'abbaabbaabbaabba'].entries()) move(g,draft(g.cities[i].name),key)
   assert.ok(view(g,'a').complete)
-  assert.throws(()=>move(g,draft(g.cities[8].name),'a'))
+  assert.throws(()=>move(g,draft(g.cities[16].name),'a'))
   const before=[...g.lineups[1]]
   move(g,{type:'swap',from:0,to:1},'a')
   assert.deepEqual(g.lineups[1],before)
@@ -37,8 +37,16 @@ test('snake order, completion and roster isolation',()=>{
 test('practice bots complete every league without duplicates',()=>{
   for (const size of [2,4,6,8]) {
     const g=make(true,size)
-    for(let i=0;i<4;i++) move(g,draft(g.cities.find(c=>!g.picks.some(p=>p.city===c.name)).name),'a')
-    assert.equal(new Set(g.picks.map(p=>p.city)).size,size*4)
+    for(let i=0;i<8;i++) move(g,draft(g.cities.find(c=>!g.picks.some(p=>p.city===c.name)).name),'a')
+    assert.equal(new Set(g.picks.map(p=>p.city)).size,size*8)
     assert.ok(view(g,'a').complete)
   }
+})
+
+test('existing four-round rooms keep their original format',()=>{
+  const g=make(true)
+  delete g.slots
+  for(let i=0;i<4;i++) move(g,draft(g.cities.find(c=>!g.picks.some(p=>p.city===c.name)).name),'a')
+  assert.equal(view(g,'a').slots.length,4)
+  assert.equal(view(g,'a').complete,true)
 })

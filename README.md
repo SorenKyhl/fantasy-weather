@@ -10,9 +10,11 @@ Draft cities, set a weekly lineup, and play head-to-head against other weather f
 
 Use Node.js 24 or later. Run `npm start` and open http://127.0.0.1:3000. There are no packages to install. Run `npm test` to check the league rules.
 
+Each team drafts eight distinct cities. Start two for rain, two for snow, two for temperature and one flex. Flex automatically takes the highest eligible weekly score from those three categories, once. Its projection averages the winning score from each prior comparison week. The bench shows flex value for comparison and contributes no points. Eight teams use 64 of 72 cities, leaving eight for pickups.
+
 The home page opens Summit League, an eight-team demo with prefilled rosters. Browse seven weeks of matchups, select another pairing, or open the standings. Weeks 1–4 replay NOAA GHCN-Daily observations from January 3–30, 2022. Weeks 5–7 show projections based on the mean available scores from 52, 104 and 156 weeks earlier. These are illustrative estimates. The standings exclude unscored slots. City logs use the Monday start date.
 
-Choose **Scoring** to change the method per position, dry-week behavior, snow eligibility or split snow slots. Summit League settings stay in this browser. Split mode adds one preassigned Sun-belt starter per team from a reserved pool. Other categories are available in the Players position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
+Choose **Scoring** to change the method per position, dry-week behavior, snow eligibility or split snow slots. Summit League settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Players position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
 
 To draft your own team, choose **Create league** and **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
 
@@ -79,7 +81,7 @@ Equal average points are only part of fairness. A city that earns five points ev
 
 ## Keeping the draft competitive
 
-Use one representative observation station per metro area so managers can't draft a whole lineup of Buffalo suburbs. Scale the pool with league size. For example, eight managers with five roster spots each would draft 40 cities from a pool of 50, leaving 10 available for pickups. For climate positions, check that each group has enough starters and a few replacements.
+Use one representative observation station per metro area so managers can't draft a whole lineup of Buffalo suburbs. Scale the pool with league size. For example, eight managers with eight roster spots each draft 64 cities from a pool of 72, leaving eight available for pickups. For climate positions, check that each group has enough starters and a few replacements.
 
 ## First experiment
 

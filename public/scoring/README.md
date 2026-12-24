@@ -13,7 +13,7 @@ dependencies and runs in the browser and Node.
 | `backtest.js` | Compare methods on held-out seasons from the command line |
 
 Data comes from `public/data/weather-weekly.json`. That file holds weekly observations
-for 62 cities since July 2006, from NOAA GHCN-Daily, and `scripts/export_app_data.py`
+for 72 cities since July 2006, from NOAA GHCN-Daily, and `scripts/export_app_data.py`
 builds it. `null` means no complete report, and **is never scored as zero**.
 
 ## Use
@@ -33,6 +33,8 @@ scorer.score('San Antonio', 'snow', '2021-02-15')
 //  points: 5.95, oneIn: 62, normal: 0, baselineWeeks: 60}
 scorer.scoreLineup([{city: 'Buffalo', position: 'snow'}, {city: 'Seattle', position: 'rain'}], '2024-01-01')
 ```
+
+Pass `flex` as the position to score rain, snow and temperature and take the highest eligible result once. The returned `winner` identifies the category. Split mode checks both belts for snow eligibility. Ties prefer rain, then snow, then temperature.
 
 Any date snaps to the Monday that starts its week. An unscored slot returns
 `points: null` and a `reason`: not eligible, no report, or too little history.

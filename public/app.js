@@ -86,10 +86,12 @@ window.onhashchange=()=>location.reload()
 function team(i) {
   return `<article style="--c:${colors[i]}" class="${i===g.turn?'active':''}"><span class="avatar">${icon(i)}</span><div><b>${esc(g.teams[i]||'Open seat')}</b><small>${i===g.turn?'On the clock':i===g.me?'You':g.solo?'Bot':g.teams[i]?'Ready':'Waiting'}</small></div></article>`
 }
+import {badgeFor} from './cities.js'
 function roster(i) {
-  return `<section><h3>${i===g.me?'My roster':esc(g.teams[i])}<small>${g.lineups[i].length} / 4</small></h3>${g.slots.map((slot,j)=>{
+  return `<section><h3>${i===g.me?'My roster':esc(g.teams[i])}<small>${g.lineups[i].length} / ${g.slots.length}</small></h3>${g.slots.map((slot,j)=>{
     const city=g.lineups[i][j]
-    return `<div class="slot"><em style="--c:${colors[[1,3,2,0][j]]}">${['RAIN','SNOW','TEMP','BN'][j]}</em>${city?'<b>'+city+'</b>':'<span>'+slot+'</span>'}
+    const [label,color]=badgeFor(slot)
+    return `<div class="slot"><em style="--c:${colors[color]}">${label}</em>${city?'<b>'+city+'</b>':'<span>'+slot+'</span>'}
     ${city && i===g.me && g.lineups[i].length>1?`<select aria-label="Swap ${city} with" data-from="${j}"><option value="">Swap</option>${g.lineups[i].map((_,k)=>j===k?'':`<option value="${k}">${g.slots[k]}</option>`).join('')}</select>`:''}</div>`
   }).join('')}</section>`
 }
@@ -104,7 +106,7 @@ function render() {
     if (!g.full) $('main form').onsubmit=e=>{e.preventDefault();sync({type:'join',team:$('main input').value})}
     return
   }
-  const round=Math.min(4,Math.floor(g.picks.length/g.size)+1)
+  const round=Math.min(g.slots.length,Math.floor(g.picks.length/g.size)+1)
   const status=g.complete?'Draft complete':!g.started?g.teams.length+' of '+g.size+' joined':g.turn===g.me?'Your pick':esc(g.teams[g.turn])+' is picking'
   main.innerHTML=`
   <div class="title"><div><small>${g.solo?'PRACTICE':'PRIVATE LEAGUE'} &nbsp; / &nbsp; ${g.size} TEAMS &nbsp; / &nbsp; SNAKE</small><h1>${g.started?'Draft room':esc(g.name)}</h1></div>
@@ -115,7 +117,7 @@ function render() {
   ${tab==='Cities'?`<div class="filters"><input type="search" placeholder="Search cities" aria-label="Search cities" value="${esc(query)}"><select id="region" aria-label="Region"><option value="">All regions</option>${[...new Set(g.cities.map(c=>c.region))].sort().map(r=>`<option ${r===region?'selected':''}>${r}</option>`).join('')}</select></div><div class="head"><span>CITY</span><span>REGION</span><span>${g.cities.length-g.picks.length} LEFT</span></div><div id="rows"></div>`:
   tab==='Teams'?g.teams.map((_,i)=>roster(i)).join(''):
   g.picks.map((p,i)=>`<div class="slot">#${i+1} <b>${p.city}</b> ${esc(g.teams[p.team])}</div>`).reverse().join('')||'<p>No picks yet.</p>'}</section>
-  <aside>${roster(g.me)}<section><h3>Draft details</h3><p>Four rounds, reversing order each round. Draft any city into the next open slot, then swap positions on your roster.</p><p>${g.solo?'Practice against bots or create a league to invite friends.':'Picks update automatically. Return using this browser to keep your seat.'}</p></section></aside></div>`
+  <aside>${roster(g.me)}<section><h3>Draft details</h3><p>${g.slots.length} rounds, reversing order each round. Draft any city into the next open slot, then swap positions on your roster.</p><p>${g.solo?'Practice against bots or create a league to invite friends.':'Picks update automatically. Return using this browser to keep your seat.'}</p></section></aside></div>`
   if (tab==='Cities') {
     rows()
     $('.filters input').oninput=e=>{query=e.target.value;rows()}
