@@ -328,3 +328,5 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 .math p{margin:0;padding:16px 18px;border-top:1px solid var(--line);color:inherit;font-size:16px}
 .math footer{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid var(--line);font-weight:700}
 .math footer b{font-size:24px}
+/* A finger-sized target around each score, without moving the layout */
+.duel button.stat{padding-block:15px;margin-block:-15px;position:relative}
