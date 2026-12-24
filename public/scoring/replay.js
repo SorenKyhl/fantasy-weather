@@ -1,7 +1,27 @@
-import {createScorer,loadHistory,POSITIONS,METHODS} from './index.js'
+import {createScorer,loadHistory,mondayOf,POSITIONS,METHODS} from './index.js'
 
 const history=await loadHistory()
-export const dates=Array.from({length:7},(_,i)=>new Date(Date.UTC(2022,0,3+7*i)).toISOString().slice(0,10))
+// The league's week 4 is the current real week, scored live from NWS daily reports.
+// Override with ?week=YYYY-MM-DD in the browser or REPLAY_WEEK in Node to replay any week.
+function anchorWeek(){
+  if(typeof location!=="undefined"){
+    const q=new URLSearchParams(location.search).get('week')
+    if(q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return mondayOf(q)
+  }
+  if(typeof process!=="undefined" && process.env?.REPLAY_WEEK) return mondayOf(process.env.REPLAY_WEEK)
+  return null
+}
+const liveWeek=createScorer(history).currentWeek
+const anchor=anchorWeek()??liveWeek
+export const current=4
+export const dates=Array.from({length:7},(_,i)=>new Date(Date.parse(anchor)+(i-current+1)*7*86400000).toISOString().slice(0,10))
+// True when week 4 is still being played (the real current week), so it isn't final yet.
+export const inProgress=anchor===liveWeek && !!history.today && history.today<new Date(Date.parse(anchor)+6*86400000).toISOString().slice(0,10)
+export const asOf=history.today??null
+const short=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
+export const note=(inProgress
+  ? `Live · NWS daily climate reports through ${short(asOf)}, then NOAA GHCN-Daily once published · `
+  : 'NOAA GHCN-Daily · ')+`${short(dates[0])} – ${short(dates[6])} · Projections average the same week in the three prior years. Unreported or ineligible slots are excluded.`
 const storageKey='fantasy-weather:summit:rules:v1'
 function savedRules(){
   if(typeof window==="undefined") return {}

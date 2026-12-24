@@ -1,0 +1,48 @@
+# Weekly: refresh the NOAA GHCN-Daily archive so finished weeks become final,
+# then rebuild the app data and the live overlay on top of it.
+name: Refresh weather archive
+
+on:
+  schedule:
+    - cron: '41 9 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather-data
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pip install -r requirements.txt
+      - name: Download station lists and histories
+        run: |
+          mkdir -p data/raw
+          curl -sSfo data/raw/ghcnd-stations.txt https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt
+          python scripts/fetch_ghcn.py --refresh
+      - run: python scripts/build_dataset.py
+      - run: python scripts/export_app_data.py
+      - run: node scripts/update-live.mjs
+      - run: node --test
+      - run: node build-demo.js
+      - name: Commit if changed
+        run: |
+          git add data/processed public/data docs/
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh NOAA weather archive"
+          git pull --rebase
+          git push

@@ -1,0 +1,35 @@
+# Keep the current week's scores fresh on GitHub Pages.
+# Every 3 hours: pull the latest NWS daily climate reports, rebuild docs/, commit if changed.
+name: Update live weather
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather-data
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/update-live.mjs
+      - run: node build-demo.js
+      - name: Commit if changed
+        run: |
+          git add public/data/weather-live.json docs/
+          if git diff --cached --quiet; then echo "No new reports"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update live weather reports"
+          git pull --rebase
+          git push

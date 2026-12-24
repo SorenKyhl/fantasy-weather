@@ -82,3 +82,28 @@ test('lineup totals ignore unscored slots', () => {
   const r = s.scoreLineup([{city: 'Buffalo', position: 'snow'}, {city: 'Miami', position: 'snow'}, {city: 'Seattle', position: 'rain'}], '2024-01-01')
   assert.equal(r.total, Math.round((r.items[0].points + r.items[2].points) * 100) / 100)
 })
+
+test('live reports fill recent weeks: week to date now, complete weeks only before', async () => {
+  const {mergeLive} = await import('../public/scoring/live.js')
+  const last = history.weekStarts.at(-1)
+  const day = n => new Date(Date.parse(last + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10)
+  const obs = {high: 40, low: 30, precip: 0.2, snow: 1, snowDepth: 2, gust: 30}
+  const days = {}
+  for (let d = 7; d < 14; d++) days[day(d)] = obs // full week after the archive
+  days[day(14)] = obs; days[day(15)] = {...obs, precip: null} // current week, 2 days in
+  const sid = history.stations.find(s => s.city === 'Buffalo').id
+  const merged = mergeLive(history, {dates: Object.keys(days), stations: {[sid]: days}})
+  const s = createScorer(merged)
+  assert.equal(s.currentWeek, day(14))
+  const full = s.score('Buffalo', 'snow', day(7))
+  assert.equal(full.status, 'preliminary')
+  assert.equal(full.observed, 7)
+  const now = s.score('Buffalo', 'snow', day(14))
+  assert.equal(now.status, 'live')
+  assert.equal(now.observed, 2)
+  assert.equal(now.daysReported, 2)
+  assert.equal(s.score('Buffalo', 'rain', day(14)).observed, 0.2) // missing day isn't counted as dry or wet
+  assert.equal(s.score('Buffalo', 'snow', day(21)).status, 'upcoming')
+  assert.equal(s.score('Denver', 'snow', day(14)).points, null) // no reports yet
+  assert.equal(s.score('Buffalo', 'snow', last).status, 'final')
+})

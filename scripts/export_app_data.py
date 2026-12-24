@@ -54,7 +54,7 @@ def main() -> None:
     for s in stations.itertuples():
         lat, lon, elev = coords[s.station_id]
         out["stations"].append({"id": s.station_id, "city": s.city, "state": s.state, "region": s.region,
-                                "name": s.station_name, "lat": lat, "lon": lon, "elevationM": elev})
+                                "name": s.station_name, "nwsCli": s.nws_cli if isinstance(s.nws_cli, str) else None, "lat": lat, "lon": lon, "elevationM": elev})
         g = w[w["station_id"] == s.station_id]
         series = {}
         for key, (col, valid, need, dec) in FIELDS.items():

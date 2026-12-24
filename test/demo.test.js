@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {games,lineup,total,standings} from '../public/demo.js'
+// Pin the replay to Jan 2022 so results don't change with today's weather.
+process.env.REPLAY_WEEK ??= '2022-01-24'
+const {games,lineup,total,standings} = await import('../public/demo.js')
 
 test('all eight demo teams meet each other exactly once',()=>{
   const pairs=new Set()

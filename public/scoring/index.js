@@ -10,8 +10,9 @@
 import {DEFAULT_CONFIG, mergeConfig} from './config.js'
 import {METHODS, dryWeekPoints, oneIn} from './methods.js'
 import {POSITIONS, activePositions} from './positions.js'
+import {mergeLive} from './live.js'
 
-export {DEFAULT_CONFIG, METHODS, POSITIONS, activePositions, mergeConfig}
+export {DEFAULT_CONFIG, METHODS, POSITIONS, activePositions, mergeConfig, mergeLive}
 
 const DAY = 86400000
 const SNOWY_WEEK_IN = 0.1
@@ -34,15 +35,24 @@ export function mondayOf(date) {
   return new Date(t - back * DAY).toISOString().slice(0, 10)
 }
 
-export async function loadHistory(source) {
-  if (typeof window === 'undefined' && !String(source ?? '').startsWith('http')) {
-    const {readFile} = await import('node:fs/promises')
-    const path = source ?? new URL('../data/weather-weekly.json', import.meta.url)
-    return JSON.parse(await readFile(path, 'utf8'))
+// Loads the weekly archive and, unless {live: false}, merges the same-day NWS
+// reports from weather-live.json (see live.js) so the current week scores too.
+export async function loadHistory(source, {live = true, liveSource} = {}) {
+  const read = async (src, fallback, optional) => {
+    if (typeof window === 'undefined' && !String(src ?? '').startsWith('http')) {
+      const {readFile} = await import('node:fs/promises')
+      try { return JSON.parse(await readFile(src ?? new URL(fallback, import.meta.url), 'utf8')) }
+      catch (e) { if (optional && e.code === 'ENOENT') return null; throw e }
+    }
+    const res = await fetch(src ?? new URL(fallback, import.meta.url), {cache: 'no-cache'})
+    if (res.ok) return res.json()
+    if (optional) return null
+    throw Error(`Weather history failed to load (${res.status})`)
   }
-  const res = await fetch(source ?? new URL('../data/weather-weekly.json', import.meta.url))
-  if (!res.ok) throw Error(`Weather history failed to load (${res.status})`)
-  return res.json()
+  const history = await read(source, '../data/weather-weekly.json', false)
+  if (!live) return history
+  const recent = await read(liveSource, '../data/weather-live.json', true).catch(() => null)
+  return mergeLive(history, recent)
 }
 
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length
@@ -178,12 +188,24 @@ export function createScorer(history, overrides = {}) {
     const s = station(idOrCity), p = position(key)
     const weekStart = mondayOf(date)
     const m = method ?? config.methods[key]
-    const base = {city: s.city, stationId: s.id, position: key, weekStart, method: m, unit: p.unit}
+    const i = weekIndex.get(weekStart)
+    const live = i == null ? null : history.status?.[s.id]?.[i]
+    const raw = i == null ? null : history.series[s.id][p.field][i]
+    const latest = history.today ?? weeks.at(-1)
+    // final: NOAA archive. preliminary: a complete week of NWS daily reports.
+    // live: this week so far. pending: waiting on reports. upcoming: not played yet.
+    const status = weekStart > latest ? 'upcoming' : raw == null ? 'pending' : live?.status ?? 'final'
+    const base = {city: s.city, stationId: s.id, position: key, weekStart, method: m, unit: p.unit, status,
+      ...(live && raw != null && {daysReported: live.daysReported, through: live.through})}
     const el = eligible(s.id, key)
     if (!el.ok) return {...base, points: null, reason: el.reason}
-    const i = weekIndex.get(weekStart)
-    const raw = i == null ? null : history.series[s.id][p.field][i]
-    if (raw == null) return {...base, points: null, reason: 'No complete report this week'}
+    if (raw == null) {
+      const recent = i == null || i >= (history.archiveWeeks ?? weeks.length)
+      const reason = status === 'upcoming' ? 'Not played yet'
+        : p.field === 'thunderDays' && history.status && live ? 'Thunder settles when NOAA publishes the week (about 8 days later)'
+        : live || recent ? 'Waiting for reports' : 'No complete report this week'
+      return {...base, points: null, reason}
+    }
     const b = baseline(s.id, key, weekInfo(weekStart).isoWeek)
     if (!b) return {...base, points: null, reason: 'Not enough history for this time of year'}
     const value = p.anomaly ? Math.abs(raw - b.clim) : transform(p, raw)
@@ -206,6 +228,10 @@ export function createScorer(history, overrides = {}) {
 
   return {
     config, weeks, stations,
+    // Date of the newest report (or archive week) and the Monday of the week it falls in
+    today: history.today ?? weeks.at(-1),
+    currentWeek: mondayOf(history.today ?? weeks.at(-1)),
+    liveUpdatedAt: history.liveUpdatedAt ?? null,
     positions: activePositions(config).map(key => ({key, ...POSITIONS[key], method: config.methods[key]})),
     station, eligible, score, scoreLineup,
     tier: (idOrCity, key) => {

@@ -1,7 +1,6 @@
 import {catalog,slots,badgeFor} from './cities.js'
-import {replay,dates,categories,rules,configure,settingsPanel} from './scoring/replay.js'
+import {replay,dates,current,inProgress,note,categories,rules,configure,settingsPanel} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
-const note='NOAA GHCN-Daily · Jan 3 – Feb 20, 2022 · Projections are simulated from three prior winters. Unreported or ineligible slots are excluded.'
 
 const teams = ['Storm Chasers','Frost Giants','Rainmakers','Jet Stream','Heat Wave','Cold Front','Sun Dogs','High Pressure']
 const rosters = [
@@ -15,7 +14,8 @@ const rosters = [
   [26,38,27,11,29,45,68,28],
   [25,36,32,34,31,46,69,30]
 ]
-const current = 4
+// Weeks counted in standings: the live week isn't final until it ends.
+const settled = inProgress ? current-1 : current
 const format = n => n==null?'—':(n/100).toFixed(2)
 
 // Hold team zero fixed and rotate the other seven through the bracket.
@@ -32,9 +32,10 @@ export function performanceFor(index,week,pos) {
   const city=catalog[index]
   const r=replay(city.name,options()[pos],week)
   const winner={rain:'Rain',snow:'Snow',snowBelt:'Snow',sunBelt:'Snow',temperature:'Temp'}[r.winner]
-  const reading=r.reason || (winner?winner+' · ':'') + (r.signed!=null ? r.signed+'°F vs avg' : (r.unit==='°F below 32'?r.value.toFixed(1):r.observed)+' '+r.unit)
+  const sofar=r.status==='live'&&r.points!=null?` · ${r.daysReported}/7 days`:r.status==='preliminary'&&r.points!=null?' · prelim':''
+  const reading=r.reason || (winner?winner+' · ':'') + (r.signed!=null ? r.signed+'°F vs avg' : (r.unit==='°F below 32'?r.value.toFixed(1):r.observed)+' '+r.unit)+sofar
   const cents=n=>n==null?null:Math.round(n*100)
-  return {index,pos,city,winner:r.winner,score:cents(r.points),projected:cents(r.projected),reading,reason:r.reason}
+  return {index,pos,city,winner:r.winner,score:cents(r.points),projected:cents(r.projected),reading,reason:r.reason,status:r.status,days:r.daysReported}
 }
 
 export function lineup(id,week) {
@@ -50,7 +51,7 @@ export function total(id,week,field='score') {
 
 export function standings() {
   const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0}))
-  for(let w=1;w<=current;w++) for(const [a,b] of games(w)) {
+  for(let w=1;w<=settled;w++) for(const [a,b] of games(w)) {
     for(const [i,j] of [[a,b],[b,a]]) {
       if(total(i,w)==null || total(j,w)==null) continue
       const diff=total(i,w)-total(j,w)
@@ -80,13 +81,16 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
     const schedule=games(week)
     const pair=schedule.find(game=>game.includes(focus))
     const [a,b]=pair
-    const future=week>current, final=week<=current
+    const future=week>current, final=week<=settled, live=!future && !final
     const score=i=>future?'—':format(total(i,week))
     const proj=i=>format(total(i,week,'projected'))
-    const missing=pair.some(i=>total(i,week,future?"projected":"score")==null)
-    const chance=missing?50:final?Math.sign(total(a,week)-total(b,week))*50+50:
-      Math.round(100/(1+Math.exp((total(b,week,'projected')-total(a,week,'projected'))/120)))
     const sides=pair.map(id=>lineup(id,week))
+    const missing=pair.some(i=>total(i,week,future?"projected":"score")==null)
+    // Live week: points so far plus the projection for the days still to come.
+    const left=live?Math.max(0,7-Math.max(...sides.flat().map(p=>p.days??0)))/7:0
+    const expect=i=>live?(total(i,week)??0)+left*(total(i,week,'projected')??0):total(i,week,'projected')
+    const chance=missing?50:final?Math.sign(total(a,week)-total(b,week))*50+50:
+      Math.round(100/(1+Math.exp((expect(b)-expect(a))/120)))
     function summary(id) {
       return `<div class="club">${badge(id)}<div><b>${teams[id]}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
     }
@@ -106,9 +110,9 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
     }
     const board=`<section class="board" style="--left:${colors[a]};--right:${colors[b]}">
       <div class="scoreboard">
-        <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'● IN PLAY'}</small>${summary(b)}</div>
+        <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'● LIVE'}</small>${summary(b)}</div>
         <div class="duo totals">${value(a)}<small>VS</small>${value(b)}</div>
-        <div class="odds"><b>${chance}%</b><small>${final?'RESULT':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
+        <div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
         <div class="meter"><div style="width:${chance}%"></div></div>
       </div>
       <div class="label">7 starters <small>Points / <span>Projected</span></small></div>
@@ -120,10 +124,10 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
       <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
     main.innerHTML=`<div class="title"><div><small>SUMMIT LEAGUE &nbsp; / &nbsp; DEMO</small><h1>${page}</h1></div>
       <div class="week"><button aria-label="Previous week" data-week="-1" ${week===1?'disabled':''}>‹</button>
-      <select aria-label="Week">${Array.from({length:7},(_,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${dates[i].slice(5)}</option>`).join('')}</select>
+      <select aria-label="Week">${Array.from({length:7},(_,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${dates[i].slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
       <button aria-label="Next week" data-week="1" ${week===7?'disabled':''}>›</button></div></div>
       ${nav()}
-      <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week 4 <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${list}</div>
+      <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week ${settled} <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${list}</div>
       <p class="demo-note">${note}</p>`
   }
   main.onclick=e=>{
@@ -205,7 +209,7 @@ function cityCenter(art,draw) {
     <div class="metrics">${[['Rank',stats.points==null?'—':'#'+rank],['Season',format(stats.points)],['Avg',format(stats.avg)],['W4 proj',format(stats.proj)]].map(([label,n])=>`<div><small>${label}</small><b>${n}</b></div>`).join('')}</div>
     <h3>Weekly points <small>Actual · Red = loss · <span>Projected</span></small></h3>
     <div class="bars">${stats.weeks.map((w,j)=>`<div><div><i style="background:${w.score<0?"#ff8292":"var(--mint)"};height:${j>=current?0:85*Math.abs(w.score)/peak}px"></i><i style="height:${85*Math.abs(w.projected)/peak}px"></i></div>W${j+1}</div>`).join('')}</div>
-    <h3>Game log <small>Week 4 complete</small></h3>
+    <h3>Game log <small>${inProgress?'Week '+current+' live':'Week '+current+' complete'}</small></h3>
     <div class="log"><small>Start</small><small>Observation</small><small>Pts</small><small>Proj</small></div>
     ${stats.weeks.map((w,j)=>`<div class="log"><b>${dates[j].slice(5)}</b>${j<current||w.reason?w.reading:"Scheduled"}<b>${j<current?format(w.score):'—'}</b><span>${format(w.projected)}</span></div>`).join('')}`
   }

@@ -11,7 +11,8 @@ const insert = db.prepare('INSERT INTO rooms VALUES (?,0,?)')
 const save = db.prepare('UPDATE rooms SET revision=revision+1,data=? WHERE id=? AND revision=?')
 const files = new Map([['/','text/html'],['/app.js','text/javascript'],['/cities.js','text/javascript'],['/demo.js','text/javascript'],['/style.css','text/css']])
 files.set('/data/weather-weekly.json','application/json')
-for(const file of ['index','config','methods','positions','replay']) files.set('/scoring/'+file+'.js','text/javascript')
+files.set('/data/weather-live.json','application/json')
+for(const file of ['index','config','methods','positions','replay','live']) files.set('/scoring/'+file+'.js','text/javascript')
 const port = Number(process.env.PORT || 3000)
 const host = process.env.HOST || '127.0.0.1'
 createServer(async (req,res) => {

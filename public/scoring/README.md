@@ -84,3 +84,33 @@ node public/scoring/backtest.js --set dryWeeks=penalty --set snowSlots=split
 The backtest prints each method's average points per city and the range of win rates.
 The win rate is the share of other cities a city outscores in the same week; balanced is
 50% for everyone. The rationale for the defaults is in `analysis/README.md`.
+
+## Live scoring for the current week
+
+NOAA's archive (`weather-weekly.json`) runs about 8 days behind. To score this week
+now, `scripts/update-live.mjs` pulls each city's NWS Daily Climate Report. That's the
+official same-day number, parsed by the Iowa Environmental Mesonet. It writes
+`public/data/weather-live.json`, and `loadHistory()` merges that file in using
+[`live.js`](live.js):
+
+| `status` | Meaning |
+| --- | --- |
+| `final` | Week is in the NOAA archive |
+| `preliminary` | A complete week of NWS daily reports, waiting on NOAA |
+| `live` | The current week so far (`daysReported`, `through`) |
+| `pending` | No report yet. Never scored as zero. |
+| `upcoming` | Week hasn't started |
+
+`scorer.currentWeek` is the Monday of the newest report. Thunder isn't in the daily
+report, so it settles when NOAA publishes the week. Fairbanks, Juneau and Jackson have
+no NWS daily report, so their recent weeks stay `pending` until NOAA catches up.
+
+GitHub Actions keeps the deployed site current:
+
+- `.github/workflows/live-weather.yml` refreshes live reports every 3 hours.
+- `.github/workflows/weather-archive.yml` refreshes the NOAA archive every Tuesday.
+
+To refresh by hand, run `node scripts/update-live.mjs && node build-demo.js`.
+
+The demo league's week 4 is the current real week. Add `?week=YYYY-MM-DD` to the URL to
+replay any other week; tests pin it with `REPLAY_WEEK`.
