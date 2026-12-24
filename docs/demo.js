@@ -2,7 +2,7 @@ import {catalog,slots,badgeFor} from './cities.js'
 import {replay,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
-const teams = ['Storm Chasers','Frost Giants','Rainmakers','Jet Stream','Heat Wave','Cold Front','Sun Dogs','High Pressure']
+const teams = ['Soren','Michael','Nick','Brent','Rohit','Jack','Jordan','Patrick']
 const rosters = [
   // Rain ×2, snow ×2, temperature ×2, flex, bench
   [8,51,0,47,4,55,40,5],
@@ -256,7 +256,7 @@ function cityCenter(art,draw) {
     ${claims.length?action('process','Process demo claims','class="process"'):''}`
   }
   function content(){
-    if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from Storm Chasers for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
+    if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from ${teams[0]} for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
       ${futureRoster.map((i,j)=>action('drop',`${labels()[j]} · ${name(i)} <span>Drop</span>`,`class="drop" data-id="${i}"`)).join('')}`
     if(profile!==null) return card(profile)
     return `<div class="subnav">${['Leaders','Available','Waivers'].map(t=>action('tab',t+(t==='Waivers'&&claims.length?' ('+claims.length+')':''),`data-tab="${t}" aria-pressed="${tab===t}"`)).join('')}</div>
