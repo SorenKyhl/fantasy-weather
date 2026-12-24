@@ -1,0 +1,84 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createScorer, loadHistory, mondayOf, weekInfo, METHODS, POSITIONS} from '../public/scoring/index.js'
+
+const history = await loadHistory()
+
+test('weeks snap to Monday and carry ISO week and winter season', () => {
+  assert.equal(mondayOf('2021-02-18'), '2021-02-15')
+  assert.deepEqual(weekInfo('2021-01-04'), {isoWeek: 1, month: 1, year: 2021, season: 2021})
+  assert.equal(weekInfo('2020-12-28').isoWeek, 53)
+  assert.equal(weekInfo('2020-11-02').season, 2021)
+})
+
+test('rare snow outscores routine snow, and records hit the cap under the fitted tail', () => {
+  const s = createScorer(history)
+  const sa = s.score('San Antonio', 'snow', '2021-02-15')
+  const buf = s.score('Buffalo', 'snow', '2024-01-01')
+  assert.equal(sa.observed, 5)
+  assert.ok(sa.points > 5 && buf.points < 2)
+  const fit = createScorer(history, {methods: {snow: 'rarityFit'}})
+  assert.equal(fit.score('Buffalo', 'snow', '2022-11-14').points, 8)
+})
+
+test('dry weeks score zero by default and a scaled penalty when toggled', () => {
+  const week = '2023-02-06'
+  const dry = createScorer(history).score('Denver', 'snow', week)
+  assert.equal(dry.observed, 0)
+  assert.equal(dry.points, 0)
+  const pen = createScorer(history, {dryWeeks: 'penalty', dryPenalty: 2}).score('Denver', 'snow', week)
+  assert.ok(pen.points < 0 && pen.points >= -2)
+})
+
+test('missing reports are never scored as zero', () => {
+  const s = createScorer(history)
+  const r = s.score('Miami', 'snow', '2021-01-04')
+  assert.equal(r.points, null)
+  assert.match(r.reason, /history/)
+  assert.equal(s.score('Jackson', 'wind', '2021-01-04').points, null)
+})
+
+test('snow slots: single by default, split by belt when toggled', () => {
+  const single = createScorer(history)
+  assert.ok(single.positions.some(p => p.key === 'snow'))
+  assert.ok(!single.eligible('Buffalo', 'snowBelt').ok)
+  const split = createScorer(history, {snowSlots: 'split'})
+  assert.ok(split.eligible('Buffalo', 'snowBelt').ok)
+  assert.ok(!split.eligible('Buffalo', 'sunBelt').ok)
+  assert.ok(split.eligible('Atlanta', 'sunBelt').ok)
+  assert.ok(!split.eligible('Atlanta', 'snow').ok)
+})
+
+test('snow eligibility toggle', () => {
+  assert.ok(!createScorer(history).eligible('Charleston', 'snow').ok)
+  assert.ok(createScorer(history, {snowEligibility: 'all'}).eligible('Charleston', 'snow').ok)
+})
+
+test('every method listed on every position produces a finite score', () => {
+  for (const [key, p] of Object.entries(POSITIONS)) {
+    for (const m of p.methods) {
+      assert.ok(METHODS[m], `${m} exists`)
+      const s = createScorer(history, {snowSlots: key === 'snow' ? 'single' : 'split', methods: {[key]: m}})
+      const city = key === 'sunBelt' ? 'Atlanta' : 'Chicago'
+      const r = s.score(city, key, '2019-01-28')
+      assert.ok(r.points === null || Number.isFinite(r.points), `${key}/${m}: ${JSON.stringify(r)}`)
+    }
+  }
+})
+
+test('unknown or mismatched methods are rejected', () => {
+  assert.throws(() => createScorer(history, {methods: {heat: 'tierRate'}}), /isn't available/)
+  assert.throws(() => createScorer(history, {methods: {snow: 'nope'}}))
+})
+
+test('temperature scores distance from normal in either direction', () => {
+  const s = createScorer(history)
+  const cold = s.score('Chicago', 'temperature', '2019-01-28')
+  assert.ok(cold.signed < -10 && cold.points > 1)
+})
+
+test('lineup totals ignore unscored slots', () => {
+  const s = createScorer(history)
+  const r = s.scoreLineup([{city: 'Buffalo', position: 'snow'}, {city: 'Miami', position: 'snow'}, {city: 'Seattle', position: 'rain'}], '2024-01-01')
+  assert.equal(r.total, Math.round((r.items[0].points + r.items[2].points) * 100) / 100)
+})

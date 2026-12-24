@@ -5,7 +5,7 @@ frozen-baseline backtest of scoring methods, and a survey of other positions.
 
 | File | What it is |
 | --- | --- |
-| [`data/stations.csv`](../data/stations.csv) | 59 cities, one NWS climate station each (mostly the main airport) |
+| [`data/stations.csv`](../data/stations.csv) | 62 cities, one NWS climate station each (mostly the main airport; Jackson, WY uses the in-town cooperative station because the airport has no snowfall record) |
 | `data/processed/daily.csv.gz` | One row per station-day since 1995, US units, quality-flagged values removed |
 | `data/processed/weekly.csv.gz` | One row per station-week (Mon-Sun) with totals, extremes and valid-day counts |
 | `data/processed/baselines.csv` | Frozen per-station, per-ISO-week baselines for snow, precip, temperature and gust. This is the table the app needs to score a week. |
@@ -63,7 +63,7 @@ GHCN-Daily for all baselines.
 
 **No.** Weekly snowfall is zero-inflated and heavily right-skewed:
 
-- Across 50 snow-reporting cities, the median city has no snow in 55% of Nov-Mar
+- Across 52 snow-reporting cities, the median city has no snow in 55% of Nov-Mar
   weeks.
 - A normal distribution puts 0.13% of weeks beyond +3 SD. Weekly snowfall puts a median
   of 2.1% there.
@@ -81,7 +81,7 @@ What does work:
 | Weekly snowfall | No, zero-inflated and skewed | **Hurdle score:** zero snow scores 0; a nonzero week scores by how rare it is |
 | Season snowfall total | Roughly, for snowy cities | z-score is fine for a season-long prop or tiebreak |
 | Weekly precipitation | No, skewed | Hurdle or percentile |
-| Weekly temperature anomaly | **Yes** (41 of 59 cities pass Shapiro-Wilk; Q-Q plot is straight) | z-score is fine |
+| Weekly temperature anomaly | **Yes** (43 of 62 cities pass Shapiro-Wilk; Q-Q plot is straight) | z-score is fine |
 | Weekly peak gust | Moderately skewed | Percentile, or z with a cap |
 
 ![Q-Q plots](figures/qq_compare.png)
@@ -92,7 +92,7 @@ The backtest freezes baselines from 2006-07 to 2017-18 and scores 2018-19 to 202
 Each city's baseline is its own weeks within ±2 weeks of the same time of year. Full
 tables are in [scoring.md](scoring.md).
 
-**Snowfall, 45 cities with at least 5 snowy calibration weeks:**
+**Snowfall, 47 cities with at least 5 snowy calibration weeks:**
 
 | Method | Points in a snowy week: Buffalo / Denver / Atlanta / San Antonio | Verdict |
 | --- | --- | --- |
@@ -158,7 +158,11 @@ Data or Iowa Environmental Mesonet ASOS archives):
   Wind or Wet days)
 - **Shoulder months:** Rainfall, Temperature, Wind, and two Flex slots
 
-## 5. Decisions to make next
+## 5. Scoring module
+
+Every option below is implemented as a toggle in [`public/scoring/`](../public/scoring/README.md), the JS module the app uses. `node public/scoring/backtest.js` reproduces these comparisons for any toggle combination.
+
+## 6. Decisions to make next
 
 1. **Snow scoring:** rarity hurdle (recommended), or percentile if we want simpler
    math on a 0-10 scale?
@@ -167,9 +171,9 @@ Data or Iowa Environmental Mesonet ASOS archives):
 3. **Dry weeks:** with hurdle scoring a dry week scores 0, not negative. Keep that
    (recommended, because negative scores from a z-score were the main source of
    unfairness)?
-4. **Pool:** 14 cities have too little snow, or no snow record, to calibrate (Honolulu,
-   Houston, Jacksonville, Las Vegas, Los Angeles, Miami, Mobile, New Orleans, Phoenix,
-   Sacramento, San Diego, San Francisco, Tampa, Tucson). Make them ineligible for
+4. **Pool:** 15 cities have too little snow, or no snow record, to calibrate (Charleston,
+   Honolulu, Houston, Jacksonville, Las Vegas, Los Angeles, Miami, Mobile, New Orleans,
+   Phoenix, Sacramento, San Diego, San Francisco, Tampa, Tucson). Make them ineligible for
    Snowfall but keep them for the other positions?
 5. **Next data step:** pull the hourly airport archive for Muggy and Pressure drop, and
    add a backup station per city for missing reports.
