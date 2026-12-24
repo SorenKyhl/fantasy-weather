@@ -96,3 +96,7 @@ Score weather measurements only. Leave out bonuses for named disasters, damage, 
 - Should a dry week be worth zero, or should below-average precipitation cost points?
 - Should snowfall be a winter-only position, and what would replace it in summer?
 - Would managers prefer stable scoring rates all season or a calendar of monthly rates published before the draft?
+
+## Historical data
+
+Station history, scoring backtests and position ideas are in [`analysis/`](analysis/README.md).

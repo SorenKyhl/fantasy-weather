@@ -1,0 +1,60 @@
+station_id,city,state,region,station_name
+USW00014733,Buffalo,NY,Great Lakes,Buffalo Niagara Intl AP
+USW00014771,Syracuse,NY,Great Lakes,Syracuse Hancock Intl AP
+USW00014768,Rochester,NY,Great Lakes,Rochester Greater Intl AP
+USW00014860,Erie,PA,Great Lakes,Erie Intl AP
+USW00014820,Cleveland,OH,Great Lakes,Cleveland Hopkins Intl AP
+USW00094847,Detroit,MI,Great Lakes,Detroit Metro AP
+USW00094846,Chicago,IL,Midwest,Chicago O'Hare Intl AP
+USW00014839,Milwaukee,WI,Midwest,Milwaukee Mitchell AP
+USW00014922,Minneapolis,MN,Upper Midwest,Minneapolis-St Paul Intl AP
+USW00014913,Duluth,MN,Upper Midwest,Duluth Intl AP
+USW00014944,Sioux Falls,SD,Upper Midwest,Sioux Falls AP
+USW00014942,Omaha,NE,Plains,Omaha Eppley Airfield
+USW00003947,Kansas City,MO,Plains,Kansas City Intl AP
+USW00013994,St. Louis,MO,Midwest,St Louis Lambert Intl AP
+USW00093819,Indianapolis,IN,Midwest,Indianapolis Intl AP
+USW00014821,Columbus,OH,Midwest,Columbus John Glenn Intl AP
+USW00094823,Pittsburgh,PA,Northeast,Pittsburgh Intl AP
+USW00014739,Boston,MA,Northeast,Boston Logan Intl AP
+USW00094728,New York,NY,Northeast,Central Park
+USW00013739,Philadelphia,PA,Northeast,Philadelphia Intl AP
+USW00013743,Washington,DC,Mid-Atlantic,Reagan National AP
+USW00014742,Burlington,VT,Northeast,Burlington Intl AP
+USW00014607,Caribou,ME,Northeast,Caribou WFO
+USW00013722,Raleigh,NC,Southeast,Raleigh-Durham Intl AP
+USW00013881,Charlotte,NC,Southeast,Charlotte Douglas Intl AP
+USW00013874,Atlanta,GA,Southeast,Atlanta Hartsfield-Jackson Intl AP
+USW00013897,Nashville,TN,Southeast,Nashville Intl AP
+USW00013893,Memphis,TN,Southeast,Memphis Intl AP
+USW00013889,Jacksonville,FL,Gulf & Florida,Jacksonville Intl AP
+USW00012842,Tampa,FL,Gulf & Florida,Tampa Intl AP
+USW00012839,Miami,FL,Gulf & Florida,Miami Intl AP
+USW00013894,Mobile,AL,Gulf & Florida,Mobile Regional AP
+USW00012916,New Orleans,LA,Gulf & Florida,New Orleans Intl AP
+USW00012960,Houston,TX,South Central,Houston Intercontinental AP
+USW00013958,Austin,TX,South Central,Austin Camp Mabry
+USW00012921,San Antonio,TX,South Central,San Antonio Intl AP
+USW00003927,Dallas,TX,South Central,Dallas-Fort Worth Intl AP
+USW00013967,Oklahoma City,OK,South Central,Will Rogers World AP
+USW00023044,El Paso,TX,Southwest,El Paso Intl AP
+USW00023050,Albuquerque,NM,Southwest,Albuquerque Intl AP
+USW00023160,Tucson,AZ,Southwest,Tucson Intl AP
+USW00023183,Phoenix,AZ,Southwest,Phoenix Sky Harbor AP
+USW00023169,Las Vegas,NV,Southwest,Las Vegas Harry Reid Intl AP
+USW00003017,Denver,CO,Mountain West,Denver Intl AP
+USW00024127,Salt Lake City,UT,Mountain West,Salt Lake City Intl AP
+USW00024033,Billings,MT,Mountain West,Billings Logan Intl AP
+USW00024131,Boise,ID,Mountain West,Boise Air Terminal
+USW00023185,Reno,NV,Mountain West,Reno-Tahoe Intl AP
+USW00024157,Spokane,WA,Pacific Northwest,Spokane Intl AP
+USW00024233,Seattle,WA,Pacific Northwest,Seattle-Tacoma Intl AP
+USW00024229,Portland,OR,Pacific Northwest,Portland Intl AP
+USW00023232,Sacramento,CA,California,Sacramento Executive AP
+USW00023234,San Francisco,CA,California,San Francisco Intl AP
+USW00023174,Los Angeles,CA,California,Los Angeles Intl AP
+USW00023188,San Diego,CA,California,San Diego Intl AP
+USW00026451,Anchorage,AK,Alaska & Hawaii,Anchorage Ted Stevens Intl AP
+USW00026411,Fairbanks,AK,Alaska & Hawaii,Fairbanks Intl AP
+USW00025309,Juneau,AK,Alaska & Hawaii,Juneau Intl AP
+USW00022521,Honolulu,HI,Alaska & Hawaii,Honolulu Intl AP
