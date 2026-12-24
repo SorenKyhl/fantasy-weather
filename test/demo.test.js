@@ -26,12 +26,12 @@ test('demo records cover completed weeks and totals exclude reserves',()=>{
 })
 
 test('city logs agree with matchup points and projections at each position',async()=>{
-  const {playerStats}=await import('../public/demo.js')
+  const {cityStats}=await import('../public/demo.js')
   for(let id=0;id<8;id++) {
     for(const p of lineup(id,4)){
-      const log=playerStats(p.index,p.pos)
+      const log=cityStats(p.index,p.pos)
       assert.equal(log.proj,p.projected)
-      assert.equal(playerStats(p.index,p.pos,4).points,p.score)
+      assert.equal(cityStats(p.index,p.pos,4).points,p.score)
       assert.equal(log.points,log.weeks.slice(0,4).reduce((sum,w)=>sum+w.score,0))
     }
   }

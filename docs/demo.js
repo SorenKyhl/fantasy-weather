@@ -61,20 +61,20 @@ export function standings() {
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
 }
 
-export function showDemo(main,{art,icon,colors},initial='Matchups') {
+export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].includes(location.hash)?'Cities':'Matchups') {
   let week=current, focus=0, page=initial
-  const players=playerCenter(art,draw)
+  const cities=cityCenter(art,draw)
   let table=standings()
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
   }
   const badge=id=>`<span class="avatar" style="--c:${colors[id]}">${icon([0,1,2,3,2,1,0,3][id])}</span>`
-  const nav=()=>`<div class="tabs league-tabs">${['Matchups','Players','Standings','Scoring'].map(t=>`<button data-page="${t}" class="${t===page?'selected':''}">${t}</button>`).join('')}<button data-focus="0">Mine</button></div>`
+  const nav=()=>`<div class="tabs league-tabs">${['Matchups','Cities','Standings','Scoring'].map(t=>`<button data-page="${t}" class="${t===page?'selected':''}">${t}</button>`).join('')}<button data-focus="0">Mine</button></div>`
   function draw() {
     if(page==='Scoring'){main.innerHTML=nav()+settingsPanel();return}
-    if(page==='Players'){
-      main.innerHTML=nav()+players.html()
+    if(page==='Cities'){
+      main.innerHTML=nav()+cities.html()
       return
     }
     const schedule=games(week)
@@ -95,14 +95,14 @@ export function showDemo(main,{art,icon,colors},initial='Matchups') {
     }
     function slot(pos) {
       const [left,right]=sides.map(s=>s[pos])
-      function player(p) {
-        return `<button class="player" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${future&&!p.reason?'Scheduled':p.reading}</small></div></button>`
+      function cityEntry(p) {
+        return `<button class="matchup-city" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${future&&!p.reason?'Scheduled':p.reading}</small></div></button>`
       }
       function stat(p) {
         return `<div class="stat">${future?'—':format(p.score)}<small>${format(p.projected)}</small></div>`
       }
       const [label,color]=badgeFor(labels()[pos])
-      return `<div class="duel">${player(left)}${stat(left)}<em style="--c:${colors[color]}">${label}</em>${stat(right)}${player(right)}</div>`
+      return `<div class="duel">${cityEntry(left)}${stat(left)}<em style="--c:${colors[color]}">${label}</em>${stat(right)}${cityEntry(right)}</div>`
     }
     const board=`<section class="board" style="--left:${colors[a]};--right:${colors[b]}">
       <div class="scoreboard">
@@ -130,43 +130,43 @@ export function showDemo(main,{art,icon,colors},initial='Matchups') {
     const button=e.target.closest('button')
     if (!button) return
     const data=button.dataset
-    if(data.reset){configure('reset');players.resetPosition();table=standings();draw();return}
+    if(data.reset){configure('reset');cities.resetPosition();table=standings();draw();return}
     if(data.profile!==undefined){
-      players.open(+data.profile,+data.pos,page)
-      page='Players'
+      cities.open(+data.profile,+data.pos,page)
+      page='Cities'
     } else if(data.action){
-      page=players.act(data)
+      page=cities.act(data)
     } else if (data.focus!==undefined) {focus=Number(data.focus);page='Matchups'}
-    if (data.page==='Players') players.browse()
+    if (data.page==='Cities') cities.browse()
     if (data.page) page=data.page
     if (data.week) week+=Number(data.week)
     draw()
   }
   main.oninput=e=>{
-    if(e.target.type==='search') players.filter(e.target.value,main)
+    if(e.target.type==='search') cities.filter(e.target.value,main)
   }
   main.onchange=e=>{
     if(e.target.type==="search") return
     if(page==='Scoring'){
       configure(e.target.name,e.target.value)
       table=standings()
-      players.resetPosition()
-    } else if(page==='Players') players.select(e.target)
+      cities.resetPosition()
+    } else if(page==='Cities') cities.select(e.target)
     else week=Number(e.target.value)
     draw()
   }
   draw()
 }
 
-export function playerStats(index,pos,period=0) {
+export function cityStats(index,pos,period=0) {
   const weeks=Array.from({length:7},(_,i)=>performanceFor(index,i+1,pos))
   const played=weeks.slice(0,current).filter(w=>w.score!=null)
   const points=period?weeks[period-1].score:played.length?played.reduce((sum,w)=>sum+w.score,0):null
   return {index,weeks,points,avg:points==null?null:Math.round(points/(period?1:played.length)),proj:weeks[(period||current)-1].projected}
 }
 
-function playerCenter(art,draw) {
-  let pos=0, period=0, tab='Available', profile=null, back='Players', query='', transaction=null
+function cityCenter(art,draw) {
+  let pos=0, period=0, tab='Available', profile=null, back='Cities', query='', transaction=null
   let priority=3, message=''
   const claims=[], dropped=new Set()
   const owner=i=>futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
@@ -185,7 +185,7 @@ function playerCenter(art,draw) {
     return `<div class="pills"><select aria-label="Position" name="position">${options().map((key,i)=>`<option value="${i}" ${pos===i?'selected':''}>${categories().find(c=>c.key===key).label}</option>`).join('')}</select><small>${p.describe}</small></div>`
   }
   function ranked(){
-    return catalog.map((_,i)=>playerStats(i,pos,period)).sort((a,b)=>(b.points??-Infinity)-(a.points??-Infinity)||a.index-b.index)
+    return catalog.map((_,i)=>cityStats(i,pos,period)).sort((a,b)=>(b.points??-Infinity)-(a.points??-Infinity)||a.index-b.index)
   }
   function rows(){
     return ranked().map((s,j)=>{
@@ -196,8 +196,8 @@ function playerCenter(art,draw) {
     }).join('')||'<p>No matching cities.</p>'
   }
   function card(i){
-    const stats=playerStats(i,pos)
-    const rank=catalog.filter((_,k)=>playerStats(k,pos).points>stats.points).length+1
+    const stats=cityStats(i,pos)
+    const rank=catalog.filter((_,k)=>cityStats(k,pos).points>stats.points).length+1
     const peak=Math.max(1,...stats.weeks.flatMap((w,j)=>[j<current?Math.abs(w.score):0,Math.abs(w.projected)]))
     return `${action('back','‹ '+back,'class="back"')}
     <div class="bio">${art(catalog[i].art)}<div><h2>${name(i)}, ${catalog[i].state}</h2><small>${catalog[i].region} · ${status(i)}</small></div>${offer(i)}</div>
@@ -272,7 +272,7 @@ function playerCenter(art,draw) {
           message='Week 5 additions: '+won.join(', ')+'. Claims using the same drop were cleared.'
         }
       }
-      return 'Players'
+      return 'Cities'
     }
   }
 }

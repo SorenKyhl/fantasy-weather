@@ -1,6 +1,6 @@
 # Fantasy Weather
 
-[Play the public demo](https://sorenkyhl.github.io/fantasy-weather/) · [Browse players](https://sorenkyhl.github.io/fantasy-weather/#players)
+[Play the public demo](https://sorenkyhl.github.io/fantasy-weather/) · [Browse cities](https://sorenkyhl.github.io/fantasy-weather/#cities)
 
 GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the demo and commit the rebuilt docs directory. The shared draft requires the Node server below.
 
@@ -14,7 +14,7 @@ Each team drafts eight distinct cities. Start two for rain, two for snow, two fo
 
 The home page opens Summit League, an eight-team demo with prefilled rosters. Browse seven weeks of matchups, select another pairing, or open the standings. Weeks 1–4 replay NOAA GHCN-Daily observations from January 3–30, 2022. Weeks 5–7 show projections based on the mean available scores from 52, 104 and 156 weeks earlier. These are illustrative estimates. The standings exclude unscored slots. City logs use the Monday start date.
 
-Choose **Scoring** to change the method per position, dry-week behavior, snow eligibility or split snow slots. Summit League settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Players position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
+Choose **Scoring** to change the method per position, dry-week behavior, snow eligibility or split snow slots. Summit League settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Cities position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
 
 To draft your own team, choose **Create league** and **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
 

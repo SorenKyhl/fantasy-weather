@@ -138,7 +138,7 @@ async function draftClick(e){
   }
 }
 
-if (!location.hash || location.hash==='#demo') {
+if (['','#demo','#cities','#players'].includes(location.hash)) {
   $('#rooms').innerHTML='<option value="demo">Summit League · Demo</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
   const {showDemo}=await import('./demo.js')
   showDemo(main,{art,icon,colors})

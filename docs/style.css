@@ -77,7 +77,7 @@ article{padding:11px}
 }
 
 /* Weekly league view */
-.week,.duo,.club,.odds,.label,.player,.game span,.rank button{display:flex;align-items:center}
+.week,.duo,.club,.odds,.label,.matchup-city,.game span,.rank button{display:flex;align-items:center}
 .week{gap:6px}
 .week button{background:var(--card);color:white;font-size:23px;padding:5px 14px}
 .week select{background:var(--card);font-weight:650}
@@ -89,12 +89,12 @@ article{padding:11px}
 .duo,.odds,.label{justify-content:space-between}
 .duo{position:relative}
 .duo>small{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
-.club,.player{gap:12px}
+.club,.matchup-city{gap:12px}
 .club{font-size:18px}
-.club:last-child,.player:last-child{flex-direction:row-reverse;text-align:right}
+.club:last-child,.matchup-city:last-child{flex-direction:row-reverse;text-align:right}
 .club .avatar{width:54px;height:54px;border:1px solid var(--c)}
 .club svg{width:29px;height:29px}
-.club small,.points small,.stat small,.player div>small{display:block;letter-spacing:0;font-weight:500;margin-top:4px;font-size:13px}
+.club small,.points small,.stat small,.matchup-city div>small{display:block;letter-spacing:0;font-weight:500;margin-top:4px;font-size:13px}
 .totals{margin:16px 0 22px}
 .points{font-size:48px;line-height:1.08;font-weight:800;letter-spacing:-2px}
 .points:last-child{text-align:right}
@@ -107,8 +107,8 @@ article{padding:11px}
 .label small{letter-spacing:0;font-size:12px}
 .label span,.stat small{color:#8dacf0}
 .duel{display:grid;grid-template-columns:1fr 48px 54px 48px 1fr;align-items:center;gap:18px;padding:19px 24px;border-bottom:1px solid var(--line)}
-.player .art{width:55px;flex-shrink:0}
-.player b small{font-size:10px}
+.matchup-city .art{width:55px;flex-shrink:0}
+.matchup-city b small{font-size:10px}
 .stat{font-size:18px;font-weight:750;text-align:right}
 .stat:nth-child(4){text-align:left}
 .game,.rank button{width:100%;border-radius:0;color:inherit;background:none;border-bottom:1px solid var(--line);padding:14px 20px;font-weight:600}
@@ -122,7 +122,7 @@ article{padding:11px}
 .demo-note{margin:0 0 35px;font-size:13px}
 @media(max-width:1050px){
 .duel{gap:10px;padding-inline:14px}
-.player .art{width:40px}
+.matchup-city .art{width:40px}
 .club{font-size:15px}
 }
 @media(max-width:680px){
@@ -133,10 +133,10 @@ article{padding:11px}
 .club svg{width:22px;height:22px}
 .duo:first-child>small{top:14px}
 .points{font-size:36px}
-.points small,.club small,.player div>small,.stat small{font-size:11px}
-.player .art{display:none}
-.player b{font-size:12px;overflow-wrap:anywhere}
-.player b small{display:none}
+.points small,.club small,.matchup-city div>small,.stat small{font-size:11px}
+.matchup-city .art{display:none}
+.matchup-city b{font-size:12px;overflow-wrap:anywhere}
+.matchup-city b small{display:none}
 .duel{grid-template-columns:1fr 32px 39px 32px 1fr;gap:6px;padding:15px 10px}
 .duel em{width:39px;font-size:10px}
 .stat{font-size:14px}
@@ -146,10 +146,10 @@ article{padding:11px}
 .rank button{padding:12px 10px;gap:6px;font-size:13px}
 }
 
-/* Player directory and city cards */
-button.player,.pool .city-link{color:inherit;background:none;text-align:left;padding:0;min-width:0}
-button.player:last-child{text-align:right}
-button.player:hover,.pool .city-link:hover{color:var(--mint)}
+/* City directory and city cards */
+button.matchup-city,.pool .city-link{color:inherit;background:none;text-align:left;padding:0;min-width:0}
+button.matchup-city:last-child{text-align:right}
+button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 .pool{max-width:810px;margin:auto;font-variant-numeric:tabular-nums}
 .pool button{font-size:13px;padding:8px 12px}
 .pool small{letter-spacing:0;font-weight:550;font-size:12px}
@@ -204,7 +204,7 @@ button.player:hover,.pool .city-link:hover{color:var(--mint)}
 .settings p{margin:8px 0 16px}
 .pills select{max-width:53%}
 .league-tabs{flex-wrap:wrap}
-.player small,.log{overflow-wrap:anywhere}
+.matchup-city small,.log{overflow-wrap:anywhere}
 @media(max-width:570px){
   .league-tabs{gap:9px}
   .league-tabs button{font-size:11px}

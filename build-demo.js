@@ -12,7 +12,7 @@ writeFileSync('docs/index.html',html+`</nav></header><main>Loading NOAA weather 
 ${helpers}
 try {
   const {showDemo}=await import('./demo.js')
-  showDemo(main,{art,icon,colors},location.hash==='#players'?'Players':'Matchups')
+  showDemo(main,{art,icon,colors})
 } catch(error) {
   main.textContent='Could not load the replay. '+error.message
 }
