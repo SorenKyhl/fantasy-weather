@@ -1,6 +1,6 @@
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
-import {replay,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
+import {replay,explain,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const teams = ['Soren','Michael','Nick','Brent','Rohit','Jack','Jordan','Patrick']
@@ -135,11 +135,11 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
       function cityEntry(p) {
         return `<button class="matchup-city" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${p.reading}</small></div></button>`
       }
-      function stat(p) {
-        return `<div class="stat">${future?'—':format(p.score)}<small>${format(p.projected)}</small></div>`
+      function stat(p,id) {
+        return `<button class="stat" data-math="${id}:${pos}" aria-label="How ${p.city.name} scored">${future?'—':format(p.score)}<small>${format(p.projected)}</small></button>`
       }
       const [label,color]=badgeFor(labels()[pos])
-      return `<div class="duel">${cityEntry(left)}${stat(left)}<em style="--c:${colors[color]}">${label}</em>${stat(right)}${cityEntry(right)}</div>`
+      return `<div class="duel">${cityEntry(left)}${stat(left,a)}<em style="--c:${colors[color]}">${label}</em>${stat(right,b)}${cityEntry(right)}</div>`
     }
     const board=`<section class="board" style="--left:${colors[a]};--right:${colors[b]}">
       <div class="scoreboard">
@@ -161,12 +161,31 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
       <button aria-label="Next week" data-week="1" ${week===7?'disabled':''}>›</button></div></div>
       ${nav()}
       <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week ${settled} <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${list}</div>
-      <p class="demo-note">${note}</p>`
+      <p class="demo-note">${note}</p><dialog class="math" aria-label="Score math"></dialog>`
+  }
+  // How one city's points came about. Weeks not played yet show the projection.
+  function mathCard(id,slot) {
+    const p=lineup(id,week)[slot]
+    const future=week>current, key=p.winner??p.key
+    const best=p.key==='flex'&&p.winner?`Best was ${{rain:'rain',temperature:'temperature'}[key]??'snow'}: `:''
+    const how=future?'Not played yet. Projection is the average of this week in the last 3 years.':best+explain(p.city.name,key,week)
+    const [label,color]=badgeFor(labels()[slot]??'Bench')
+    return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
+      <p>${how}</p><footer>${future?'Projected':'Points'}<b>${format(future?p.projected:p.score)}</b></footer></div>`
   }
   main.onclick=e=>{
+    // A tap on the dimmed backdrop lands on the dialog itself.
+    if (e.target.matches?.('dialog.math')) return e.target.close()
     const button=e.target.closest('button')
     if (!button) return
     const data=button.dataset
+    if(data.close) return button.closest('dialog').close()
+    if(data.math!==undefined){
+      const popup=main.querySelector('dialog.math')
+      popup.innerHTML=mathCard(...data.math.split(':').map(Number))
+      popup.showModal()
+      return
+    }
     if(data.reset){configure('reset');cities.resetPosition();table=standings();draw();return}
     if(data.profile!==undefined){
       cities.open(+data.profile,+data.pos,page)

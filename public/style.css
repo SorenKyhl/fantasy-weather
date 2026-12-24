@@ -139,7 +139,7 @@ article{padding:11px}
 .matchup-city b small{display:none}
 .duel{grid-template-columns:1fr 32px 39px 32px 1fr;gap:6px;padding:15px 10px}
 .duel em{width:39px;font-size:10px}
-.stat{font-size:14px}
+.duel .stat{font-size:14px}
 .label{padding:10px 12px}
 .league-tabs{gap:14px}
 .league-tabs button{font-size:13px}
@@ -218,7 +218,7 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
   .league-tabs{gap:9px}
   .league-tabs button{font-size:11px}
   .duel{grid-template-columns:minmax(0,1fr) 41px 39px 41px minmax(0,1fr);gap:4px}
-  .stat{font-size:12px}
+  .duel .stat{font-size:12px}
   .stat small{font-size:10px}
   .points{font-size:30px}
   .prow{grid-template-columns:17px 1fr 48px 46px 56px}
@@ -316,3 +316,15 @@ details .scroll{max-height:300px;margin-top:8px}
   .data-card{padding:14px 12px}
   .data-page th,.data-page td{padding:7px 6px}
 }
+
+/* Tap a city's points for the math */
+button.stat{background:none;border:0;border-radius:0;padding:0;color:inherit;font-family:inherit;font-size:18px}
+.stat small{display:block}
+dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:tabular-nums}
+.math header{display:flex;align-items:center;gap:12px;background:none;padding:8px 8px 8px 18px}
+.math h3{display:block;height:auto;padding:6px 0;border:0;margin-right:auto}
+.math h3 small{display:block;letter-spacing:0;margin-top:2px}
+.math header button{background:none;color:var(--muted)}
+.math p{margin:0;padding:16px 18px;border-top:1px solid var(--line);color:inherit;font-size:16px}
+.math footer{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid var(--line);font-weight:700}
+.math footer b{font-size:24px}
