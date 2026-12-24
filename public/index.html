@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fantasy Weather</title>
+<link rel="stylesheet" href="/style.css">
+<header><nav><strong><svg width="34" height="34" viewBox="0 0 32 32"><path fill="#52f1cb" d="M16 1H30L19 13H28L6 32L13 19H2Z"/></svg> Fantasy Weather</strong><select aria-label="My leagues" id="rooms"></select><button id="create">+ Create league</button></nav></header>
+<main>Loading league…</main>
+<dialog><form><h2>Create league</h2>
+<label>League name<input name="name" required maxlength="32" placeholder="Weekend Weather Club"></label>
+<label>Your team<input name="team" required maxlength="32" placeholder="Storm Chasers"></label>
+<label>Managers<select name="size"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label>
+<label>Mode<select name="mode"><option value="friends">Invite friends</option><option value="solo">Practice with bots</option></select></label>
+<p>Each team drafts four cities. Your seat is saved in this browser only.</p>
+<button type="button" id="cancel" class="secondary">Cancel</button> <button>Create league</button>
+</form></dialog>
+<div id="notice" role="status" popover="manual"></div>
+<script type="module" src="/app.js"></script>
+</html>

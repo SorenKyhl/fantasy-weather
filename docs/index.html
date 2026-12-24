@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fantasy Weather</title>
+<style>*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#54efcb;--line:#28374e;--muted:#9caec7;--card:#172338}
+body{margin:0;background:#0e1728;color:#f3f7ff;font:15px system-ui,sans-serif}
+header{background:#131f33;border-bottom:1px solid var(--line)}
+nav,main{width:min(1140px,93%);margin:auto}
+nav,strong,.title,.status,.strip,article,.slot,.tabs,.filters,h3{display:flex;align-items:center;gap:14px}
+nav{height:78px}
+strong{font-size:20px;letter-spacing:-.7px;gap:8px;margin-right:auto}
+button,input,select{font:inherit;font-size:14px;border:1px solid transparent;border-radius:10px;padding:11px 16px}
+button{background:var(--mint);color:#092838;cursor:pointer;font-weight:750}
+button:hover:not(:disabled){filter:brightness(1.14)}
+button:disabled{opacity:.45;cursor:default}
+input,select,.secondary{background:#101b2e;border-color:var(--line);color:inherit;min-width:0}
+select{cursor:pointer;max-width:220px}
+.title,h3{justify-content:space-between}
+.title{margin:34px 0 22px}
+small,.head{font-size:11px;font-weight:700;letter-spacing:1px;color:var(--muted)}
+h1{margin:5px 0 0;font-size:34px;letter-spacing:-1.3px}
+.status{flex-wrap:wrap;font-size:14px}
+.status b{color:var(--mint);background:#153635;padding:10px 15px;border-radius:22px}
+.status span,.city span,.slot span,p{color:var(--muted)}
+.strip{overflow:auto;gap:10px;padding-bottom:22px}
+article{flex:1;min-width:174px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:17px;gap:12px}
+article div,.city b{min-width:0;overflow-wrap:anywhere}
+article small{display:block;letter-spacing:0;font-size:12px;font-weight:500;margin-top:4px}
+.active{border-color:var(--mint);background:linear-gradient(115deg,#17433f,#17283a)}
+.active small,.selected{color:var(--mint)}
+.avatar,em{color:var(--c);background:color-mix(in srgb,var(--c) 15%,#101b2e);display:grid;place-items:center}
+.avatar{border-radius:50%;width:44px;height:44px;flex-shrink:0}
+.grid{display:grid;grid-template-columns:2fr 1fr;align-items:start;gap:22px;margin-bottom:60px}
+section,dialog{background:var(--card);border:1px solid var(--line);border-radius:17px;overflow:hidden}
+section section{border:0;border-radius:0}
+aside section+section{margin-top:18px}
+.tabs,.filters,.city,.head,h3,.slot{padding:0 22px}
+.tabs,h3,.slot,.city{border-bottom:1px solid var(--line)}
+.tabs{gap:28px}
+.tabs button{padding:20px 0;background:none;color:var(--muted);border-radius:0;font-size:15px}
+.tabs .selected{color:var(--mint);border-bottom:3px solid}
+.filters{margin:18px 0;gap:10px}
+.filters input{flex:1}
+.head,.city{display:grid;grid-template-columns:54px 1fr 24% 78px;align-items:center;gap:14px}
+.head{padding-block:10px;background:#132035}
+.head span:first-child{grid-column:span 2}
+.head span:last-child{text-align:center}
+.city,.slot{min-height:67px;font-size:14px}
+.city small{letter-spacing:.3px;margin-left:5px;font-size:12px}
+.city button{padding:7px;background:#183e43;color:var(--mint);border-radius:20px}
+.city button:hover:not(:disabled){background:var(--mint);color:#102031}
+.art{border-radius:8px;width:100%}
+h3{margin:0;height:63px;font-size:17px;letter-spacing:-.3px}
+em{font:800 11px system-ui;width:54px;height:28px;border-radius:7px;flex-shrink:0}
+.slot select{padding:6px;margin-left:auto;width:80px;font-size:12px}
+.slot{overflow-wrap:anywhere}
+p{line-height:1.55;font-size:14px;margin:16px 22px 20px}
+dialog,.join{padding:26px;width:min(430px,94%)}
+.join{margin:70px auto}
+dialog::backdrop{background:#030b19bc;backdrop-filter:blur(5px)}
+h2{margin-top:0}
+label{display:grid;gap:8px;margin:16px 0}
+label select{max-width:none}
+form p{margin-inline:0}
+#notice{inset:auto 0 20px;background:#e1fff9;color:#102031;border:0;padding:14px;border-radius:10px}
+@media(max-width:850px){
+.grid{grid-template-columns:1fr}
+.title{align-items:start;flex-direction:column;margin:22px 0 16px}
+nav{height:auto;padding:14px 0;flex-wrap:wrap;gap:10px}
+#rooms{order:3;max-width:100%;width:100%;padding:7px}
+strong{font-size:16px;gap:3px}
+nav button{padding:10px;font-size:12px}
+.tabs,.filters,.city,.head,h3,.slot{padding-inline:13px}
+.city,.head{grid-template-columns:40px 1fr 62px;gap:9px}
+.city span,.head span:nth-child(2){display:none}
+.city small{display:block;margin:2px 0}
+article{padding:11px}
+#rows{max-height:52vh;overflow:auto}
+.filters select{max-width:44%}
+}
+
+/* Weekly league view */
+.week,.duo,.club,.odds,.label,.player,.game span,.rank button{display:flex;align-items:center}
+.week{gap:6px}
+.week button{background:var(--card);color:white;font-size:23px;padding:5px 14px}
+.week select{background:var(--card);font-weight:650}
+.league-tabs{padding:0;margin:-10px 0 20px}
+.league-tabs button{padding-block:14px}
+.league-tabs button:last-child{margin-left:auto}
+.league-grid{font-variant-numeric:tabular-nums;margin-bottom:14px}
+.scoreboard{padding:26px 28px 22px;background:linear-gradient(110deg,color-mix(in srgb,var(--left) 12%,var(--card)),var(--card) 48%,color-mix(in srgb,var(--right) 13%,var(--card)))}
+.duo,.odds,.label{justify-content:space-between}
+.duo{position:relative}
+.duo>small{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+.club,.player{gap:12px}
+.club{font-size:18px}
+.club:last-child,.player:last-child{flex-direction:row-reverse;text-align:right}
+.club .avatar{width:54px;height:54px;border:1px solid var(--c)}
+.club svg{width:29px;height:29px}
+.club small,.points small,.stat small,.player div>small{display:block;letter-spacing:0;font-weight:500;margin-top:4px;font-size:13px}
+.totals{margin:16px 0 22px}
+.points{font-size:48px;line-height:1.08;font-weight:800;letter-spacing:-2px}
+.points:last-child{text-align:right}
+.points:first-child,.odds b:first-child{color:var(--left)}
+.points:last-child,.odds b:last-child{color:var(--right)}
+.points small{font-size:15px;color:#d5deee}
+.meter{background:var(--right);height:7px;border-radius:8px;overflow:hidden;margin-top:8px}
+.meter div{background:var(--left);border-right:3px solid var(--card);height:100%}
+.label{background:#111d31;padding:12px 24px;font-weight:700;font-size:14px}
+.label small{letter-spacing:0;font-size:12px}
+.label span,.stat small{color:#8dacf0}
+.duel{display:grid;grid-template-columns:1fr 48px 54px 48px 1fr;align-items:center;gap:18px;padding:19px 24px;border-bottom:1px solid var(--line)}
+.player .art{width:55px;flex-shrink:0}
+.player b small{font-size:10px}
+.stat{font-size:18px;font-weight:750;text-align:right}
+.stat:nth-child(4){text-align:left}
+.game,.rank button{width:100%;border-radius:0;color:inherit;background:none;border-bottom:1px solid var(--line);padding:14px 20px;font-weight:600}
+.game[aria-pressed=true],.rank button:hover,.game:hover{background:#203449;box-shadow:inset 3px 0 var(--mint)}
+.game span,.rank button{gap:12px}
+.game>span+span{margin-top:11px}
+.game b,.rank button span{margin-left:auto}
+.game .avatar,.rank .avatar{height:31px;width:31px;margin:0}
+.game svg,.rank svg{width:17px;height:17px}
+.rank button b{width:55px;text-align:right}
+.demo-note{margin:0 0 35px;font-size:13px}
+@media(max-width:1050px){
+.duel{gap:10px;padding-inline:14px}
+.player .art{width:40px}
+.club{font-size:15px}
+}
+@media(max-width:680px){
+.scoreboard{padding:18px 14px}
+.club{flex-direction:column!important;align-items:start;gap:6px;font-size:14px}
+.club:last-child{align-items:end}
+.club .avatar{width:39px;height:39px}
+.club svg{width:22px;height:22px}
+.duo:first-child>small{top:14px}
+.points{font-size:36px}
+.points small,.club small,.player div>small,.stat small{font-size:11px}
+.player .art{display:none}
+.player b{font-size:12px;overflow-wrap:anywhere}
+.player b small{display:none}
+.duel{grid-template-columns:1fr 32px 39px 32px 1fr;gap:6px;padding:15px 10px}
+.duel em{width:39px;font-size:10px}
+.stat{font-size:14px}
+.label{padding:10px 12px}
+.league-tabs{gap:14px}
+.league-tabs button{font-size:13px}
+.rank button{padding:12px 10px;gap:6px;font-size:13px}
+}
+
+/* Player directory and city cards */
+button.player,.pool .city-link{color:inherit;background:none;text-align:left;padding:0;min-width:0}
+button.player:last-child{text-align:right}
+button.player:hover,.pool .city-link:hover{color:var(--mint)}
+.pool{max-width:810px;margin:auto;font-variant-numeric:tabular-nums}
+.pool button{font-size:13px;padding:8px 12px}
+.pool small{letter-spacing:0;font-weight:550;font-size:12px}
+.subnav,.tools,.pills,.bio,.claim,.metrics,.city-link,.bars,.drop{display:flex;align-items:center;gap:12px}
+.subnav,.tools,.pills,.bio,.claim,.metrics,.bars{padding:14px 20px}
+.subnav,.prow,.claim,.log{border-bottom:1px solid var(--line)}
+.subnav button,.pool .back{background:none;color:var(--muted)}
+.subnav button[aria-pressed=true],.pool .back{color:var(--mint)}
+.subnav button[aria-pressed=true]{background:#183e43}
+.tools input{flex:1}
+.pills{padding-top:2px}
+.pills button{background:#263750;border-radius:20px;color:#c0cfe8;min-width:70px}
+.pills button[aria-pressed=true]{color:#092838;background:var(--mint)}
+.prow,.log{display:grid;grid-template-columns:32px 1fr 65px 75px 85px;align-items:center;padding:12px 20px;gap:8px;font-size:14px}
+.prow>*:nth-child(n+3),.log>*:last-child,.log b:nth-child(2){text-align:right}
+.prow span,.pool h3 span,.log span,.pool .drop span{color:#94b7ff}
+.pool .city-link{display:flex;gap:10px;padding:0;font-size:15px}
+.city-link .art,.bio .art{width:50px;flex-shrink:0}
+.city-link div>small:last-child,.claim small,.metrics b{display:block;margin-top:3px}
+.headings,.metrics{background:#111d31}
+.bio h2{margin:0 0 4px;font-size:21px}
+.bio button,.claim div{margin-right:0}
+.bio div,.claim div{flex:1}
+.metrics,.bars,.drop{justify-content:space-between}
+.metrics b{font-size:20px}
+.bars{color:var(--muted);font-size:12px;text-align:center}
+.bars>div>div{display:flex;height:90px;align-items:end;gap:3px;margin-bottom:6px}
+.bars i{background:var(--mint);width:12px;border-radius:3px 3px 0 0}
+.bars i+i{background:#8dacf0}
+.log{grid-template-columns:50px 1fr 45px 45px}
+.pool .drop{background:#213149;color:inherit;width:94%;margin:10px auto;padding:15px}
+.pool .process{margin:0 16px 14px}
+.pool [role=status]{color:var(--mint)}
+@media(max-width:570px){
+.league-tabs{gap:10px}
+.league-tabs button{font-size:12px}
+.subnav,.tools,.pills,.bio,.claim,.metrics,.bars,.log,.prow{padding-inline:10px;gap:6px}
+.pool button{font-size:12px;padding:8px}
+.pool small{font-size:10px}
+.prow{grid-template-columns:18px 1fr 32px 40px 56px;font-size:12px;gap:4px}
+.pool .city-link{font-size:12px;gap:5px}
+.city-link .art{width:30px}
+.pool .prow button:not(.city-link){padding:7px 5px;font-size:11px}
+.bio h2{font-size:16px}
+.log{font-size:12px}
+.tools input,.tools select{padding:9px}
+}
+@media(max-width:370px){.city-link .art{display:none}.league-tabs{gap:7px}.league-tabs button{font-size:11px}}
+</style>
+<header><nav><strong><svg width="34" height="34" viewBox="0 0 32 32"><path fill="#52f1cb" d="M16 1H30L19 13H28L6 32L13 19H2Z"/></svg> Fantasy Weather</strong></nav></header><main></main><script>const $ = s=>document.querySelector(s)
+const esc = s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const main=$('main'), dialog=$('dialog')
+let g, busy=false, tab='Cities', query='', region='', timer
+const colors=['#50edc6','#69afff','#ffae69','#c798ff','#fd80aa','#f5d66b','#87dbff','#b6eb70']
+const symbols=[
+'M14 1 3 14h7l-2 9 13-14h-8z',
+'M12 1v22M2 6l20 12M2 18 22 6M8 4l4 4 4-4M8 20l4-4 4 4',
+'M12 2C9 7 4 12 4 15a8 8 0 0016 0c0-3-5-8-8-13Z',
+'M2 8h12a3 3 0 10-3-3M2 12h17a3 3 0 11-3 3M3 16h6a3 3 0 11-3 3']
+function icon(i) {
+  return `<svg viewBox="0 0 24 24" width="23" height="23" fill="${i%2?'none':'currentColor'}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[i%4]}"/></svg>`
+}
+function art(type) {
+  const [sky,mid,base]=({sea:['#84dfff','#198cab','#105077'],peak:['#feb478','#8664a4','#363874'],forest:['#a3e5d6','#409c96','#134758'],snow:['#96cfff','#518aca','#253e74'],sun:['#ffd681','#de744a','#843f55']})[type]
+  return `<svg class="art" viewBox="0 0 64 42"><rect width="64" height="42" fill="${sky}"/><circle cx="45" cy="13" r="8" fill="#fff6ce"/><path fill="${mid}" d="M0 25 14 12 25 22 39 8 64 29V42H0Z"/>${
+  type==='sea'?'<path fill="#21acca" d="M0 19H64V42H0Z"/><path stroke="white" d="M35 22h19m-15 4h11m-7 4h12"/>':
+  type==='sun'?'<path fill="#c66039" d="M0 25H17V14H26V25H64V38H0Z"/>':
+  '<path fill="#f4ffff" d="M30 17 39 8 51 18 41 15 38 18 36 15Z"/>'}
+  <path fill="${base}" d="M0 22Q16 22 32 34L64 26V42H0Z"/>${type==='forest'||type==='snow'?'<path fill="#123451" d="M4 32 11 9 18 32M14 35 22 16 29 35M51 36 57 17 63 36"/>':''}</svg>`
+}
+const catalog = [
+  'Buffalo|NY|Lakes|snow','Denver|CO|Mountain|peak','Miami|FL|Coastal|sea','Portland|OR|Pacific|forest',
+  'Phoenix|AZ|Desert|sun','Chicago|IL|Lakes|sea','Boston|MA|Coastal|sea','Minneapolis|MN|Plains|snow',
+  'Seattle|WA|Pacific|forest','San Antonio|TX|Plains|sun','Salt Lake City|UT|Mountain|peak','Atlanta|GA|Inland|forest',
+  'New Orleans|LA|Coastal|sea','Fargo|ND|Plains|snow','Las Vegas|NV|Desert|sun','Pittsburgh|PA|Inland|forest',
+  'San Francisco|CA|Pacific|sea','Detroit|MI|Lakes|snow','Nashville|TN|Inland|forest','Boise|ID|Mountain|peak',
+  'Cleveland|OH|Lakes|snow','Albuquerque|NM|Desert|sun','New York|NY|Coastal|sea','Kansas City|MO|Plains|forest',
+  'Los Angeles|CA|Pacific|sea','Raleigh|NC|Inland|forest','Houston|TX|Coastal|sea','Billings|MT|Mountain|peak',
+  'Omaha|NE|Plains|snow','Spokane|WA|Inland|forest','Tampa|FL|Coastal|sea','El Paso|TX|Desert|sun',
+  'Milwaukee|WI|Lakes|snow','Philadelphia|PA|Inland|forest','Dallas|TX|Plains|sun','San Diego|CA|Pacific|sea',
+  'Burlington|VT|Inland|snow','Jackson|WY|Mountain|peak','Charleston|SC|Coastal|sea','St. Louis|MO|Inland|forest'
+].map(row => {
+  const [name,state,region,art] = row.split('|')
+  return {name,state,region,art}
+})
+
+const teams = ['Storm Chasers','Frost Giants','Rainmakers','Jet Stream','Heat Wave','Cold Front','Sun Dogs','High Pressure']
+const rosters = [
+  [8,0,4,5], [6,7,13,14], [12,10,9,15], [16,17,18,19],
+  [2,1,21,22], [3,20,23,24], [26,27,29,28], [25,32,31,30]
+]
+const current = 4
+const format = n => (n/10).toFixed(1)
+
+// Hold team zero fixed and rotate the other seven through the bracket.
+function games(week) {
+  const ring = [0,...Array.from({length:7},(_,i)=>1+(i+8-week)%7)]
+  return ring.slice(0,4).map((team,i)=>[team,ring[7-i]])
+}
+
+const positions=['Rain','Snow','Temp']
+const futureRoster=[...rosters[0]]
+function performanceFor(index,week,pos) {
+    if(pos===3) pos=0
+
+    const city=catalog[index]
+    const seed=(index+1)*137+week*53+pos*(index*41+week*19)
+    const projected=95+seed%139
+    const score=week>current?0:week===current?Math.round(projected*(0.38+(seed*17%50)/100)):65+(seed*31)%215
+    const reading=[(score/85).toFixed(2)+'″ rain',(score/14).toFixed(1)+'″ snow',
+      (index%2?'−':'+')+(score/10).toFixed(1)+'°F vs avg','Reserve'][pos]
+    return {index,pos,city,score,projected,reading:week>current?'Scheduled':reading}
+}
+
+function lineup(id,week) {
+  const roster=id===0 && week>current?futureRoster:rosters[id]
+  return roster.map((index,pos)=>performanceFor(index,week,pos))
+}
+
+function total(id,week,field='score') {
+  return lineup(id,week).slice(0,3).reduce((sum,p)=>sum+p[field],0)
+}
+
+function standings() {
+  const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0}))
+  for(let w=1;w<current;w++) for(const [a,b] of games(w)) {
+    for(const [i,j] of [[a,b],[b,a]]) {
+      const diff=total(i,w)-total(j,w)
+      table[i][diff>0?'w':diff<0?'l':'t']++
+      table[i].points+=total(i,w)
+    }
+  }
+  return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
+}
+
+function showDemo(main,{art,icon,colors},initial='Matchups') {
+  let week=current, focus=0, page=initial
+  const players=playerCenter(art,draw)
+  const table=standings()
+  const record=id=>{
+    const {w,l,t}=table.find(row=>row.id===id)
+    return w+'–'+l+(t?'–'+t:'')
+  }
+  const badge=id=>`<span class="avatar" style="--c:${colors[id]}">${icon([0,1,2,3,2,1,0,3][id])}</span>`
+  const nav=()=>`<div class="tabs league-tabs">${['Matchups','Players','Standings'].map(t=>`<button data-page="${t}" class="${t===page?'selected':''}">${t}</button>`).join('')}<button data-focus="0">My team</button></div>`
+  function draw() {
+    if(page==='Players'){
+      main.innerHTML=nav()+players.html()
+      return
+    }
+    const schedule=games(week)
+    const pair=schedule.find(game=>game.includes(focus))
+    const [a,b]=pair
+    const future=week>current, final=week<current
+    const score=i=>future?'—':format(total(i,week))
+    const proj=i=>format(total(i,week,'projected'))
+    const chance=final?Math.sign(total(a,week)-total(b,week))*50+50:
+      Math.round(100/(1+Math.exp((total(b,week,'projected')-total(a,week,'projected'))/120)))
+    const sides=pair.map(id=>lineup(id,week))
+    function summary(id) {
+      return `<div class="club">${badge(id)}<div><b>${teams[id]}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
+    }
+    function value(id) {
+      return `<div class="points">${score(id)}<small>${proj(id)} proj</small></div>`
+    }
+    function slot(pos) {
+      const [left,right]=sides.map(s=>s[pos])
+      function player(p) {
+        return `<button class="player" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${p.reading}</small></div></button>`
+      }
+      function stat(p) {
+        return `<div class="stat">${future?'—':format(p.score)}<small>${format(p.projected)}</small></div>`
+      }
+      return `<div class="duel">${player(left)}${stat(left)}<em style="--c:${colors[[1,3,2,0][pos]]}">${['RAIN','SNOW','TEMP','BN'][pos]}</em>${stat(right)}${player(right)}</div>`
+    }
+    const board=`<section class="board" style="--left:${colors[a]};--right:${colors[b]}">
+      <div class="scoreboard">
+        <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'● IN PLAY'}</small>${summary(b)}</div>
+        <div class="duo totals">${value(a)}<small>VS</small>${value(b)}</div>
+        <div class="odds"><b>${chance}%</b><small>${final?'RESULT':'WIN PROBABILITY'}</small><b>${100-chance}%</b></div>
+        <div class="meter"><div style="width:${chance}%"></div></div>
+      </div>
+      <div class="label">Starters <small>Points / <span>Projected</span></small></div>
+      ${[0,1,2].map(slot).join('')}
+      <div class="label">Bench <small>Excluded from totals</small></div>${slot(3)}
+    </section>`
+    const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
+      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${future?proj(i):score(i)}</b></span>`).join('')}</button>`).join('')}
+      <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
+    main.innerHTML=`<div class="title"><div><small>SUMMIT LEAGUE &nbsp; / &nbsp; DEMO</small><h1>${page}</h1></div>
+      <div class="week"><button aria-label="Previous week" data-week="-1" ${week===1?'disabled':''}>‹</button>
+      <select aria-label="Week">${Array.from({length:7},(_,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1}${i===3?' · Current':''}</option>`).join('')}</select>
+      <button aria-label="Next week" data-week="1" ${week===7?'disabled':''}>›</button></div></div>
+      ${nav()}
+      <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week 3 <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${list}</div>
+      <p class="demo-note">Demo league · All rosters, observations, scores and forecasts are simulated.</p>`
+  }
+  main.onclick=e=>{
+    const button=e.target.closest('button')
+    if (!button) return
+    const data=button.dataset
+    if(data.profile!==undefined){
+      players.open(+data.profile,+data.pos,page)
+      page='Players'
+    } else if(data.action){
+      page=players.act(data)
+    } else if (data.focus!==undefined) {focus=Number(data.focus);page='Matchups'}
+    if (data.page) page=data.page
+    if (data.week) week+=Number(data.week)
+    draw()
+  }
+  main.oninput=e=>{
+    if(e.target.type==='search') players.filter(e.target.value,main)
+  }
+  main.onchange=e=>{
+    if(e.target.type==="search") return
+    if(page==='Players') players.select(e.target)
+    else week=Number(e.target.value)
+    draw()
+  }
+  draw()
+}
+
+function playerStats(index,pos,period=0) {
+  const weeks=Array.from({length:7},(_,i)=>performanceFor(index,i+1,pos))
+  const played=weeks.slice(0,current)
+  const points=period?weeks[period-1].score:played.reduce((sum,w)=>sum+w.score,0)
+  return {index,weeks,points,avg:Math.round(points/(period?1:current)),proj:weeks[(period||current)-1].projected}
+}
+
+function playerCenter(art,draw) {
+  let pos=0, period=0, tab='Available', profile=null, back='Players', query='', transaction=null
+  let priority=3, message=''
+  const claims=[], dropped=new Set()
+  const owner=i=>futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
+  const waiver=i=>dropped.has(i)||[33,35,37,39].includes(i)
+  const status=i=>owner(i)>=0?teams[owner(i)]:waiver(i)?'Waivers':'Free agent'
+  const pending=i=>claims.some(c=>c.add===i)
+  const action=(name,label,attrs='')=>`<button data-action="${name}" ${attrs}>${label}</button>`
+  const name=i=>catalog[i].name
+  const profileLink=i=>`<button class="city-link" data-profile="${i}" data-pos="${pos}">${art(catalog[i].art)}<div>${name(i)} <small>${catalog[i].state}</small><small>${status(i)}</small></div></button>`
+  function offer(i) {
+    if(owner(i)>=0) return ''
+    return pending(i)?action('queue','Pending'):action('offer',waiver(i)?'Claim':'+ Add',`data-id="${i}"`)
+  }
+  const positionsBar=()=>`<div class="pills">${positions.map((label,i)=>action('position',label,`data-id="${i}" aria-pressed="${pos===i}"`)).join('')}</div>`
+  function ranked(){
+    return catalog.map((_,i)=>playerStats(i,pos,period)).sort((a,b)=>b.points-a.points||a.index-b.index)
+  }
+  function rows(){
+    return ranked().map((s,j)=>{
+      const i=s.index
+      if(tab!=='Leaders' && owner(i)>=0 || tab==='Waivers'&&!waiver(i)) return ''
+      if(!(name(i)+' '+catalog[i].state).toLowerCase().includes(query.toLowerCase())) return ''
+      return `<div class="prow"><small>${j+1}</small>${profileLink(i)}<b>${format(s.points)}</b><span>${format(s.proj)}</span><div>${offer(i)}</div></div>`
+    }).join('')||'<p>No matching cities.</p>'
+  }
+  function card(i){
+    const stats=playerStats(i,pos)
+    const rank=catalog.filter((_,k)=>playerStats(k,pos).points>stats.points).length+1
+    const peak=Math.max(...stats.weeks.flatMap(w=>[w.score,w.projected]))
+    return `${action('back','‹ '+back,'class="back"')}
+    <div class="bio">${art(catalog[i].art)}<div><h2>${name(i)}, ${catalog[i].state}</h2><small>${catalog[i].region} · ${status(i)}</small></div>${offer(i)}</div>
+    ${positionsBar()}
+    <div class="metrics">${[['Rank','#'+rank],['Season',format(stats.points)],['Avg',format(stats.avg)],['W4 proj',format(stats.proj)]].map(([label,n])=>`<div><small>${label}</small><b>${n}</b></div>`).join('')}</div>
+    <h3>Weekly points <small>Actual · <span>Projected</span></small></h3>
+    <div class="bars">${stats.weeks.map((w,j)=>`<div><div><i style="height:${85*w.score/peak}px"></i><i style="height:${85*w.projected/peak}px"></i></div>W${j+1}</div>`).join('')}</div>
+    <h3>Game log <small>${positions[pos]} · Week 4 in play</small></h3>
+    <div class="log"><small>Week</small><small>Observation</small><small>Pts</small><small>Proj</small></div>
+    ${stats.weeks.map((w,j)=>`<div class="log"><b>${j+1}</b>${w.reading}<b>${j<current?format(w.score):'—'}</b><span>${format(w.projected)}</span></div>`).join('')}`
+  }
+  function wire(){
+    return `<h3>My claims · ${claims.length}<small>Priority ${priority} of 8</small></h3>
+    ${claims.map(({add,drop},j)=>`<div class="claim"><b>${j+1}</b><div>+ ${name(add)}<small>Drop ${name(drop)}</small></div>${j?action('up','↑',`data-id="${j}" aria-label="Move claim up"`):''}${action('cancel','Cancel',`data-id="${j}"`)}</div>`).join('')}
+    <p>Wednesday · 3 AM ET · Rolling priority. Simulate processing now without competing claims. Moves apply from Week 5.</p>
+    ${claims.length?action('process','Process demo claims','class="process"'):''}`
+  }
+  function content(){
+    if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from Storm Chasers for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
+      ${futureRoster.map((i,j)=>action('drop',`${positions[j]||'Bench'} · ${name(i)} <span>Drop</span>`,`class="drop" data-id="${i}"`)).join('')}`
+    if(profile!==null) return card(profile)
+    return `<div class="subnav">${['Available','Waivers','Leaders'].map(t=>action('tab',t+(t==='Waivers'&&claims.length?' ('+claims.length+')':''),`data-tab="${t}" aria-pressed="${tab===t}"`)).join('')}</div>
+    ${tab==='Waivers'?wire():''}
+    <div class="tools"><input type="search" aria-label="Search cities" placeholder="Search cities" value="${query.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}">
+    <select aria-label="Scoring period">${['Season','Week 1','Week 2','Week 3','Week 4'].map((t,i)=>`<option value="${i}" ${i===period?'selected':''}>${t}</option>`).join('')}</select></div>
+    ${positionsBar()}
+    <div class="prow headings"><small>#</small><small>City</small><small>Pts</small><small>W${period||4} proj</small></div>
+    <div id="pool">${rows()}</div>`
+  }
+  function acquire(add,drop){
+    futureRoster[futureRoster.indexOf(drop)]=add
+    dropped.add(drop)
+    for(let i=claims.length-1;i>=0;i--) if(claims[i].drop===drop) claims.splice(i,1)
+  }
+  return {
+    html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">Simulated league · Week 4 in progress. Ranks include all cities. Moves last until reload.</p>`,
+    open(i,p,from){profile=i;pos=p;back=from;transaction=null;message=''},
+    select(el){period=Number(el.value)},
+    filter(value,root){query=value;root.querySelector('#pool').innerHTML=rows()},
+    act(data){
+      const i=Number(data.id)
+      message=''
+      switch(data.action){
+        case 'back':profile=null;return back
+        case 'position':pos=i;break
+        case 'tab':tab=data.tab;query='';break
+        case 'queue':tab='Waivers';profile=null;query='';break
+        case 'offer':transaction=i;break
+        case 'close':transaction=null;break
+        case 'drop':
+          if(waiver(transaction)){
+            claims.push({add:transaction,drop:i})
+            tab='Waivers'
+            message='Claim queued for '+name(transaction)+'.'
+          }else{
+            acquire(transaction,i)
+            message=name(transaction)+' replaces '+name(i)+' in Week 5.'
+          }
+          profile=transaction=null;query='';break
+        case 'up':claims.splice(i-1,0,claims.splice(i,1)[0]);break
+        case 'cancel':claims.splice(i,1);break
+        case 'process':{
+          const won=[]
+          while(claims.length){
+            const {add,drop}=claims.shift()
+            acquire(add,drop)
+            won.push(name(add))
+          }
+          priority=8
+          message='Week 5 additions: '+won.join(', ')+'. Claims using the same drop were cleared.'
+        }
+      }
+      return 'Players'
+    }
+  }
+}
+
+showDemo(main,{art,icon,colors},location.hash==='#players'?'Players':'Matchups')</script>

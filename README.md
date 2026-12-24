@@ -1,8 +1,40 @@
 # Fantasy Weather
 
+[Play the public demo](https://sorenkyhl.github.io/fantasy-weather/) · [Browse players](https://sorenkyhl.github.io/fantasy-weather/#players)
+
+GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the demo and commit the rebuilt page. The shared draft requires the Node server below.
+
 Draft cities, set a weekly lineup, and play head-to-head against other weather forecasters. Can you spot a rare snow week in San Antonio before your opponent does, or would you rather count on Buffalo?
 
-This is a game design sketch. The rules and point values below are proposals to test.
+## Play the draft prototype
+
+Use Node.js 24 or later. Run `npm start` and open http://127.0.0.1:3000. There are no packages to install. Run `npm test` to check the league rules.
+
+The home page opens Summit League, an eight-team demo with prefilled rosters. Browse seven weeks of matchups, select another pairing, or open the standings. Week 4 is in progress. Scores, weather readings, and projections are fictional. The demo runs in the browser independently of saved drafts.
+
+To draft your own team, choose **Create league** and **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
+
+1. Open the app on an address everyone can reach **before** creating the league. A localhost link only works on your own machine.
+2. Use **Copy invite link** and share privately. Anyone with the link can claim an open seat. Each friend enters a unique team name. Use the same device, browser profile, and site address to return. Clearing site data loses the seat. There is no account recovery yet.
+3. The host selects **Start draft** once everyone joins. Picks follow join order and reverse each round. There is no pick timer. Use **Swap** to exchange drafted cities between positions.
+
+### Connecting friends
+
+- **Shared trusted Wi-Fi** — Run `HOST=0.0.0.0 PORT=3001 npm start` and open `http://<your-computer-LAN-IP>:3001` on the host and other devices. On a Mac, try `ipconfig getifaddr en0` for the address. Keep the server running. This exposes the app on all interfaces using plain HTTP.
+- **Different networks** — Run a single Node web service with HTTPS, `HOST=0.0.0.0`, the service's `PORT`, and `DB_PATH=/data/league.sqlite` on a persistent volume mounted at `/data`. Start with `npm start` and create the league on the hosted URL. Keep access limited to trusted testers. Room creation is open and there are no usage limits or account recovery.
+
+### Structure
+
+- [public/](public/) contains the responsive browser interface. Each league has a random invitation URL and each manager has a separate browser token. Shared rooms refresh every two seconds.
+- [server.js](server.js) serves the UI and league API. SQLite stores the room state and hashed seat tokens. Revision checks reject stale writes.
+- [league.js](league.js) owns the sample city pool, snake draft, bot picks, and lineup rules. One server can run multiple independent leagues.
+- [test/](test/) exercises permissions, pick order, roster changes, and bot drafts.
+
+Weather ingestion, weekly lineup locks, scoring, and matchups are future work. Keep observed weather separate from league state so multiple scoring experiments can use the same historical data.
+
+## Design ideas
+
+The rules and point values below are proposals to test.
 
 ## How a week could work
 
