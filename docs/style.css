@@ -219,3 +219,14 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 
 /* Weather amounts under metric values */
 .metrics b small{display:block;font-size:12px;font-weight:500;color:#94b7ff;margin-top:2px;letter-spacing:0}
+
+/* Stack points beneath readings when five columns would split city names. */
+@media(max-width:390px){
+  .duel{grid-template-columns:1fr 39px 1fr;align-items:start;row-gap:7px}
+  .duel em{grid-area:1/2/3/3;align-self:center}
+  .duel .matchup-city:last-child{grid-area:1/3}
+  .duel .stat{grid-area:2/1;display:flex;gap:7px;align-items:baseline}
+  .duel .stat:nth-child(4){grid-area:2/3;justify-content:flex-end}
+  .duel .stat small{margin:0}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+}

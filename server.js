@@ -19,9 +19,10 @@ createServer(async (req,res) => {
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Referrer-Policy','no-referrer')
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
-  if (req.method==='GET' && files.has(req.url)) {
-    res.setHeader('Content-Type',files.get(req.url)+'; charset=utf-8')
-    return res.end(readFileSync(new URL('./public'+(req.url==='/'?'/index.html':req.url),import.meta.url)))
+  const [path]=req.url.split('?')
+  if (req.method==='GET' && files.has(path)) {
+    res.setHeader('Content-Type',files.get(path)+'; charset=utf-8')
+    return res.end(readFileSync(new URL('./public'+(path==='/'?'/index.html':path),import.meta.url)))
   }
   const route = req.url.match(/^\/api\/rooms(?:\/([a-f0-9]{32}))?$/)
   if (!route || !['GET','POST'].includes(req.method)) return res.writeHead(404).end()
