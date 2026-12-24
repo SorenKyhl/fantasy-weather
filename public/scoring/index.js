@@ -71,6 +71,8 @@ export function createScorer(history, overrides = {}) {
   const cache = new Map()
 
   for (const [key, m] of Object.entries(config.methods)) {
+    if (m === 'fixed' && POSITIONS[key] && !config.fixed?.[key])
+      throw Error(`Set config.fixed.${key} = {points, per} to use fixed scoring for ${POSITIONS[key].label}`)
     if (POSITIONS[key] && !POSITIONS[key].methods.includes(m))
       throw Error(`Method "${m}" isn't available for ${POSITIONS[key].label}. Choose: ${POSITIONS[key].methods.join(', ')}`)
     if (!METHODS[m]) throw Error(`Unknown scoring method "${m}"`)
@@ -182,8 +184,9 @@ export function createScorer(history, overrides = {}) {
       const results=flexKeys().map(k=>score(idOrCity,k,date))
       const best=results.filter(r=>Number.isFinite(r.points)).sort((a,b)=>b.points-a.points)[0]
       if(best) return {...best,position:'flex',winner:best.position}
-      const {city,stationId,weekStart}=results[0]
-      return {city,stationId,weekStart,position:'flex',points:null,reason:'No eligible category with a complete report'}
+      const {city,stationId,weekStart,status}=results[0]
+      return {city,stationId,weekStart,status,position:'flex',points:null,
+        reason:status==='upcoming'?'Not played yet':'No eligible category with a complete report'}
     }
     const s = station(idOrCity), p = position(key)
     const weekStart = mondayOf(date)
@@ -209,7 +212,7 @@ export function createScorer(history, overrides = {}) {
     const b = baseline(s.id, key, weekInfo(weekStart).isoWeek)
     if (!b) return {...base, points: null, reason: 'Not enough history for this time of year'}
     const value = p.anomaly ? Math.abs(raw - b.clim) : transform(p, raw)
-    const ctx = {config, position: p}
+    const ctx = {config, position: p, key}
     const points = p.zeroInflated && METHODS[m].hurdle && value === 0 ? dryWeekPoints(b, config) : METHODS[m].score(value, b, ctx)
     const normal = p.anomaly ? b.clim : b.pool[Math.floor(b.n / 2)]
     return {
@@ -243,4 +246,42 @@ export function createScorer(history, overrides = {}) {
       return i == null ? null : history.series[station(idOrCity).id][position(key).field][i]
     },
   }
+}
+
+// ---- Display helpers: amounts with real units, and the rate behind the points ----
+
+const NOUN = {snow: 'snow', snowBelt: 'snow', sunBelt: 'snow', rain: 'rain', snowpack: 'on ground', downpour: 'in a day'}
+const DECIMALS = {in: 1, '°F': 1, mph: 0, days: 0, '°F below 32': 0}
+
+// e.g. 5.7 -> "5.7 in snow", 0.41 -> "0.41 in rain", temperature -> "+16.1°F vs normal"
+// temperature with the week's mean -> "45.6°F avg · +16.1° vs normal"
+export function formatAmount(key, value, {signed, observed} = {}) {
+  if (value == null || !Number.isFinite(value)) return '—'
+  const p = POSITIONS[key]
+  if (!p) return String(value)
+  if (p.anomaly) {
+    if (signed == null) return `${value.toFixed(1)}°F from normal`
+    const dev = `${signed > 0 ? '+' : signed < 0 ? '−' : '±'}${Math.abs(signed).toFixed(1)}°F vs normal`
+    return observed == null ? dev : `${observed.toFixed(1)}°F avg · ${dev}`
+  }
+  const digits = p.field === 'precip' || p.field === 'precipMaxDay' ? 2 : DECIMALS[p.unit] ?? 1
+  return `${value.toFixed(digits)} ${p.unit}${NOUN[key] ? ' ' + NOUN[key] : ''}`
+}
+
+// A score result's observation in units (uses the flex winner's position when present).
+export function formatObservation(r) {
+  const key = r.winner ?? r.position
+  if (r.points == null && r.value == null) return r.reason ?? '—'
+  return formatAmount(key, r.value, {signed: r.signed, observed: r.observed})
+}
+
+// e.g. "1 pt per 0.1 in" for fixed rates, otherwise the method's label.
+export function rateLabel(config, key) {
+  const m = config.methods[key], p = POSITIONS[key]
+  if (m === 'fixed' && config.fixed?.[key]) {
+    const {points, per} = config.fixed[key]
+    const unit = p.anomaly ? '°F from normal' : p.unit
+    return `${points} pt${points === 1 ? '' : 's'} per ${per} ${unit}`
+  }
+  return METHODS[m]?.label ?? m
 }

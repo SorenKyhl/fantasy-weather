@@ -216,3 +216,6 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
   .pills{flex-wrap:wrap}
   .pills select{max-width:100%}
 }
+
+/* Weather amounts under metric values */
+.metrics b small{display:block;font-size:12px;font-weight:500;color:#94b7ff;margin-top:2px;letter-spacing:0}

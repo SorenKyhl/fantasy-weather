@@ -11,8 +11,18 @@ test('weeks snap to Monday and carry ISO week and winter season', () => {
   assert.equal(weekInfo('2020-11-02').season, 2021)
 })
 
-test('rare snow outscores routine snow, and records hit the cap under the fitted tail', () => {
+test('default scoring is a fixed rate per tenth for snow, rain and temperature', () => {
   const s = createScorer(history)
+  assert.equal(s.score('Buffalo', 'snow', '2024-01-01').points, 23) // 4.6 in -> 46 tenths x 0.5
+  const rain = s.score('Buffalo', 'rain', '2026-12-07')
+  assert.equal(rain.points, Math.round(rain.observed * 10)) // 1 pt per 0.1 in
+  const t = s.score('Chicago', 'temperature', '2019-01-28')
+  assert.equal(t.points, Math.round(Math.round(t.value * 10) * 0.2 * 100) / 100) // 0.2 pts per 0.1 F from normal
+  assert.throws(() => createScorer(history, {methods: {snow: 'fixed'}, fixed: {snow: null}}), /config.fixed.snow/)
+})
+
+test('rare snow outscores routine snow, and records hit the cap under the fitted tail', () => {
+  const s = createScorer(history, {methods: {snow: 'rarity'}})
   const sa = s.score('San Antonio', 'snow', '2021-02-15')
   const buf = s.score('Buffalo', 'snow', '2024-01-01')
   assert.equal(sa.observed, 5)

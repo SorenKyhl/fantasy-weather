@@ -7,20 +7,37 @@ export const DEFAULT_CONFIG = {
   baseline: {fromSeason: 2007, toSeason: 2018, windowWeeks: 2, minWeeks: 20},
 
   // Method per position. Options per position are listed in positions.js.
+  // Default for the three core positions is a fixed rate per tenth (see `fixed`).
   methods: {
-    snow: 'rarity',
-    snowBelt: 'rarity',
-    sunBelt: 'rarity',
+    snow: 'fixed',
+    snowBelt: 'fixed',
+    sunBelt: 'fixed',
     snowpack: 'percentile',
-    rain: 'rarity',
+    rain: 'fixed',
     wetDays: 'percentile',
     downpour: 'rarity',
-    temperature: 'absZ',
+    temperature: 'fixed',
     heat: 'percentile',
     freeze: 'rarity',
     swing: 'percentile',
     wind: 'percentile',
     thunder: 'rarity',
+  },
+
+  // Fixed rates: `points` for every `per` units, the same for every city.
+  // Set so a typical starter (a top-quarter city for that position, 2006-07 to
+  // 2025-26) earns about 10 points a week in each slot:
+  //   snow: about 2.2 in a winter week   -> 0.5 pts per 0.1 in  (5 per inch)
+  //   rain: about 0.9 in a week          -> 1 pt per 0.1 in     (10 per inch)
+  //   temperature: about 4.6 F from normal -> 0.2 pts per 0.1 F (2 per degree)
+  // So an inch of rain earns as much as two inches of snow. Ten inches of snow
+  // (about an inch of water) earns 50 points, so snow pays more per drop of water.
+  fixed: {
+    snow: {points: 0.5, per: 0.1},
+    snowBelt: {points: 0.5, per: 0.1},
+    sunBelt: {points: 0.5, per: 0.1},
+    rain: {points: 1, per: 0.1},
+    temperature: {points: 0.2, per: 0.1},
   },
 
   // What a week with nothing (no snow, no rain, no thunder) scores on

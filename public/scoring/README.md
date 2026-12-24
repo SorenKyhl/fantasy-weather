@@ -39,11 +39,34 @@ Pass `flex` as the position to score rain, snow and temperature and take the hig
 Any date snaps to the Monday that starts its week. An unscored slot returns
 `points: null` and a `reason`: not eligible, no report, or too little history.
 
+## Default: fixed points per tenth
+
+Each core position pays a flat rate, the same for every city. The rates are set so
+that a typical starter earns about 10 points a week in each slot. "Typical" means a
+top-quarter city for that position, 2006-07 to 2025-26.
+
+| Position | Typical starter week | Rate | Per inch or degree |
+| --- | --- | --- | --- |
+| Snowfall | about 2.2 in (Nov-Mar) | 0.5 pts per 0.1 in | 5 |
+| Rainfall | about 0.9 in | 1 pt per 0.1 in | 10 |
+| Temperature | about 4.6°F from normal | 0.2 pts per 0.1°F | 2 |
+
+Points count whole tenths as reported. Nothing is capped, so a record storm counts in
+full: Buffalo's 36.7 in week in November 2022 is 183.5 points. The other methods
+remain available as toggles.
+
+Display helpers in `index.js` put units on everything the app shows:
+
+- `formatAmount(key, value)`, e.g. "5.7 in snow" or "0.41 in rain"
+- `formatObservation(result)`, e.g. "45.6°F avg · +16.1°F vs normal"
+- `rateLabel(config, key)`, e.g. "1 pt per 0.1 in"
+
 ## Toggles (`config.js`)
 
 | Setting | Options | Default |
 | --- | --- | --- |
-| `methods.<position>` | See below. Each position lists the methods it allows. | `rarity` for snow, rain, downpour, freeze and thunder; `absZ` for temperature; `percentile` for the rest |
+| `methods.<position>` | See below. Each position lists the methods it allows. | `fixed` for snow, rain and temperature; `rarity` for downpour, freeze and thunder; `percentile` for the rest |
+| `fixed.<position>` | `{points, per}`: points for every `per` units, the same for every city | Snow 0.5 per 0.1 in, rain 1 per 0.1 in, temperature 0.2 per 0.1°F from normal |
 | `dryWeeks` | `zero`; or `penalty`, which loses up to `dryPenalty` points, more when activity is usually likely | `zero` |
 | `snowSlots` | `single` (warm cities are forecast lottery tickets); or `split` (Snow-belt and Sun-belt slots, split at `snowBeltInches`) | `single` |
 | `snowEligibility` | `calibrated` (needs `minSnowyWeeks` snowy baseline weeks); or `all` | `calibrated` |
@@ -54,6 +77,7 @@ Any date snaps to the Monday that starts its week. An unscored slot returns
 
 | Key | Points |
 | --- | --- |
+| `fixed` | A flat rate per tenth, the same for every city. Default for snow, rain and temperature. |
 | `rarity` | log2 of the return period for a week this big, for this city and time of year. One point means twice as rare. |
 | `rarityFit` | Same, but from a log-normal fit, so record weeks still rank against each other |
 | `percentile` | 0-10 by rank among the city's past weeks |

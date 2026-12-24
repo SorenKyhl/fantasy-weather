@@ -21,6 +21,15 @@ function countAtMost(pool, x) {
 }
 
 export const METHODS = {
+  fixed: {
+    label: 'Fixed points per tenth',
+    hurdle: true,
+    describe: 'The same rate for every city, set in config.fixed (for example 1 point per 0.1 in of rain).',
+    score(x, b, {config, key}) {
+      const r = config.fixed?.[key]
+      return r ? Math.round(x / r.per) * r.points : 0 // count whole tenths, as reported
+    },
+  },
   rarity: {
     label: 'Rarity',
     hurdle: true,

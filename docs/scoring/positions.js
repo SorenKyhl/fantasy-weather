@@ -16,7 +16,7 @@ const SMOOTH = ['percentile', 'rarity', 'zscore', 'raw']
 const snow = {
   label: 'Snowfall', field: 'snow', unit: 'in', zeroInflated: true, months: WINTER,
   tiers: [4, 20, 50], tierNames: ['rare', 'light', 'moderate', 'heavy'],
-  methods: HURDLE, describe: 'Total new snow for the week',
+  methods: ['fixed', ...HURDLE], describe: 'Total new snow for the week',
 }
 
 export const POSITIONS = {
@@ -30,7 +30,7 @@ export const POSITIONS = {
   rain: {
     label: 'Rainfall', field: 'precip', unit: 'in', zeroInflated: true, months: ALL,
     tiers: [10, 25, 45], tierNames: ['arid', 'dry', 'moderate', 'wet'],
-    methods: HURDLE, describe: 'Total precipitation, including melted snow and ice',
+    methods: ['fixed', ...HURDLE], describe: 'Total precipitation, including melted snow and ice',
   },
   wetDays: {
     label: 'Wet days', field: 'wetDays', unit: 'days', zeroInflated: true, months: ALL,
@@ -42,7 +42,7 @@ export const POSITIONS = {
   },
   temperature: {
     label: 'Temperature', field: 'tavg', unit: '°F', zeroInflated: false, months: ALL, anomaly: true,
-    methods: ['absZ', 'percentile', 'rarity', 'raw'],
+    methods: ['fixed', 'absZ', 'percentile', 'rarity', 'raw'],
     describe: 'How far the week\'s mean temperature is from normal, warm or cold',
   },
   heat: {
