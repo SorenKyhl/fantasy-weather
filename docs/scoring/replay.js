@@ -1,7 +1,7 @@
-import {createScorer,loadHistory,mondayOf,formatAmount,formatShort,formatObservation,rateLabel,POSITIONS,METHODS} from './index.js'
+import {createScorer,loadHistory,mondayOf,formatAmount,formatShort,formatObservation,rateLabel,DEFAULT_CONFIG,POSITIONS,METHODS} from './index.js'
 export {formatAmount,formatShort,formatObservation}
 
-const history=await loadHistory()
+export const history=await loadHistory()
 // The league's week 4 is the current real week, scored live from NWS daily reports.
 // Override with ?week=YYYY-MM-DD in the browser or REPLAY_WEEK in Node to replay any week.
 function anchorWeek(){
@@ -62,15 +62,25 @@ export function replay(city,key,week){
 }
 
 export function settingsPanel(){
+  const initial=field=>field in POSITIONS?DEFAULT_CONFIG.methods[field]:DEFAULT_CONFIG[field]
+  const tag=(field,value)=>value===initial(field)?'<span class="tag">Default</span>':'<span class="tag changed">Changed</span>'
   function select(label,field,options,value=rules()[field]){
-    return `<label>${label}<select name="${field}">${Object.entries(options).map(([key,title])=>`<option value="${key}" ${key===value?'selected':''}>${title}</option>`).join('')}</select></label>`
+    return `<label><span>${label} ${value===initial(field)?'':tag(field,value)}</span><select name="${field}">${Object.entries(options).map(([key,title])=>`<option value="${key}" ${key===value?'selected':''}>${title}${key===initial(field)?' (default)':''}</option>`).join('')}</select></label>`
   }
-  return `<section class="pool settings"><h3>Summit League · Scoring</h3>
-    <p>Changes recalculate this replay immediately and stay in this browser. Rain includes melted snow and ice. Each team starts two cities per category and one flex. Flex scores the best of the three each week. Split snow assigns one snow slot to each belt.</p>
+  const methods=p=>Object.fromEntries(p.methods.map(m=>[m,METHODS[m].label]))
+  const core=['rain',...(rules().snowSlots==='split'?['snowBelt','sunBelt']:['snow']),'temperature'].map(key=>scorer.positions.find(p=>p.key===key))
+  const extra=scorer.positions.filter(p=>!core.includes(p))
+  return `<section class="pool settings"><h3>Used by the app</h3>
+    <p>These three metrics fill every lineup: two cities each, plus one flex that scores the best of the three.</p>
+    <div class="core-metrics">${core.map(p=>`<div><h4>${p.label} ${tag(p.key,p.method)}</h4><b>${rateLabel(rules(),p.key)}</b><p>${p.describe}. ${p.method==='fixed'?'Same rate for every city.':METHODS[p.method].describe}</p>
+      <select name="${p.key}" aria-label="${p.label} scoring method">${Object.entries(methods(p)).map(([m,title])=>`<option value="${m}" ${m===p.method?'selected':''}>${title}${m===initial(p.key)&&m!==p.method?' (default)':''}</option>`).join('')}</select></div>`).join('')}</div>
+    <h3>Optional rules</h3>
+    <p>Alternatives for the metrics above. Changes recalculate this replay immediately and stay in this browser.</p>
     ${select('Dry weeks','dryWeeks',{zero:'Zero points',penalty:'Penalty'})}
     ${select('Snow slots','snowSlots',{single:'Single',split:'Snow belt + Sun belt'})}
     ${select('Snow eligibility','snowEligibility',{calibrated:'Calibrated',all:'All reporting cities'})}
-    <h3>Position methods</h3>
-    ${scorer.positions.map(p=>select(p.label,p.key,Object.fromEntries(p.methods.map(m=>[m,METHODS[m].label])),p.method)+'<p>'+(p.method==='fixed'?'<b>'+rateLabel(rules(),p.key)+'</b>, the same for every city. ':'')+METHODS[p.method].describe+'</p>').join('')}
+    <h3>Other metrics</h3>
+    <p>Not used in lineups or matchup scores. You can view them in Cities and Data. These methods set their points in Cities.</p>
+    ${extra.map(p=>select(p.label,p.key,methods(p),p.method)+'<p>'+p.describe.replace(/\.$/,'')+'. '+METHODS[p.method].describe+'</p>').join('')}
     <button data-reset="true">Restore defaults</button></section>`
 }

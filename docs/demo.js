@@ -1,4 +1,5 @@
 import {catalog,slots,badgeFor} from './cities.js'
+import {dataExplorer} from './explorer.js'
 import {replay,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
@@ -88,18 +89,24 @@ export function standings() {
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
 }
 
-export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].includes(location.hash)?'Cities':'Matchups') {
+export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].includes(location.hash)?'Cities':location.hash==='#data'?'Data':'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,draw)
+  const explorer=dataExplorer()
   let table=standings()
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
   }
   const badge=id=>`<span class="avatar" style="--c:${colors[id]}">${icon([0,1,2,3,2,1,0,3][id])}</span>`
-  const nav=()=>`<div class="tabs league-tabs">${['Matchups','Cities','Standings','Scoring'].map(t=>`<button data-page="${t}" class="${t===page?'selected':''}">${t}</button>`).join('')}<button data-focus="0">Mine</button></div>`
+  const nav=()=>`<div class="tabs league-tabs">${['Matchups','Cities','Standings','Scoring','Data'].map(t=>`<button data-page="${t}" class="${t===page?'selected':''}">${t}</button>`).join('')}<button data-focus="0">Mine</button></div>`
   function draw() {
     if(page==='Scoring'){main.innerHTML=nav()+settingsPanel();return}
+    if(page==='Data'){
+      main.innerHTML=nav()+'<div class="data-page"></div>'
+      explorer.mount(main.querySelector('.data-page'))
+      return
+    }
     if(page==='Cities'){
       main.innerHTML=nav()+cities.html()
       return

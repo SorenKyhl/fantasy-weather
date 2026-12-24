@@ -9,7 +9,7 @@ db.exec('CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, revision INTEGER
 const read = db.prepare('SELECT revision,data FROM rooms WHERE id=?')
 const insert = db.prepare('INSERT INTO rooms VALUES (?,0,?)')
 const save = db.prepare('UPDATE rooms SET revision=revision+1,data=? WHERE id=? AND revision=?')
-const files = new Map([['/','text/html'],['/app.js','text/javascript'],['/cities.js','text/javascript'],['/demo.js','text/javascript'],['/style.css','text/css']])
+const files = new Map([['/','text/html'],['/app.js','text/javascript'],['/cities.js','text/javascript'],['/demo.js','text/javascript'],['/explorer.js','text/javascript'],['/style.css','text/css']])
 files.set('/data/weather-weekly.json','application/json')
 files.set('/data/weather-live.json','application/json')
 for(const file of ['index','config','methods','positions','replay','live']) files.set('/scoring/'+file+'.js','text/javascript')
