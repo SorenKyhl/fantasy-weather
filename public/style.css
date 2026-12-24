@@ -198,3 +198,21 @@ button.player:hover,.pool .city-link:hover{color:var(--mint)}
 .tools input,.tools select{padding:9px}
 }
 @media(max-width:370px){.city-link .art{display:none}.league-tabs{gap:7px}.league-tabs button{font-size:11px}}
+.settings{padding:16px}
+.settings label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.settings select{max-width:56%}
+.settings p{margin:8px 0 16px}
+.pills select{max-width:53%}
+.league-tabs{flex-wrap:wrap}
+.player small,.log{overflow-wrap:anywhere}
+@media(max-width:570px){
+  .league-tabs{gap:9px}
+  .league-tabs button{font-size:11px}
+  .duel{grid-template-columns:minmax(0,1fr) 41px 39px 41px minmax(0,1fr);gap:4px}
+  .stat{font-size:12px}
+  .stat small{font-size:10px}
+  .points{font-size:30px}
+  .prow{grid-template-columns:17px 1fr 43px 42px 56px}
+  .pills{flex-wrap:wrap}
+  .pills select{max-width:100%}
+}
