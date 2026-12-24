@@ -223,6 +223,19 @@ export function createScorer(history, overrides = {}) {
     }
   }
 
+  // One line of plain-text math behind score(), without the resulting points.
+  function explain(idOrCity, key, date) {
+    const r = score(idOrCity, key, date)
+    if (r.points == null) return r.reason
+    const s = station(idOrCity), p = position(key)
+    const b = baseline(s.id, key, weekInfo(r.weekStart).isoWeek)
+    if (p.zeroInflated && METHODS[r.method].hurdle && r.value === 0)
+      return config.dryWeeks === 'penalty' ? `Dry week: −${config.dryPenalty} × ${(1 - b.pZero).toFixed(2)} share of active weeks` : 'Dry week scores zero'
+    const math = METHODS[r.method].math(r.value, b, {config, position: p, key})
+    if (p.anomaly) return `${r.observed.toFixed(1)}° vs ${b.clim.toFixed(1)}° normal → ${math}`
+    return p.value ? `Coldest low ${r.observed}°F → ${math}` : math
+  }
+
   // lineup: [{city|stationId, position}] -> total and per-slot results
   function scoreLineup(lineup, date) {
     const items = lineup.map(({city, stationId, position: key}) => score(stationId ?? city, key, date))
@@ -236,7 +249,7 @@ export function createScorer(history, overrides = {}) {
     currentWeek: mondayOf(history.today ?? weeks.at(-1)),
     liveUpdatedAt: history.liveUpdatedAt ?? null,
     positions: activePositions(config).map(key => ({key, ...POSITIONS[key], method: config.methods[key]})),
-    station, eligible, score, scoreLineup,
+    station, eligible, score, explain, scoreLineup,
     tier: (idOrCity, key) => {
       const p = position(key), t = tierOf(station(idOrCity).id, key)
       return t == null ? null : p.tierNames[t]

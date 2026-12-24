@@ -43,6 +43,8 @@ export function configure(field,value){
   if(typeof window!=="undefined") try{localStorage.setItem(storageKey,JSON.stringify(config))}catch{}
 }
 
+export const explain=(city,key,week)=>scorer.explain(city,key,dates[week-1])
+
 // Estimated points use the same scoring rules on three prior 52-week offsets.
 export function replay(city,key,week){
   const id=[city,key,week].join('/')
