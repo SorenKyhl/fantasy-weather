@@ -1,0 +1,66 @@
+# Fantasy Weather
+
+Draft cities, set a weekly lineup, and play head-to-head against other weather forecasters. Can you spot a rare snow week in San Antonio before your opponent does, or would you rather count on Buffalo?
+
+This is a game design sketch. The rules and point values below are proposals to test.
+
+## How a week could work
+
+1. **Draft** from a shared pool of cities. Each city belongs to one manager at a time.
+2. **Set your lineup** before the first day of the scoring week. Assign each starter to one position and leave the rest on the bench.
+3. **Score** using observed weather. Only the assigned quantity counts. If Buffalo starts at Snowfall, its rain earns nothing.
+4. **Win the matchup** by outscoring your opponent across all positions. Swap starters or claim an undrafted city for next week.
+
+## Two ways to build a roster
+
+### A. Positions by weather
+
+Any city can play any position. A first winter league could start three cities and bench two.
+
+| Position | What counts for the week |
+| --- | --- |
+| Rainfall | Total rain, excluding snow and ice |
+| Snowfall | Total new snow, excluding snow already on the ground |
+| Temperature | Absolute difference between the week's mean temperature and the city's historical mean for that time of year |
+
+This makes the forecast part of the strategy. A cold front could make a city a better temperature start than a snow start. If the data only reports total precipitation including melted snow, call the slot **Precipitation** and explain what it includes.
+
+### B. Positions by climate
+
+Start with one quantity, such as precipitation. Group cities by their historical totals for the season and require one starter from each group, such as dry, moderate, and wet. Give each group a published points-per-inch rate. Managers can compare cities within a group without having to learn a different scoring table for every city.
+
+For a snow version, imagine **10 points per inch in San Antonio** and **1 point per inch in Buffalo**. One inch in San Antonio would tie ten inches in Buffalo. Those rates illustrate the idea only. If San Antonio goes an entire season without snow, even a huge multiplier won't make it a useful draft pick.
+
+## What makes a fair score?
+
+Compare each city with its own history for the same time of year. A January storm and an April storm might deserve different scores. Try these approaches on the same historical weeks.
+
+| Method | How it works | What to watch for |
+| --- | --- | --- |
+| Points per inch | Divide a target weekly score by the group's historical average weekly inches. Multiply observed inches by that rate. | Near-zero averages produce huge rates. Require enough wet weeks and cap the rate. |
+| Z-score | Subtract the city's historical weekly mean from the observed value, then divide by the historical standard deviation. For temperature, take the absolute value of the result to reward unusual warmth or cold. | A single rare storm can dominate. Skip baselines with zero spread and test a cap. |
+| Percentile | Rank this week's observation among comparable historical weeks. Award points by rank, with tied observations sharing a rank. | Many weeks can tie at zero. Give zero rain or snow zero points and check how often each city scores. |
+
+Equal average points are only part of fairness. A city that earns five points every week plays very differently from one that earns fifty once in ten weeks.
+
+## Keeping the draft competitive
+
+Use one representative observation station per metro area so managers can't draft a whole lineup of Buffalo suburbs. Scale the pool with league size. For example, eight managers with five roster spots each would draft 40 cities from a pool of 50, leaving 10 available for pickups. For climate positions, check that each group has enough starters and a few replacements.
+
+## First experiment
+
+Start with a winter precipitation league and compare climate groups against city-specific scoring before building the full game.
+
+1. Pick stations with reliable daily records. Define the scoring week, units, and a backup station for missing reports. Never treat a missing report as a dry day.
+2. Use earlier seasons to estimate baselines and rates. Freeze them, then replay later seasons that were left out of calibration.
+3. Compare average points, score variation, weeks with zero points, and the share of a season's points earned in the biggest week for each city.
+4. Simulate drafts and head-to-head matchups. Check whether the same cities consistently win, whether draft order matters, and whether a manager using forecasts available at lineup lock can beat a fixed lineup.
+5. Publish a sample scorecard with the raw observations and the math. Pick the simplest rules that keep multiple draft strategies competitive.
+
+## Boundaries and open questions
+
+Score weather measurements only. Leave out bonuses for named disasters, damage, injuries, or deaths. Test a weekly cap so a single extreme event can't decide an entire season.
+
+- Should a dry week be worth zero, or should below-average precipitation cost points?
+- Should snowfall be a winter-only position, and what would replace it in summer?
+- Would managers prefer stable scoring rates all season or a calendar of monthly rates published before the draft?
