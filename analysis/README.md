@@ -63,7 +63,7 @@ GHCN-Daily for all baselines.
 
 **No.** Weekly snowfall is zero-inflated and heavily right-skewed:
 
-- Across 52 snow-reporting cities, the median city has no snow in 55% of Nov-Mar
+- Across 53 snow-reporting cities, the median city has no snow in 52% of Nov-Mar
   weeks.
 - A normal distribution puts 0.13% of weeks beyond +3 SD. Weekly snowfall puts a median
   of 2.1% there.
