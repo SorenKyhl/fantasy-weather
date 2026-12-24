@@ -1,5 +1,5 @@
-import {createScorer,loadHistory,mondayOf,formatAmount,formatObservation,rateLabel,POSITIONS,METHODS} from './index.js'
-export {formatAmount,formatObservation}
+import {createScorer,loadHistory,mondayOf,formatAmount,formatShort,formatObservation,rateLabel,POSITIONS,METHODS} from './index.js'
+export {formatAmount,formatShort,formatObservation}
 
 const history=await loadHistory()
 // The league's week 4 is the current real week, scored live from NWS daily reports.

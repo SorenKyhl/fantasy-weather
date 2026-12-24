@@ -1,5 +1,5 @@
 import {catalog,slots,badgeFor} from './cities.js'
-import {replay,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount} from './scoring/replay.js'
+import {replay,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const teams = ['Storm Chasers','Frost Giants','Rainmakers','Jet Stream','Heat Wave','Cold Front','Sun Dogs','High Pressure']
@@ -40,18 +40,29 @@ export function performanceFor(index,week,pos) {
   const reading=upcoming?projReading:r.reason || (winner?winner+' · ':'') + r.observation + sofar
   const cents=n=>n==null?null:Math.round(n*100)
   return {index,pos,key,city,winner:r.winner,score:cents(r.points),projected:cents(r.projected),reading,projReading,
-    value:r.points==null?null:r.value,projectedValue:r.projectedValue,reason:r.reason,status:r.status,days:r.daysReported}
+    value:r.points==null?null:r.value,signed:r.signed,projectedValue:r.projectedValue,reason:r.reason,status:r.status,days:r.daysReported}
 }
 
-// Weather amount behind a set of weeks, in the position's units: totals for snow and
-// rain, the average distance from normal for temperature.
-function amountLabel(key,weeks){
-  const vals=weeks.map(w=>w.value).filter(Number.isFinite)
-  if(!vals.length || key==='flex') return '—'
-  const total=['snow','snowBelt','sunBelt','rain','wetDays','thunder'].includes(key)
-  const v=total?vals.reduce((a,b)=>a+b,0):vals.reduce((a,b)=>a+b,0)/vals.length
-  return formatAmount(key,v)
+// Weather amounts behind a set of weeks, in the scored units: totals for snow and
+// rain, the average distance from normal for temperature. Flex gets one entry for
+// each category that counted.
+function amounts(key,weeks){
+  const groups=new Map()
+  for(const w of weeks){
+    if(!Number.isFinite(w.value)) continue
+    const category=key==='flex'?w.winner:key
+    groups.set(category,[...groups.get(category)??[],w])
+  }
+  return [...groups].map(([category,list])=>{
+    const total=['snow','snowBelt','sunBelt','rain','wetDays','thunder'].includes(category)
+    const sum=list.reduce((a,w)=>a+w.value,0)
+    const value=total?sum:sum/list.length
+    // A single week of temperature keeps its direction: warmer or colder than normal.
+    const short=formatShort(category,value,{signed:list.length===1?list[0].signed:null})
+    return {category,value,short}
+  })
 }
+const categoryName={rain:'rain',snow:'snow',snowBelt:'snow',sunBelt:'snow',temperature:'temp'}
 
 export function lineup(id,week) {
   const roster=[...(id===0 && week>current?futureRoster:rosters[id])]
@@ -182,14 +193,17 @@ export function cityStats(index,pos,period=0) {
   const played=weeks.slice(0,current).filter(w=>w.score!=null)
   const points=period?weeks[period-1].score:played.length?played.reduce((sum,w)=>sum+w.score,0):null
   const key=options()[pos]
-  const amount=amountLabel(key,period?[weeks[period-1]]:played)
+  const counted=amounts(key,period?[weeks[period-1]]:played)
+  const amount=counted.map(a=>formatAmount(a.category,a.value)).join(' · ')||'—'
+  const shortAmounts=counted.map(a=>key==='flex'?a.short+' '+categoryName[a.category]:a.short)
   const projAmount=weeks[(period||current)-1].projectedValue
-  return {index,weeks,points,amount,projAmount:projAmount==null?'—':formatAmount(key,projAmount),
+  return {index,weeks,points,amount,shortAmounts,projAmount:projAmount==null?'—':formatAmount(key,projAmount),
+    shortProj:projAmount==null?'':formatShort(key,projAmount),
     avg:points==null?null:Math.round(points/(period?1:played.length)),proj:weeks[(period||current)-1].projected}
 }
 
 function cityCenter(art,draw) {
-  let pos=0, period=0, tab='Available', profile=null, back='Cities', query='', transaction=null
+  let pos=0, period=0, tab='Leaders', profile=null, back='Cities', query='', transaction=null
   let priority=3, message=''
   const claims=[], dropped=new Set()
   const owner=i=>futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
@@ -198,7 +212,7 @@ function cityCenter(art,draw) {
   const pending=i=>claims.some(c=>c.add===i)
   const action=(name,label,attrs='')=>`<button data-action="${name}" ${attrs}>${label}</button>`
   const name=i=>catalog[i].name
-  const profileLink=(i,amount)=>`<button class="city-link" data-profile="${i}" data-pos="${pos}">${art(catalog[i].art)}<div>${name(i)} <small>${catalog[i].state}</small><small>${status(i)}${amount&&amount!=='—'?' · '+amount:''}</small></div></button>`
+  const profileLink=i=>`<button class="city-link" data-profile="${i}" data-pos="${pos}">${art(catalog[i].art)}<div>${name(i)} <small>${catalog[i].state}</small><small>${status(i)}</small></div></button>`
   function offer(i) {
     if(owner(i)>=0) return ''
     return pending(i)?action('queue','Pending'):action('offer',waiver(i)?'Claim':'+ Add',`data-id="${i}"`)
@@ -215,19 +229,22 @@ function cityCenter(art,draw) {
       const i=s.index
       if(tab!=='Leaders' && owner(i)>=0 || tab==='Waivers'&&!waiver(i)) return ''
       if(!(name(i)+' '+catalog[i].state).toLowerCase().includes(query.toLowerCase())) return ''
-      return `<div class="prow"><small>${s.points==null?"—":j+1}</small>${profileLink(i,s.amount)}<b>${format(s.points)}</b><span>${format(s.proj)}</span><div>${offer(i)}</div></div>`
+      return `<div class="prow"><small>${s.points==null?"—":j+1}</small>${profileLink(i)}<b>${format(s.points)}${s.shortAmounts.map(a=>`<small>${a}</small>`).join('')}</b><span>${format(s.proj)}${s.shortProj?`<small>${s.shortProj}</small>`:''}</span><div>${offer(i)}</div></div>`
     }).join('')||'<p>No matching cities.</p>'
   }
   function card(i){
     const stats=cityStats(i,pos)
     const rank=catalog.filter((_,k)=>cityStats(k,pos).points>stats.points).length+1
     const peak=Math.max(1,...stats.weeks.flatMap((w,j)=>[j<current?Math.abs(w.score):0,Math.abs(w.projected)]))
+    // Quantity printed under each bar pair: observed first, then projected.
+    const observed=(w,j)=>j>=current||w.value==null?'—':formatShort(w.winner??w.key,w.value,{signed:w.signed})+(w.key==='flex'?`<em>${categoryName[w.winner]}</em>`:'')
+    const expected=w=>w.key==='flex'?'':w.projectedValue==null?'—':formatShort(w.key,w.projectedValue)
     return `${action('back','‹ '+back,'class="back"')}
     <div class="bio">${art(catalog[i].art)}<div><h2>${name(i)}, ${catalog[i].state}</h2><small>${catalog[i].region} · ${status(i)}</small></div>${offer(i)}</div>
     ${positionsBar()}
     <div class="metrics">${[['Rank',stats.points==null?'—':'#'+rank],['Season',format(stats.points)+'<small>'+stats.amount+'</small>'],['Avg',format(stats.avg)],['W'+current+' proj',format(stats.proj)+'<small>'+stats.projAmount+'</small>']].map(([label,n])=>`<div><small>${label}</small><b>${n}</b></div>`).join('')}</div>
     <h3>Weekly points <small>Actual · Red = loss · <span>Projected</span></small></h3>
-    <div class="bars">${stats.weeks.map((w,j)=>`<div><div><i style="background:${w.score<0?"#ff8292":"var(--mint)"};height:${j>=current?0:85*Math.abs(w.score)/peak}px"></i><i style="height:${85*Math.abs(w.projected)/peak}px"></i></div>W${j+1}</div>`).join('')}</div>
+    <div class="bars">${stats.weeks.map((w,j)=>`<div><div><i style="background:${w.score<0?"#ff8292":"var(--mint)"};height:${j>=current?0:85*Math.abs(w.score)/peak}px"></i><i style="height:${85*Math.abs(w.projected)/peak}px"></i></div>W${j+1}<b>${observed(w,j)}</b><span>${expected(w)}</span></div>`).join('')}</div>
     <h3>Game log <small>${inProgress?'Week '+current+' live':'Week '+current+' complete'}</small></h3>
     <div class="log"><small>Start</small><small>Observation</small><small>Pts</small><small>Proj</small></div>
     ${stats.weeks.map((w,j)=>`<div class="log"><b>${dates[j].slice(5)}</b>${w.reading}<b>${j<current?format(w.score):'—'}</b><span>${format(w.projected)}</span></div>`).join('')}`
@@ -242,7 +259,7 @@ function cityCenter(art,draw) {
     if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from Storm Chasers for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
       ${futureRoster.map((i,j)=>action('drop',`${labels()[j]} · ${name(i)} <span>Drop</span>`,`class="drop" data-id="${i}"`)).join('')}`
     if(profile!==null) return card(profile)
-    return `<div class="subnav">${['Available','Waivers','Leaders'].map(t=>action('tab',t+(t==='Waivers'&&claims.length?' ('+claims.length+')':''),`data-tab="${t}" aria-pressed="${tab===t}"`)).join('')}</div>
+    return `<div class="subnav">${['Leaders','Available','Waivers'].map(t=>action('tab',t+(t==='Waivers'&&claims.length?' ('+claims.length+')':''),`data-tab="${t}" aria-pressed="${tab===t}"`)).join('')}</div>
     ${tab==='Waivers'?wire():''}
     <div class="tools"><input type="search" aria-label="Search cities" placeholder="Search cities" value="${query.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}">
     <select aria-label="Scoring period">${['Season','Week 1','Week 2','Week 3','Week 4'].map((t,i)=>`<option value="${i}" ${i===period?'selected':''}>${t}</option>`).join('')}</select></div>

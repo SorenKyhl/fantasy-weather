@@ -268,6 +268,16 @@ export function formatAmount(key, value, {signed, observed} = {}) {
   return `${value.toFixed(digits)} ${p.unit}${NOUN[key] ? ' ' + NOUN[key] : ''}`
 }
 
+// Short form for narrow columns and bar labels: "0.41 in", "5.7 in", "+16.1°".
+export function formatShort(key, value, {signed} = {}) {
+  const p = POSITIONS[key]
+  if (!p || value == null || !Number.isFinite(value)) return '—'
+  if (signed != null) return `${signed > 0 ? '+' : signed < 0 ? '−' : '±'}${Math.abs(signed).toFixed(1)}°`
+  if (p.unit.startsWith('°F')) return `${value.toFixed(1)}°`
+  const digits = p.field === 'precip' || p.field === 'precipMaxDay' ? 2 : DECIMALS[p.unit] ?? 1
+  return `${value.toFixed(digits)} ${p.unit}`
+}
+
 // A score result's observation in units (uses the flex winner's position when present).
 export function formatObservation(r) {
   const key = r.winner ?? r.position

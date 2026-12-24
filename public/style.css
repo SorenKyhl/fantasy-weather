@@ -179,6 +179,15 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 .bars>div>div{display:flex;height:90px;align-items:end;gap:3px;margin-bottom:6px}
 .bars i{background:var(--mint);width:12px;border-radius:3px 3px 0 0}
 .bars i+i{background:#8dacf0}
+.bars{align-items:start;gap:4px}
+.bars>div{flex:1;min-width:0}
+.bars>div>div{justify-content:center}
+.bars b,.bars span,.bars em{display:block;font-size:11px;margin-top:4px;white-space:nowrap;letter-spacing:-.2px}
+.bars b{color:#f3f7ff}
+.bars span{color:#8dacf0}
+.bars em{width:auto;height:auto;margin:0;font:500 10px system-ui;color:var(--muted)}
+.prow b small,.prow span small{display:block;margin-top:3px;font-weight:500}
+.prow span small{color:#94b7ff}
 .log{grid-template-columns:50px 1fr 45px 45px}
 .pool .drop{background:#213149;color:inherit;width:94%;margin:10px auto;padding:15px}
 .pool .process{margin:0 16px 14px}
@@ -212,7 +221,7 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
   .stat{font-size:12px}
   .stat small{font-size:10px}
   .points{font-size:30px}
-  .prow{grid-template-columns:17px 1fr 43px 42px 56px}
+  .prow{grid-template-columns:17px 1fr 48px 46px 56px}
   .pills{flex-wrap:wrap}
   .pills select{max-width:100%}
 }
