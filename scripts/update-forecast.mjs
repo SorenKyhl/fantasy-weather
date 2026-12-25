@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Save a seven-day forecast for every league city, for the Forecast page.
+// Save a daily forecast for every league city, for the Forecast page.
 //
 // One Open-Meteo request covers all cities, so browsers only ever load the saved
 // file and never call the forecast service. Forecasts are for each city's official
-// station, with days split at local midnight. They are never used for scoring.
+// station, with days split at local midnight. They never change league scores.
 //
 //   node scripts/update-forecast.mjs
 //
@@ -29,7 +29,9 @@ export function requestUrl(stations) {
     longitude: stations.map(s => s.lon).join(),
     elevation: stations.map(s => s.elevationM).join(),
     daily: Object.values(FIELDS).map(([name]) => name).join(),
-    temperature_unit: 'fahrenheit', precipitation_unit: 'inch', timezone: 'auto', forecast_days: '7',
+    temperature_unit: 'fahrenheit', precipitation_unit: 'inch', timezone: 'auto', // Enough to score this week and next, even if the file is a day old. Past days
+    // stand in for official reports that are late or leave out snow.
+    past_days: '7', forecast_days: '15',
   })
 }
 

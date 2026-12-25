@@ -38,13 +38,13 @@ export const localDate=(timezone,now=Date.now())=>{
   return `${part.year}-${part.month}-${part.day}`
 }
 
-// A city's days from its own local today onward. Status is ready, expired or missing.
+// Up to seven days from the city's own local today. The file holds more, for scoring whole weeks. Status is ready, expired or missing.
 export function cityForecast(snapshot,name,now=Date.now()){
   const city=snapshot&&Object.hasOwn(snapshot.cities,name)?snapshot.cities[name]:null
   if(!city?.days?.length) return {status:'missing',days:[]}
   let today
   try{today=localDate(city.timezone,now)}catch{return {status:'missing',days:[]}}
-  const days=city.days.filter(day=>day.date>=today)
+  const days=city.days.filter(day=>day.date>=today).slice(0,7)
   return {status:days.length?'ready':'expired',days,today,timezone:city.timezone}
 }
 

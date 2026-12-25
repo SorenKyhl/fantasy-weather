@@ -1,8 +1,10 @@
 // A city's daily forecast as a self-contained card. Returns HTML, so any page can use it:
 //   const {snapshot}=await loadForecast()
 //   forecastCard(catalog[index],snapshot)+forecastCredit(snapshot)
+// Pass forecastPoints(snapshot,history,rules()) as `points` to add predicted points.
 // Every page that shows a card must also show forecastCredit (the data is CC BY 4.0).
 import {cityForecast,condition,freshness} from './forecast.js'
+import {formatShort} from './scoring/index.js'
 
 const CLOUD='M7 15a4 4 0 1 1 1-8 5 5 0 0 1 9.5 1.5A3.3 3.3 0 0 1 17 15z'
 const ICONS={
@@ -27,7 +29,29 @@ function sky(code){
   return icon?`<svg role="img" aria-label="${label}" viewBox="0 0 24 24"><title>${label}</title><path d="${ICONS[icon]}"/></svg>`:DASH
 }
 
-export function forecastCard(city,snapshot,now=Date.now()){
+// 0 is uncolored; 1 to 3 pass each cutoff.
+const level=(points,levels)=>points>0?levels.filter(cut=>points>=cut).length:0
+const NAMES=['','good','big','huge']
+
+function pointsTable(city,{levels,city:weeksFor}){
+  const weeks=weeksFor(city.name)
+  if(!weeks) return ''
+  const date=d=>day(d,{month:'short',day:'numeric'})
+  const cell=s=>{
+    if(s.points==null) return `<td><span title="${s.reason}" aria-label="${s.reason}">—</span></td>`
+    const n=level(s.points,levels)
+    return `<td${n?` class="points-${n}"`:''}><b>${s.points.toFixed(1)}</b>${n?`<span class="sr-only"> ${NAMES[n]}</span>`:''}<small>${formatShort(s.key,s.value,{signed:s.signed})}</small></td>`
+  }
+  return `<table class="forecast-points" aria-label="${city.name} predicted points"><thead><tr><th scope="col">Points</th>${weeks[0].scores.map(s=>`<th scope="col">${s.label}</th>`).join('')}</tr></thead>
+    <tbody>${weeks.map(w=>`<tr><th scope="row">${w.name}<small>${date(w.start)} – ${date(w.end)}</small></th>${w.scores.map(cell).join('')}</tr>`).join('')}</tbody></table>`
+}
+
+export function pointsKey({levels}){
+  if(!levels.length) return ''
+  return `<p class="points-key">Predicted points per week: ${levels.map((cut,i)=>`<span class="points-${i+1}">${cut}+ ${NAMES[i+1]}</span>`).join(' ')}</p>`
+}
+
+export function forecastCard(city,snapshot,now=Date.now(),points=null){
   const {status,days,today,timezone}=cityForecast(snapshot,city.name,now)
   const heading=note=>`<header><h3>${city.name} <small>${city.state}</small></h3>${note?`<small>${note}</small>`:''}</header>`
   if(status!=='ready') return `<section class="forecast-card">${heading('')}
@@ -35,6 +59,7 @@ export function forecastCard(city,snapshot,now=Date.now()){
   const zone=new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'short'}).formatToParts(now).find(p=>p.type==='timeZoneName').value
   const row=(label,unit,cell,kind='')=>`<tr${kind?` class="${kind}"`:''}><th scope="row">${label}${unit?` <small>${unit}</small>`:''}</th>${days.map(d=>`<td>${cell(d)}</td>`).join('')}</tr>`
   return `<section class="forecast-card">${heading('Local days, '+zone)}
+    ${points?pointsTable(city,points):''}
     <table aria-label="${city.name} daily forecast"><thead><tr><td></td>${days.map(d=>`<th scope="col">${d.date===today?'Today':day(d.date,{weekday:'short'})}<small>${day(d.date,{month:'numeric',day:'numeric'})}</small></th>`).join('')}</tr></thead>
     <tbody>${row('Sky','',d=>sky(d.code),'sky')}
     ${row('High','°F',d=>known(d.high,degrees),'high')}

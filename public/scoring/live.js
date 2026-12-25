@@ -82,5 +82,6 @@ export function mergeLive(history, live) {
       }
     }
   }
-  return {...history, archiveWeeks: history.weekStarts.length, weekStarts, series, status, today, liveUpdatedAt: live.updatedAt, liveSource: live.source}
+  // `archive` and `reports` are the unmerged inputs, for the forecast's points.
+  return {...history, archive: history, reports: live, archiveWeeks: history.weekStarts.length, weekStarts, series, status, today, liveUpdatedAt: live.updatedAt, liveSource: live.source}
 }

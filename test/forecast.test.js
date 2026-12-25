@@ -5,6 +5,8 @@ process.env.REPLAY_WEEK ??= '2022-01-24'
 const {parseForecast,forecastLoader,cityForecast,localDate,freshness,condition}=await import('../public/forecast.js')
 const {forecastCard,forecastCredit}=await import('../public/forecast-card.js')
 const {forecastResults,forecastView}=await import('../public/forecast-view.js')
+const {forecastPoints,pointLevels}=await import('../public/forecast-points.js')
+const {createScorer,loadHistory}=await import('../public/scoring/index.js')
 const {normalize,requestUrl}=await import('../scripts/update-forecast.mjs')
 const {catalog}=await import('../public/cities.js')
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
@@ -18,11 +20,11 @@ const snapshot={fetchedAt,cities:{
 }}
 const buffalo={name:'Buffalo',state:'NY'}
 
-test('saved forecast covers every league city with a week of dated days',()=>{
+test('saved forecast covers every league city with enough days to score this week and next',()=>{
   const saved=parseForecast(JSON.parse(read('public/data/weather-forecast.json')))
   assert.deepEqual(Object.keys(saved.cities).sort(),catalog.map(c=>c.name).sort())
   for(const [name,{days}] of Object.entries(saved.cities)){
-    assert.equal(days.length,7,name)
+    assert.equal(days.length,22,name)
     days.forEach((d,i)=>i&&assert.equal(Date.parse(d.date)-Date.parse(days[i-1].date),24*HOUR))
   }
 })
@@ -112,8 +114,9 @@ test('Forecast opens from Weather and its files ship with the server and static 
   assert.doesNotMatch(main.innerHTML,/Previous week/)
   assert.match(mounted.innerHTML,/All 72 cities/)
   leave()
-  for(const file of ['forecast.js','forecast-card.js','forecast-view.js','data/weather-forecast.json'])
+  for(const file of ['forecast.js','forecast-points.js','forecast-card.js','forecast-view.js','data/weather-forecast.json'])
     assert.equal(read('docs/'+file),read('public/'+file),file)
+  for(const name of ['forecast','forecast-points','forecast-card','forecast-view']) assert.ok(read('server.js').includes(`'${name}'`),name)
 })
 
 test('a page left open refreshes when it is seen again, until it is replaced',async()=>{
@@ -129,4 +132,53 @@ test('a page left open refreshes when it is seen again, until it is replaced',as
   assert.equal(loads,2)
   page.visibilityState='visible';root.isConnected=false;seen()
   assert.equal(loads,2)
+})
+
+const history=await loadHistory(undefined,{live:false})
+const addDays=(date,n)=>new Date(Date.parse(date)+n*24*HOUR).toISOString().slice(0,10)
+// Wednesday January 7, 2026 in Buffalo. The scoring week starts Monday the 5th.
+const wednesday=Date.parse('2026-01-07T17:00:00Z')
+const outlook=(count,day)=>({fetchedAt:'2026-01-07T17:00:00Z',cities:{Buffalo:{timezone:'America/New_York',
+  days:Array.from({length:count},(_,i)=>({date:addDays('2025-12-31',i),code:73,chance:50,high:30,low:20,precip:.1,snow:1,...day}))}}})
+// Drop the archive from that week on, as if it were being played.
+const cut=history.weekStarts.indexOf('2026-01-05')
+const played={...history,...(cut<0?{}:{weekStarts:history.weekStarts.slice(0,cut),
+  series:Object.fromEntries(Object.entries(history.series).map(([id,f])=>[id,Object.fromEntries(Object.entries(f).map(([k,v])=>[k,v.slice(0,cut)]))]))})}
+const station=history.stations.find(s=>s.city==='Buffalo').id
+
+test('predicted points score whole weeks from past reports plus the forecast',()=>{
+  const report={high:30,low:20,precip:.5,snow:null}
+  const reports={stations:{[station]:{'2026-01-05':report,'2026-01-06':report,'2026-01-07':{...report,precip:9}}}}
+  const [week,next]=forecastPoints(outlook(22),{...played,archive:played,reports},{},wednesday).city('Buffalo')
+  assert.deepEqual([week.start,week.end,next.start],['2026-01-05','2026-01-11','2026-01-12'])
+  const points=w=>Object.fromEntries(w.scores.map(s=>[s.label,s.points]))
+  // Two reported days of 0.5 in, then five forecast days of 0.1 in. Today's partial report is ignored,
+  // and the forecast file fills in the snow the reports left out.
+  assert.equal(points(week).Rain,15)
+  assert.equal(points(week).Snow,35)
+  assert.equal(points(next).Rain,7)
+  assert.ok(Number.isFinite(points(next).Temp))
+})
+
+test('predicted points follow the league rules and never score part of a week',()=>{
+  const snow=(count,config)=>forecastPoints(outlook(count),played,config,wednesday).city('Buffalo').map(w=>w.scores[1])
+  assert.equal(snow(22,{fixed:{snow:{points:1,per:.1}}})[0].points,70)
+  assert.equal(snow(22,{snowSlots:'split'})[0].key,'snowBelt')
+  const [week,next]=snow(14)
+  assert.equal(week.points,35)
+  assert.equal(next.points,null)
+  assert.match(next.reason,/whole week/)
+  assert.equal(forecastPoints(outlook(22),played,{},wednesday).city('Atlantis'),null)
+})
+
+test('cards color big weeks, label them in words and explain empty cells',()=>{
+  const levels=pointLevels(createScorer(played),['2026-01-05'])
+  assert.ok(0<levels[0]&&levels[0]<levels[1]&&levels[1]<levels[2],levels.join())
+  const points={...forecastPoints(outlook(22),played,{},wednesday),levels:[10,20,30]}
+  const html=forecastCard(buffalo,outlook(22),wednesday,points)
+  assert.match(html,/aria-label="Buffalo predicted points"/)
+  assert.match(html,/class="points-3"><b>35\.0<\/b><span class="sr-only"> huge/)
+  assert.match(html,/<td><b>7\.0<\/b><small>0\.70 in/)
+  assert.match(forecastCard(buffalo,outlook(14),wednesday,{...forecastPoints(outlook(14),played,{},wednesday),levels:[]}),/aria-label="The forecast does not cover/)
+  assert.doesNotMatch(forecastCard(buffalo,outlook(22),wednesday),/predicted points/)
 })
