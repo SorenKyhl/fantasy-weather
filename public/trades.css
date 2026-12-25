@@ -41,6 +41,7 @@
 @media(max-width:680px){
   .trade-card,.trade-past,#trades .trade-label{padding-inline:13px}
   #trades>.trade-sides{padding-inline:13px}
+  #trades>p{margin-inline:13px}
   .trade-form,#trades>.trade-actions{padding-inline:13px}
   .trade-sides{gap:8px}
   .trade-sides>div{padding:10px}
