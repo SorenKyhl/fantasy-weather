@@ -2,7 +2,7 @@ import {current,dates,inProgress,eligible} from './scoring/replay.js'
 
 const editable=week=>Number.isInteger(week)&&week>current&&week<=dates.length
 
-export function teamPage({teams,roster,lineup,total,games,labels,format,art,badge,record}){
+export function teamPage({preview,teams,roster,lineup,total,games,labels,format,art,badge,record}){
   function blocked(players,a,b){
     for(const [from,to] of [[a,b],[b,a]]){
       if(to===players.length-1) continue
@@ -19,13 +19,13 @@ export function teamPage({teams,roster,lineup,total,games,labels,format,art,badg
     const score=id=>open?'':format(total(id,week))+' pts · '
     const positions=labels()
     function row(p,i){
-      const reason=i===players.length-1?'Flex projection · Excluded from total':
+      const reason=i===players.length-1?'':
         eligible(p.city.name,p.key).reason
       return `<div class="team-row">
         <button class="city-link" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}
           <div><small>${positions[i]}</small>${p.city.name} ${p.city.state}<small>${reason||(open?p.projReading:p.reading)}</small></div>
         </button>
-        <div class="team-points">${open?'':format(p.score)}<small>Proj ${format(p.projected)}</small></div>
+        <div class="team-points">${open?format(p.projected):format(p.score)}<small>${open?'Projected':'Proj '+format(p.projected)}</small></div>
         ${open?`<button class="secondary" data-swap="${i}" aria-label="Swap ${p.city.name}, ${positions[i]}">Swap</button>`:''}
       </div>`
     }
@@ -39,7 +39,7 @@ export function teamPage({teams,roster,lineup,total,games,labels,format,art,badg
         `${state} · Lineup locked <button data-week="${current+1-week}">Edit Week ${current+1}</button>`}</div>
       <h3>Starters <span>${score(0)}Proj ${format(total(0,week,'projected'))}</span></h3>
       ${players.slice(0,-1).map(row).join('')}
-      <h3>Bench</h3>${row(players.at(-1),players.length-1)}
+      <h3>Bench <small>Flex · Excluded from total</small></h3>${row(players.at(-1),players.length-1)}
       <dialog aria-labelledby="swap-title" class="team-dialog"></dialog>
     </section>`
   }
@@ -57,7 +57,7 @@ export function teamPage({teams,roster,lineup,total,games,labels,format,art,badg
         ${players.map((p,b)=>{
           if(a===b) return ''
           const reason=blocked(players,a,b)
-          return `<button class="drop" data-swap="${a}" data-with="${b}" ${reason?'disabled':''}>${positions[b]} · ${name(b)}${reason?`<small>${reason}</small>`:''}</button>`
+          return `<button class="drop" data-swap="${a}" data-with="${b}" ${reason?'disabled':''}>${positions[b]} · ${name(b)}${reason?`<small>${reason}</small>`:preview(week,[[p.index,a],[players[a].index,b]])}</button>`
         }).join('')}`
       dialog.showModal()
       return

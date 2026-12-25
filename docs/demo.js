@@ -40,9 +40,10 @@ export function performanceFor(index,week,pos) {
   // Observations always carry units: "0.41 in rain", "5.7 in snow", "45.6°F avg · +16.1°F vs normal"
   const projReading=r.projectedObservation?'Proj '+r.projectedObservation:'Scheduled'
   const upcoming=r.status==='upcoming' && !/eligible|history|averages|split|single/i.test(r.reason??'')
-  const reading=upcoming?projReading:r.reason || (winner?winner+' · ':'') + r.observation + sofar
+  const observation=upcoming?projReading:r.reason || (winner?winner+' · ':'') + r.observation
+  const reading=r.reason||upcoming?observation:observation+sofar
   const cents=n=>n==null?null:Math.round(n*100)
-  return {index,pos,key,city,winner:r.winner,score:cents(r.points),projected:cents(r.projected),reading,projReading,
+  return {index,pos,key,city,winner:r.winner,score:cents(r.points),projected:cents(r.projected),observation,reading,projReading,
     value:r.points==null?null:r.value,signed:r.signed,projectedValue:r.projectedValue,reason:r.reason,status:r.status,days:r.daysReported}
 }
 
@@ -106,12 +107,42 @@ export function standings() {
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
 }
 
-export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].includes(location.hash)?'Cities':({'#data':'Data','#map':'Map','#team':'Team'})[location.hash]??'Matchups') {
+// Estimate uncertainty from completed games' projection errors, in score cents.
+function marginError(){
+  const errors=[]
+  for(let w=1;w<=settled;w++) for(const [a,b] of games(w)){
+    const scores=[total(a,w),total(b,w),total(a,w,'projected'),total(b,w,'projected')]
+    if(scores.every(Number.isFinite)) errors.push(scores[0]-scores[1]-scores[2]+scores[3])
+  }
+  // Fall back to a 30-point error when no usable completed games are available.
+  return Math.sqrt(errors.reduce((sum,e)=>sum+e*e,0)/errors.length)||3000
+}
+
+export function winChance(margin,error,remaining){
+  // Match a logistic distribution's standard deviation to the remaining uncertainty.
+  const scale=error*Math.sqrt(3*Math.max(1/7,remaining))/Math.PI
+  return Math.max(1,Math.min(99,Math.round(100/(1+Math.exp(-margin/scale)))))
+}
+
+// Only starters affect the total. Bench numbers show flex value for comparison.
+function preview(week,changes){
+  const players=lineup(0,week)
+  let delta=0
+  const rows=changes.map(([index,slot])=>{
+    const before=players[slot], after=performanceFor(index,week,before.pos)
+    if(slot<players.length-1) delta+=(after.projected??0)-(before.projected??0)
+    return `<small>${after.city.name} → ${labels()[slot]} · ${format(after.projected)}</small>`
+  })
+  return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
+}
+
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#standings':'Standings','#scoring':'Scoring','#map':'Map','#data':'Data'}
+export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
-  const cities=cityCenter(art,draw)
+  const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
   const map=weatherMap({teams,colors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
-  let table=standings()
+  let table=standings(), error=marginError()
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
@@ -136,7 +167,7 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
       </div>`
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
-      ${link('Matchups','Matchup')}${link('Team')}${link('Cities')}
+      ${link('Matchups')}${link('Team')}${link('Cities')}
       ${group('League',['Standings','Scoring'])}${group('Weather',['Map','Data'])}
     </nav>`
   }
@@ -164,11 +195,11 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
     const weekly=['Matchups','Team','Map'].includes(page)
     const context=page==='Standings'?`Through week ${settled}`:`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
-      <div><small>Summit League <span>Demo</span></small><h1>${page}</h1></div>
+      <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
     </div>`
   }
-  const team=teamPage({teams,roster:futureRoster,lineup,total,games,labels,format,art,badge,record})
+  const team=teamPage({preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,badge,record})
   function draw() {
     const header=title()+nav()
     if(page==='Scoring'){main.innerHTML=header+settingsPanel();return}
@@ -194,28 +225,29 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
     const pair=schedule.find(game=>game.includes(focus))
     const [a,b]=pair
     const future=week>current, final=week<=settled, live=!future && !final
-    const score=i=>future?'—':format(total(i,week))
     const proj=i=>format(total(i,week,'projected'))
+    const score=i=>future?proj(i):format(total(i,week))
     const sides=pair.map(id=>lineup(id,week))
     const missing=pair.some(i=>total(i,week,future?"projected":"score")==null)
     // Live week: points so far plus the projection for the days still to come.
-    const left=live?Math.max(0,7-Math.max(...sides.flat().map(p=>p.days??0)))/7:0
+    const days=Math.max(...sides.flat().map(p=>p.days??0))
+    const left=live?(7-days)/7:1
     const expect=i=>live?(total(i,week)??0)+left*(total(i,week,'projected')??0):total(i,week,'projected')
     const chance=missing?50:final?Math.sign(total(a,week)-total(b,week))*50+50:
-      Math.round(100/(1+Math.exp((expect(b)-expect(a))/120)))
+      winChance(expect(a)-expect(b),error,left)
     function summary(id) {
       return `<div class="club">${badge(id)}<div><b>${teams[id]}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
     }
     function value(id) {
-      return `<div class="points">${score(id)}<small>${proj(id)} proj</small></div>`
+      return `<div class="points">${score(id)}<small>${future?'Projected':proj(id)+' proj'}</small></div>`
     }
     function slot(pos) {
       const [left,right]=sides.map(s=>s[pos])
       function cityEntry(p) {
-        return `<button class="matchup-city" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${p.reading}</small></div></button>`
+        return `<button class="matchup-city" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${live && p.status==='live' && p.days===days?p.observation:p.reading}</small></div></button>`
       }
       function stat(p,id) {
-        return `<button class="stat" data-math="${id}:${pos}" aria-label="How ${p.city.name} scored">${future?'—':format(p.score)}<small>${format(p.projected)}</small></button>`
+        return `<button class="stat" data-math="${id}:${pos}" aria-label="${future?'Projection for '+p.city.name:'How '+p.city.name+' scored'}">${future?format(p.projected):format(p.score)+`<small>${format(p.projected)}</small>`}</button>`
       }
       const [label,color]=badgeFor(labels()[pos])
       return `<div class="duel">${cityEntry(left)}${stat(left,a)}<em style="--c:${colors[color]}">${label}</em>${stat(right,b)}${cityEntry(right)}</div>`
@@ -227,13 +259,13 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
         <div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
         <div class="meter"><div style="width:${chance}%"></div></div>
       </div>
-      <div class="label">7 starters <small>Points / <span>Projected</span></small></div>
+      <div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
       ${keys().map((_,i)=>slot(i)).join('')}
       <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}
     </section>`
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
       ${page==='Standings'?weekPicker():''}
-      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${future?proj(i):score(i)}</b></span>`).join('')}</button>`).join('')}
+      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
       <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
     main.innerHTML=`${header}
       <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week ${settled} <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${list}</div>
@@ -249,9 +281,35 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
     return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
       <p>${how}</p><footer>${future?'Projected':'Points'}<b>${format(future?p.projected:p.score)}</b></footer></div>`
   }
+  const win=main.ownerDocument?.defaultView
+  function remember(push=false){
+    if(!win) return
+    const hash=Object.keys(routes).find(key=>routes[key]===page)
+    const state={demo:true,page,week,focus,city:cities.view()}
+    win.history[push?'pushState':'replaceState'](state,'',hash)
+  }
+  function restore(){
+    const state=win.history.state
+    if(!state?.demo || routes[win.location.hash]!==state.page) return
+    page=state.page
+    week=state.week
+    focus=state.focus
+    cities.restore(state.city)
+    draw()
+    focusView()
+  }
+  function focusView(selector){
+    if(!win) return
+    const target=(selector && main.querySelector(selector)) || main.querySelector('.back') || main.querySelector('h1')
+    target?.focus({preventScroll:true})
+  }
   main.onclick=e=>{
     // A tap on the dimmed backdrop lands on the dialog itself.
-    if (e.target.matches?.('dialog.math')) return e.target.close()
+    if(e.target.matches?.('dialog.math,dialog.team-dialog')){
+      const box=e.target.getBoundingClientRect()
+      if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom) e.target.close()
+      return
+    }
     const button=e.target.closest('button')
     if (!button) return
     const data=button.dataset
@@ -261,6 +319,7 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
       if(previous!==button) button.setAttribute('aria-expanded','true')
       return
     }
+    if(data.action==='back' && win?.history.state?.city?.profile!=null) return win.history.back()
     if(data.close) return button.closest('dialog').close()
     if(page==='Team'&&data.swap!==undefined) return team.act(main,week,data,draw)
     if(data.math!==undefined){
@@ -269,7 +328,7 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
       popup.showModal()
       return
     }
-    if(data.reset){configure('reset');cities.resetPosition();table=standings();draw();return}
+    if(data.reset){configure('reset');cities.resetPosition();table=standings();error=marginError();draw();return}
     if(data.profile!==undefined){
       cities.open(+data.profile,+data.pos,page)
       page='Cities'
@@ -282,7 +341,13 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
       if(page==='Matchups') focus=0
     }
     if (data.week) week+=Number(data.week)
+    const navigating=page!==previousPage || data.profile!==undefined || data.focus!==undefined
+    remember(navigating && data.action!=='back')
     draw()
+    if(data.week && win){
+      const selector=`.week [data-week="${data.week}"]:enabled`
+      focusView(main.querySelector(selector)?selector:'.week select')
+    } else if(!data.page && (navigating || data.action==='offer' || data.action==='close')) focusView()
     if(data.page || page!==previousPage || data.focus!==undefined || data.action==='offer' || data.action==='drop' || data.profile!==undefined)
       main.ownerDocument?.defaultView.scrollTo(0,0)
     if(data.page && main.ownerDocument){
@@ -300,14 +365,21 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
     if(page==='Scoring'){
       configure(e.target.name,e.target.value)
       table=standings()
+      error=marginError()
       cities.resetPosition()
     } else if(page==='Cities') cities.select(e.target)
     else if(e.target.closest('.week')) week=Number(e.target.value)
     else return
+    remember()
     draw()
+    if(e.target.closest('.week')) focusView('.week select')
+    else if(e.target.name) focusView(`select[name="${e.target.name}"]`)
   }
-  draw()
+  if(win?.history.state?.demo && win.history.state.page===page) restore()
+  else {remember();draw()}
+  win?.addEventListener('popstate',restore)
   return ()=>{
+    win?.removeEventListener('popstate',restore)
     main.ownerDocument?.removeEventListener('pointerdown',dismissMenu)
     main.onkeydown=main.onfocusout=main.oninput=main.onclick=main.onchange=null
   }
@@ -327,7 +399,7 @@ export function cityStats(index,pos,period=0) {
     avg:points==null?null:Math.round(points/(period?1:played.length)),proj:weeks[(period||current)-1].projected}
 }
 
-function cityCenter(art,draw) {
+function cityCenter(art,previewWeek) {
   let pos=0, period=0, tab='Leaders', profile=null, back='Cities', query='', transaction=null
   let priority=3, message=''
   const claims=[], dropped=new Set()
@@ -390,7 +462,7 @@ function cityCenter(art,draw) {
     if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from ${teams[0]} for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
       ${futureRoster.map((i,j)=>{
         const reason=dropReason(transaction,i)
-        return action('drop',`${labels()[j]} · ${name(i)} <span>${reason||'Drop'}</span>`,`class="drop" data-id="${i}" ${reason?'disabled':''}`)
+        return action('drop',`${labels()[j]} · ${name(i)} <span>${reason||'Drop'}</span>${reason?'':preview(previewWeek(),[[transaction,j]])}`,`class="drop" data-id="${i}" ${reason?'disabled':''}`)
       }).join('')}`
     if(profile!==null) return card(profile)
     return `<div class="subnav">${['Leaders','Available','Waivers'].map(t=>action('tab',t+(t==='Waivers'&&claims.length?' ('+claims.length+')':''),`data-tab="${t}" aria-pressed="${tab===t}"`)).join('')}</div>
@@ -408,6 +480,13 @@ function cityCenter(art,draw) {
   }
   return {
     html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload.</p>`,
+    view:()=>({profile,pos,back,tab,period,query}),
+    restore(view){
+      ({profile,pos,back,tab,period,query}=view)
+      if(!options()[pos]) pos=0
+      transaction=null
+      message=''
+    },
     open(i,p,from){profile=i;pos=p;back=from;transaction=null;message=''},
     browse(){profile=transaction=null;message=''},
     resetPosition(){pos=0},

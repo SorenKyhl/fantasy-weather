@@ -31,10 +31,8 @@ export function formatValue(entry,layer,mode,detail=false){
   const v=valueOf(entry,layer,mode)
   if(v==null) return '—'
   const {digits,mark='',unit}=LAYERS[layer], places=digits[+detail]
-  // Observed swings keep their direction: warmer or colder than normal.
-  const direction=layer==='swing'&&mode==='actual'?entry.swing.signed:null
   if(!detail&&!mark&&mode!=='difference'&&v===0) return '0'
-  const text=direction!=null?signed(direction,places):mode==='difference'?signed(v,places):plain(v,places)
+  const text=mode==='difference'?signed(v,places):plain(v,places)
   return text+(mark||(detail?' '+unit:''))
 }
 
@@ -99,7 +97,7 @@ const landOf=state=>state==='AK'||state==='HI'?state:'main'
 
 export function weatherMap({teams,colors,cities,status}){
   const state={layer:'teams',mode:'actual',view:WHOLE,focus:new Set(),city:null}
-  let root=null, week=1, entries=[], dots=[], observer=null, width=0, size=null, shapes=null, shades={}, moving=0, painting=0
+  let root=null, week=1, entries=[], dots=[], observer=null, width=0, height=0, size=null, shapes=null, shades={}, moving=0, painting=0
   const info=()=>status(week)
   const mode=()=>info().upcoming?'projected':state.mode
   const tag=owner=>owner<0?'':teams[owner].slice(0,2)
@@ -147,15 +145,23 @@ export function weatherMap({teams,colors,cities,status}){
     return `<div class="key"><b>${L.unit}</b><span><small>${words[0]}</small>${end(s.lo)}${s.under?' or less':''}<i style="background:linear-gradient(90deg,${s.stops})"></i>${end(s.hi)}${s.over?' or more':''}<small>${words[1]}</small></span><span><i class="nodata"></i>No data</span></div>`
   }
 
-  // Fill the screen below the page's header. The strip under H holds the controls, so they never cover a city at full size.
+  // Reserve space below the map unless landscape controls fit beside it.
   function measure(){
     const box=root.querySelector('.map-canvas'), W=Math.max(260,Math.floor(box.clientWidth)), small=W<600
     const dock=root.closest('main')?.querySelector('.league-nav')
     const reserved=dock && getComputedStyle(dock).display==='grid'?dock.offsetHeight:0
     const screen=document.documentElement.clientHeight-reserved, room=screen-box.getBoundingClientRect().top-scrollY-10
-    const strip=root.querySelector('.map-bar').offsetHeight+8
+    const bar=root.querySelector('.map-bar')
+    const short={swing:'Deviation',temp:'Temp',projected:'Proj.',difference:'Diff.'}
+    for(const option of bar.querySelectorAll('option')){
+      const label=MODES[option.value]??LAYERS[option.value].label
+      option.textContent=W<450?short[option.value]??label:label
+      option.setAttribute('aria-label',label)
+    }
+    const strip=getComputedStyle(bar).getPropertyValue('--side-controls')?0:bar.offsetHeight+8
     // Phones get a frame taller than the map to explore, but never one that leaves no page to scroll by.
-    const full=Math.round(small?Math.max(260,Math.min(room,screen*.78)):Math.min(Math.max(Math.min(460,screen*.8),room),W*TALL/WIDE+strip))
+    const minimum=strip+Math.min(150,screen*.25)
+    const full=Math.round(Math.max(minimum,Math.min(room,small?screen*.78:W*TALL/WIDE+strip)))
     size={W,H:full-strip,small,full}
     const canvas=root.querySelector('canvas'), svg=root.querySelector('.map-canvas svg'), ratio=devicePixelRatio||1
     canvas.width=W*ratio;canvas.height=size.full*ratio
@@ -278,7 +284,7 @@ export function weatherMap({teams,colors,cities,status}){
     if(!e) return
     const modes=info().upcoming?['projected']:Object.keys(MODES)
     box.innerHTML=`<header><i style="--c:${color(e.owner)}">${tag(e.owner)}</i><h3>${e.city.name}, ${e.city.state}<small>${teamName(e)}</small></h3><button data-profile="${e.index}" data-pos="${e.pos}">Open city</button></header>
-      <table><tr><th></th>${modes.map(m=>`<th>${MODES[m]}</th>`).join('')}</tr>${Object.entries(LAYERS).slice(1).map(([k,l])=>`<tr><td>${l.label}</td>${modes.map(m=>`<td>${formatValue(e,k,m,true)}</td>`).join('')}</tr>`).join('')}</table>`
+      <table><tr><th></th>${modes.map(m=>`<th>${MODES[m]}</th>`).join('')}</tr>${Object.entries(LAYERS).slice(1).map(([k,l])=>`<tr><td>${k==='swing'?'Temp deviation (absolute)':l.label}</td>${modes.map(m=>`<td>${formatValue(e,k,m,true)}</td>`).join('')}</tr>`).join('')}</table>`
   }
   function table(){
     const layer=state.layer==='teams'?'points':state.layer, modes=info().upcoming?['projected']:Object.keys(MODES)
@@ -458,7 +464,17 @@ export function weatherMap({teams,colors,cities,status}){
     })
     render()
     width=root.clientWidth
-    observer=new ResizeObserver(()=>{if(root.isConnected&&root.clientWidth!==width){width=root.clientWidth;measure();build();draw()}})
+    height=document.documentElement.clientHeight
+    observer=new ResizeObserver(()=>{
+      if(!root.isConnected){observer.disconnect();return}
+      if(root.clientWidth===width && height===document.documentElement.clientHeight) return
+      width=root.clientWidth
+      height=document.documentElement.clientHeight
+      measure()
+      build()
+      draw()
+    })
     observer.observe(root)
+    observer.observe(document.documentElement)
   }}
 }

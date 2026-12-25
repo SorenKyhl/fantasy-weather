@@ -87,7 +87,7 @@ test('demo header separates week navigation from league context',async()=>{
   click({week:'1'})
   for(const page of ['Cities','Scoring','Standings']){
     click({page})
-    assert.ok(header().includes(`<h1>${page}</h1>`))
+    assert.ok(header().includes(`<h1 tabindex="-1">${page}</h1>`))
     assert.doesNotMatch(header(),/Previous week/)
     assert.match(header(),page==='Standings'?/Through week 4/:/League week 4/)
   }
@@ -113,4 +113,28 @@ test('persistent navigation opens Team once and releases demo handlers for the d
   assert.match(main.innerHTML,/Week 6 matchups/)
   leave()
   for(const event of ['onclick','onchange','oninput','onkeydown','onfocusout']) assert.equal(main[event],null)
+})
+
+test('unfinished game odds scale with uncertainty and never declare a winner',async()=>{
+  const {winChance}=await import('../public/demo.js')
+  assert.equal(winChance(0,3000,1),50)
+  assert.equal(winChance(100000,3000,1),99)
+  assert.equal(winChance(-100000,3000,1),1)
+  assert.ok(winChance(1100,3000,3/7)<90)
+  assert.ok(winChance(1100,3000,1)<winChance(1100,3000,3/7))
+  assert.equal(winChance(1100,3000,1),winChance(11000,30000,1))
+})
+
+test('upcoming matchups lead with projected scores and preserve final results',async()=>{
+  const {showDemo}=await import('../public/demo.js')
+  const main={}
+  showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Matchups')
+  const before=main.innerHTML
+  assert.match(before,/FINAL/)
+  const step=week=>main.onclick({target:{closest:()=>({dataset:{week}})}})
+  step('1')
+  assert.ok(main.innerHTML.includes((total(0,5,'projected')/100).toFixed(2)+'<small>Projected'))
+  assert.match(main.innerHTML,/aria-label="Projection for Seattle">[0-9]/)
+  step('-1')
+  assert.equal(main.innerHTML,before)
 })

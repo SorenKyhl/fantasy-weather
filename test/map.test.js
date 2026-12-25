@@ -59,3 +59,9 @@ test('zooming keeps the point under the finger still and panning stays on the ma
   assert.ok(at(corner,0,0)[0]>-40&&at(corner,360,288)[1]<650)
   assert.ok(zoomAt(WHOLE,size,0,0,1e6).z<=10)
 })
+
+test('temperature deviation compares magnitudes even on colder days',()=>{
+  const entry={swing:{projected:12,actual:.8,signed:-.8}}
+  const show=mode=>formatValue(entry,'swing',mode,true)
+  assert.deepEqual(['projected','actual','difference'].map(show),['12.0°','0.8°','−11.2°'])
+})

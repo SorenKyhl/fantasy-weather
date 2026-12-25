@@ -84,7 +84,7 @@ $('dialog form').onsubmit=e=>{
   sync({...f,size:Number(f.size),solo:f.mode==='solo',type:'create'})
 }
 $('#rooms').onchange=e=>visit(e.target.value)
-window.onhashchange=()=>location.reload()
+window.onhashchange=()=>{if(!leaveDemo || !history.state?.demo) location.reload()}
 
 function team(i) {
   return `<article style="--c:${colors[i]}" class="${i===g.turn?'active':''}"><span class="avatar">${icon(i)}</span><div><b>${esc(g.teams[i]||'Open seat')}</b><small>${i===g.turn?'On the clock':i===g.me?'You':g.solo?'Bot':g.teams[i]?'Ready':'Waiting'}</small></div></article>`
@@ -141,7 +141,7 @@ async function draftClick(e){
   }
 }
 
-if (['','#demo','#cities','#players','#data','#map','#team'].includes(location.hash)) {
+if (['','#demo','#cities','#players','#data','#map','#team','#standings','#scoring'].includes(location.hash)) {
   $('#rooms').innerHTML='<option value="demo">Summit League · Demo</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
   const {showDemo}=await import('./demo.js')
   leaveDemo=showDemo(main,{art,icon,colors})
