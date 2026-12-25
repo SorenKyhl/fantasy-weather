@@ -4,6 +4,7 @@ import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
 import {newsPage} from './news.js'
+import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {eligible,replay,explain,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
@@ -156,6 +157,10 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   const map=weatherMap({teams,colors:teamColors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
   const news=newsPage({catalog,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
   let table=standings(), error=marginError()
+  const win=main.ownerDocument?.defaultView
+  const notices=notificationCenter({main,win,me:0,weeks:dates.length,season:dates[0],routes,
+    textFor:id=>transactions.events().find(e=>e.id===id)?.text,
+    events:()=>managerEvents({me:0,teams,games,total,lineup,labels,eligible,format,current,settled,inProgress,weeks:dates.length})})
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
@@ -209,6 +214,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const context=`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
       <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
+      ${notices.html()}
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
     </div>`
   }
@@ -325,7 +331,6 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
       <p>${how}</p><footer>${future?'Projected':'Points'}<b>${format(future?p.projected:p.score)}</b></footer></div>`
   }
-  const win=main.ownerDocument?.defaultView
   function remember(push=false){
     if(!win) return
     const hash=Object.keys(routes).find(key=>routes[key]===page)
@@ -359,7 +364,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   }
   main.onclick=e=>{
     // A tap on the dimmed backdrop lands on the dialog itself.
-    if(e.target.matches?.('dialog.math,dialog.team-dialog')){
+    if(e.target.matches?.('dialog.math,dialog.team-dialog,dialog.notice-dialog')){
       const box=e.target.getBoundingClientRect()
       if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom) e.target.close()
       return
@@ -375,6 +380,22 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     if(data.action==='back' && win?.history.state?.city?.profile!=null) return win.history.back()
     if(data.close) return button.closest('dialog').close()
+    if(data.notice){
+      const link=notices.act(data)
+      if(!link) return
+      // Activity covers every week, so opening it keeps the selected one.
+      const target=link.page==='Activity'?week:link.week??week
+      const moved=link.page!==page || target!==week || focus!==0
+      page=link.page
+      week=target
+      focus=0
+      if(page==='Cities') cities.browse()
+      remember(moved)
+      draw()
+      focusView()
+      win?.scrollTo(0,0)
+      return
+    }
     if(data.identity){
       // The editor's own form handles save and reset.
       if(data.identity==='edit') identity.edit(main,draw)
@@ -449,6 +470,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   win?.addEventListener('popstate',restore)
   return ()=>{
     win?.removeEventListener('popstate',restore)
+    notices.stop()
     main.ownerDocument?.removeEventListener('pointerdown',dismissMenu)
     if(gear){gear.hidden=true;gear.onclick=null}
     main.onkeydown=main.onfocusout=main.oninput=main.onclick=main.onchange=null
