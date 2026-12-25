@@ -4,7 +4,7 @@ body{margin:0;background:#0e1728;color:#f3f7ff;font:15px system-ui,sans-serif}
 header{background:#131f33;border-bottom:1px solid var(--line)}
 nav,main{width:min(1140px,93%);margin:auto}
 nav,strong,.title,.status,.strip,article,.slot,.tabs,.filters,h3{display:flex;align-items:center;gap:14px}
-nav{height:78px}
+nav{height:62px}
 strong{font-size:20px;letter-spacing:-.7px;gap:8px;margin-right:auto}
 button,input,select{font:inherit;font-size:14px;border:1px solid transparent;border-radius:10px;padding:11px 16px}
 button{background:var(--mint);color:#092838;cursor:pointer;font-weight:750}
@@ -59,11 +59,11 @@ h2{margin-top:0}
 label{display:grid;gap:8px;margin:16px 0}
 label select{max-width:none}
 form p{margin-inline:0}
-#notice{inset:auto 0 20px;background:#e1fff9;color:#102031;border:0;padding:14px;border-radius:10px}
+#notice{inset:auto 0 calc(20px + var(--dock,0px));background:#e1fff9;color:#102031;border:0;padding:14px;border-radius:10px}
 @media(max-width:850px){
 .grid{grid-template-columns:1fr}
 .title{align-items:start;flex-direction:column;margin:22px 0 16px}
-nav{height:auto;padding:14px 0;flex-wrap:wrap;gap:10px}
+nav{height:auto;padding:9px 0;flex-wrap:wrap;gap:10px}
 #rooms{order:3;max-width:100%;width:100%;padding:7px}
 strong{font-size:16px;gap:3px}
 nav button{padding:10px;font-size:12px}
@@ -77,14 +77,25 @@ article{padding:11px}
 }
 
 /* Weekly league view */
-.week,.duo,.club,.odds,.label,.matchup-city,.game span,.rank button{display:flex;align-items:center}
-.week{gap:6px}
-.week button{background:var(--card);color:white;font-size:23px;padding:5px 14px}
-.week select{background:var(--card);font-weight:650}
-.league-tabs{padding:0;margin:-10px 0 20px}
-.league-tabs button{padding-block:14px}
-.league-tabs button:last-child{margin-left:auto}
-.league-grid{font-variant-numeric:tabular-nums;margin-bottom:14px}
+.week,.duo,.club,.odds,.label,.matchup-city,.game>span,.rank button{display:flex;align-items:center}
+.league-title{flex-flow:row wrap;align-items:center;gap:10px;margin:18px 0 14px}
+.league-title small{display:flex;align-items:center;gap:8px;text-transform:uppercase}
+.league-title small span{color:var(--mint);background:#153635;border-radius:5px;padding:3px 6px;font-size:10px}
+.league-title h1{font-size:27px;letter-spacing:-.8px;margin:2px 0 0}
+.league-context{color:var(--muted);font-size:13px;font-weight:650}
+.week{gap:6px;max-width:100%}
+.week button,.week select{height:44px;background:var(--card);border-color:#364861}
+.week button{color:white;font-size:23px;padding:0;flex:0 0 44px}
+.week select{font-weight:650;flex:auto;padding-inline:10px}
+.schedule .week{margin:12px}
+@media(max-width:520px){
+  .league-title{margin-top:12px}
+  .league-title h1{font-size:23px}
+  .league-title .week{width:100%}
+  .league-title .week select{max-width:none}
+  .league-context{font-size:12px}
+}
+.league-grid{container-type:inline-size;font-variant-numeric:tabular-nums;margin-bottom:14px}
 .scoreboard{padding:26px 28px 22px;background:linear-gradient(110deg,color-mix(in srgb,var(--left) 12%,var(--card)),var(--card) 48%,color-mix(in srgb,var(--right) 13%,var(--card)))}
 .duo,.odds,.label{justify-content:space-between}
 .duo{position:relative}
@@ -106,21 +117,22 @@ article{padding:11px}
 .label{background:#111d31;padding:12px 24px;font-weight:700;font-size:14px}
 .label small{letter-spacing:0;font-size:12px}
 .label span,.stat small{color:#8dacf0}
-.duel{display:grid;grid-template-columns:1fr 48px 54px 48px 1fr;align-items:center;gap:18px;padding:19px 24px;border-bottom:1px solid var(--line)}
+.duel{display:grid;grid-template-columns:1fr minmax(54px,max-content) 54px minmax(54px,max-content) 1fr;align-items:center;gap:18px;padding:19px 24px;border-bottom:1px solid var(--line)}
 .matchup-city .art{width:55px;flex-shrink:0}
+.matchup-city{overflow-wrap:anywhere}
 .matchup-city b small{font-size:10px}
 .stat{font-size:18px;font-weight:750;text-align:right}
 .stat:nth-child(4){text-align:left}
 .game,.rank button{width:100%;border-radius:0;color:inherit;background:none;border-bottom:1px solid var(--line);padding:14px 20px;font-weight:600}
 .game[aria-pressed=true],.rank button:hover,.game:hover{background:#203449;box-shadow:inset 3px 0 var(--mint)}
-.game span,.rank button{gap:12px}
+.game>span,.rank button{gap:12px}
 .game>span+span{margin-top:11px}
 .game b,.rank button span{margin-left:auto}
 .game .avatar,.rank .avatar{height:31px;width:31px;margin:0}
 .game svg,.rank svg{width:17px;height:17px}
 .rank button b{width:55px;text-align:right}
 .demo-note{margin:0 0 35px;font-size:13px}
-@media(max-width:1050px){
+@container (max-width:980px){
 .duel{gap:10px;padding-inline:14px}
 .matchup-city .art{width:40px}
 .club{font-size:15px}
@@ -133,16 +145,11 @@ article{padding:11px}
 .club svg{width:22px;height:22px}
 .duo:first-child>small{top:14px}
 .points{font-size:36px}
-.points small,.club small,.matchup-city div>small,.stat small{font-size:11px}
+.points small,.club small{font-size:11px}
 .matchup-city .art{display:none}
-.matchup-city b{font-size:12px;overflow-wrap:anywhere}
+.matchup-city b{font-size:inherit;overflow-wrap:anywhere}
 .matchup-city b small{display:none}
-.duel{grid-template-columns:1fr 32px 39px 32px 1fr;gap:6px;padding:15px 10px}
-.duel em{width:39px;font-size:10px}
-.duel .stat{font-size:14px}
 .label{padding:10px 12px}
-.league-tabs{gap:14px}
-.league-tabs button{font-size:13px}
 .rank button{padding:12px 10px;gap:6px;font-size:13px}
 }
 
@@ -193,52 +200,32 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 .pool .process{margin:0 16px 14px}
 .pool [role=status]{color:var(--mint)}
 @media(max-width:570px){
-.league-tabs{gap:10px}
-.league-tabs button{font-size:12px}
 .subnav,.tools,.pills,.bio,.claim,.metrics,.bars,.log,.prow{padding-inline:10px;gap:6px}
 .pool button{font-size:12px;padding:8px}
 .pool small{font-size:10px}
-.prow{grid-template-columns:18px 1fr 32px 40px 56px;font-size:12px;gap:4px}
-.pool .city-link{font-size:12px;gap:5px}
+.prow{grid-template-columns:2.5ch minmax(0,1fr) 50px 48px 58px;padding:9px 7px;font-size:12px;gap:4px}
+.pool .city-link{font-size:13px;gap:5px;overflow-wrap:anywhere}
 .city-link .art{width:30px}
-.pool .prow button:not(.city-link){padding:7px 5px;font-size:11px}
+.pool .prow button:not(.city-link){width:100%;padding:7px 2px;font-size:11px}
 .bio h2{font-size:16px}
 .log{font-size:12px}
 .tools input,.tools select{padding:9px}
 }
-@media(max-width:370px){.city-link .art{display:none}.league-tabs{gap:7px}.league-tabs button{font-size:11px}}
+@media(max-width:370px){.city-link .art{display:none}}
 .settings{padding:16px}
 .settings label{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .settings select{max-width:56%}
 .settings p{margin:8px 0 16px}
 .pills select{max-width:53%}
-.league-tabs{flex-wrap:wrap}
 .matchup-city small,.log{overflow-wrap:anywhere}
 @media(max-width:570px){
-  .league-tabs{gap:9px}
-  .league-tabs button{font-size:11px}
-  .duel{grid-template-columns:minmax(0,1fr) 41px 39px 41px minmax(0,1fr);gap:4px}
-  .duel .stat{font-size:12px}
-  .stat small{font-size:10px}
   .points{font-size:30px}
-  .prow{grid-template-columns:17px 1fr 48px 46px 56px}
   .pills{flex-wrap:wrap}
   .pills select{max-width:100%}
 }
 
 /* Weather amounts under metric values */
 .metrics b small{display:block;font-size:12px;font-weight:500;color:#94b7ff;margin-top:2px;letter-spacing:0}
-
-/* Stack points beneath readings when five columns would split city names. */
-@media(max-width:390px){
-  .duel{grid-template-columns:1fr 39px 1fr;align-items:start;row-gap:7px}
-  .duel em{grid-area:1/2/3/3;align-self:center}
-  .duel .matchup-city:last-child{grid-area:1/3}
-  .duel .stat{grid-area:2/1;display:flex;gap:7px;align-items:baseline}
-  .duel .stat:nth-child(4){grid-area:2/3;justify-content:flex-end}
-  .duel .stat small{margin:0}
-  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-}
 
 /* Scoring settings: metrics in play, then optional rules */
 .settings h3{padding:0;margin-top:14px;border:0;height:auto;min-height:44px}
@@ -341,11 +328,9 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 .map-teams b{color:var(--muted);font-weight:600}
 .map-teams i,.map-detail header i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--c);color:#0e1728;font:800 9px system-ui;flex-shrink:0}
 /* The map gets the whole width and whatever height is left on the screen. */
-body:has(.map-page) :is(nav,main){width:min(1700px,96%)}
+body:has(.map-page) :is(header>nav,main){width:min(1700px,96%)}
 main:has(.map-page) .title{margin:14px 0 10px}
-main:has(.map-page) .title small{display:none}
 main:has(.map-page) h1{margin:0;font-size:26px}
-main:has(.map-page) .league-tabs{margin:-6px 0 12px}
 .map-page .data-card{padding:0}
 .map-notes{padding:2px 18px 16px}
 .map-page .key{min-height:0;padding:6px 10px;border-radius:8px;background:#101b2e;margin-right:auto;order:1}
@@ -392,16 +377,18 @@ main:has(.map-page) .league-tabs{margin:-6px 0 12px}
 }
 @media(max-width:680px){
   body:has(.map-page) main{width:100%}
-  main:has(.map-page)>:is(.title,.league-tabs,.demo-note){margin-inline:3.5%}
+  main:has(.map-page)>:is(.title,.demo-note){margin-inline:3.5%}
   main:has(.map-page) .title{margin-block:10px 4px}
-  main:has(.map-page) .title>div:first-child{display:none}
-  main:has(.map-page) .week,main:has(.map-page) .week select{flex:1;width:100%;max-width:none}
-  main:has(.map-page) .league-tabs{margin-block:0 10px}
+  main:has(.map-page) .week{flex:1 0 100%}
+  main:has(.map-page) .week select{flex:1;max-width:none}
   .map-teams{scrollbar-width:none;padding-inline:3.5%}
   .map-teams button{padding:10px}
   .map-page .data-card{border-width:1px 0;border-radius:0}
   .map-notes{padding:2px 14px 14px}
-  .map-bar{left:8px;right:8px;gap:6px}
+  .map-bar{left:8px;right:8px;gap:6px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .map-bar::after{display:none}
+  .map-bar .key{grid-column:1/-1;max-width:100%}
+  .map-bar select{width:100%;max-width:none}
   .map-page :is(.map-bar button,.map-bar select,.map-reset){height:44px}
   .map-bar button{width:44px}
   .map-bar select{font-size:16px;padding:0 6px 0 10px;min-width:0}
@@ -410,7 +397,170 @@ main:has(.map-page) .league-tabs{margin:-6px 0 12px}
   .map-page .key i:not(.nodata){width:56px}
   .map-page :is(th,td){padding:7px 5px;font-size:12px}
 }
-@media(max-width:385px){
-  .map-bar select{font-size:14px}
-  .map-bar button{width:40px}
+
+
+/* Phone content */
+@media(max-width:680px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .league-grid h3,.grid aside h3,.grid section section h3{height:auto;min-height:54px;padding-block:10px;overflow-wrap:anywhere}
+  .game,.rank button{text-align:left;padding:12px}
+  .game>span,.rank button{gap:8px}
+  .game b,.rank button :is(span,b){flex:none;white-space:nowrap}
+  .rank button b{width:6ch}
+  .points{letter-spacing:-1px}
+  .club{max-width:48%;overflow-wrap:anywhere}
+  .label small{text-align:right;letter-spacing:0}
+  .label{gap:10px}
+
+  /* Keep the city and score as separate full-width targets on each side. */
+  .duel{grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:start;padding:10px 10px 2px;gap:0 5px}
+  .duel em{grid-area:1/2/3/3;align-self:center;width:100%;font-size:10px}
+  .duel .matchup-city:last-child{grid-area:1/3}
+  .duel .matchup-city{min-height:44px;font-size:14px}
+  .matchup-city div>small{font-size:12px;line-height:1.4;text-wrap:pretty}
+  .duel button.stat{grid-area:2/1;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;min-height:44px;margin:0;padding:10px 0;font-size:17px}
+  .duel button.stat:nth-child(4){grid-area:2/3;justify-content:flex-end}
+  .duel .stat small{margin:0;font-size:13px}
+  .math header button{min-width:44px;min-height:44px}
+
+  .pool .claim button{min-width:44px}
+  .pool .bars{overflow-x:auto}
+  .bars>div{min-width:max-content}
+  .pool .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .settings label{display:grid;gap:6px}
+  .settings select{width:100%;max-width:none}
+  .core-metrics h4{flex-wrap:wrap}
+  .map-detail{padding-inline:8px}
+  .map-detail header{gap:8px}
+  .map-detail header button{flex:none}
+  .map-page .key span{flex-wrap:wrap}
+  .map-page summary,.data-page summary{padding-block:13px}
+  :is(.map-page,.data-page) :is(th,td):has(button){padding-block:0}
+  .data-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .data-tiles>div{padding:10px;overflow-wrap:anywhere}
+  .data-tiles b{font-size:20px}
+  .data-card h3 select{max-width:100%}
+  .filters,.slot{gap:8px}
+  .filters :is(input,select){padding-inline:8px}
+  .slot select{flex:none}
+  .grid .tabs{justify-content:space-between;gap:8px}
+  .join,.join h1{overflow-wrap:anywhere}
+  .join label,dialog label{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:570px){
+  .pool .prow small,.pool .bio small,.pool .pills small{font-size:11px}
+  .subnav button{flex:1;padding-inline:4px}
+  .pills select{width:100%}
+  .log{grid-template-columns:40px minmax(0,1fr) 45px 45px}
+}
+@media(max-width:420px){
+  .pool .city-link .art{display:none}
+  /* Give the metric its own line above the three numeric columns. */
+  .map-detail tr:has(:nth-child(4)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .map-detail tr>:first-child{grid-column:1/-1;border:0;padding-bottom:0;font-weight:700}
+  .map-detail tr>:not(:first-child){padding-inline:2px}
+}
+
+/* League navigation */
+.league-nav{position:fixed;z-index:6;margin:0;height:auto;background:#131f33;gap:4px}
+.league-nav button,.nav-heading{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:10px 14px;color:var(--muted);background:none;font-weight:650}
+.league-nav button:hover,.league-nav [aria-expanded=true]{background:#203449;color:white}
+.league-nav [aria-current],.league-nav .selected{background:#163b40;color:var(--mint)}
+.league-nav button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.league-nav+.pool,.league-nav+.settings,.league-nav+.data-page{margin-top:24px}
+@media(min-width:1051px){
+  body:has(.league-nav){--rail:clamp(172px,16vw,216px);padding-left:var(--rail)}
+  .league-nav{inset:0 auto 0 0;width:var(--rail);padding:24px 12px;flex-flow:column nowrap;overflow-y:auto;border-right:1px solid var(--line)}
+  .nav-group{width:100%;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+  .league-nav [data-group]{display:none}
+  .nav-heading{color:#f3f7ff;font-size:14px}
+  .nav-options button{padding-left:42px;font-size:13px}
+}
+@media(max-width:1050px){
+  html:has(.league-nav){--dock:calc(78px + env(safe-area-inset-bottom));scroll-padding-bottom:var(--dock)}
+  main:has(.league-nav){padding-bottom:var(--dock)}
+  .league-nav{inset:auto 0 0;width:100%;display:grid;grid-template-columns:repeat(5,1fr);padding:6px max(4px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border-top:1px solid var(--line);box-shadow:0 -6px 20px #08111e66}
+  .league-nav>button,.league-nav [data-group]{flex-direction:column;justify-content:center;gap:4px;padding:6px 0;min-height:56px;font-size:clamp(11px,3vw,13px)}
+  .nav-heading,.nav-options{display:none}
+  .league-nav [aria-expanded=true]~.nav-options{display:block;position:absolute;right:8px;bottom:calc(100% + 6px);width:min(200px,95vw);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 28px #0006}
+}
+
+/* Demo team */
+.team-summary,.team-row,.team-lock,.team-opponent{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.team-summary{background:linear-gradient(115deg,#17433f,#17283a);font-size:21px}
+.team-summary small,.team-row small{display:block;margin-block:2px}
+.team-summary button,.team-points{margin-left:auto}
+.team-page .team-opponent{width:100%;border-radius:0;background:#111d31;color:inherit;justify-content:space-between;flex-wrap:wrap;padding:13px 20px}
+.team-lock{justify-content:space-between;font-size:13px}
+.team-row .city-link{overflow-wrap:anywhere;min-height:44px}
+.team-row .city-link small:first-child{color:var(--mint)}
+.team-points{text-align:right;flex-shrink:0}
+.team-page .team-dialog{padding:0;color:inherit;overflow:auto;max-height:85dvh}
+.pool .drop{flex-wrap:wrap;text-align:left;gap:6px}
+.move-preview{flex-basis:100%;line-height:1.5}
+.move-preview small{display:block}
+.move-preview strong{font-size:14px;letter-spacing:0;color:var(--mint);margin-top:4px}
+.team-points{font-weight:750;font-variant-numeric:tabular-nums}
+.team-dialog h3{position:sticky;top:0;background:var(--card)}
+.team-dialog .drop:disabled{opacity:.75}
+.team-page button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+@media(max-width:570px){
+  .team-summary,.team-row,.team-lock,.team-page .team-opponent{padding:10px;gap:7px}
+  .team-page h3{font-size:14px;height:50px}
+  .team-page .secondary{min-height:44px}
+}
+
+@media(max-width:1050px),(pointer:coarse){
+  :is(body>header,.league-grid,.pool,.map-page,.data-page,.filters,.city,.slot,.join,dialog) :is(button,select,input){min-height:44px}
+  body :is(input,select),.slot select,.data-card h3 select{font-size:16px}
+  .map-bar button{width:44px}
+  .league-nav>button{font-size:clamp(10px,2.95vw,13px)}
+}
+@media(max-width:680px){
+  body:has(.map-page)>header nav{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding-block:4px}
+  body:has(.map-page)>header strong{grid-column:1/-1}
+  body:has(.map-page) #rooms{order:0}
+  body:has(.map-page) #create{padding-inline:7px}
+  .map-page .map-bar select{padding-inline:4px}
+}
+@media(max-height:640px) and (max-width:1050px){
+  body:has(.map-page)>header strong{display:none}
+  body:has(.map-page)>header nav{display:flex;flex-wrap:nowrap;padding-block:2px}
+  body:has(.map-page) #rooms{order:0;flex:1}
+  body:has(.map-page) #create{flex:none}
+  body:has(.map-page)>header:not(:has(#rooms)){display:none}
+  main:has(.map-page) .league-title{margin-block:4px;gap:4px}
+  main:has(.map-page) .league-title small{display:none}
+  main:has(.map-page) h1{font-size:20px}
+  .map-teams{margin-bottom:4px}
+  .league-nav{padding-block:2px calc(2px + env(safe-area-inset-bottom))}
+  .league-nav>button,.league-nav [data-group]{min-height:44px;padding:2px;gap:1px}
+}
+@media(max-height:480px) and (min-width:600px) and (max-width:1050px){
+  main:has(.map-page) .week{flex:0 1 330px}
+  .league-nav>button,.league-nav [data-group]{flex-direction:row;gap:5px}
+  .map-bar{flex-wrap:nowrap}
+  .map-bar::after{display:none}
+  .map-page .key{flex:1;min-width:0}
+  .map-page .key small{display:none}
+}
+
+@media(max-width:360px){
+  .week{gap:3px}
+  .week select{padding-inline:2px}
+  body:has(.map-page) #rooms{padding-inline:2px}
+  body:has(.map-page) #create{padding-inline:4px}
+}
+@media(min-width:740px) and (max-width:1050px) and (max-height:480px){
+  body:has(.map-page)>header:has(#rooms){position:absolute;left:2%;width:43%;border:0;background:none}
+  body:has(.map-page):has(#rooms) .league-title{margin-left:47%}
+  main:has(.map-page) .league-title .week{flex-basis:300px}
+}
+@media(min-width:740px) and (max-width:1050px) and (max-height:480px) and (min-aspect-ratio:2/1){
+  .map-bar:not(:has(.key)){
+    --side-controls:1;
+    display:grid;grid-template-columns:160px 1fr;bottom:12px
+  }
+  .map-bar:not(:has(.key)) select{grid-column:1;width:100%}
+  .map-bar:not(:has(.key))>div{grid-area:2/2}
 }
