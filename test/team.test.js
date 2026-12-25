@@ -7,14 +7,17 @@ const {configure}=await import('../public/scoring/replay.js')
 
 function team(){
   const dialog={showModal(){},close(){},focus(){}}
-  const main={querySelector:()=>dialog}
+  // The city profile opens in its own dialog beside the page.
+  const profile={}
+  const ownerDocument={querySelector:()=>null,addEventListener(){},createElement:()=>profile,body:{append(){}}}
+  const main={ownerDocument,querySelector:()=>dialog}
   showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Team')
   const click=dataset=>main.onclick({target:{closest:()=>({dataset})}})
-  return {main,click,dialog}
+  return {main,click,dialog,profile}
 }
 
 test('Team locks played weeks and shares upcoming swaps with matchups, map and acquisitions',()=>{
-  const {main,click,dialog}=team()
+  const {main,click,dialog,profile}=team()
   const history=standings(), played=lineup(0,4), before=lineup(0,5)
   assert.match(main.innerHTML,/Lineup locked/)
   assert.doesNotMatch(main.innerHTML,/data-swap=/)
@@ -37,8 +40,9 @@ test('Team locks played weeks and shares upcoming swaps with matchups, map and a
   assert.ok(swapPreview.includes('W5 projection '+(projection/100).toFixed(2)))
   assert.ok(main.innerHTML.includes((projection/100).toFixed(2)))
   click({profile:String(after[0].index),pos:'0'})
-  assert.match(main.innerHTML,/‹ Team/)
-  click({action:'back'})
+  assert.match(profile.innerHTML,/‹ Team/)
+  click({action:'leave-profile'})
+  assert.equal(profile.innerHTML,'')
   assert.match(main.innerHTML,/selected>Week 5/)
   click({action:'queue'})
   assert.match(main.innerHTML,/My claims/)
