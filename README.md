@@ -1,8 +1,8 @@
 # Fantasy Weather
 
-[Play the public demo](https://sorenkyhl.github.io/fantasy-weather/) · [Browse cities](https://sorenkyhl.github.io/fantasy-weather/#cities)
+[Play Fisher Hall](https://sorenkyhl.github.io/fantasy-weather/) · [Browse cities](https://sorenkyhl.github.io/fantasy-weather/#cities)
 
-GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the demo and commit the rebuilt docs directory. The shared draft requires the Node server below.
+GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the app and commit the rebuilt docs directory. The shared draft requires the Node server below.
 
 Draft cities, set a weekly lineup, and play head-to-head against other weather forecasters. Can you spot a rare snow week in San Antonio before your opponent does, or would you rather count on Buffalo?
 
@@ -12,13 +12,13 @@ Use Node.js 24 or later. Run `npm start` and open http://127.0.0.1:3000. There a
 
 Each team drafts eight distinct cities. Start two for rain, two for snow, two for temperature and one flex. Flex automatically takes the highest eligible weekly score from those three categories, once. Its projection averages the winning score from each prior comparison week. The bench shows flex value for comparison and contributes no points. Eight teams use 64 of 72 cities, leaving eight for pickups.
 
-The home page opens Summit League, an eight-team demo with prefilled rosters. Browse seven weeks of matchups, select another pairing, or open the league page. Weeks 1–4 replay NOAA GHCN-Daily observations from January 3–30, 2022. Weeks 5–7 show projections based on the mean available scores from 52, 104 and 156 weeks earlier. These are illustrative estimates. The standings exclude unscored slots. City logs use the Monday start date.
+The home page opens Fisher Hall, an eight-team league with prefilled rosters. Browse seven weeks of matchups, select another pairing, or open the league page. Weeks 1–4 replay NOAA GHCN-Daily observations from January 3–30, 2022. Weeks 5–7 show projections based on the mean available scores from 52, 104 and 156 weeks earlier. These are illustrative estimates. The standings exclude unscored slots. City logs use the Monday start date.
 
 Choose **League** (or open `#league`) for the week's matchups with scores and win chances, followed by the standings with each team's streak, points for (PF) and points against (PA). Select a game or team to open its matchup.
 
 Open **Projection changes** in any matchup to see which starters moved their team at least one point away from its original projection, and the weather behind each move. During a live week, expected points combine the weather reported so far with the three prior years' weather for the days left, and the live odds use the same numbers. The estimate comes from past weeks and never uses a weather forecast. Starters without a report are left out or keep their original projection.
 
-Choose **Team**, then **Edit team**, to change your team's name, avatar and color. The preview updates as you choose, and nothing changes until you save. The look appears throughout Summit League and stays in this browser. Draft rooms keep the team name you joined with.
+Choose **Team**, then **Edit team**, to change your team's name, avatar and color. The preview updates as you choose, and nothing changes until you save. The look appears throughout Fisher Hall and stays in this browser. Draft rooms keep the team name you joined with.
 
 The bell beside the page title lists your results, live matchup and lineup reminders, with the number unread. Select one to open the matchup or lineup behind it. What you have read is saved in this browser for each replayed season.
 
@@ -36,7 +36,7 @@ Choose **News** (or open `#news`) for short written stories computed from the sa
 
 The **League** page ends with the latest roster moves. Choose **View all** there (or open `#activity`) for final matchup results, weekly highlights and roster moves. Filter by type or team, then open the matchup, lineup or city behind an event. Pending and unsuccessful waiver claims are marked as visible only to you. Results follow the current scoring settings, and moves reset on reload.
 
-Select the gear in the top banner to open **Scoring** and change how the league scores. The three metrics that fill lineups (rain, snow and temperature) come first, followed by optional rules (dry weeks, snow slots, snow eligibility) and the other metrics, which lineups don't use. Summit League settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Cities position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
+Select the gear in the top banner to open **Scoring** and change how the league scores. The three metrics that fill lineups (rain, snow and temperature) come first, followed by optional rules (dry weeks, snow slots, snow eligibility) and the other metrics, which lineups don't use. Fisher Hall settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Cities position selector. The simulated waiver queue resets on reload. Fisher Hall runs in the browser independently of saved drafts.
 
 To draft your own team, choose **Create league** and **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
 

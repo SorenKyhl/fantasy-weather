@@ -21,12 +21,12 @@ export function managerEvents({me,teams,games,total,lineup,labels,eligible,forma
     })
     add('lineup',next,`Set your Week ${next} lineup against ${teams[rival(next)]}`,'#team')
   }
-  if(inProgress) add('matchup',current,`Your Week ${current} matchup against ${teams[rival(current)]} is live`,'#demo')
+  if(inProgress) add('matchup',current,`Your Week ${current} matchup against ${teams[rival(current)]} is live`,'#matchups')
   for(let week=settled;week>0;week--){
     const other=rival(week), mine=total(me,week), theirs=total(other,week)
     if(!Number.isFinite(mine) || !Number.isFinite(theirs)) continue
     const outcome=mine>theirs?'You beat':mine<theirs?'You lost to':'You tied'
-    add('result',week,`${outcome} ${teams[other]}, ${format(mine)} to ${format(theirs)}`,'#demo')
+    add('result',week,`${outcome} ${teams[other]}, ${format(mine)} to ${format(theirs)}`,'#matchups')
   }
   return events
 }

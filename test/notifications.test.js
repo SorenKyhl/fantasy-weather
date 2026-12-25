@@ -15,7 +15,7 @@ function browser(store=new Map()){
   return win
 }
 const center=(win,options={})=>notificationCenter({main:{},win,me:0,weeks:7,season:'2022-01-03',
-  routes:{'#demo':'Matchups','#team':'Team'},events:()=>managerEvents(league),...options})
+  routes:{'#matchups':'Matchups','#team':'Team'},events:()=>managerEvents(league),...options})
 
 test('events follow the league: scored results, live week and the next lineup',()=>{
   const events=managerEvents(league)
