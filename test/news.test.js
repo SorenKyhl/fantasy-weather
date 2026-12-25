@@ -33,6 +33,13 @@ test('news stories match recorded weather and never use unplayed weeks',()=>{
   assert.equal(boston.headline,'Boston recorded 24.3 in of snow for the week')
 })
 
+test('unusual snow replaces precipitation from the same storm',()=>{
+  const boston=cityStories(catalog).filter(s=>s.city.name==='Boston'&&s.week===4)
+  assert.deepEqual(boston.map(s=>s.kind),['snow'])
+  // Melted snow is part of the precipitation total, so the two are never both reported.
+  assert.ok(weather('Boston','rain',4).actual>.5)
+})
+
 test('scoring rules change points but not which weather is news',()=>{
   const summary=()=>cityStories(catalog).map(s=>s.headline).sort()
   const before=summary()

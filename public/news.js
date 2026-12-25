@@ -17,7 +17,7 @@ const KINDS={
   temperature:{least:5,daily:d=>d.high==null||d.low==null?null:(d.high+d.low)/2}
 }
 const RARE=.1 // at most this share of baseline weeks were as big
-const PER_WEEK=6, PER_POSITION=2
+const PER_WEEK=4, PER_POSITION=2
 
 const addDays=(date,n)=>new Date(Date.parse(date)+n*DAY).toISOString().slice(0,10)
 const day=(date,year=true)=>new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',...(year&&{year:'numeric'}),timeZone:'UTC'})
@@ -82,11 +82,14 @@ function observed(index,city,kind,week){
     from,to,source,headline,comparison,points:league.points,reason:league.reason}
 }
 
+// Precipitation includes melted snow, so unusual snow already covers the same storm.
+const oneStorm=stories=>stories.some(s=>s.kind==='snow')?stories.filter(s=>s.kind!=='rain'):stories
+
 // Unusual weeks already on record, one story per city per week, rarest first.
 // Only the two latest league weeks count, and never one that hasn't been played.
 export function cityStories(catalog){
   return [current,current-1].flatMap(week=>catalog
-    .map((city,index)=>Object.keys(KINDS).map(kind=>observed(index,city,kind,week)).filter(Boolean)
+    .map((city,index)=>oneStorm(Object.keys(KINDS).map(kind=>observed(index,city,kind,week)).filter(Boolean))
       .sort((a,b)=>a.share-b.share||(b.points??0)-(a.points??0))[0])
     .filter(Boolean)
     .sort((a,b)=>a.share-b.share||(b.points??0)-(a.points??0)||a.index-b.index)
@@ -132,6 +135,8 @@ export function newsPage({catalog,art,team,status,positionOf}){
     <div class="news-actions"><button class="city-link" data-profile="${s.index}" data-pos="${positionOf(s.key)}">${art(s.city.art)}<span>View ${s.city.name}, ${s.city.state} profile</span></button>${extra}</div>
   </article>`
 
+  const grid=cards=>cards.length?`<div class="news-grid">${cards.join('')}</div>`:''
+
   function observation(s){
     const {label:owner,available}=status(s.index)
     const score=s.points==null?`No league points at ${label(s.key)}: ${s.reason}.`
@@ -148,16 +153,18 @@ export function newsPage({catalog,art,team,status,positionOf}){
   }
   return {html(){
     const stories=cityStories(catalog), chances=opportunities(catalog,team(),status)
+    const recorded=week=>`<h2>Unusual weather · Week ${week}</h2>
+      ${grid(stories.filter(s=>s.week===week).map(observation))||`<p>No city has reported unusual rain, snow or temperature for the week of ${day(dates[week-1])}.</p>`}`
     const updated=!replaying&&history.liveUpdatedAt
     return `<section class="news-page pool">
       <p class="news-intro">${replaying?`<b>Replay of past weather.</b> League Week ${current} began ${day(dates[current-1])}. Nothing here describes current conditions.`
         :`Built from recorded observations${updated?`, last checked ${day(updated.slice(0,10))} at ${updated.slice(11,16)} UTC`:''}. There are no weather forecasts on this page.`}</p>
-      <h2>Unusual weather on record</h2>
-      ${stories.map(observation).join('')||`<p>No city has reported unusual rain, snow or temperature for Weeks ${current-1}–${current}.</p>`}
+      ${recorded(current)}
       <h2>Scoring opportunities · Week ${current+1}</h2>
       <p>Bench and unrostered cities that project above one of your starters. Projections average prior years and don't know what the weather will do.</p>
-      ${chances.map(opportunity).join('')||'<p>No bench or unrostered city projects above your starters.</p>'}
-      <details><summary>How stories are chosen</summary><p>A story needs at least ${KINDS.rain.least} in of precipitation, ${KINDS.snow.least} in of snow, or a mean ${KINDS.temperature.least}°F from normal, at a level reached in no more than ${RARE*100}% of the city's baseline weeks. Baselines use weeks within ${windowWeeks} of the same time of year in the ${season(fromSeason)} to ${season(toSeason)} seasons. Precipitation includes melted snow. Each city gets one story per week.</p></details>
+      ${grid(chances.map(opportunity))||'<p>No bench or unrostered city projects above your starters.</p>'}
+      ${recorded(current-1)}
+      <details><summary>How stories are chosen</summary><p>A story needs at least ${KINDS.rain.least} in of precipitation, ${KINDS.snow.least} in of snow, or a mean ${KINDS.temperature.least}°F from normal, at a level reached in no more than ${RARE*100}% of the city's baseline weeks. Baselines use weeks within ${windowWeeks} of the same time of year in the ${season(fromSeason)} to ${season(toSeason)} seasons. Precipitation includes melted snow. The page shows the ${PER_WEEK} rarest stories per week. Each city gets one story per week, and unusual snow takes the place of precipitation from the same storm.</p></details>
     </section>`
   }}
 }
