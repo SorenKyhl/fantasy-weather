@@ -872,6 +872,7 @@ html:has(.detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 .change-teams>span:last-child{text-align:right}
 .change-teams small{display:block;margin-top:3px}
 .change-edge{color:var(--muted);font-size:13px;font-weight:500;text-align:center;overflow-wrap:anywhere}
+.change-edge>span{display:inline-block}
 .change-edge b{color:#edf4ff}
 .changes .nowrap{white-space:nowrap}
 .delta{font-size:16px;white-space:nowrap;color:var(--muted)}
