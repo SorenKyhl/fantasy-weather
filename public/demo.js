@@ -143,7 +143,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
   const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
   const map=weatherMap({teams,colors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
-  const news=newsPage({catalog,art,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
+  const news=newsPage({catalog,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
   let table=standings(), error=marginError()
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)

@@ -16,13 +16,13 @@ test('live stories stop at the newest report and say when a week is unfinished',
     assert.ok(s.to<=history.today)
     assert.match(s.source,/preliminary · \d of 7 days/)
     if(!s.complete){
-      assert.match(s.headline,/so far$/)
       if(s.kind==='temperature') assert.doesNotMatch(s.comparison.join(' '),/baseline weeks/)
     }
   }
   const main={}
   showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'News')
-  assert.doesNotMatch(main.innerHTML,/news-badge replay|undefined|NaN/)
+  if(cityStories(catalog).some(s=>!s.complete)) assert.match(main.innerHTML,/<b class="observed">Observed so far<\/b>/)
+  assert.doesNotMatch(main.innerHTML,/class="replay"|undefined|NaN/)
 })
 
 test('merged history keeps the daily reports behind the week',()=>{

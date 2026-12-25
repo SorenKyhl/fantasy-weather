@@ -30,7 +30,7 @@ test('news stories match recorded weather and never use unplayed weeks',()=>{
   }
   assert.equal(new Set(stories.map(s=>s.week+s.city.name)).size,stories.length)
   const boston=stories.find(s=>s.city.name==='Boston'&&s.week===4)
-  assert.equal(boston.headline,'Boston recorded 24.3 in of snow for the week')
+  assert.equal(boston.headline,'Boston: 24.3 in snow')
 })
 
 test('unusual snow replaces precipitation from the same storm',()=>{
@@ -75,15 +75,19 @@ test('News sits under Weather, labels replays and links to city profiles and bac
   click({page:'News'})
   assert.match(main.innerHTML,/<h1 tabindex="-1">News<\/h1>/)
   assert.match(main.innerHTML,/id="nav-Weather"[^]*data-page="News" aria-current="page"/)
-  const cards=main.innerHTML.split('<article').slice(1)
-  assert.ok(cards.length)
-  for(const card of cards){
-    assert.match(card,/news-badge replay">Replay/)
-    assert.match(card,/news-badge (observed|projected)"/)
-    assert.match(card,/data-profile="\d+" data-pos="\d+"/)
-    if(card.includes('news-badge projected')) assert.match(card,/Not a forecast/)
+  const sections=main.innerHTML.split('<section><h2>').slice(1)
+  assert.equal(sections.length,3)
+  for(const section of sections){
+    const cards=section.split('<article').slice(1)
+    assert.ok(cards.length)
+    // The label sits under the heading when every story shares it, otherwise on each story.
+    const labels=section.match(/<b class="replay">Replay<\/b> · <b class="(observed|projected)">/g)
+    assert.ok(section.split('<article')[0].includes('news-meta')?labels.length===1:labels.length===cards.length)
+    for(const card of cards) assert.match(card,/data-profile="\d+" data-pos="\d+"/)
   }
-  const [,index,pos,name]=cards[0].match(/data-profile="(\d+)" data-pos="(\d+)"><span>View (.+?), /)
+  assert.match(main.innerHTML,/past-year averages, not forecasts/)
+  const [,index,pos]=main.innerHTML.match(/<h3><button data-profile="(\d+)" data-pos="(\d+)"/)
+  const name=catalog[index].name
   click({profile:index,pos})
   assert.ok(main.innerHTML.includes(`<h2>${name},`))
   assert.match(main.innerHTML,/‹ News/)
