@@ -318,6 +318,28 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 /* A finger-sized target around each score, without moving the layout */
 .duel button.stat{padding-block:15px;margin-block:-15px;position:relative}
 
+/* News */
+.news-page{margin-bottom:24px;padding:16px 20px}
+.news-page p{margin:8px 0}
+.news-page h2{font-size:18px;letter-spacing:-.3px;margin:26px 0 12px}
+.news-page .news-story{display:block;background:#111d31;min-width:0;margin-bottom:12px;overflow-wrap:anywhere}
+.news-story h3{display:block;height:auto;padding:0;border:0;margin:10px 0 0;line-height:1.35}
+.news-story p b{color:#f3f7ff}
+.news-meta,.news-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.news-story .news-meta small{margin:0}
+.news-badge{font-size:11px;font-weight:750;border:1px solid;border-radius:20px;padding:2px 9px}
+.news-badge.observed{color:var(--mint)}
+.news-badge.projected{color:#94b7ff}
+.news-badge.replay{color:#ffbd85}
+.news-actions{margin-top:12px;justify-content:space-between}
+.news-page .news-actions .city-link{min-height:44px;align-items:center;color:var(--mint)}
+.news-actions .secondary{min-height:44px}
+@media(max-width:570px){
+  .news-page{padding:12px 10px}
+  .news-page .news-story{padding:14px 12px}
+  .news-page small{font-size:12px}
+}
+
 /* Map */
 .map-page{font-variant-numeric:tabular-nums;margin-bottom:50px}
 .map-page small{letter-spacing:0;font-weight:500;font-size:12px}

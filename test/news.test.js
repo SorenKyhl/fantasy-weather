@@ -1,0 +1,92 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+process.env.REPLAY_WEEK='2022-01-24'
+const {showDemo,lineup}=await import('../public/demo.js')
+const {cityStories,opportunities}=await import('../public/news.js')
+const {configure,replay,weather,current,dates}=await import('../public/scoring/replay.js')
+const {catalog}=await import('../public/cities.js')
+
+function open(page='News'){
+  const main={}
+  showDemo(main,{art:()=>'',icon:()=>'',colors:[]},page)
+  return {main,click:dataset=>main.onclick({target:{closest:()=>({dataset})}})}
+}
+const available=()=>({label:'Free agent',available:true})
+
+test('news stories match recorded weather and never use unplayed weeks',()=>{
+  const stories=cityStories(catalog)
+  assert.ok(stories.length)
+  const field={rain:'rain',snow:'snow',temperature:'temp'}
+  for(const s of stories){
+    assert.ok(s.week===current||s.week===current-1)
+    assert.equal(s.from,dates[s.week-1])
+    assert.ok(s.replay&&s.complete)
+    assert.ok(s.atLeast/s.baselineWeeks<=.1)
+    const actual=weather(s.city.name,field[s.kind],s.week).actual
+    if(s.kind==='temperature') assert.ok(s.comparison[0].includes(actual.toFixed(1)))
+    else assert.equal(s.value,actual)
+    assert.equal(s.points,replay(s.city.name,s.key,s.week).points)
+  }
+  assert.equal(new Set(stories.map(s=>s.week+s.city.name)).size,stories.length)
+  const boston=stories.find(s=>s.city.name==='Boston'&&s.week===4)
+  assert.equal(boston.headline,'Boston recorded 24.3 in of snow for the week')
+})
+
+test('scoring rules change points but not which weather is news',()=>{
+  const summary=()=>cityStories(catalog).map(s=>s.headline).sort()
+  const before=summary()
+  try{
+    configure('snow','raw')
+    configure('snowSlots','split')
+    assert.deepEqual(summary(),before)
+    for(const s of cityStories(catalog)) assert.ok(s.points!=null||s.reason)
+    assert.doesNotMatch(open().main.innerHTML,/undefined|NaN|data-pos="-1"/)
+  }finally{configure('reset')}
+})
+
+test('opportunities compare prior-year averages with the weakest starter',()=>{
+  const team=lineup(0,5)
+  const found=opportunities(catalog,team,available)
+  assert.ok(found.length)
+  for(const s of found){
+    assert.ok(s.gain>0)
+    assert.equal(s.week,5)
+    assert.ok(s.prior.length>=2)
+    assert.ok(s.prior.every(p=>p.weekStart<dates[current-1]))
+    const mean=s.prior.reduce((sum,p)=>sum+p.points,0)/s.prior.length
+    assert.ok(Math.abs(mean-s.projected)<.006)
+    const starters=team.slice(0,-1).filter(p=>p.key===s.key)
+    assert.equal(s.starterProjected,Math.min(...starters.map(p=>p.projected))/100)
+  }
+  const benchOnly=opportunities(catalog,team,()=>({label:'Taken',available:false}))
+  assert.ok(benchOnly.every(s=>s.index===team.at(-1).index))
+})
+
+test('News sits under Weather, labels replays and links to city profiles and back',()=>{
+  const {main,click}=open('Matchups')
+  click({page:'News'})
+  assert.match(main.innerHTML,/<h1 tabindex="-1">News<\/h1>/)
+  assert.match(main.innerHTML,/id="nav-Weather"[^]*data-page="News" aria-current="page"/)
+  const cards=main.innerHTML.split('<article').slice(1)
+  assert.ok(cards.length)
+  for(const card of cards){
+    assert.match(card,/news-badge replay">Replay/)
+    assert.match(card,/news-badge (observed|projected)"/)
+    assert.match(card,/data-profile="\d+" data-pos="\d+"/)
+    if(card.includes('news-badge projected')) assert.match(card,/Not a forecast/)
+  }
+  const [,index,pos,name]=cards[0].match(/data-profile="(\d+)" data-pos="(\d+)"><span>View (.+?), /)
+  click({profile:index,pos})
+  assert.ok(main.innerHTML.includes(`<h2>${name},`))
+  assert.match(main.innerHTML,/‹ News/)
+  click({action:'back'})
+  assert.match(main.innerHTML,/class="news-page pool"/)
+})
+
+test('the static demo ships the news module and both hosts accept #news',()=>{
+  const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
+  assert.equal(read('docs/news.js'),read('public/news.js'))
+  assert.match(read('server.js'),/'\/news\.js'/)
+  assert.match(read('public/app.js'),/'#news'/)
+})
