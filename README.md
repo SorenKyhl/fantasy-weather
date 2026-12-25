@@ -14,6 +14,8 @@ Each team drafts eight distinct cities. Start two for rain, two for snow, two fo
 
 The home page opens Summit League, an eight-team demo with prefilled rosters. Browse seven weeks of matchups, select another pairing, or open the standings. Weeks 1–4 replay NOAA GHCN-Daily observations from January 3–30, 2022. Weeks 5–7 show projections based on the mean available scores from 52, 104 and 156 weeks earlier. These are illustrative estimates. The standings exclude unscored slots. City logs use the Monday start date.
 
+The bell beside the page title lists your results, live matchup and lineup reminders, with the number unread. Select one to open the matchup or lineup behind it. What you have read is saved in this browser for each replayed season.
+
 Choose **Map** (or open `#map`) to see every city on a US map, marked by team. Overlay points, rain, snow, temperature deviation from normal or temperature, and switch between projected, actual and the difference. Highlight one or more teams, pinch and drag to look closer, or select a city for its full week. State outlines and city positions come from [scripts/build_map.mjs](scripts/build_map.mjs).
 
 Choose **Data** (or open `#data`) to browse the weekly archive behind the scores: distributions, week-of-year patterns, city comparisons and individual weeks since July 2006. View any metric in weather units or as points under any scoring method. Browsing never changes league settings.
