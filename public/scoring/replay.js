@@ -15,7 +15,10 @@ function anchorWeek(){
 const liveWeek=createScorer(history).currentWeek
 const anchor=anchorWeek()??liveWeek
 export const current=4
-export const dates=Array.from({length:7},(_,i)=>new Date(Date.parse(anchor)+(i-current+1)*7*86400000).toISOString().slice(0,10))
+// The Monday any league week starts, including playoff weeks after the regular season.
+export const weekStart=week=>new Date(Date.parse(anchor)+(week-current)*7*86400000).toISOString().slice(0,10)
+// Regular season weeks.
+export const dates=Array.from({length:7},(_,i)=>weekStart(i+1))
 // True when week 4 is still being played (the real current week), so it isn't final yet.
 export const inProgress=anchor===liveWeek && !!history.today && history.today<new Date(Date.parse(anchor)+6*86400000).toISOString().slice(0,10)
 // True when week 4 is a past week chosen for replay, not the newest one with reports.
@@ -46,13 +49,13 @@ export function configure(field,value){
 }
 
 export const eligible=(city,key)=>scorer.eligible(city,key)
-export const explain=(city,key,week)=>scorer.explain(city,key,dates[week-1])
+export const explain=(city,key,week)=>scorer.explain(city,key,weekStart(week))
 
 // Estimated points use the same scoring rules on three prior 52-week offsets.
 export function replay(city,key,week){
   const id=[city,key,week].join('/')
   if(cache.has(id)) return cache.get(id)
-  const date=dates[week-1]
+  const date=weekStart(week)
   const result=scorer.score(city,key,date)
   const prior=[1,2,3].map(y=>new Date(Date.parse(date)-y*364*86400000).toISOString().slice(0,10))
     .map(d=>scorer.score(city,key,d)).filter(r=>Number.isFinite(r.points))

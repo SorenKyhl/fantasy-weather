@@ -1,8 +1,8 @@
 import {esc} from './identity.js'
 import {current,dates} from './scoring/replay.js'
 
-// The League page: every game of the browsed week, the standings, then recent
-// activity when the caller supplies it.
+// The League page: every game of the browsed week, the standings, then the
+// playoff picture and recent activity when the caller supplies them.
 export function leaguePage({teams,games,total,odds,format,badge,record}){
   // How many settled weeks in a row a team has won, lost or tied.
   function streak(id,settled){
@@ -38,7 +38,7 @@ export function leaguePage({teams,games,total,odds,format,badge,record}){
       </span>`).join('<em>VS</em>')}</button>`
   }
 
-  return function html({table,settled,week,weekPicker,activity=''}){
+  return function html({table,settled,week,weekPicker,playoffs='',activity=''}){
     const place=id=>table.findIndex(row=>row.id===id)+1
     return `<div class="league-page">
       <section class="league-section" aria-labelledby="league-matchups"><header><h2 id="league-matchups">Matchups</h2>${weekPicker}</header>
@@ -51,7 +51,7 @@ export function leaguePage({teams,games,total,odds,format,badge,record}){
             <span class="place">${i+1}</span>${badge(id)}<span class="name"><b>${esc(teams[id])}</b><small>${record(id)} ${streak(id,settled)}</small></span><span>${format(points)}</span><span>${format(against)}</span></button>`).join('')}
         </div>
       </section>
-      ${activity}
+      ${playoffs}${activity}
     </div>`
   }
 }

@@ -1,5 +1,6 @@
 import {teamPage} from './team.js'
 import {leaguePage} from './league.js'
+import {bracket,playoffsPage,completeLineup} from './playoffs.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
@@ -11,7 +12,7 @@ import {newsPage} from './news.js'
 import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
-import {history,eligible,replay,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
+import {history,eligible,replay,weather,dates,weekStart,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const myName = 'Soren'
@@ -122,7 +123,7 @@ export function mapCities(week) {
 
 export function standings() {
   const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0,against:0}))
-  for(let w=1;w<=settled;w++) for(const [a,b] of games(w)) {
+  for(let w=1;w<=Math.min(settled,dates.length);w++) for(const [a,b] of games(w)) {
     for(const [i,j] of [[a,b],[b,a]]) {
       if(total(i,w)==null || total(j,w)==null) continue
       const diff=total(i,w)-total(j,w)
@@ -132,6 +133,15 @@ export function standings() {
     }
   }
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
+}
+
+// A playoff score, and whether every report behind it is in. Slots that can't score are
+// left out as usual, but one missing report, even in a flex category, leaves it incomplete.
+export function playoffScore(id,week){
+  const categories=[...new Set(keys())].filter(key=>key!=='flex')
+  const starters=lineup(id,week).slice(0,-1)
+  return {points:total(id,week),complete:completeLineup(starters,categories,eligible,
+    (city,key)=>replay(city,key,week))}
 }
 
 // Estimate uncertainty from completed games' projection errors, in score cents.
@@ -163,7 +173,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#playoffs':'Playoffs','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
@@ -191,8 +201,8 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       Weather:'M5 12a5 5 0 1 1 9-4M8 1v1M1 8h1m1-5 1 1m10 0 1-1M8 21a4 4 0 1 1 1-8 6 6 0 0 1 12 2 3 3 0 0 1-1 6z'
     }
     const symbol=key=>`<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`
-    // Activity opens from the League page, so League stays current there.
-    const link=(key,label=key)=>`<button data-page="${key}" ${page===key||(key==='League'&&page==='Activity')?'aria-current="page"':''}>${paths[key]?symbol(key):''}${label}</button>`
+    // Activity and Playoffs open from the League page, so League stays current there.
+    const link=(key,label=key)=>`<button data-page="${key}" ${page===key||(key==='League'&&['Activity','Playoffs'].includes(page))?'aria-current="page"':''}>${paths[key]?symbol(key):''}${label}</button>`
     function group(name,items) {
       const current=items.includes(page)
       return `<div class="nav-group">
@@ -262,6 +272,8 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   }
   const daysPlayed=(pair,week)=>Math.max(...pair.flatMap(id=>lineup(id,week)).map(p=>p.days??0))
   const league=leaguePage({teams,games,total,odds,format,badge,record})
+  const playoffs=playoffsPage({teams,badge,record,format,labels,lineup,total,odds,weekStart,
+    state:()=>bracket({table,regularWeeks:dates.length,current,settled,score:playoffScore})})
   // Scoring opens from the gear in the site header, which sits outside main.
   const gear=main.ownerDocument?.querySelector('#settings')
   if(gear){
@@ -286,7 +298,11 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       return
     }
     if(page==='League'){
-      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true),activity:activity.summary()})+`<p class="demo-note">${note}</p>`
+      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true),playoffs:playoffs.summary(),activity:activity.summary()})+`<p class="demo-note">${note}</p>`
+      return
+    }
+    if(page==='Playoffs'){
+      main.innerHTML=header+playoffs.html()
       return
     }
     if(page==='Activity'){
