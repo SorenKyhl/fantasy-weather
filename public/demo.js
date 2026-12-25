@@ -3,6 +3,7 @@ import {leaguePage} from './league.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
+import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {eligible,replay,explain,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
@@ -32,6 +33,9 @@ const labels=()=>split()?slots.with(2,'Snow belt').with(3,'Sun belt'):slots
 const keys=()=>['rain','rain',...(split()?['snowBelt','sunBelt']:['snow','snow']),'temperature','temperature','flex']
 const options=()=>[...new Set([...keys(),...categories().map(p=>p.key)])]
 const futureRoster=[...rosters[0]]
+const cityName=i=>catalog[i].name
+// Lives as long as the roster it describes.
+const transactions=transactionLog({teams,cityName})
 export function performanceFor(index,week,pos) {
   const city=catalog[index]
   const key=options()[pos]
@@ -138,7 +142,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#scoring':'Scoring','#map':'Map','#data':'Data'}
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data'}
 export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
@@ -221,6 +225,10 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     gear.hidden=false
     gear.onclick=e=>main.onclick(e)
   }
+  const activity=activityPage({teams,badge,cityName,dates,liveWeek:inProgress?current:null,
+    cityPos:()=>options().indexOf('flex'),
+    results:()=>resultEvents({weeks:settled,games,total,lineup,labels,teams,format}),
+    moves:transactions.events,claims:cities.claims})
   function draw() {
     if(page==='Scoring') gear?.setAttribute('aria-current','page')
     else gear?.removeAttribute('aria-current')
@@ -231,7 +239,11 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       return
     }
     if(page==='League'){
-      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true)})+`<p class="demo-note">${note}</p>`
+      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true),activity:activity.summary()})+`<p class="demo-note">${note}</p>`
+      return
+    }
+    if(page==='Activity'){
+      main.innerHTML=header+activity.html()+`<p class="demo-note">${note}</p>`
       return
     }
     if(page==='Data'){
@@ -310,7 +322,17 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
   }
   function restore(){
     const state=win.history.state
-    if(!state?.demo || routes[win.location.hash]!==state.page) return
+    if(!state?.demo || routes[win.location.hash]!==state.page){
+      // A plain link such as #activity: open that page without reloading the league.
+      const next=routes[win.location.hash]
+      if(!next) return
+      page=next
+      if(page==='Cities') cities.browse()
+      remember()
+      draw()
+      focusView()
+      return
+    }
     page=state.page
     week=state.week
     focus=state.focus
@@ -342,6 +364,12 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     if(data.action==='back' && win?.history.state?.city?.profile!=null) return win.history.back()
     if(data.close) return button.closest('dialog').close()
     if(page==='Team'&&data.swap!==undefined) return team.act(main,week,data,draw)
+    if(data.feed){
+      const selected=activity.filter(data.feed)
+      draw()
+      focusView(`[data-feed="${selected}"]`)
+      return
+    }
     if(data.math!==undefined){
       const popup=main.querySelector('dialog.math')
       popup.innerHTML=mathCard(...data.math.split(':').map(Number))
@@ -361,6 +389,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       if(page==='Matchups') focus=0
     }
     if (data.week) week+=Number(data.week)
+    if (data.at) week=Number(data.at)
     const navigating=page!==previousPage || data.profile!==undefined || data.focus!==undefined
     remember(navigating && data.action!=='back')
     draw()
@@ -388,7 +417,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       table=standings()
       error=marginError()
       cities.resetPosition()
-    } else if(page==='Cities') cities.select(e.target)
+    } else if(page==='Activity') activity.team(Number(e.target.value))
+    else if(page==='Cities') cities.select(e.target)
     else if(e.target.closest('.week')) week=Number(e.target.value)
     else return
     remember()
@@ -430,7 +460,7 @@ function cityCenter(art,previewWeek) {
   const status=i=>owner(i)>=0?teams[owner(i)]:waiver(i)?'Waivers':'Free agent'
   const pending=i=>claims.some(c=>c.add===i)
   const action=(name,label,attrs='')=>`<button data-action="${name}" ${attrs}>${label}</button>`
-  const name=i=>catalog[i].name
+  const name=cityName
   const profileLink=i=>`<button class="city-link" data-profile="${i}" data-pos="${pos}">${art(catalog[i].art)}<div>${name(i)} <small>${catalog[i].state}</small><small>${status(i)}</small></div></button>`
   function offer(i) {
     if(owner(i)>=0) return ''
@@ -495,13 +525,18 @@ function cityCenter(art,previewWeek) {
     <div class="prow headings"><small>#</small><small>City</small><small>Pts</small><small>W${period||4} proj</small></div>
     <div id="pool">${rows()}</div>`
   }
-  function acquire(add,drop){
+  function acquire(add,drop,type){
     futureRoster[futureRoster.indexOf(drop)]=add
     dropped.add(drop)
-    for(let i=claims.length-1;i>=0;i--) if(claims[i].drop===drop) claims.splice(i,1)
+    transactions.post(type,{add,drop,week:current+1})
+    for(let i=claims.length-1;i>=0;i--) if(claims[i].drop===drop){
+      const [claim]=claims.splice(i,1)
+      transactions.post('claim-lost',{...claim,reason:`${name(drop)} was already dropped`})
+    }
   }
   return {
     html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload.</p>`,
+    claims:()=>[...claims],
     view:()=>({profile,pos,back,tab,period,query}),
     restore(view){
       ({profile,pos,back,tab,period,query}=view)
@@ -527,11 +562,11 @@ function cityCenter(art,previewWeek) {
         case 'drop':
           if(transaction===null || dropReason(transaction,i)) break
           if(waiver(transaction)){
-            claims.push({add:transaction,drop:i})
+            claims.push({add:transaction,drop:i,week:current+1,at:Date.now()})
             tab='Waivers'
             message='Claim queued for '+name(transaction)+'.'
           }else{
-            acquire(transaction,i)
+            acquire(transaction,i,'add')
             message=name(transaction)+' replaces '+name(i)+' in Week 5.'
           }
           profile=transaction=null;query='';break
@@ -540,9 +575,14 @@ function cityCenter(art,previewWeek) {
         case 'process':{
           const won=[], skipped=[]
           while(claims.length){
-            const {add,drop}=claims.shift()
-            if(dropReason(add,drop)){skipped.push(name(add));continue}
-            acquire(add,drop)
+            const claim=claims.shift(), {add,drop}=claim
+            const reason=dropReason(add,drop)
+            if(reason){
+              skipped.push(name(add))
+              transactions.post('claim-lost',{...claim,reason})
+              continue
+            }
+            acquire(add,drop,'waiver')
             won.push(name(add))
           }
           if(won.length) priority=8

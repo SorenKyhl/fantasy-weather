@@ -20,6 +20,8 @@ Choose **Map** (or open `#map`) to see every city on a US map, marked by team. O
 
 Choose **Data** (or open `#data`) to browse the weekly archive behind the scores: distributions, week-of-year patterns, city comparisons and individual weeks since July 2006. View any metric in weather units or as points under any scoring method. Browsing never changes league settings.
 
+Choose **Activity** (or open `#activity`) for final matchup results, weekly highlights and roster moves. Filter by type or team, then open the matchup, lineup or city behind an event. Pending and unsuccessful waiver claims are marked as visible only to you. Results follow the current scoring settings, and moves reset on reload.
+
 Select the gear in the top banner to open **Scoring** and change how the league scores. The three metrics that fill lineups (rain, snow and temperature) come first, followed by optional rules (dry weeks, snow slots, snow eligibility) and the other metrics, which lineups don't use. Summit League settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Cities position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
 
 To draft your own team, choose **Create league** and **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
