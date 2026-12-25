@@ -26,8 +26,6 @@ function notify(msg) {
   clearTimeout(timer)
   timer=setTimeout(()=>el.hidePopover(),3500)
 }
-import {tradeDesk} from './trades.js'
-const trades=tradeDesk(esc,render,sync)
 let leaveDemo
 const saved=()=>JSON.parse(localStorage.rooms||'{}')
 function visit(id) {
@@ -46,7 +44,7 @@ async function sync(action) {
     const response=await fetch('/api/rooms'+(id?'/'+id:''),{
       method:action?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
       body:action && JSON.stringify({...action,revision:g?.revision})})
-    if (response.status===409) throw Error('League changed. Check the latest updates and try again.')
+    if (response.status===409) throw Error('The league just changed. Check the update and try again.')
     if (response.status===404) throw Error('League not found. Check the invite link.')
     const next=await response.json()
     if (!response.ok) throw Error(next.error)
@@ -58,8 +56,8 @@ async function sync(action) {
     if (!id) history.replaceState(null,'','#'+next.id)
     if (next.id!==g?.id || next.revision!==g?.revision || next.me!==g?.me) {
       if (!action && g?.me<0 && !next.full) return
+      const news=action?'':tradeNews(g,next)
       if (next.id!==g?.id) {tab='Cities';query=region=''}
-      if (next.id!==g?.id || action?.type==='trade') trades.reset()
       g=next
       if (action?.type==='create') dialog.close()
       const searching = document.activeElement?.type==='search'
@@ -69,15 +67,13 @@ async function sync(action) {
       main.onclick=draftClick
       main.onchange=draftChange
       render()
-      if (action?.type==='trade') {
-        $('.trades h2')?.focus()
-        notify({propose:'Trade proposed',counter:'Counter sent',accept:'Trade accepted',cancel:'Offer cancelled',decline:'Offer declined'}[action.op])
-      }
       if (searching && $('.filters input')) {
         $('.filters input').focus()
         $('.filters input').setSelectionRange(position,position)
       }
+      if (news) notify(news)
     }
+    return true
   } catch(e) {
     notify(e.message)
     if (!g) main.textContent=e.message
@@ -97,6 +93,13 @@ function team(i) {
   return `<article style="--c:${colors[i]}" class="${i===g.turn?'active':''}"><span class="avatar">${icon(i)}</span><div><b>${esc(g.teams[i]||'Open seat')}</b><small>${i===g.turn?'On the clock':i===g.me?'You':g.solo?'Bot':g.teams[i]?'Ready':'Waiting'}</small></div></article>`
 }
 import {badgeFor} from './cities.js'
+import {incoming,tradeNews,tradePanel} from './trades.js'
+const trades=tradePanel({art,notify,refresh:()=>sync(),async send(action) {
+  const revision=g.revision
+  while (busy) await new Promise(resolve=>setTimeout(resolve,50))
+  if (revision!==g.revision) {notify('The league changed. Review the update and try again.');return false}
+  return sync(action)
+}})
 function roster(i) {
   return `<section><h3>${i===g.me?'My roster':esc(g.teams[i])}<small>${g.lineups[i].length} / ${g.slots.length}</small></h3>${g.slots.map((slot,j)=>{
     const city=g.lineups[i][j]
@@ -116,25 +119,22 @@ function render() {
     if (!g.full) $('main form').onsubmit=e=>{e.preventDefault();sync({type:'join',team:$('main input').value})}
     return
   }
-  const trading=g.complete && !g.solo
-  if (trading && !$('#trade-styles')) {
-    const link=document.createElement('link')
-    Object.assign(link,{id:'trade-styles',rel:'stylesheet',href:'/trades.css'})
-    document.head.append(link)
-  }
   const round=Math.min(g.slots.length,Math.floor(g.picks.length/g.size)+1)
   const status=g.complete?'Draft complete':!g.started?g.teams.length+' of '+g.size+' joined':g.turn===g.me?'Your pick':esc(g.teams[g.turn])+' is picking'
+  const offers=incoming(g).length, refocus=trades.keepFocus()
   main.innerHTML=`
   <div class="title"><div><small>${g.solo?'PRACTICE':'PRIVATE LEAGUE'} &nbsp; / &nbsp; ${g.size} TEAMS &nbsp; / &nbsp; SNAKE</small><h1>${g.started?'Draft room':esc(g.name)}</h1></div>
-  <div class="status"><b>● &nbsp;${status}</b>${!g.started?`<button id="invite">Copy invite link</button>${g.me===0?`<button id="start" ${g.teams.length===g.size?'':'disabled'}>Start draft</button>`:''}`:g.complete?'':`<span>Round ${round} &nbsp;·&nbsp; Pick ${g.picks.length+1}</span>`}</div></div>
+  <div class="status"><b>● &nbsp;${status}</b>${!g.started?`<button id="invite">Copy invite link</button>${g.me===0?`<button id="start" ${g.teams.length===g.size?'':'disabled'}>Start draft</button>`:''}`:g.complete?'':`<span>Round ${round} &nbsp;·&nbsp; Pick ${g.picks.length+1}</span>`}${offers&&tab!=='Trades'?`<button data-tab="Trades">Review ${offers} trade offer${offers>1?'s':''}</button>`:''}</div></div>
   <div class="strip">${Array.from({length:g.size},(_,i)=>team(i)).join('')}</div>
   ${!g.started?'<p>Share the link privately. The host starts when all seats are filled. Draft order follows join order.</p>':''}
-  <div class="grid"><section><div class="tabs ${trading?'trade-tabs':''}">${['Cities','Draft log','Teams',...(trading?['Trades']:[])].map(t=>`<button data-tab="${t}" class="${tab===t?'selected':''}">${t==='Trades'?trades.label(g):t}</button>`).join('')}</div>
+  <div class="grid"><section><div class="tabs">${['Cities','Draft log','Teams',...(g.solo?[]:['Trades'])].map(t=>`<button data-tab="${t}" aria-pressed="${tab===t}" class="${tab===t?'selected':''}">${t}${t==='Trades'&&offers?` (${offers})`:''}</button>`).join('')}</div>
   ${tab==='Cities'?`<div class="filters"><input type="search" placeholder="Search cities" aria-label="Search cities" value="${esc(query)}"><select id="region" aria-label="Region"><option value="">All regions</option>${[...new Set(g.cities.map(c=>c.region))].sort().map(r=>`<option ${r===region?'selected':''}>${r}</option>`).join('')}</select></div><div class="head"><span>CITY</span><span>REGION</span><span>${g.cities.length-g.picks.length} LEFT</span></div><div id="rows"></div>`:
-  tab==='Trades'?trades.html(g):
+  tab==='Trades'?'<div id="trades"></div>':
   tab==='Teams'?g.teams.map((_,i)=>roster(i)).join(''):
   g.picks.map((p,i)=>`<div class="slot">#${i+1} <b>${p.city}</b> ${esc(g.teams[p.team])}</div>`).reverse().join('')||'<p>No picks yet.</p>'}</section>
   <aside>${roster(g.me)}<section><h3>Draft details</h3><p>${g.slots.length} rounds, reversing order each round. Draft any city into the next open slot, then swap positions on your roster.</p><p>${g.solo?'Practice against bots or create a league to invite friends.':'Picks update automatically. Return using this browser to keep your seat.'}</p></section></aside></div>`
+  if (tab==='Trades') trades.mount($('#trades'),g)
+  refocus()
   if (tab==='Cities') {
     rows()
     $('.filters input').oninput=e=>{query=e.target.value;rows()}
@@ -142,13 +142,15 @@ function render() {
   }
 }
 function draftChange(e){
-  if (tab==='Trades') trades.change(e.target)
   if (e.target.hasAttribute('data-from') && e.target.value) sync({type:'swap',from:+e.target.dataset.from,to:+e.target.value})
 }
 async function draftClick(e){
-  if (tab==='Trades' && e.target.dataset.trade) return trades.click(g,e.target.dataset)
   const {city,tab:t}=e.target.dataset
-  if (t) {tab=t;render()}
+  if (t) {
+    tab=t
+    render()
+    $('.tabs .selected').focus({preventScroll:true})
+  }
   if (city) sync({type:'draft',city})
   if (e.target.id==='start') sync({type:'start'})
   if (e.target.id==='invite') {

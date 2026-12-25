@@ -1,62 +1,88 @@
-// The room revision check commits the offer, both rosters and any expirations together.
-function owns(game, team, cities) {
-  return Number.isInteger(team) && team >= 0 && team < game.teams.length &&
-    Array.isArray(cities) && cities.length > 0 && new Set(cities).size === cities.length &&
-    cities.every(city => game.lineups[team].includes(city))
+// Trades between managers once the draft ends. Offers never change after they are
+// sent: a counter closes the original and opens a new one. `g.trades` is append-only
+// history, and the draft log in `g.picks` is never touched.
+//
+//   {id,from,to,give,receive,status,at,closedAt?,counterTo?}
+//   `give` leaves `from`, `receive` leaves `to`. The city at each position in one
+//   list takes the lineup slot of the city at the same position in the other.
+const actions=['trade-propose','trade-accept','trade-decline','trade-cancel','trade-counter']
+export const isTrade=type=>actions.includes(type)
+
+// Trades only open after the draft, when every team holds the same number of cities.
+const rosterSize=g=>g.picks.length/g.size
+
+// Why these terms can't be carried out on the current rosters, or null when they can.
+function problem(g,{from,to,give,receive}) {
+  if (!Number.isInteger(to) || to<0 || to>=g.teams.length || to===from) return 'Choose another team in this league.'
+  for (const side of [give,receive]) {
+    if (!Array.isArray(side) || !side.length || side.some(c=>typeof c!=='string')) return 'Choose at least one city from each team.'
+    if (new Set(side).size!==side.length) return 'Choose each city once.'
+  }
+  if (give.length!==receive.length) return 'Choose the same number of cities from each team.'
+  if (!give.every(c=>g.lineups[from].includes(c)) || !receive.every(c=>g.lineups[to].includes(c)))
+    return 'A city in this trade has changed teams.'
+  if ([from,to].some(i=>g.lineups[i].length!==rosterSize(g))) return 'Both teams need a full roster to trade.'
+  return null
 }
 
-function valid(game, {from, to, give, get}) {
-  return from !== to && owns(game, from, give) && owns(game, to, get) && give.length === get.length
+const sameCities=(a,b)=>a.length===b.length && a.every(c=>b.includes(c))
+const sameTerms=(a,b)=>a.from===b.from && a.to===b.to && sameCities(a.give,b.give) && sameCities(a.receive,b.receive)
+
+function voidStale(g,now) {
+  for (const t of g.trades) if (t.status==='pending' && problem(g,t)) close(t,'void',now)
+}
+function close(t,status,now) {
+  t.status=status
+  t.closedAt=now
 }
 
-export function trade(game, me, action, rounds) {
-  const count = rounds * game.size
-  if (game.solo || !game.started || game.picks.length !== count)
-    throw Error('Trades open after a shared draft.')
-  const rostered = new Set(game.lineups.flat())
-  if (game.lineups.length !== game.size || game.lineups.some(row => row.length !== rounds) ||
-      rostered.size !== count || game.picks.some(p => !rostered.has(p.city)))
+// Applies one action for team `me`, or throws and leaves the caller to discard `g`.
+export function trade(g,me,action,now=Date.now()) {
+  if (g.solo) throw Error('Trades need other managers. Practice bots don’t trade.')
+  // Ownership follows current lineups. Picks are permanent draft history.
+  const rostered=g.lineups.flat()
+  const pool=new Set(g.cities.map(c=>c.name))
+  if (g.lineups.length!==g.size || g.lineups.some(row=>row.length!==rosterSize(g)) ||
+      new Set(rostered).size!==rostered.length || rostered.some(city=>!pool.has(city)))
     throw Error('Check league rosters before trading.')
-
-  const offers = game.trades ?? []
-  const {op, id, to, give, get} = action
-  const now = new Date().toISOString()
-  const current = Number.isInteger(id) && offers[id - 1]
-  if (op !== 'propose') {
-    if (!current || current.status !== 'pending' || !valid(game, current))
-      throw Error('This offer is no longer available.')
-    if (me !== (op === 'cancel' ? current.from : current.to))
-      throw Error('You cannot respond to this offer.')
+  g.trades??=[]
+  voidStale(g,now)
+  function offer(to,extra) {
+    const terms={from:me,to,give:action.give,receive:action.receive}
+    const reason=problem(g,terms)
+    if (reason) throw Error(reason)
+    if (g.trades.some(t=>t.status==='pending' && sameTerms(t,terms))) throw Error('You already sent this offer.')
+    g.trades.push({id:g.trades.length+1,...terms,status:'pending',at:now,...extra})
   }
+  if (action.type==='trade-propose') return offer(action.to)
 
-  function close(offer, status) {
-    offer.status = status
-    offer.closedAt = now
+  const t=g.trades.find(t=>t.id===action.id && [t.from,t.to].includes(me))
+  if (!t) throw Error('Offer not found.')
+  if (t.status!=='pending') throw Error('This offer is no longer open.')
+  if (me!==(action.type==='trade-cancel'?t.from:t.to))
+    throw Error(me===t.from?'Only the other manager can answer this offer.':'Only the sender can cancel this offer.')
+  if (action.type==='trade-cancel') return close(t,'canceled',now)
+  if (action.type==='trade-decline') return close(t,'declined',now)
+  if (action.type==='trade-counter') {
+    if (Array.isArray(action.give) && Array.isArray(action.receive) && sameCities(action.give,t.receive) && sameCities(action.receive,t.give))
+      throw Error('Change at least one city to counter.')
+    offer(t.from,{counterTo:t.id})
+    return close(t,'countered',now)
   }
+  const sender=g.lineups[t.from], recipient=g.lineups[t.to]
+  t.give.forEach((city,i)=>{
+    const a=sender.indexOf(city), b=recipient.indexOf(t.receive[i])
+    sender[a]=t.receive[i]
+    recipient[b]=city
+  })
+  close(t,'accepted',now)
+  // Any other open offer that relied on these cities ends with this trade.
+  voidStale(g,now)
+}
 
-  if (op === 'propose' || op === 'counter') {
-    const next = {id:offers.length + 1, from:me, to, give, get, status:'pending', createdAt:now}
-    if (!valid(game, next)) throw Error('Choose equal numbers of cities owned by two different teams.')
-    if (op === 'counter') {
-      if (to !== current.from) throw Error('Counter the original sender.')
-      next.counterOf = id
-      close(current, 'countered')
-    }
-    offers.push(next)
-    game.trades = offers
-  } else if (op === 'decline' || op === 'cancel') {
-    close(current, op === 'decline' ? 'declined' : 'cancelled')
-  } else if (op === 'accept') {
-    // Pair cities in offer order, even if a manager rearranged slots since proposal.
-    const {from, to, give, get} = current
-    for (const [i, city] of give.entries()) {
-      const a = game.lineups[from].indexOf(city)
-      const b = game.lineups[to].indexOf(get[i])
-      game.lineups[from][a] = get[i]
-      game.lineups[to][b] = city
-    }
-    close(current, 'accepted')
-    for (const offer of offers)
-      if (offer.status === 'pending' && !valid(game, offer)) close(offer, 'expired')
-  } else throw Error('Unknown trade action.')
+// What one manager may see: their own offers, plus every completed trade.
+// An open offer whose rosters have since changed already reads as void.
+export function tradesFor(g,me) {
+  return (g.trades??[]).filter(t=>t.status==='accepted' || [t.from,t.to].includes(me))
+    .map(t=>t.status==='pending' && problem(g,t)?{...t,status:'void'}:t)
 }

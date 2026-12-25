@@ -34,6 +34,12 @@ To draft your own team, choose **Create league** and **Practice with bots**. Use
 2. Use **Copy invite link** and share privately. Anyone with the link can claim an open seat. Each friend enters a unique team name. Use the same device, browser profile, and site address to return. Clearing site data loses the seat. There is no account recovery yet.
 3. The host selects **Start draft** once everyone joins. Picks follow join order and reverse each round. There is no pick timer. Use **Swap** to exchange drafted cities between positions.
 
+### Trading
+
+When a shared draft ends, open **Trades** in the draft room. Choose **Propose trade**, pick a team and the same number of cities from each side, then review and send. The other manager can accept, decline or counter. You can cancel until they answer. Accepted trades take effect right away, and each incoming city takes the lineup spot of the city it replaces. Other open offers that include a traded city close automatically.
+
+Only the two managers can see an offer. Completed trades are visible to the whole league. The draft log keeps the original picks. Practice leagues have no trades, because bots don't answer offers.
+
 ### Connecting friends
 
 - **Shared trusted Wi-Fi** — Run `HOST=0.0.0.0 PORT=3001 npm start` and open `http://<your-computer-LAN-IP>:3001` on the host and other devices. On a Mac, try `ipconfig getifaddr en0` for the address. Keep the server running. This exposes the app on all interfaces using plain HTTP.
@@ -44,7 +50,8 @@ To draft your own team, choose **Create league** and **Practice with bots**. Use
 - [public/](public/) contains the responsive browser interface. Each league has a random invitation URL and each manager has a separate browser token. Shared rooms refresh every two seconds.
 - [server.js](server.js) serves the UI and league API. SQLite stores the room state and hashed seat tokens. Revision checks reject stale writes.
 - [league.js](league.js) owns the sample city pool, snake draft, bot picks, and lineup rules. One server can run multiple independent leagues.
-- [test/](test/) exercises permissions, pick order, roster changes, and bot drafts.
+- [trades.js](trades.js) owns trade rules and history. [public/trades.js](public/trades.js) is the Trades tab.
+- [test/](test/) exercises permissions, pick order, roster changes, trades, and bot drafts.
 
 Weather ingestion, weekly lineup locks, scoring, and matchups are future work. Keep observed weather separate from league state so multiple scoring experiments can use the same historical data.
 
