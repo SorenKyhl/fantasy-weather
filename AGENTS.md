@@ -36,14 +36,6 @@ End the turn with a link that opens on the phone.
 - A new file in `public/` may also need adding to `build-demo.js` and `server.js`.
 - Update `README.md` when behavior changes.
 
-## Product direction
-
-- **Follow Sleeper.** Use its structure and patterns for navigation, matchups, league, team and player pages. A city is our player.
-- **Keep it uncluttered.** No redundant controls, repeated values or busy cards. Before adding UI, check whether an existing view can hold it. Breakdowns show only what was tapped.
-- **Show the weather and the points together.** Wherever a score appears, make the measured amount (inches, degrees) visible or one tap away, along with how it became points.
-- **Say "cities", not "players".** The league is **Fisher Hall**. Do not label it a demo.
-- Keep scoring in its own module (`public/scoring/`) so methods stay swappable.
-
 ## Threads
 
 - When asked to run a set of features or a phase, give each feature its own thread.
