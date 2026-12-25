@@ -74,10 +74,10 @@ const at=(codes,date='2026-12-25')=>({at:NOW,date,sky:falling(codes)})
 
 test('a matchup marks only starters whose slot can score what is falling',()=>{
   const now=view([['Buffalo',at('+SN')],['Miami',at('SN')]])
-  assert.match(now.slot('city',0,0,1),/Heavy snow now/)
+  assert.match(now.slot('city',0,0,1),/Heavy snow</)
   assert.equal(now.slot('city',0,1,1),'<span data-now="city:0:1:1"></span>','ineligible for snow')
   assert.equal(now.slot('city',0,2,1),'<span data-now="city:0:2:1"></span>','temperature slot')
-  assert.match(now.slot('city',0,3,1),/Snow now/,'bench rows still say what is falling')
+  assert.match(now.slot('city',0,3,1),/Snow</,'bench rows still say what is falling')
   assert.match(now.slot('team',0,1),/>1<span/,'but never count toward the team')
   assert.match(now.slot('key',1),/Unofficial/)
   const panel=now.slot('matchup',0,1,1)

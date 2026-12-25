@@ -112,7 +112,7 @@ export function liveNow({reports,weeks,replaying,teams,labels,lineup,eligible}){
   const views={
     city(id,pos,week){
       const report=entry(lineup(id,week)[pos],week)
-      return report?chip(report.sky,report.sky.label+' now'):''
+      return report?chip(report.sky,report.sky.label+'<span class="sr"> now</span>'):''
     },
     // A count beside a team, for tight lists.
     team(id,week){
