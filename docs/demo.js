@@ -172,7 +172,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
+const routes={'#matchups':'Matchups','#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
   let matchupView='lineup', feedGroups=[]
   let week=current, focus=0, page=initial
@@ -240,7 +240,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const weekly=['Matchups','Team','Map'].includes(page)
     const context=page==='Forecast'?'Next seven days':`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
-      <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
+      <div><small>Fisher Hall</small><h1 tabindex="-1">${page}</h1></div>
       ${notices.html()}
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
     </div>`
@@ -727,7 +727,7 @@ function cityCenter(art,previewWeek) {
     return `<h3>My claims · ${claims.length}<small>Priority ${priority} of 8</small></h3>
     ${claims.map(({add,drop},j)=>`<div class="claim"><b>${j+1}</b><div>+ ${name(add)}<small>Drop ${name(drop)}</small></div>${j?action('up','↑',`data-id="${j}" aria-label="Move claim up"`):''}${action('cancel','Cancel',`data-id="${j}"`)}</div>`).join('')}
     <p>Wednesday · 3 AM ET · Rolling priority. Simulate processing now without competing claims. Moves apply from Week 5.</p>
-    ${claims.length?action('process','Process demo claims','class="process"'):''}`
+    ${claims.length?action('process','Process claims','class="process"'):''}`
   }
   function dropReason(add,drop){
     const slot=futureRoster.indexOf(drop)

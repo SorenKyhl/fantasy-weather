@@ -136,5 +136,5 @@ GitHub Actions keeps the deployed site current:
 
 To refresh by hand, run `node scripts/update-live.mjs && node build-demo.js`.
 
-The demo league's week 4 is the current real week. Add `?week=YYYY-MM-DD` to the URL to
+Fisher Hall's week 4 is the current real week. Add `?week=YYYY-MM-DD` to the URL to
 replay any other week; tests pin it with `REPLAY_WEEK`.

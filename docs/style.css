@@ -80,7 +80,6 @@ article{padding:11px}
 .week,.duo,.club,.odds,.label,.matchup-city,.game>span{display:flex;align-items:center}
 .league-title{flex-flow:row wrap;align-items:center;gap:10px;margin:18px 0 14px}
 .league-title small{display:flex;align-items:center;gap:8px;text-transform:uppercase}
-.league-title small span{color:var(--mint);background:#153635;border-radius:5px;padding:3px 6px;font-size:10px}
 .league-title h1{font-size:27px;letter-spacing:-.8px;margin:2px 0 0}
 .league-context{color:var(--muted);font-size:13px;font-weight:650}
 .notices{position:relative;margin-left:auto}

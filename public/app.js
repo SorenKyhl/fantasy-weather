@@ -103,7 +103,7 @@ function rows() {
   $('#rows').innerHTML=cities.map(c=>`<div class="city">${art(c.art)}<b>${c.name} <small>${c.state}</small></b><span>${c.region}</span><button data-city="${c.name}" ${g.turn===g.me?'':'disabled'}>Draft</button></div>`).join('')||'<p>No cities match your filters.</p>'
 }
 function render() {
-  $('#rooms').innerHTML='<option value="demo">Summit League · Demo</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}" ${id===g.id?'selected':''}>${esc(name)}</option>`).join('')+(g.me<0?'<option selected disabled>Invitation</option>':'')
+  $('#rooms').innerHTML='<option value="matchups">Fisher Hall</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}" ${id===g.id?'selected':''}>${esc(name)}</option>`).join('')+(g.me<0?'<option selected disabled>Invitation</option>':'')
   if (g.me<0) {
     main.innerHTML=`<section class="join"><small>LEAGUE INVITATION</small><h1>${esc(g.name)}</h1>${g.full?'This league is full.':`<form><label>Your team<input required maxlength="32" placeholder="Team name"></label><p>Your seat is saved in this browser only.</p><button>Join league</button></form>`}</section>`
     if (!g.full) $('main form').onsubmit=e=>{e.preventDefault();sync({type:'join',team:$('main input').value})}
@@ -141,8 +141,8 @@ async function draftClick(e){
   }
 }
 
-if (['','#demo','#cities','#players','#data','#forecast','#map','#news','#team','#league','#standings','#activity','#scoring'].includes(location.hash)) {
-  $('#rooms').innerHTML='<option value="demo">Summit League · Demo</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
+if (['','#matchups','#demo','#cities','#players','#data','#forecast','#map','#news','#team','#league','#standings','#activity','#scoring'].includes(location.hash)) {
+  $('#rooms').innerHTML='<option value="matchups">Fisher Hall</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
   const {showDemo}=await import('./demo.js')
   leaveDemo=showDemo(main,{art,icon,colors})
 } else {
