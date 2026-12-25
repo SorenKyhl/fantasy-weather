@@ -14,8 +14,9 @@ export function forecastResults(cities,result,now=Date.now(),points=null){
     stale?`<div class="forecast-notice" role="status"><p>This forecast was fetched ${label}, so conditions may have changed.</p></div>`:''
   return `${notice}${points?pointsKey(points):''}<div class="forecast-grid">${cities.map(city=>forecastCard(city,snapshot,now,points)).join('')}</div>
     ${forecastCredit(snapshot,now)}
-    ${points?'<p>Predicted points apply this league’s scoring rules to each Monday–Sunday week, using official reports for past days and the forecast for the rest. Colors compare them with real weeks at this time of year: good is the top 25%, big the top 10% and huge the top 3%. Next week is less certain, especially after the days shown.</p>':''}
-    <p>Chance is the day’s highest chance of precipitation. Precip includes rain and melted snow. Snow is new snowfall. Forecasts don’t change league scores or projections.</p>`
+    <details><summary>How this works</summary>
+    ${points?'<p>Points apply this league’s scoring rules to each Monday–Sunday week, using official reports for past days and the forecast for the rest. Good is the top 25% of real weeks at this time of year, big the top 10% and huge the top 3%. Next week is less certain.</p>':''}
+    <p>Days follow each city’s local date. Daily amounts are in inches: snow or rain, whichever is more. Forecasts don’t change league scores or projections.</p></details>`
 }
 
 // `points(snapshot,now)` is optional and returns what forecastPoints does.

@@ -18,10 +18,7 @@ const ICONS={
   storm:CLOUD+'M12 13l-2 4h4l-2 5',
 }
 const DASH='<span aria-label="Not available">—</span>'
-const known=(value,show)=>Number.isFinite(value)?show(value):DASH
-const degrees=n=>Math.round(n)+'°'
-// Small amounts stay visible instead of rounding to a dry day.
-const inches=places=>n=>n===0?'0':n<.5/10**places?'&lt;'+(1/10**places).toFixed(places).slice(1):n.toFixed(places)
+const degrees=n=>Number.isFinite(n)?Math.round(n)+'°':DASH
 const day=(date,options)=>new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{...options,timeZone:'UTC'})
 
 function sky(code){
@@ -29,44 +26,48 @@ function sky(code){
   return icon?`<svg role="img" aria-label="${label}" viewBox="0 0 24 24"><title>${label}</title><path d="${ICONS[icon]}"/></svg>`:DASH
 }
 
-// 0 is uncolored; 1 to 3 pass each cutoff.
-const level=(points,levels)=>points>0?levels.filter(cut=>points>=cut).length:0
 const NAMES=['','good','big','huge']
+const said=text=>`<span class="sr-only">${text} </span>`
 
 function pointsTable(city,{levels,city:weeksFor}){
   const weeks=weeksFor(city.name)
   if(!weeks) return ''
-  const date=d=>day(d,{month:'short',day:'numeric'})
+  const digits=levels[0]<10?1:0 // methods that score low need the decimal
   const cell=s=>{
     if(s.points==null) return `<td><span title="${s.reason}" aria-label="${s.reason}">—</span></td>`
-    const n=level(s.points,levels)
-    return `<td${n?` class="points-${n}"`:''}><b>${s.points.toFixed(1)}</b>${n?`<span class="sr-only"> ${NAMES[n]}</span>`:''}<small>${formatShort(s.key,s.value,{signed:s.signed})}</small></td>`
+    // Color what is shown, so a rounded 38 matches the key's 38+.
+    const shown=(+s.points.toFixed(digits)||0).toFixed(digits), n=shown>0?levels.filter(cut=>shown>=cut).length:0
+    return `<td${n?` class="points-${n}"`:''} title="${formatShort(s.key,s.value,{signed:s.signed})}">${n?said(NAMES[n]):''}${shown}</td>`
   }
-  return `<table class="forecast-points" aria-label="${city.name} predicted points"><thead><tr><th scope="col">Points</th>${weeks[0].scores.map(s=>`<th scope="col">${s.label}</th>`).join('')}</tr></thead>
-    <tbody>${weeks.map(w=>`<tr><th scope="row">${w.name}<small>${date(w.start)} – ${date(w.end)}</small></th>${w.scores.map(cell).join('')}</tr>`).join('')}</tbody></table>`
+  return `<table class="forecast-points" aria-label="${city.name} predicted points"><thead><tr><td></td>${weeks[0].scores.map(s=>`<th scope="col">${s.label}</th>`).join('')}</tr></thead>
+    <tbody>${weeks.map(w=>`<tr><th scope="row">${w.name}</th>${w.scores.map(cell).join('')}</tr>`).join('')}</tbody></table>`
 }
 
 export function pointsKey({levels}){
   if(!levels.length) return ''
-  return `<p class="points-key">Predicted points per week: ${levels.map((cut,i)=>`<span class="points-${i+1}">${cut}+ ${NAMES[i+1]}</span>`).join(' ')}</p>`
+  return `<p class="points-key">Points ${levels.map((cut,i)=>`<span class="points-${i+1}">${cut}+ ${NAMES[i+1]}</span>`).join(' ')}</p>`
+}
+
+// The day's snow or rain, whichever is more inches. Under 0.05 in stays blank.
+function amount({snow,precip}){
+  if(snow>=.05&&snow>=(precip??0)) return `${snow.toFixed(1)}″<small>snow</small>`
+  if(precip>=.05) return `${precip.toFixed(1)}″<small>rain</small>`
+  return Number.isFinite(snow)&&Number.isFinite(precip)?said('Little or none'):DASH
 }
 
 export function forecastCard(city,snapshot,now=Date.now(),points=null){
-  const {status,days,today,timezone}=cityForecast(snapshot,city.name,now)
-  const heading=note=>`<header><h3>${city.name} <small>${city.state}</small></h3>${note?`<small>${note}</small>`:''}</header>`
-  if(status!=='ready') return `<section class="forecast-card">${heading('')}
+  const {status,days,today}=cityForecast(snapshot,city.name,now)
+  const heading=`<h3>${city.name} <small>${city.state}</small></h3>`
+  if(status!=='ready') return `<section class="forecast-card">${heading}
     <p>${status==='expired'?'The saved forecast has ended. New days appear after the next update.':'No forecast is available for this city.'}</p></section>`
-  const zone=new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'short'}).formatToParts(now).find(p=>p.type==='timeZoneName').value
-  const row=(label,unit,cell,kind='')=>`<tr${kind?` class="${kind}"`:''}><th scope="row">${label}${unit?` <small>${unit}</small>`:''}</th>${days.map(d=>`<td>${cell(d)}</td>`).join('')}</tr>`
-  return `<section class="forecast-card">${heading('Local days, '+zone)}
+  const row=(cell,kind)=>`<tr class="${kind}">${days.map(d=>`<td>${cell(d)}</td>`).join('')}</tr>`
+  return `<section class="forecast-card">${heading}
     ${points?pointsTable(city,points):''}
-    <table aria-label="${city.name} daily forecast"><thead><tr><td></td>${days.map(d=>`<th scope="col">${d.date===today?'Today':day(d.date,{weekday:'short'})}<small>${day(d.date,{month:'numeric',day:'numeric'})}</small></th>`).join('')}</tr></thead>
-    <tbody>${row('Sky','',d=>sky(d.code),'sky')}
-    ${row('High','°F',d=>known(d.high,degrees),'high')}
-    ${row('Low','°F',d=>known(d.low,degrees))}
-    ${row('Chance','',d=>known(d.chance,n=>Math.round(n)+'%'))}
-    ${row('Precip','in',d=>known(d.precip,inches(2)))}
-    ${row('Snow','in',d=>known(d.snow,inches(1)))}</tbody></table></section>`
+    <table aria-label="${city.name} daily forecast"><thead><tr>${days.map(d=>`<th scope="col">${d.date===today?'Today':day(d.date,{weekday:'short'})}</th>`).join('')}</tr></thead>
+    <tbody>${row(d=>sky(d.code),'sky')}
+    ${row(d=>said('High')+degrees(d.high),'high')}
+    ${row(d=>said('Low')+degrees(d.low),'low')}
+    ${row(amount,'amount')}</tbody></table></section>`
 }
 
 export function forecastCredit(snapshot,now=Date.now()){

@@ -325,38 +325,27 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 .forecast-notice button{min-height:44px;margin-block:4px}
 .forecast-credit{color:var(--muted)}
 .forecast-credit a{display:inline-block;padding-block:4px;color:var(--mint)}
-.forecast-card{padding:14px 16px 12px;font-variant-numeric:tabular-nums}
+.forecast-page summary{cursor:pointer;color:var(--muted);font-size:13px;padding-block:10px}
+.forecast-card{padding:14px 16px;font-variant-numeric:tabular-nums}
 .forecast-card small{letter-spacing:0;font-weight:500}
-.forecast-card>header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;background:none;border:0;margin-bottom:8px}
-.forecast-card h3{display:block;height:auto;min-height:0;padding:0;border:0}
+.forecast-card h3{display:block;height:auto;min-height:0;padding:0;border:0;margin-bottom:8px}
 .forecast-card>p{margin:4px 0;font-size:13px}
-.forecast-card table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}
-.forecast-card :is(th,td){padding:4px 0;text-align:center;font-weight:500}
-.forecast-card :is(th,td):first-child{width:58px;text-align:left}
+.forecast-card table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px}
+.forecast-card :is(th,td){padding:2px 0;text-align:center;font-weight:500}
 .forecast-card th{color:var(--muted);font-size:12px}
-.forecast-card thead small{display:block;margin-top:1px}
-.forecast-card tbody tr+tr{border-top:1px solid var(--line)}
+.forecast-card svg{display:block;margin:4px auto;width:24px;height:24px;fill:none;stroke:#87dbff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .forecast-card .high td{font-weight:750}
-.forecast-card svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:#87dbff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-@media(max-width:420px){
-  .forecast-card{padding-inline:10px}
-  .forecast-card :is(td,th){font-size:12px}
-  .forecast-card :is(th,td):first-child{width:52px}
-  .forecast-card :is(thead,tbody) small{font-size:10px}
-}
-.forecast-card .forecast-points{margin-bottom:12px;border-collapse:separate;border-spacing:0}
-.forecast-card .forecast-points :is(th,td):first-child{width:31%}
-.forecast-card .forecast-points td{border:2px solid transparent;background-clip:padding-box;border-radius:10px;padding:4px 0}
-.forecast-points small{display:block;margin-top:1px}
-.forecast-points b{font-size:16px}
+.forecast-card .low td{color:var(--muted)}
+.forecast-card .amount td{height:34px;font-size:12px;color:#87dbff;vertical-align:top}
+.forecast-card .amount small{display:block;font-size:11px}
+.forecast-card .forecast-points{margin-bottom:14px}
+.forecast-points :is(th,td):first-child{width:28%;text-align:left}
+.forecast-card .forecast-points tbody td{border:2px solid transparent;background-clip:padding-box;border-radius:9px;padding:4px 0;font-size:16px;font-weight:750}
+.forecast-card .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .points-1{background-color:#4a3a1c;color:#ffe3a6}
 .points-2{background-color:#a3620f;color:#fff}
 .points-3{background-color:#ffc53d;color:#1d1300}
-:is(.points-1,.points-2,.points-3) small{color:inherit}
 .points-key span{display:inline-block;border-radius:6px;padding:3px 8px;margin:2px 0 2px 4px;font-weight:700}
-@media(max-width:350px){
-  .forecast-card :is(td,th){font-size:11px}
-}
 
 /* Map */
 .map-page{font-variant-numeric:tabular-nums;margin-bottom:50px}
@@ -757,4 +746,3 @@ button.table-row:hover{background:#203449}
   .recent-activity .move{padding:12px 10px}
   .activity.recent-activity>p{padding:12px 10px}
 }
-.forecast-points .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
