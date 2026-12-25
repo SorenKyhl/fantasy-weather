@@ -34,11 +34,13 @@ const TOTAL={
   snow:days=>round(sum(days,d=>d.snow),1),
   temperature:(days,normal)=>round(normal+sum(days,d=>(d.high+d.low)/2-normal)/7,1),
 }
+// One day's own measurement. Temperature is its average compared with normal.
+const DAILY={rain:d=>d.precip,snow:d=>d.snow,temperature:(d,normal)=>(d.high+d.low)/2-normal}
 const LABEL={rain:'Rain',snow:'Snow',temperature:'Temp'}
 
 // `history` is what loadHistory returns. The result is {levels, city(name)}. For each of
 // this week and next, city gives {name,start,end,scores:[{label,key,points,value,signed,reason,days}]}.
-// `days` maps each date to the points it adds to the week, given the days before it, so
+// `days` maps each date to its own amount and the points it adds to the week, given the days before it, so
 // they add up to the week. A day that brings temperature back toward normal takes points away.
 export function forecastPoints(snapshot,history,config,now=Date.now()){
   const scorer=createScorer(history,config), reports=history.daily??{}
@@ -63,9 +65,9 @@ export function forecastPoints(snapshot,history,config,now=Date.now()){
         if(quiet==null) return {label,key,points:null,reason,days:{}}
         const upTo=n=>score(TOTAL[kind](known.slice(0,n),normal)), days={}
         let before=upTo(0).points, last
-        known.forEach((_,i)=>{
+        known.forEach((day,i)=>{
           last=upTo(i+1)
-          days[dates[i]]=last.points-before
+          days[dates[i]]={points:last.points-before,amount:DAILY[kind](day,normal)}
           before=last.points
         })
         // Part of a week would look like a low score, so only whole weeks get a total.

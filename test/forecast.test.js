@@ -173,8 +173,8 @@ test('cards color big weeks, label them in words and explain empty cells',()=>{
   const points={...forecastPoints(outlook(22),history,{},wednesday),levels:[10,20,30]}
   const html=forecastCard(buffalo,outlook(22),wednesday,points)
   assert.match(html,/aria-label="Buffalo predicted points"/)
-  assert.match(html,/class="points-3" title="7\.0 in"><span class="sr-only">huge <\/span>35</)
-  assert.match(html,/<td title="0\.70 in">7</)
+  assert.match(html,/class="points-3"><span class="sr-only">huge <\/span>35<small>7\.0″</)
+  assert.match(html,/<td>7<small>0\.70″</)
   assert.match(forecastCard(buffalo,outlook(14),wednesday,{...forecastPoints(outlook(14),history,{},wednesday),levels:[]}),/aria-label="The forecast does not cover/)
   assert.doesNotMatch(forecastCard(buffalo,outlook(22),wednesday),/predicted points/)
 })
@@ -186,15 +186,19 @@ test('each day shows the points it adds, and the days add up to the week',()=>{
   const points=forecastPoints(warm,history,{},wednesday), [week,next]=points.city('Buffalo')
   for(const w of [week,next]) for(const s of w.scores){
     assert.equal(Object.keys(s.days).length,7)
-    assert.ok(Math.abs(Object.values(s.days).reduce((a,b)=>a+b,0)-s.points)<.011,s.label)
+    assert.ok(Math.abs(Object.values(s.days).reduce((a,b)=>a+b.points,0)-s.points)<.011,s.label)
   }
   const [rain,snow,temp]=week.scores
-  assert.ok(Math.abs(rain.days['2026-01-08']-1)<.001)
-  assert.ok(Math.abs(snow.days['2026-01-08']-5)<.001)
-  assert.ok(Object.values(temp.days).some(p=>p<0),'a day back toward normal takes points away')
+  assert.ok(Math.abs(rain.days['2026-01-08'].points-1)<.001)
+  assert.ok(Math.abs(snow.days['2026-01-08'].points-5)<.001)
+  assert.ok(Object.values(temp.days).some(d=>d.points<0),'a day back toward normal takes points away')
   const html=forecastCard(buffalo,warm,wednesday,points)
-  assert.match(html,/<th scope="row">Snow<\/th>(<td>5<\/td>){7}/)
-  assert.doesNotMatch(html,/<small>snow/)
+  assert.match(html,/<th scope="row">Snow<\/th>(<td>5<small>1\.0″<\/small><\/td>){7}/)
+  assert.match(html,/<th scope="row">Temp<\/th>.*<small>[+]\d+°<\/small>.*<small>−\d+°/)
+  assert.doesNotMatch(html,/<small>(snow|rain)/)
+  // Traces can round up to a point together. The day that tips it still says why.
+  const trace=forecastPoints(outlook(22,{precip:.004,snow:0}),history,{},wednesday)
+  assert.match(forecastCard(buffalo,outlook(22,{precip:.004,snow:0}),wednesday,{...trace,city:name=>trace.city(name).map(w=>({...w,scores:w.scores.map(s=>({...s,days:Object.fromEntries(Object.entries(s.days).map(([d,v])=>[d,{...v,points:1}]))}))}))}),/1<small>&lt;\.01″/)
   // A partly covered week still has points for the days it does cover.
   assert.equal(Object.keys(forecastPoints(outlook(14),history,{},wednesday).city('Buffalo')[1].scores[1].days).length,2)
   // Cities that can't score snow get no snow row.

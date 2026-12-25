@@ -4,7 +4,6 @@
 // Pass forecastPoints(snapshot,history,rules()) as `points` to add predicted points.
 // Every page that shows a card must also show forecastCredit (the data is CC BY 4.0).
 import {cityForecast,condition,freshness} from './forecast.js'
-import {formatShort} from './scoring/index.js'
 
 const CLOUD='M7 15a4 4 0 1 1 1-8 5 5 0 0 1 9.5 1.5A3.3 3.3 0 0 1 17 15z'
 const ICONS={
@@ -30,26 +29,37 @@ const NAMES=['','good','big','huge']
 const said=text=>`<span class="sr-only">${text} </span>`
 
 // One score as a table cell, colored by what is shown so a rounded 38 matches the key's 38+.
-function scoreCell(points,levels,title){
+function scoreCell(points,levels,amount){
   const digits=levels[0]<10?1:0 // methods that score low need the decimal
   const shown=(+points.toFixed(digits)||0).toFixed(digits), n=levels.filter(cut=>+shown>=cut).length
   const style=n?`points-${n}`:+shown===0?'zero':''
-  return `<td${style?` class="${style}"`:''}${title?` title="${title}"`:''}>${n?said(NAMES[n]):''}${shown.replace('-','−')}</td>`
+  return `<td${style?` class="${style}"`:''}>${n?said(NAMES[n]):''}${shown.replace('-','−')}${amount?`<small>${amount}</small>`:''}</td>`
+}
+
+// The weather behind a score: "0.44″", "3.1″" or "+9°" from normal. A trace shows only if
+// it earned points, and none at all is left out.
+function measured(key,amount,points){
+  if(key==='temperature'){
+    const n=Math.round(amount)
+    return `${n>0?'+':n<0?'−':''}${Math.abs(n)}°`
+  }
+  const places=key==='rain'?2:1, text=amount.toFixed(places)
+  return +text?text+'″':amount>0&&Math.round(points)?`&lt;${(.1**places).toFixed(places).slice(1)}″`:''
 }
 
 function pointsTable(city,weeks,levels){
   const cell=s=>s.points==null?`<td><span title="${s.reason}" aria-label="${s.reason}">—</span></td>`:
-    scoreCell(s.points,levels,formatShort(s.key,s.value,{signed:s.signed}))
+    scoreCell(s.points,levels,measured(s.key,s.signed??s.value,s.points))
   return `<table class="forecast-points" aria-label="${city.name} predicted points"><thead><tr><td></td>${weeks[0].scores.map(s=>`<th scope="col">${s.label}</th>`).join('')}</tr></thead>
     <tbody>${weeks.map(w=>`<tr><th scope="row">${w.name}</th>${w.scores.map(cell).join('')}</tr>`).join('')}</tbody></table>`
 }
 
 // The points each day adds, one row per category the city can score in.
 function dailyPoints(days,weeks,levels){
-  return weeks[0].scores.map(({label},i)=>{
+  return weeks[0].scores.map(({label,key},i)=>{
     const added=Object.assign({},...weeks.map(w=>w.scores[i].days))
     if(!Object.keys(added).length) return ''
-    return `<tr class="day-points"><th scope="row">${label}</th>${days.map(d=>added[d.date]==null?`<td>${DASH}</td>`:scoreCell(added[d.date],levels)).join('')}</tr>`
+    return `<tr class="day-points"><th scope="row">${label}</th>${days.map(d=>added[d.date]==null?`<td>${DASH}</td>`:scoreCell(added[d.date].points,levels,measured(key,added[d.date].amount,added[d.date].points))).join('')}</tr>`
   }).join('')
 }
 
