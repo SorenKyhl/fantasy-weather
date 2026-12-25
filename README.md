@@ -2,13 +2,15 @@
 
 [Play the public demo](https://sorenkyhl.github.io/fantasy-weather/) · [Browse cities](https://sorenkyhl.github.io/fantasy-weather/#cities)
 
-GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the demo and commit the rebuilt docs directory. The shared draft requires the Node server below.
+GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the demo and commit the rebuilt docs directory. The shared draft requires the Node server below. The static site also has a **Practice draft** page (`docs/practice.html`) against bots, which clears on reload.
 
 Draft cities, set a weekly lineup, and play head-to-head against other weather forecasters. Can you spot a rare snow week in San Antonio before your opponent does, or would you rather count on Buffalo?
 
 ## Play the draft prototype
 
 Use Node.js 24 or later. Run `npm start` and open http://127.0.0.1:3000. There are no packages to install. Run `npm test` to check the league rules.
+
+The snake draft board shows a column per manager and a row per round, with the current and next pick marked. **My picks** and **Draft log** list your picks and every pick. The finished board stays in the room.
 
 Each team drafts eight distinct cities. Start two for rain, two for snow, two for temperature and one flex. Flex automatically takes the highest eligible weekly score from those three categories, once. Its projection averages the winning score from each prior comparison week. The bench shows flex value for comparison and contributes no points. Eight teams use 64 of 72 cities, leaving eight for pickups.
 
