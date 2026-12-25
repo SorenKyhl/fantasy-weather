@@ -4,7 +4,9 @@ import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
 import {detailDrawer} from './drawer.js'
-import {cityProfile,scoreMath,categoryName} from './profile.js'
+import {cityProfile,averageNote,scoreMath,categoryName} from './profile.js'
+import {newsPage} from './news.js'
+import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {eligible,replay,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
@@ -159,7 +161,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data'}
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
@@ -167,7 +169,12 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   const identity=teamIdentities({league:'summit',teams,defaultName:myName,colors,icon,symbols:[0,1,2,3,2,1,0,3],storage})
   const {badge,colors:teamColors}=identity
   const map=weatherMap({teams,colors:teamColors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
+  const news=newsPage({catalog,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
   let table=standings(), error=marginError()
+  const win=main.ownerDocument?.defaultView
+  const notices=notificationCenter({main,win,me:0,weeks:dates.length,season:dates[0],routes,
+    textFor:id=>transactions.events().find(e=>e.id===id)?.text,
+    events:()=>managerEvents({me:0,teams,games,total,lineup,labels,eligible,format,current,settled,inProgress,weeks:dates.length})})
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
@@ -193,7 +200,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
       ${link('Matchups')}${link('Team')}${link('Cities')}${link('League')}
-      ${group('Weather',['Map','Data'])}
+      ${group('Weather',['Map','Data','News'])}
     </nav>`
   }
   function closeGroup() {
@@ -221,6 +228,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const context=`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
       <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
+      ${notices.html()}
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
     </div>`
   }
@@ -280,6 +288,10 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     if(page==='Activity'){
       main.innerHTML=header+activity.html()+`<p class="demo-note">${note}</p>`
+      return
+    }
+    if(page==='News'){
+      main.innerHTML=header+news.html()+`<p class="demo-note">${note}</p>`
       return
     }
     if(page==='Data'){
@@ -347,7 +359,6 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
       <p>${scoreMath(p,week)}</p><footer>${future?'Projected':'Points'}<b>${format(future?p.projected:p.score)}</b></footer></div>`
   }
-  const win=main.ownerDocument?.defaultView
   const snapshot=()=>({page,week,focus,city:cities.view()})
   function remember(push=false){
     if(!win) return
@@ -404,7 +415,8 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const index=Number(button.dataset.profile), pos=Number(button.dataset.pos)
     opener={button,selector:`[data-profile="${index}"][data-pos="${pos}"]`}
     remember()
-    const shownWeek=page==='Cities'?cities.view().period||current:week
+    // Pages without a week picker show the latest week.
+    const shownWeek=['Matchups','Team','Map'].includes(page)?week:page==='Cities'&&cities.view().period||current
     const key=options()[pos]??'flex'
     profile={index,key,from:key,week:shownWeek}
     remember(true)
@@ -476,7 +488,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       return
     }
     // A tap on the dimmed backdrop lands on the dialog itself.
-    if(e.target.matches?.('dialog.math,dialog.team-dialog')){
+    if(e.target.matches?.('dialog.math,dialog.team-dialog,dialog.notice-dialog')){
       const box=e.target.getBoundingClientRect()
       if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom) e.target.close()
       return
@@ -493,6 +505,23 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     if(profile && profileAction(data)) return
     if(data.profile!==undefined) return openProfile(button)
     if(data.close) return button.closest('dialog').close()
+    if(data.notice){
+      const link=notices.act(data)
+      if(!link) return
+      // Activity covers every week, so opening it keeps the selected one.
+      const target=link.page==='Activity'?week:link.week??week
+      const moved=link.page!==page || target!==week || focus!==0
+      if(moved) opener=null
+      page=link.page
+      week=target
+      focus=0
+      if(page==='Cities') cities.browse()
+      remember(moved)
+      draw()
+      focusView()
+      win?.scrollTo(0,0)
+      return
+    }
     if(data.identity){
       // The editor's own form handles save and reset.
       if(data.identity==='edit') identity.edit(main,draw)
@@ -571,6 +600,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   win?.addEventListener('popstate',restore)
   return ()=>{
     win?.removeEventListener('popstate',restore)
+    notices.stop()
     main.ownerDocument?.removeEventListener('pointerdown',dismissMenu)
     drawer.remove()
     if(gear){gear.hidden=true;gear.onclick=null}
@@ -644,7 +674,7 @@ function cityCenter(art,previewWeek) {
     return `<div class="tools"><input type="search" aria-label="Search cities" placeholder="Search cities" value="${esc(query)}">
       <select aria-label="Position" name="position">${group('Lineup positions',all.filter(c=>lineup.has(c.key)))}${group('Other weather',all.filter(c=>!lineup.has(c.key)))}</select>
       <select aria-label="Scoring period" name="period">${['Season',...Array.from({length:current},(_,i)=>'Week '+(i+1))].map((t,i)=>`<option value="${i}" ${i===period?'selected':''}>${t}</option>`).join('')}</select></div>
-      <p class="describe">${all[pos].describe}</p>`
+      <p class="describe">${all[pos].describe.replace(/\.$/,'')}. ${period?'':averageNote}</p>`
   }
   function wire(){
     return `<h3>My claims · ${claims.length}<small>Priority ${priority} of 8</small></h3>
@@ -698,6 +728,7 @@ function cityCenter(art,previewWeek) {
     claims:()=>[...claims],
     status,offer,picker,move,
     view:()=>({pos,tab,period,sort,query}),
+    availability:i=>({label:status(i),available:owner(i)<0}),
     restore(view){
       ({pos,tab,period,sort='points',query}=view)
       if(!options()[pos]) pos=0

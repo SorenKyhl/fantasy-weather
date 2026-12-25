@@ -1,6 +1,6 @@
 import {catalog} from './cities.js'
 import {esc} from './identity.js'
-import {current,dates,note,categories,explain} from './scoring/replay.js'
+import {current,dates,inProgress,note,categories,explain} from './scoring/replay.js'
 
 export const categoryName={rain:'rain',snow:'snow',snowBelt:'snow',sunBelt:'snow',temperature:'temp'}
 const PROJECTION='Projections average this week’s points in the three prior years. They are not weather forecasts.'
@@ -19,6 +19,9 @@ export function versusProjection({weeks,wins,margin},format){
   const gap=margin?`, averaging ${format(Math.abs(margin))} points ${margin>0?'above':'below'} it`:''
   return `Beat its projection in ${wins} of ${weeks} ${weeks===1?'week':'weeks'}${gap}.`
 }
+
+// Season points include the live week, so say why the average differs.
+export const averageNote=inProgress?`Avg leaves out live Week ${current}.`:''
 
 // The contents of a city profile, laid out like a player card: who has the city,
 // how it rates at each position, then every week at the chosen position. Each
@@ -81,7 +84,7 @@ export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spo
         `<div class="log-week log upcoming${on}">${cells}</div>`
     }
     const total=s.points==null?'':`${s.amount} this season. `
-    return `${heading}<p class="profile-summary">${total}${versusProjection(s.versus,format)}<small>${describe}</small></p>
+    return `${heading}<p class="profile-summary">${total}${versusProjection(s.versus,format)}<small>${describe.replace(/\.$/,'')}. ${averageNote}</small></p>
       <div class="log headings"><small>Week</small><small class="key"><i></i>Points<em></em>Projection</small><small>Pts</small><small>Proj</small></div>
       ${s.weeks.map(row).join('')}`
   }
