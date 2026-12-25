@@ -762,3 +762,39 @@ button.table-row:hover{background:#203449}
   .recent-activity .move{padding:12px 10px}
   .activity.recent-activity>p{padding:12px 10px}
 }
+
+/* Projection changes */
+.changes{border-top:1px solid var(--line)}
+.changes summary{display:grid;gap:10px;padding:14px 24px;color:inherit}
+.changes summary::-webkit-details-marker{display:none}
+.changes summary:hover{background:#203449}
+.changes summary:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.changes summary strong{margin:0;font-size:14px;letter-spacing:0;justify-content:space-between}
+.changes summary strong::after{content:'›';content:'›' / '';color:var(--mint);font-size:20px;line-height:1;transform:rotate(90deg)}
+.changes[open] summary strong::after{transform:rotate(-90deg)}
+.changes small{letter-spacing:0;font-weight:500;font-size:12px}
+.change-teams,.change-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.change-teams>span{color:var(--muted)}
+.change-teams>span:last-child{text-align:right}
+.change-teams small{display:block;margin-top:3px}
+.changes .nowrap{white-space:nowrap}
+.delta{font-size:16px;white-space:nowrap;color:var(--muted)}
+.delta.up{color:var(--mint)}
+.delta.down{color:#ff8296}
+.changes .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.changes p{margin:0;padding:0 24px 14px;font-size:13px}
+.change-columns{padding:0 24px 18px}
+.change-columns>div{min-width:0}
+.change-columns p{padding:8px 0 0}
+.change-columns h4{margin:0;padding-bottom:8px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+.change-columns ul{list-style:none;margin:0;padding:0}
+.change-columns li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.change-columns li>:is(small,p){grid-column:1/-1}
+.change-columns li p{padding:0}
+@media(max-width:680px){
+  .changes summary{padding:12px}
+  .changes p{padding-inline:12px}
+  .change-teams{gap:10px}
+  .change-columns{grid-template-columns:minmax(0,1fr);padding-inline:12px}
+  .change-columns p{padding-inline:0}
+}

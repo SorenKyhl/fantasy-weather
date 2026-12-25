@@ -1,4 +1,5 @@
 import {createScorer,loadHistory,mondayOf,formatAmount,formatShort,formatObservation,rateLabel,DEFAULT_CONFIG,POSITIONS,METHODS} from './index.js'
+import {expectedFinal} from './expected.js'
 export {formatAmount,formatShort,formatObservation}
 
 export const history=await loadHistory()
@@ -48,13 +49,14 @@ export function configure(field,value){
 export const eligible=(city,key)=>scorer.eligible(city,key)
 export const explain=(city,key,week)=>scorer.explain(city,key,dates[week-1])
 
+const priorDates=date=>[1,2,3].map(y=>new Date(Date.parse(date)-y*364*86400000).toISOString().slice(0,10))
 // Estimated points use the same scoring rules on three prior 52-week offsets.
 export function replay(city,key,week){
   const id=[city,key,week].join('/')
   if(cache.has(id)) return cache.get(id)
   const date=dates[week-1]
   const result=scorer.score(city,key,date)
-  const prior=[1,2,3].map(y=>new Date(Date.parse(date)-y*364*86400000).toISOString().slice(0,10))
+  const prior=priorDates(date)
     .map(d=>scorer.score(city,key,d)).filter(r=>Number.isFinite(r.points))
   const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null
   const projected=prior.length?Math.round(avg(prior.map(r=>r.points))*100)/100:null
@@ -65,6 +67,11 @@ export function replay(city,key,week){
   cache.set(id,row)
   return row
 }
+
+// Expected final points for a week in progress. See expected.js.
+export const outlook=(city,key,week)=>expectedFinal(scorer,city,key,dates[week-1],priorDates(dates[week-1]))
+// Days of the current week that at least one city has reported.
+export const elapsed=asOf?Math.max(0,Math.min(7,(Date.parse(asOf)-Date.parse(anchor))/86400000+1)):0
 
 const FIELDS={rain:'precip',snow:'snow',temp:'tavg'}
 // A city's plain weather for a week, whether or not it can score. The projection

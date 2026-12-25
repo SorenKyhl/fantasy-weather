@@ -178,7 +178,7 @@ export function createScorer(history, overrides = {}) {
     return {ok: true}
   }
 
-  function score(idOrCity, key, date, {method} = {}) {
+  function score(idOrCity, key, date, {method, observed} = {}) {
     if(key==='flex'){
       // A tie counts once. Keep the first category in rain, snow, temperature order.
       const results=flexKeys().map(k=>score(idOrCity,k,date))
@@ -195,7 +195,7 @@ export function createScorer(history, overrides = {}) {
     const reports = i == null ? null : history.status?.[s.id]?.[i]
     // A station may report snow on a day when precipitation is unavailable.
     const coverage = reports?.fields?.[p.field]
-    const raw = i == null ? null : history.series[s.id][p.field][i]
+    const raw = observed ?? (i == null ? null : history.series[s.id][p.field][i])
     const latest = history.today ?? weeks.at(-1)
     // final: NOAA archive. preliminary: a complete week of NWS daily reports.
     // live: this week so far. pending: waiting on reports. upcoming: not played yet.
@@ -251,7 +251,7 @@ export function createScorer(history, overrides = {}) {
     currentWeek: mondayOf(history.today ?? weeks.at(-1)),
     liveUpdatedAt: history.liveUpdatedAt ?? null,
     positions: activePositions(config).map(key => ({key, ...POSITIONS[key], method: config.methods[key]})),
-    station, eligible, score, explain, scoreLineup,
+    station, eligible, flexKeys, score, explain, scoreLineup,
     tier: (idOrCity, key) => {
       const p = position(key), t = tierOf(station(idOrCity).id, key)
       return t == null ? null : p.tierNames[t]

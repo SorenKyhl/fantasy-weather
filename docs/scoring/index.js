@@ -178,7 +178,7 @@ export function createScorer(history, overrides = {}) {
     return {ok: true}
   }
 
-  function score(idOrCity, key, date, {method} = {}) {
+  function score(idOrCity, key, date, {method, observed} = {}) {
     if(key==='flex'){
       // A tie counts once. Keep the first category in rain, snow, temperature order.
       const results=flexKeys().map(k=>score(idOrCity,k,date))
@@ -192,21 +192,23 @@ export function createScorer(history, overrides = {}) {
     const weekStart = mondayOf(date)
     const m = method ?? config.methods[key]
     const i = weekIndex.get(weekStart)
-    const live = i == null ? null : history.status?.[s.id]?.[i]
-    const raw = i == null ? null : history.series[s.id][p.field][i]
+    const reports = i == null ? null : history.status?.[s.id]?.[i]
+    // A station may report snow on a day when precipitation is unavailable.
+    const coverage = reports?.fields?.[p.field]
+    const raw = observed ?? (i == null ? null : history.series[s.id][p.field][i])
     const latest = history.today ?? weeks.at(-1)
     // final: NOAA archive. preliminary: a complete week of NWS daily reports.
     // live: this week so far. pending: waiting on reports. upcoming: not played yet.
-    const status = weekStart > latest ? 'upcoming' : raw == null ? 'pending' : live?.status ?? 'final'
+    const status = weekStart > latest ? 'upcoming' : raw == null ? 'pending' : coverage ? reports.status : 'final'
     const base = {city: s.city, stationId: s.id, position: key, weekStart, method: m, unit: p.unit, status,
-      ...(live && raw != null && {daysReported: live.daysReported, through: live.through})}
+      ...coverage}
     const el = eligible(s.id, key)
     if (!el.ok) return {...base, points: null, reason: el.reason}
     if (raw == null) {
       const recent = i == null || i >= (history.archiveWeeks ?? weeks.length)
       const reason = status === 'upcoming' ? 'Not played yet'
-        : p.field === 'thunderDays' && history.status && live ? 'Thunder settles when NOAA publishes the week (about 8 days later)'
-        : live || recent ? 'Waiting for reports' : 'No complete report this week'
+        : p.field === 'thunderDays' && reports ? 'Thunder settles when NOAA publishes the week (about 8 days later)'
+        : reports || recent ? 'Waiting for reports' : 'No complete report this week'
       return {...base, points: null, reason}
     }
     const b = baseline(s.id, key, weekInfo(weekStart).isoWeek)
@@ -249,7 +251,7 @@ export function createScorer(history, overrides = {}) {
     currentWeek: mondayOf(history.today ?? weeks.at(-1)),
     liveUpdatedAt: history.liveUpdatedAt ?? null,
     positions: activePositions(config).map(key => ({key, ...POSITIONS[key], method: config.methods[key]})),
-    station, eligible, score, explain, scoreLineup,
+    station, eligible, flexKeys, score, explain, scoreLineup,
     tier: (idOrCity, key) => {
       const p = position(key), t = tierOf(station(idOrCity).id, key)
       return t == null ? null : p.tierNames[t]

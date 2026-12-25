@@ -16,6 +16,8 @@ The home page opens Summit League, an eight-team demo with prefilled rosters. Br
 
 Choose **League** (or open `#league`) for the week's matchups with scores and win chances, followed by the standings with each team's streak, points for (PF) and points against (PA). Select a game or team to open its matchup.
 
+Open **Projection changes** in any matchup to see which starters moved their team at least one point away from its original projection, and the weather behind each move. During a live week, expected points combine the weather reported so far with the three prior years' weather for the days left, and the live odds use the same numbers. The estimate comes from past weeks and never uses a weather forecast. Starters without a report are left out or keep their original projection.
+
 Choose **Team**, then **Edit team**, to change your team's name, avatar and color. The preview updates as you choose, and nothing changes until you save. The look appears throughout Summit League and stays in this browser. Draft rooms keep the team name you joined with.
 
 The bell beside the page title lists your results, live matchup and lineup reminders, with the number unread. Select one to open the matchup or lineup behind it. What you have read is saved in this browser for each replayed season.
