@@ -14,14 +14,14 @@ files.set('/scoring-feed.js','text/javascript')
 files.set('/data/weather-weekly.json','application/json')
 files.set('/data/weather-live.json','application/json')
 files.set('/data/weather-forecast.json','application/json')
-for(const file of ['/forecast.js','/forecast-points.js','/forecast-card.js','/forecast-view.js','/sources.js']) files.set(file,'text/javascript')
+for(const file of ['/forecast.js','/forecast-points.js','/forecast-card.js','/forecast-view.js','/sources.js','/live-now.js']) files.set(file,'text/javascript')
 for(const file of ['index','config','methods','positions','replay','live','expected']) files.set('/scoring/'+file+'.js','text/javascript')
 const port = Number(process.env.PORT || 3000)
 const host = process.env.HOST || '127.0.0.1'
 createServer(async (req,res) => {
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Referrer-Policy','no-referrer')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' https://mesonet.agron.iastate.edu; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
   const [path]=req.url.split('?')
   if (req.method==='GET' && files.has(path)) {
     res.setHeader('Content-Type',files.get(path)+'; charset=utf-8')
