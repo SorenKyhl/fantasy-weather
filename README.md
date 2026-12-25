@@ -40,6 +40,10 @@ To draft your own team, choose **Create league** and **Practice with bots**. Use
 2. Use **Copy invite link** and share privately. Anyone with the link can claim an open seat. Each friend enters a unique team name. Use the same device, browser profile, and site address to return. Clearing site data loses the seat. There is no account recovery yet.
 3. The host selects **Start draft** once everyone joins. Picks follow join order and reverse each round. There is no pick timer. Use **Swap** to exchange drafted cities between positions.
 
+### League chat
+
+Joined managers in an invite league can open **League chat** at the bottom of the room, from the lobby through the finished draft. It shows who wrote each message and when, and counts unread messages while closed. Messages are plain text, up to 500 characters. Each league keeps its latest 200 messages in the server's SQLite database, and only its managers can read or post them. Practice drafts and the public demo have no chat.
+
 ### Connecting friends
 
 - **Shared trusted Wi-Fi** — Run `HOST=0.0.0.0 PORT=3001 npm start` and open `http://<your-computer-LAN-IP>:3001` on the host and other devices. On a Mac, try `ipconfig getifaddr en0` for the address. Keep the server running. This exposes the app on all interfaces using plain HTTP.
@@ -49,6 +53,7 @@ To draft your own team, choose **Create league** and **Practice with bots**. Use
 
 - [public/](public/) contains the responsive browser interface. Each league has a random invitation URL and each manager has a separate browser token. Shared rooms refresh every two seconds.
 - [server.js](server.js) serves the UI and league API. SQLite stores the room state and hashed seat tokens. Revision checks reject stale writes.
+- [chat.js](chat.js) stores league chat in its own table, apart from the draft state and its revisions. [public/chat.js](public/chat.js) and [public/chat.css](public/chat.css) are the chat panel.
 - [league.js](league.js) owns the sample city pool, snake draft, bot picks, and lineup rules. One server can run multiple independent leagues.
 - [test/](test/) exercises permissions, pick order, roster changes, and bot drafts.
 
