@@ -87,7 +87,7 @@ const oneStorm=stories=>stories.some(s=>s.kind==='snow')?stories.filter(s=>s.kin
 // Unusual weeks already on record, one story per city per week, rarest first.
 // Only the two latest league weeks count, and never one that hasn't been played.
 export function cityStories(catalog){
-  return [current,current-1].flatMap(week=>catalog
+  return [current,current-1].filter(week=>week>0).flatMap(week=>catalog
     .map((city,index)=>oneStorm(Object.keys(KINDS).map(kind=>observed(index,city,kind,week)).filter(Boolean))
       .sort((a,b)=>a.share-b.share||(b.points??0)-(a.points??0))[0])
     .filter(Boolean)
@@ -160,18 +160,19 @@ export function newsPage({catalog,team,status,positionOf}){
     return `<li><b>${s.city.name}, Week ${s.week}.</b> ${s.source}.</li>`
   }
   return {html(){
-    const stories=cityStories(catalog), chances=opportunities(catalog,team(),status)
+    const stories=cityStories(catalog), next=current<dates.length
+    const chances=next?opportunities(catalog,team(),status):[]
     const updated=!replaying&&history.liveUpdatedAt
     const recorded=week=>section(`Unusual weather in Week ${week}`,stories.filter(s=>s.week===week),`No city has reported unusual rain, snow or temperature for the week of ${day(dates[week-1])}.`)
     return `<section class="news-page pool">
       ${replaying?`<p>Replay of past weather. League Week ${current} began ${day(dates[current-1])}.</p>`:''}
-      ${recorded(current)}
-      ${section(`Worth a look for Week ${current+1}`,chances,'No bench or unrostered city projects above your starters.')}
-      ${recorded(current-1)}
+      ${current?recorded(current):''}
+      ${next?section(`Worth a look for Week ${current+1}`,chances,'No bench or unrostered city projects above your starters.'):''}
+      ${current>1?recorded(current-1):''}
       <details><summary>Sources and how stories are chosen</summary>
         ${updated?`<p>Reports last checked ${day(updated.slice(0,10))} at ${updated.slice(11,16)} UTC.</p>`:''}
         <p>A story needs at least ${KINDS.rain.least} in of precipitation, ${KINDS.snow.least} in of snow, or a mean ${KINDS.temperature.least}°F from normal, at a level reached in no more than ${RARE*100}% of the city's comparable past weeks. Comparable past weeks are those within ${windowWeeks} of the same time of year in the ${season(fromSeason)} to ${season(toSeason)} seasons, and a typical week is their median. Precipitation includes melted snow. The page shows the ${PER_WEEK} rarest stories per week. Each city gets one story per week, and unusual snow takes the place of precipitation from the same storm.</p>
-        <p>Cities worth a look are on your bench or unrostered, and project above your lowest starter at a position. The page shows the best one per position. A pickup starts in Week ${current+1} and doesn't earn earlier points.</p>
+        <p>Cities worth a look are on your bench or unrostered, and project above your lowest starter at a position. The page shows the best one per position. A pickup starts the following week and doesn't earn earlier points.</p>
         <ul>${[...stories,...chances].map(detail).join('')}</ul></details>
     </section>`
   }}

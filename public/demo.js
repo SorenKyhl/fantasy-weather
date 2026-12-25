@@ -177,7 +177,7 @@ function preview(week,changes){
 const routes={'#matchups':'Matchups','#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#sources':'Sources','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage,reports=stationReports(history.stations)},initial=routes[location.hash]??'Matchups') {
   let matchupView='lineup', feedGroups=[]
-  let week=current, focus=0, page=initial
+  let week=Math.max(current,1), focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
   const identity=teamIdentities({league:'summit',teams,defaultName:myName,colors,icon,symbols:[0,1,2,3,2,1,0,3],storage})
@@ -255,7 +255,8 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
   }
   function title(){
     const weekly=['Matchups','Team','Map'].includes(page)
-    const context=page==='Forecast'?'Next seven days':`League week ${current} · ${inProgress?'Live':'Final'}`
+    const league=current?`League week ${current} · ${inProgress?'Live':'Final'}`:'Season starts '+new Date(dates[0]).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
+    const context=page==='Forecast'?'Next seven days':league
     return `<div class="title league-title">
       <div><small>Fisher Hall</small><h1 tabindex="-1">${page}</h1></div>
       ${notices.html()}
@@ -475,7 +476,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     opener={button,selector:`[data-profile="${index}"][data-pos="${pos}"]`}
     remember()
     // Pages without a week picker show the latest week.
-    const shownWeek=['Matchups','Team','Map'].includes(page)?week:page==='Cities'&&cities.view().period||current
+    const shownWeek=['Matchups','Team','Map'].includes(page)?week:page==='Cities'&&cities.view().period||Math.max(current,1)
     const key=options()[pos]??'flex'
     profile={index,key,from:key,week:shownWeek}
     remember(true)
@@ -510,7 +511,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
   // Returns false for buttons the page handles the same way everywhere.
   function profileAction(data){
     if(data.action==='leave-profile') closeProfile()
-    else if(data.action==='manage') leaveProfile(()=>{page='Team';week=Math.max(current+1,week)})
+    else if(data.action==='manage') leaveProfile(()=>{page='Team';week=Math.min(Math.max(current+1,week),dates.length)})
     else if(data.action==='queue') leaveProfile(()=>{page=cities.act(data)})
     else if(data.focus!==undefined) leaveProfile(()=>{page='Matchups';focus=Number(data.focus)})
     else if(data.position!==undefined) showPosition(data.position)
@@ -714,7 +715,7 @@ function cityCenter(art,previewWeek) {
   const name=cityName
   const profileLink=i=>`<button class="city-link" data-profile="${i}" data-pos="${pos}">${art(catalog[i].art)}<div>${name(i)} <small>${catalog[i].state}</small><small>${status(i)}</small></div></button>`
   function offer(i) {
-    if(owner(i)>=0) return ''
+    if(current>=dates.length || owner(i)>=0) return ''
     return pending(i)?action('queue','Pending'):action('offer',waiver(i)?'Claim':'+ Add',`data-id="${i}"`)
   }
   const sortable=()=>period?['points','proj','diff']:['points','avg','proj']
@@ -753,7 +754,7 @@ function cityCenter(art,previewWeek) {
   function wire(){
     return `<h3>My claims · ${claims.length}<small>Priority ${priority} of 8</small></h3>
     ${claims.map(({add,drop},j)=>`<div class="claim"><b>${j+1}</b><div>+ ${name(add)}<small>Drop ${name(drop)}</small></div>${j?action('up','↑',`data-id="${j}" aria-label="Move claim up"`):''}${action('cancel','Cancel',`data-id="${j}"`)}</div>`).join('')}
-    <p>Wednesday · 3 AM ET · Rolling priority. Simulate processing now without competing claims. Moves apply from Week 5.</p>
+    <p>Wednesday · 3 AM ET · Rolling priority. Simulate processing now without competing claims. ${current<dates.length?`Moves apply from Week ${current+1}.`:'The season has no more weeks to add to.'}</p>
     ${claims.length?action('process','Process claims','class="process"'):''}`
   }
   function dropReason(add,drop){
@@ -764,7 +765,7 @@ function cityCenter(art,previewWeek) {
   }
   // Choose a city to drop for one that is being added or claimed.
   function picker(add,id){
-    return `<h3 ${id?`id="${id}" tabindex="-1"`:''}>${waiver(add)?'Claim':'Add'} ${name(add)}</h3><p>Choose a city to drop from ${esc(teams[0])} for Week 5. ${waiver(add)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
+    return `<h3 ${id?`id="${id}" tabindex="-1"`:''}>${waiver(add)?'Claim':'Add'} ${name(add)}</h3><p>Choose a city to drop from ${esc(teams[0])} for Week ${current+1}. ${waiver(add)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
       ${futureRoster.map((i,j)=>{
         const reason=dropReason(add,i)
         return action('drop',`${labels()[j]} · ${name(i)} <span>${reason||'Drop'}</span>${reason?'':preview(previewWeek(),[[add,j]])}`,`class="drop" data-id="${i}" ${reason?'disabled':''}`)
@@ -778,7 +779,7 @@ function cityCenter(art,previewWeek) {
       return 'Claim queued for '+name(add)+'.'
     }
     acquire(add,drop,'add')
-    return name(add)+' replaces '+name(drop)+' in Week 5.'
+    return name(add)+' replaces '+name(drop)+' in Week '+(current+1)+'.'
   }
   function content(){
     if(transaction!==null) return action('close','‹ Cancel','class="back"')+picker(transaction)
@@ -846,7 +847,7 @@ function cityCenter(art,previewWeek) {
             won.push(name(add))
           }
           if(won.length) priority=8
-          message='Week 5 additions: '+(won.join(', ')||'none')+'. Claims using the same drop were cleared.'
+          message='Week '+(current+1)+' additions: '+(won.join(', ')||'none')+'. Claims using the same drop were cleared.'
           if(skipped.length) message+=' Ineligible after lineup changes: '+skipped.join(', ')+'.'
         }
       }

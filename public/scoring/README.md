@@ -136,5 +136,7 @@ GitHub Actions keeps the deployed site current:
 
 To refresh by hand, run `node scripts/update-live.mjs && node build-demo.js`.
 
-Fisher Hall's week 4 is the current real week. Add `?week=YYYY-MM-DD` to the URL to
-replay any other week; tests pin it with `REPLAY_WEEK`.
+Fisher Hall's seven weeks start Monday 2026-11-30 (`SEASON_START` in `replay.js`), and
+the current week follows the real date. Add `?week=YYYY-MM-DD` to the URL to replay
+another week; tests pin it with `REPLAY_WEEK`. A date inside the season keeps the season's
+week numbers. A date outside it is shown as week 4 of its own seven weeks.

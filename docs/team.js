@@ -2,6 +2,7 @@ import {esc} from './identity.js'
 import {current,dates,inProgress,eligible} from './scoring/replay.js'
 
 const editable=week=>Number.isInteger(week)&&week>current&&week<=dates.length
+const remaining=()=>current+1<dates.length?`Weeks ${current+1}–${dates.length}`:`Week ${dates.length}`
 
 export function teamPage({recordMove,preview,teams,roster,lineup,total,games,labels,format,art,identity,record,falling=()=>''}){
   function blocked(players,a,b){
@@ -19,6 +20,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
     const state=week===current&&inProgress?'Live':'Final'
     const score=id=>open?'':format(total(id,week))+' pts · '
     const positions=labels()
+    const locked=current<dates.length?`Lineup locked <button data-week="${current+1-week}">Edit Week ${current+1}</button>`:'Lineup locked'
     function row(p,i){
       const reason=i===players.length-1?'':
         eligible(p.city.name,p.key).reason
@@ -37,8 +39,8 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
       </div>
       <p class="identity-status" role="status"></p>
       <button class="team-opponent" data-focus="0">vs ${esc(teams[opponent])} (${record(opponent)}) <span>${score(opponent)}Proj ${format(total(opponent,week,'projected'))} ›</span></button>
-      <div class="team-lock" role="status">${open?`Swaps apply to Weeks ${current+1}–${dates.length} until reload.`:
-        `${state} · Lineup locked <button data-week="${current+1-week}">Edit Week ${current+1}</button>`}</div>
+      <div class="team-lock" role="status">${open?`Swaps apply to ${remaining()} until reload.`:
+        `${state} · ${locked}`}</div>
       <h3>Starters <span>${score(0)}Proj ${format(total(0,week,'projected'))}</span></h3>
       ${players.slice(0,-1).map(row).join('')}
       <h3>Bench <small>Flex · Excluded from total</small></h3>${row(players.at(-1),players.length-1)}
@@ -55,7 +57,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
     const name=i=>players[i].city.name
     if(data.with===undefined){
       dialog.innerHTML=`<h3 id="swap-title">Swap ${name(a)} <button class="secondary" data-close="true">Cancel</button></h3>
-        <p>Choose a city to trade places with ${name(a)} for Weeks ${current+1}–${dates.length}.</p>
+        <p>Choose a city to trade places with ${name(a)} for ${remaining()}.</p>
         ${players.map((p,b)=>{
           if(a===b) return ''
           const reason=blocked(players,a,b)
@@ -72,7 +74,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
     recordMove?.('swap',`moved ${name(b)} to ${positions[a]} and ${name(a)} to ${positions[b]}`)
     draw()
     main.querySelector(`[data-swap="${a}"]`).focus()
-    main.querySelector('.team-lock').textContent=`${name(b)} → ${positions[a]} · ${name(a)} → ${positions[b]} · Weeks ${current+1}–${dates.length} until reload.`
+    main.querySelector('.team-lock').textContent=`${name(b)} → ${positions[a]} · ${name(a)} → ${positions[b]} · ${remaining()} until reload.`
   }
   return {html,act}
 }
