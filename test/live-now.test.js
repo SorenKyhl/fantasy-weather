@@ -86,6 +86,18 @@ test('a matchup marks only starters whose slot can score what is falling',()=>{
   assert.ok(panel.includes('&lt;b&gt;Pat') && !panel.includes('<b>Pat'))
 })
 
+test('falling now is one collapsed line that stays open once opened',()=>{
+  const sum=list=>view(list).slot('matchup',0,1,1).match(/<summary>.*?<\/summary>/s)[0]
+  assert.match(sum([['Buffalo',at('+SN')]]),/2 starters · Buffalo, Buffalo|Buffalo · Heavy snow/)
+  assert.match(sum([['Buffalo',at(null)]]),/No rain or snow/)
+  const now=view([['Buffalo',at('+SN')]])
+  assert.doesNotMatch(now.slot('matchup',0,1,1),/<details[^>]* open/)
+  now.keep({querySelector:()=>({open:true})})
+  assert.match(now.slot('matchup',0,1,1),/<details class="now-panel" open>/)
+  now.keep({querySelector:()=>null})
+  assert.match(now.slot('matchup',0,1,1),/<details class="now-panel" open>/,'a page without the panel forgets nothing')
+})
+
 test('replays, other weeks and quiet weather show no live activity',()=>{
   const snowing=[['Buffalo',at('+SN')]]
   for(const [view_,...args] of [['matchup',0,1,1],['team',0,1],['cities',0,1],['key',1],['city',0,0,1],['profile',0]])

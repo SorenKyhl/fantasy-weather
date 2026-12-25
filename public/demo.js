@@ -308,6 +308,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     if(profile) drawer.update(profileHtml())
   }
   function drawPage() {
+    now.keep(main)
     if(page==='Scoring') gear?.setAttribute('aria-current','page')
     else gear?.removeAttribute('aria-current')
     const header=title()+nav()
@@ -385,9 +386,8 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
       <button data-matchup="feed" aria-pressed="${feed}" class="${feed?'selected':''}">Scoring Feed</button>
       ${feed?'<button class="feed-games" data-games="true">Games ↓</button>':''}
     </div>`
-    const changes=projectionPanel({names:pair.map(id=>teams[id]),sides:pair.map(id=>projectionChanges(id,week)),
-      phase:future?'upcoming':final?'final':'live',format,open:main.querySelector?.('.changes')?.open,
-      start:new Date(dates[week-1]).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})})
+    const changes=future?'':projectionPanel({names:pair.map(id=>teams[id]),sides:pair.map(id=>projectionChanges(id,week)),
+      phase:final?'final':'live',format,open:main.querySelector?.('.changes')?.open})
     const board=`<section class="board" style="--left:${teamColors[a]};--right:${teamColors[b]}">
       <div class="scoreboard">
         <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'● LIVE'}</small>${summary(b)}</div>

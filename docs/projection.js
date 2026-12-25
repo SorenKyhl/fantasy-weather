@@ -44,7 +44,8 @@ export function teamChange(rows){
 
 const direction=delta=>Math.abs(delta)<MEANINGFUL?'flat':delta>0?'up':'down'
 
-export function projectionPanel({names,sides,phase,start,format,open=false}){
+// Only for weeks that have started: phase is 'live' or 'final'.
+export function projectionPanel({names,sides,phase,format,open=false}){
   const signed=n=>(n>0?'+':n<0?'−':'')+format(Math.abs(n))
   function change(delta){
     const way=direction(delta)
@@ -54,17 +55,15 @@ export function projectionPanel({names,sides,phase,start,format,open=false}){
   const label=phase==='final'?'Final':'Expected'
   const path=(original,now)=>`<small>Original ${format(original)} → <span class="nowrap">${label} ${format(now)}</span></small>`
   const teams=sides.map(teamChange)
-  const heading=team=>phase==='upcoming'?'<span>No changes yet</span>':
-    team.delta==null?'<span>Nothing to compare</span>':change(team.delta)+path(team.original,team.now)
+  const heading=team=>team.delta==null?'<span>Nothing to compare</span>':change(team.delta)+path(team.original,team.now)
     +(team.left.length?`<small>${team.compared.length} of ${team.compared.length+team.left.length} starters compared</small>`:'')
   // Who leads and by how much. Any starter left out would skew it, so it needs all of them.
   function lead(field){
     const [a,b]=sides.map(rows=>rows.reduce((n,r)=>n+r[field],0))
     return a===b?'Tied':`${esc(names[a>b?0:1])} by ${format(Math.abs(a-b))}`
   }
-  const left=sides.flat().filter(r=>phase==='upcoming'?r.original==null:r.delta==null).length
-  const edge=!sides.every(rows=>rows.length)?'':left?`Matchup lead not compared: ${left} starter${left===1?' is':'s are'} missing a ${phase==='upcoming'?'projection':'score or projection'}`:
-    phase==='upcoming'?`Original lead: <b>${lead('original')}</b>`:
+  const left=sides.flat().filter(r=>r.delta==null).length
+  const edge=!sides.every(rows=>rows.length)?'':left?`Matchup lead not compared: ${left} starter${left===1?' is':'s are'} missing a score or projection`:
     `<span>Original lead: <b>${lead('original')}</b> →</span> <span>${label}: <b>${lead('now')}</b></span>`
   const cities=rows=>rows.map(r=>r.city).join(', ')
   function column(team,i){
@@ -79,13 +78,20 @@ export function projectionPanel({names,sides,phase,start,format,open=false}){
       ${team.left.map(r=>`<p>Left out of the comparison: ${r.city}${r.original==null?'':`, originally ${format(r.original)}`}${r.now==null?'':`, ${phase==='final'?'scored':'now at'} ${format(r.now)}`}. ${r.reason}.</p>`).join('')}</div>`
   }
   const basis='Original projections average each city’s score for the same week in the three prior years. '
+  // The collapsed row: each team's change in scoreboard order, or that there is none.
+  const compared=teams.flatMap(team=>team.compared)
+  const moved=compared.some(r=>direction(r.delta)!=='flat')
+  const status=!compared.length?'Nothing to compare':
+    teams.some(team=>team.delta!=null && direction(team.delta)!=='flat')?teams.map((team,i)=>
+      `<span><span class="sr">${esc(names[i])}: </span>${team.delta==null?'<span aria-hidden="true">—</span><span class="sr">nothing to compare</span>':change(team.delta)}</span>`).join(''):
+    moved?'Starters moved':'No change'
   const intro={
-    upcoming:basis+`They stay fixed until daily weather reports begin on ${start}.`,
     live:basis+'Expected points combine weather reported so far with those years’ weather for the days left, at an even daily pace. This is not a weather forecast. Only new reports move it. Temperature scores the weekly average, so expected points can end below points so far.',
     final:basis+'Final points come from reported weather.'
   }[phase]
   return `<details class="changes" ${open?'open':''}><summary><strong>Projection changes</strong>
-      <span class="change-teams">${teams.map((team,i)=>`<span><span class="sr">${esc(names[i])}: </span>${heading(team)}</span>`).join('')}</span>
-      ${edge?`<span class="change-edge">${edge}</span>`:''}</summary>
-    <p>${intro}</p>${phase==='upcoming'?'':`<div class="change-columns">${teams.map(column).join('')}</div>`}</details>`
+      <span class="change-sum">${status}</span></summary>
+    <div class="change-teams">${teams.map((team,i)=>`<span><span class="sr">${esc(names[i])}: </span>${heading(team)}</span>`).join('')}</div>
+    ${edge?`<p class="change-edge">${edge}</p>`:''}
+    <p>${intro}</p><div class="change-columns">${teams.map(column).join('')}</div></details>`
 }
