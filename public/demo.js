@@ -330,6 +330,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     }
     if(data.reset){configure('reset');cities.resetPosition();table=standings();error=marginError();draw();return}
     if(data.profile!==undefined){
+      // Search updates the pool in place. Save its current query before pushing the profile.
+      if(page==='Cities') remember()
       cities.open(+data.profile,+data.pos,page)
       page='Cities'
     } else if(data.action){

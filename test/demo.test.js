@@ -138,3 +138,20 @@ test('upcoming matchups lead with projected scores and preserve final results',a
   step('-1')
   assert.equal(main.innerHTML,before)
 })
+
+test('returning from a city profile restores the filtered list',async()=>{
+  const {showDemo}=await import('../public/demo.js')
+  const history={
+    replaceState(state){this.state=state},
+    pushState(state){this.previous=this.state; this.state=state}
+  }
+  const win={history,location:{hash:'#cities'},addEventListener(){},scrollTo(){}}
+  const main={ownerDocument:{defaultView:win,addEventListener(){}},querySelector:()=>null}
+  showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Cities')
+  const pool={}
+  main.querySelector=selector=>selector==='#pool'?pool:null
+  main.oninput({target:{type:'search',value:'Cinc'}})
+  const profile=pool.innerHTML.match(/data-profile="(\d+)"/)[1]
+  main.onclick({target:{closest:()=>({dataset:{profile,pos:'0'}})}})
+  assert.equal(history.previous.city.query,'Cinc')
+})
