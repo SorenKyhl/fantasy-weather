@@ -1,6 +1,6 @@
 import {catalog} from './cities.js'
 import {esc} from './identity.js'
-import {current,dates,inProgress,note,categories,explain} from './scoring/replay.js'
+import {current,dates,inProgress,categories,explain} from './scoring/replay.js'
 
 export const categoryName={rain:'rain',snow:'snow',snowBelt:'snow',sunBelt:'snow',temperature:'temp'}
 const PROJECTION='Projections average this week’s points in the three prior years. They are not weather forecasts.'
@@ -99,7 +99,7 @@ export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spo
         <div class="profile-slot" data-slot="forecast">${slots.forecast?.(index,week)??''}</div>
         ${positions(index,pos,from)}
         ${weekly(stats(index,pos),pos,week)}
-        <p class="profile-note">${note.includes('Projections')?note+' Projections are not weather forecasts.':note+' '+PROJECTION} Moves last until reload.</p></div>`
+        <p class="profile-note">Moves last until reload.</p></div>`
     },
     // The same drawer while choosing who to drop.
     transaction:(index,picker)=>`${bar('close',catalog[index].name)}<div class="pool profile">${picker}</div>`

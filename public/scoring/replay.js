@@ -22,10 +22,6 @@ export const inProgress=anchor===liveWeek && !!history.today && history.today<ne
 // True when week 4 is a past week chosen for replay, not the newest one with reports.
 export const replaying=anchor<liveWeek
 export const asOf=history.today??null
-const short=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
-export const note=(inProgress
-  ? `Live · NWS daily climate reports through ${short(asOf)}, then NOAA GHCN-Daily once published · `
-  : 'NOAA GHCN-Daily · ')+`${short(dates[0])} – ${short(dates[6])} · Projections average the same week in the three prior years. Unreported or ineligible slots are excluded.`
 const storageKey='fantasy-weather:summit:rules:v1'
 function savedRules(){
   if(typeof window==="undefined") return {}
