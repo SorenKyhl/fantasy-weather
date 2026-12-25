@@ -9,7 +9,7 @@ function team(){
   const dialog={showModal(){},close(){},focus(){}}
   // The city profile opens in its own dialog beside the page.
   const profile={}
-  const ownerDocument={addEventListener(){},createElement:()=>profile,body:{append(){}}}
+  const ownerDocument={querySelector:()=>null,addEventListener(){},createElement:()=>profile,body:{append(){}}}
   const main={ownerDocument,querySelector:()=>dialog}
   showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Team')
   const click=dataset=>main.onclick({target:{closest:()=>({dataset})}})

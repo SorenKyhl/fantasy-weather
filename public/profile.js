@@ -1,8 +1,9 @@
-import {catalog,badgeFor} from './cities.js'
-import {current,dates,inProgress,note,categories,explain,formatShort} from './scoring/replay.js'
+import {catalog} from './cities.js'
+import {esc} from './identity.js'
+import {current,dates,note,categories,explain} from './scoring/replay.js'
 
 export const categoryName={rain:'rain',snow:'snow',snowBelt:'snow',sunBelt:'snow',temperature:'temp'}
-const PROJECTION='Projection averages this week’s points in the three prior years. It is not a weather forecast.'
+const PROJECTION='Projections average this week’s points in the three prior years. They are not weather forecasts.'
 
 // How one week's points came about. Weeks not played yet describe the projection.
 export function scoreMath(p,week){
@@ -12,97 +13,90 @@ export function scoreMath(p,week){
   return best+explain(p.city.name,key,week)
 }
 
-export function weekState(p,week){
-  if(week>current) return 'Upcoming'
-  return {live:'Live',preliminary:'Preliminary',pending:'Awaiting reports'}[p.status]??(week===current&&inProgress?'Live':'Final')
+// How finished weeks compare with their projections, in one sentence.
+export function versusProjection({weeks,wins,margin},format){
+  if(!weeks) return ''
+  const gap=margin?`, averaging ${format(Math.abs(margin))} points ${margin>0?'above':'below'} it`:''
+  return `Beat its projection in ${wins} of ${weeks} ${weeks===1?'week':'weeks'}${gap}.`
 }
 
-// The contents of a city profile. Pure rendering: demo.js owns state and actions.
+// The contents of a city profile, laid out like a player card: who has the city,
+// how it rates at each position, then every week at the chosen position. Each
+// number appears once. Pure rendering: demo.js owns state and actions.
 //
 //   stats(index,pos)   season and weekly results at one position
-//   spot(index,week)   {owner,slot,key} in that week's lineups, or null
+//   spot(index,week)   {owner,slot} in that week's lineups, or null
 //   status(index)      ownership for the next editable lineup
 //   offer(index)       Add / Claim / Pending button, empty when a team owns the city
+//   nextWeek           the week whose projection matters now
 //   slots.watch(index) HTML for the watchlist control beside the city actions
-//   slots.forecast(index,week) HTML for a forecast card above the position details
-export function cityProfile({art,badge,teams,format,colors,options,lineupKeys,stats,spot,status,offer,slots={}}){
-  const label=key=>categories().find(c=>c.key===key)?.label??key
+//   slots.forecast(index,week) HTML for a forecast card above the position table
+export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spot,status,offer,nextWeek,slots={}}){
+  const category=key=>categories().find(c=>c.key===key)
   const button=(action,text,attrs='')=>`<button data-action="${action}" ${attrs}>${text}</button>`
-
   const bar=(action,text)=>`<div class="profile-bar">${button(action,'‹ '+text,`class="back" aria-label="Back to ${text}"`)}</div>`
 
   function ownership(index){
     const now=spot(index,current), next=spot(index,current+1)
     const change=now?.owner===next?.owner?'':
-      next?`Joins from Week ${current+1}`:`${teams[now.owner]} through Week ${current}`
-    return `<div class="profile-owner">${next?badge(next.owner):''}<div><small>${next?'Rostered by':'Availability'}</small><b>${status(index)}</b>${change?`<small>${change}</small>`:''}</div></div>`
+      next?`Joins from Week ${current+1}`:`${esc(teams[now.owner])} through Week ${current}`
+    const detail=[next?.slot,change].filter(Boolean).join(' · ')
+    return `<div class="profile-owner">${next?badge(next.owner):''}<div><b>${status(index)}</b>${detail?`<small>${detail}</small>`:''}</div></div>`
   }
   function actions(index,shown){
     const next=spot(index,current+1)
     if(!next) return offer(index)
     if(next.owner===0) return button('manage','Manage lineup')
     // Skip the link when that team's matchup is already the page underneath.
-    return shown?.includes(next.owner)?'':`<button class="secondary" data-focus="${next.owner}">View ${teams[next.owner]}’s matchup</button>`
+    return shown?.includes(next.owner)?'':`<button class="secondary" data-focus="${next.owner}">View ${esc(teams[next.owner])}’s matchup</button>`
   }
 
-  function weekCard(index,week,p,projAmount){
-    const held=spot(index,week), future=week>current
-    const [short,color]=held?badgeFor(held.slot):[]
-    const viewed=held && held.key!==p.key?` · viewed as ${label(p.key)}`:''
-    return `<section class="profile-week" aria-label="Week ${week}">
-      <header><b>Week ${week} <small>${dates[week-1].slice(5)} · ${weekState(p,week)}</small></b>
-        <span>${held?`<em style="--c:${colors[color]}">${short}</em>${teams[held.owner]} · ${held.slot}${viewed}`:'Not in a lineup'}</span></header>
-      <div class="profile-points">
-        ${future?'':`<div><small>${label(p.key)} points</small><b>${format(p.score)}</b><small>${p.reading}</small></div>`}
-        <div class="projected"><small>Historical projection</small><b>${format(p.projected)}</b><small>${projAmount}</small></div>
-      </div></section>`
+  // Performance and projection at every lineup position. Choosing a row sets the
+  // weeks below. `from`, the category the city was opened with, stays listed even
+  // when no lineup uses it.
+  function positions(index,pos,from){
+    const keys=[...new Set([...lineupKeys(),from,options()[pos]])].filter(key=>options().includes(key))
+    return `<div class="profile-table" role="group" aria-label="Position">
+      <div class="fit headings"><small>Position</small><small>Rank</small><small>Season</small><small>Avg</small><small>W${nextWeek} proj</small></div>
+      ${keys.map(key=>{
+        const at=options().indexOf(key), s=stats(index,at), name=category(key).label
+        const rank=s.points==null?'—':'#'+(catalog.filter((_,k)=>stats(k,at).points>s.points).length+1)
+        const proj=format(s.weeks[nextWeek-1].projected)
+        return `<button class="fit" data-position="${key}" aria-pressed="${at===pos}" aria-label="${name}: rank ${rank}, ${format(s.points)} season points, ${format(s.avg)} average, ${proj} projected for Week ${nextWeek}"><b>${name}</b><span>${rank}</span><span>${format(s.points)}</span><span>${format(s.avg)}</span><span class="proj">${proj}</span></button>`
+      }).join('')}</div>`
   }
 
-  // Each lineup position side by side, so a different fit is one tap away.
-  function positions(index,week,pos){
-    const keys=[...new Set(lineupKeys())]
-    return `<div class="profile-positions" role="group" aria-label="Lineup positions">${keys.map(key=>{
-      const at=options().indexOf(key), p=stats(index,at).weeks[week-1]
-      return `<button data-position="${key}" aria-pressed="${at===pos}"><small>${label(key)}</small><b>${format(p.projected)}</b></button>`
-    }).join('')}</div>
-    <div class="pills"><select aria-label="Position" name="position">${options().map((key,i)=>`<option value="${key}" ${i===pos?'selected':''}>${label(key)}</option>`).join('')}</select><small>${categories().find(c=>c.key===options()[pos]).describe}</small></div>`
-  }
-
-  function season(index,pos,s){
-    const rank=s.points==null?'—':'#'+(catalog.filter((_,k)=>stats(k,pos).points>s.points).length+1)
-    return `<div class="metrics">${[['Rank',rank],['Season',format(s.points)+'<small>'+s.amount+'</small>'],['Avg',format(s.avg)]].map(([name,n])=>`<div><small>${name}</small><b>${n}</b></div>`).join('')}</div>`
-  }
-
-  function chart(weeks,week){
-    const peak=Math.max(1,...weeks.flatMap((w,j)=>[j<current?Math.abs(w.score):0,Math.abs(w.projected)]))
-    // Quantity printed under each bar pair: observed first, then projected.
-    const observed=(w,j)=>j>=current||w.value==null?'—':formatShort(w.winner??w.key,w.value,{signed:w.signed})+(w.key==='flex'?`<em>${categoryName[w.winner]}</em>`:'')
-    const expected=w=>w.key==='flex'?'':w.projectedValue==null?'—':formatShort(w.key,w.projectedValue)
-    return `<h3>Weekly points <small>Actual · Red = loss · <span>Projected</span></small></h3>
-    <div class="bars">${weeks.map((w,j)=>`<div ${j+1===week?'class="on"':''}><div><i style="background:${w.score<0?'#ff8292':'var(--mint)'};height:${j>=current?0:85*Math.abs(w.score)/peak}px"></i><i style="height:${85*Math.abs(w.projected)/peak}px"></i></div>W${j+1}<b>${observed(w,j)}</b><span>${expected(w)}</span></div>`).join('')}</div>`
-  }
-
-  function log(weeks,week){
-    return `<h3>Game log <small>${inProgress?'Week '+current+' live':'Week '+current+' complete'}</small></h3>
-    <div class="log"><small>Start</small><small>Observation</small><small>Pts</small><small>Proj</small></div>
-    ${weeks.map((w,j)=>`<details class="log-week${j+1===week?' on':''}"><summary class="log"><b>${dates[j].slice(5)}</b><div>${j<current||w.reason?w.reading:w.projReading}</div><b>${j<current?format(w.score):'—'}</b><span>${format(w.projected)}</span></summary><p>${scoreMath(w,j+1)}</p></details>`).join('')}`
+  function weekly(s,pos,week){
+    const {label,describe}=category(options()[pos])
+    const heading=`<h3>${label} by week</h3>`
+    const scored=s.weeks.some(w=>w.score!=null||w.projected!=null)
+    if(!scored) return `${heading}<p>${s.weeks[0].reason??'No reports at this position.'}</p>`
+    const peak=Math.max(1,...s.weeks.flatMap((w,j)=>[j<current?Math.abs(w.score??0):0,Math.abs(w.projected??0)]))
+    const width=n=>(100*Math.abs(n)/peak).toFixed(1)+'%'
+    function row(w,j){
+      const played=j<current, on=j+1===week?' on':''
+      const track=`<div class="track" aria-hidden="true">${played&&w.score?`<i class="${w.score<0?'loss':''}" style="width:${width(w.score)}"></i>`:''}${w.projected==null?'':`<em style="left:${width(w.projected)}"></em>`}</div>`
+      const cells=`<b>W${j+1}<small>${dates[j].slice(5).replace('-','/')}</small></b><div>${played||w.reason?w.reading:w.projReading}${track}</div><b>${played?format(w.score):'—'}</b><span class="proj">${format(w.projected)}</span>`
+      return played?`<details class="log-week${on}" ${on?'open':''}><summary class="log">${cells}</summary><p>${scoreMath(w,j+1)}</p></details>`:
+        `<div class="log-week log upcoming${on}">${cells}</div>`
+    }
+    const total=s.points==null?'':`${s.amount} this season. `
+    return `${heading}<p class="profile-summary">${total}${versusProjection(s.versus,format)}<small>${describe}</small></p>
+      <div class="log headings"><small>Week</small><small class="key"><i></i>Points<em></em>Projection</small><small>Pts</small><small>Proj</small></div>
+      ${s.weeks.map(row).join('')}`
   }
 
   return {
-    html({index,pos,week,back,shown,message}){
-      const city=catalog[index], s=stats(index,pos)
+    html({index,pos,from,week,back,shown,message}){
+      const city=catalog[index]
       return `${bar('leave-profile',back)}<div class="pool profile">
         <div class="bio">${art(city.art)}<div><h2 id="profile-name" tabindex="-1">${city.name}, ${city.state}</h2><small>${city.region}</small></div></div>
         ${message?`<p role="status">${message}</p>`:''}
         <div class="profile-roster">${ownership(index)}<div class="profile-actions">${actions(index,shown)}<div class="profile-slot" data-slot="watch">${slots.watch?.(index)??''}</div></div></div>
-        ${weekCard(index,week,s.weeks[week-1],s.weeks[week-1].projectedObservation??'')}
         <div class="profile-slot" data-slot="forecast">${slots.forecast?.(index,week)??''}</div>
-        <h3>Position <small>Week ${week} historical projections</small></h3>
-        ${positions(index,week,pos)}
-        ${season(index,pos,s)}
-        ${chart(s.weeks,week)}
-        ${log(s.weeks,week)}
-        <p class="profile-note">${note} Projections are not weather forecasts. Moves last until reload.</p></div>`
+        ${positions(index,pos,from)}
+        ${weekly(stats(index,pos),pos,week)}
+        <p class="profile-note">${note.includes('Projections')?note+' Projections are not weather forecasts.':note+' '+PROJECTION} Moves last until reload.</p></div>`
     },
     // The same drawer while choosing who to drop.
     transaction:(index,picker)=>`${bar('close',catalog[index].name)}<div class="pool profile">${picker}</div>`

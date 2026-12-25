@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 process.env.REPLAY_WEEK='2022-01-24'
 const {showDemo,lineup,cityStats,spotFor}=await import('../public/demo.js')
-const {cityProfile}=await import('../public/profile.js')
+const {cityProfile,versusProjection}=await import('../public/profile.js')
 const {explain,configure}=await import('../public/scoring/replay.js')
 
 // Enough of a browser to follow history, scroll and focus around the drawer.
@@ -23,12 +23,12 @@ function browser(initial='Matchups'){
     }}
   const drawer={open:false,innerHTML:'',showModal(){this.open=true},close(){this.open=false},contains:()=>false,setAttribute(){},remove(){},
     getBoundingClientRect:()=>({left:500,right:1000,top:0,bottom:800})}
-  const ownerDocument={defaultView:win,addEventListener(){},removeEventListener(){},createElement:()=>drawer,body:{append(){}}}
+  const ownerDocument={defaultView:win,addEventListener(){},removeEventListener(){},createElement:()=>drawer,querySelector:()=>null,body:{append(){}}}
   const element=selector=>({focus:()=>focused.push(selector),closest:()=>null})
   let html=''
   const main={ownerDocument,querySelector:element,get innerHTML(){return html},set innerHTML(v){html=v;draws.push(v)}}
   const leave=showDemo(main,{art:()=>'',icon:()=>'',colors:[]},initial)
-  const click=(dataset,button={})=>main.onclick({target:{closest:()=>({dataset,isConnected:true,focus:()=>focused.push(button.name??'button'),...button})}})
+  const click=(dataset,button={})=>main.onclick({target:{closest:()=>({dataset,isConnected:true,closest:()=>null,focus:()=>focused.push(button.name??'button'),...button})}})
   return {main,win,drawer,click,focused,draws,entries,leave,at:()=>at}
 }
 
@@ -55,7 +55,7 @@ for(const [page,open] of [['Matchups',{profile:'8',pos:'0'}],['Team',{profile:'8
     assert.equal(app.focused.at(-1),'opener')
     app.win.history.forward()
     assert.equal(app.drawer.open,true)
-    assert.match(app.drawer.innerHTML,/value="temperature" selected/)
+    assert.match(app.drawer.innerHTML,/data-position="temperature" aria-pressed="true"/)
   })
 }
 
@@ -131,7 +131,7 @@ test('a reload keeps the profile open over its page',()=>{
 test('profile actions follow ownership and leaving returns to the opener on Back',()=>{
   const app=browser('Matchups')
   app.click({profile:'8',pos:'0'})
-  assert.match(app.drawer.innerHTML,/Rostered by.*Soren.*data-action="manage"/s)
+  assert.match(app.drawer.innerHTML,/<b>Soren<\/b>.*data-action="manage"/s)
   assert.doesNotMatch(app.drawer.innerHTML,/data-action="offer"/)
   app.click({action:'manage'})
   assert.equal(app.drawer.open,false)
@@ -176,7 +176,7 @@ test('moves made in a profile keep it open and the list filters unchanged',()=>{
   assert.equal(spotFor(drop,5),null)
 })
 
-const card=slots=>cityProfile({art:()=>'',badge:()=>'',teams:['Soren','Michael'],format:n=>n==null?'—':(n/100).toFixed(2),colors:[],
+const card=slots=>cityProfile({art:()=>'',badge:()=>'',teams:['Soren','Michael'],format:n=>n==null?'—':(n/100).toFixed(2),nextWeek:5,
   options:()=>['rain','snow','temperature','flex'],lineupKeys:()=>['rain','rain','snow','flex'],stats:cityStats,spot:spotFor,status:()=>'Free agent',offer:()=>'',slots})
 
 test('profile keeps score math and marks projections as historical, never as forecasts',()=>{
@@ -186,13 +186,56 @@ test('profile keeps score math and marks projections as historical, never as for
   assert.ok(played.includes((stats.weeks[3].score/100).toFixed(2)))
   assert.ok(played.includes(explain('Buffalo','snow',4)))
   assert.equal(played.match(/class="log-week/g).length,7)
-  assert.match(played,/Week 4 <small>01-24 · Final/)
+  assert.match(played,/class="log-week on" open><summary class="log"><b>W4<small>01\/24/)
+  assert.ok(played.includes('W5 proj'))
   const upcoming=card().html({...view,week:5})
-  assert.match(upcoming,/Upcoming/)
-  assert.doesNotMatch(upcoming,/Snowfall points/)
-  assert.match(upcoming,/Historical projection/)
-  assert.match(upcoming,/not a weather forecast/)
+  assert.match(upcoming,/class="log-week log upcoming on"><b>W5/)
+  assert.match(upcoming,/not weather forecasts/)
   assert.ok(upcoming.includes((stats.weeks[4].projected/100).toFixed(2)))
+})
+
+test('a profile has one position control, and other categories join it only when opened with one',()=>{
+  const html=card().html({index:0,pos:1,week:4,back:'Cities'})
+  assert.doesNotMatch(html,/<select/)
+  assert.deepEqual([...html.matchAll(/data-position="(\w+)"/g)].map(m=>m[1]),['rain','snow','flex'])
+  assert.equal(html.match(/aria-pressed="true"/g).length,1)
+  const app=browser('Cities')
+  const wind=[...app.main.innerHTML.matchAll(/<option value="(\d+)" ?>([^<]+)/g)].find(m=>m[2]==='Wind')[1]
+  app.click({profile:'0',pos:wind})
+  app.click({position:'rain'})
+  assert.match(app.drawer.innerHTML,/data-position="wind" aria-pressed="false"/,'the category it was opened with stays available')
+  assert.match(card().html({index:0,pos:2,week:4,back:'Cities'}),/data-position="temperature" aria-pressed="true"/)
+})
+
+test('performance against projection counts finished weeks only',()=>{
+  const {versus,weeks}=cityStats(0,1)
+  const gaps=weeks.slice(0,4).map(w=>w.score-w.projected)
+  assert.equal(versus.weeks,4)
+  assert.equal(versus.wins,gaps.filter(g=>g>0).length)
+  assert.equal(versus.margin,Math.round(gaps.reduce((a,b)=>a+b)/4))
+  const format=n=>(n/100).toFixed(2)
+  assert.equal(versusProjection({weeks:4,wins:3,margin:120},format),'Beat its projection in 3 of 4 weeks, averaging 1.20 points above it.')
+  assert.equal(versusProjection({weeks:1,wins:0,margin:-50},format),'Beat its projection in 0 of 1 week, averaging 0.50 points below it.')
+  assert.equal(versusProjection({weeks:0,wins:0,margin:null},format),'')
+})
+
+test('the Cities list sorts by points, average, projection or the gap between them',()=>{
+  const app=browser('Cities')
+  const order=()=>[...app.main.innerHTML.matchAll(/data-profile="(\d+)"/g)].map(m=>Number(m[1]))
+  const sorted=(field,period=0)=>[...Array(72).keys()].map(i=>cityStats(i,0,period)).sort((a,b)=>(b[field]??-Infinity)-(a[field]??-Infinity)||a.index-b.index).map(s=>s.index)
+  assert.match(app.main.innerHTML,/W5 proj/)
+  for(const field of ['avg','proj','points']){
+    app.click({action:'sort',sort:field})
+    assert.match(app.main.innerHTML,new RegExp(`data-sort="${field}" aria-pressed="true"`))
+    assert.deepEqual(order(),sorted(field))
+  }
+  app.main.onchange({target:{name:'period',value:'2',closest:()=>null}})
+  app.click({action:'sort',sort:'diff'})
+  assert.deepEqual(order(),sorted('diff',2))
+  assert.match(app.main.innerHTML,/W2 proj/)
+  // The season has no such column, so it falls back to points.
+  app.main.onchange({target:{name:'period',value:'0',closest:()=>null}})
+  assert.deepEqual(order(),sorted('points'))
 })
 
 test('watch and forecast slots are empty until a feature fills them',()=>{
@@ -210,8 +253,8 @@ test('split snow slots open profiles at the matching belt',()=>{
     configure('snowSlots','split')
     const app=browser('Matchups'), p=lineup(0,4)[2]
     app.click({profile:String(p.index),pos:String(p.pos)})
-    assert.match(app.drawer.innerHTML,/value="snowBelt" selected/)
-    assert.match(app.drawer.innerHTML,/Soren · Snow belt/)
+    assert.match(app.drawer.innerHTML,/data-position="snowBelt" aria-pressed="true"/)
+    assert.match(app.drawer.innerHTML,/<b>Soren<\/b><small>Snow belt/)
   }finally{configure('reset')}
 })
 
