@@ -1,7 +1,5 @@
 # Working on Fantasy Weather
 
-Standing requests from the project owner. Follow them without being asked. A direct instruction in the current thread wins.
-
 ## The owner is usually on a phone
 
 - Design and check every UI change at phone width first, then desktop.
@@ -35,8 +33,3 @@ End the turn with a link that opens on the phone.
 - Run `node build-demo.js` and commit the rebuilt `docs/`. Never hand-merge `docs/`; resolve in `public/` and rebuild.
 - A new file in `public/` may also need adding to `build-demo.js` and `server.js`.
 - Update `README.md` when behavior changes.
-
-## Threads
-
-- When asked to run a set of features or a phase, give each feature its own thread.
-- Which models to use depends on remaining usage, so follow the current thread's instruction.
