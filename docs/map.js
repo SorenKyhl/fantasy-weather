@@ -16,13 +16,10 @@ export const LAYERS={
   points:{label:'Points',unit:'pts',digits:[1,2],floor:10,ramp:MINTS,about:'Points in the slot each team starts the city. Bench cities and free agents show their flex value.'},
   rain:{label:'Rain',unit:'in',digits:[2,2],floor:.5,ramp:BLUES,shade:true,about:'Total precipitation for the week, including melted snow.'},
   snow:{label:'Snow',unit:'in',digits:[1,1],floor:2,ramp:BLUES,shade:true,about:'Total new snow for the week.'},
-  temp:{label:'Temperature',unit:'°F',mark:'°',digits:[0,1],floor:10,center:32,shade:true,about:'Average temperature for the week.'},
-  swing:{label:'Temp vs normal',unit:'°F',mark:'°',digits:[0,1],floor:5,ramp:ORANGES,shade:true,about:'Distance from the city\'s normal in either direction, which is what the temperature slots score.'}
+  swing:{label:'Temp deviation',unit:'°F',mark:'°',digits:[0,1],floor:5,ramp:ORANGES,shade:true,about:'Distance from the city\'s normal in either direction, which is what the temperature slots score.'},
+  temp:{label:'Temperature',unit:'°F',mark:'°',digits:[0,1],floor:10,center:32,shade:true,about:'Average temperature for the week.'}
 }
 const MODES={projected:'Projected',actual:'Actual',difference:'Difference'}
-// Boxes on the 975 x 610 map: x, y, width, height.
-const ZOOMS={us:['Whole US',0,5,975,600],northeast:['Northeast',690,30,265,285],lakes:['Great Lakes',525,95,315,225],south:['South',590,280,265,315],
-  plains:['Plains',425,90,205,445],west:['West',10,25,375,450],islands:['Alaska & Hawaii',60,480,250,110]}
 
 export function valueOf(entry,layer,mode){
   const r=entry[layer]
@@ -79,24 +76,45 @@ export function placeLabels(dots,{r,size,width,height}){
   return out
 }
 
+// The view is the map point at the middle of the frame and a zoom, where 1 fits the whole US.
+const LEFT=0, TOP=5, WIDE=975, TALL=600, MAX_ZOOM=10
+export const WHOLE={x:LEFT+WIDE/2,y:TOP+TALL/2,z:1}
+export const pixels=(view,{W,H})=>Math.min(W/WIDE,H/TALL)*view.z
+// Keep the map in the frame. Zoomed in, a little slack lets coastal cities clear the edges.
+export function clampView(view,size){
+  const z=Math.max(1,Math.min(MAX_ZOOM,view.z)), k=pixels({z},size), extra=40*Math.min(1,z-1)
+  const hold=(at,middle,extent,room)=>{
+    const slack=Math.max(0,(extent*k-room)/2+extra)/k
+    return Math.max(middle-slack,Math.min(middle+slack,at))
+  }
+  return {x:hold(view.x,WHOLE.x,WIDE,size.W),y:hold(view.y,WHOLE.y,TALL,size.H),z}
+}
+// Zoom while the map point under (px, py) stays put.
+export function zoomAt(view,size,px,py,factor){
+  const z=Math.max(1,Math.min(MAX_ZOOM,view.z*factor)), by=1/pixels(view,size)-1/pixels({z},size)
+  return clampView({x:view.x+(px-size.W/2)*by,y:view.y+(py-size.H/2)*by,z},size)
+}
+
 const landOf=state=>state==='AK'||state==='HI'?state:'main'
 
 export function weatherMap({teams,colors,cities,status}){
-  const state={layer:'teams',mode:'actual',zoom:'us',focus:new Set(),city:null}
-  let root=null, week=1, entries=[], dots=[], observer=null, width=0
+  const state={layer:'teams',mode:'actual',view:WHOLE,focus:new Set(),city:null}
+  let root=null, week=1, entries=[], dots=[], observer=null, width=0, size=null, shapes=null, shades={}, moving=0, painting=0
   const info=()=>status(week)
   const mode=()=>info().upcoming?'projected':state.mode
   const tag=owner=>owner<0?'':teams[owner].slice(0,2)
   const color=owner=>owner<0?'#9caec7':colors[owner]
   const teamName=e=>e.owner<0?'Free agent':teams[e.owner]+' · '+e.slot
   const shown=e=>!state.focus.size||state.focus.has(e.owner)
-  const button=(kind,value,label,pressed,attrs='')=>`<button data-${kind}="${value}" aria-pressed="${pressed}" ${attrs}>${label}</button>`
+  const button=(kind,value,label,pressed)=>`<button data-${kind}="${value}" aria-pressed="${pressed}">${label}</button>`
 
-  function controls(){
-    return `<div class="map-controls">
-      <div class="segments" role="group" aria-label="Overlay">${Object.entries(LAYERS).map(([k,l])=>button('layer',k,l.label,state.layer===k)).join('')}</div>
-      ${state.layer==='teams'?'':`<div class="segments" role="group" aria-label="Show">${Object.entries(MODES).map(([k,l])=>button('mode',k,l,mode()===k,k!=='projected'&&info().upcoming?'disabled':'')).join('')}</div>`}
-      <select name="zoom" aria-label="Zoom">${Object.entries(ZOOMS).map(([k,[l]])=>`<option value="${k}" ${state.zoom===k?'selected':''}>${l}</option>`).join('')}</select></div>`
+  const picker=(name,label,options)=>`<select name="${name}" aria-label="${label}">${options}</select>`
+  function bar(){
+    return `<div class="map-bar">${legend()}
+      ${picker('layer','Metric',Object.entries(LAYERS).map(([k,l])=>`<option value="${k}" ${state.layer===k?'selected':''}>${l.label}</option>`).join(''))}
+      ${picker('mode','Show',Object.entries(MODES).map(([k,l])=>`<option value="${k}" ${mode()===k?'selected':''} ${k!=='projected'&&info().upcoming?'disabled':''}>${l}</option>`).join(''))}
+      <div>${[['out','−','Zoom out'],['in','+','Zoom in']].map(([k,sign,label])=>`<button data-step="${k}" aria-label="${label}">${sign}</button>`).join('')}</div></div>
+      <button class="map-reset" data-step="reset" hidden>Whole US</button>`
   }
   function chips(){
     const total=id=>{
@@ -110,12 +128,13 @@ export function weatherMap({teams,colors,cities,status}){
   function caption(){
     const L=LAYERS[state.layer]
     const notes=[]
-    if(state.layer==='teams') notes.push('Each dot is a city, marked with its team\'s color and first two letters. Pick teams above to highlight them, or an overlay to see the week\'s numbers.')
+    if(state.layer==='teams') notes.push('Each dot is a city, marked with its team\'s color and first two letters. Pick teams above to highlight them, or a metric on the map to see the week\'s numbers. Pinch, double-tap or use + and − to zoom, then drag to move around. With a mouse wheel, hold Ctrl or ⌘ to zoom.')
     else{
       notes.push(L.about)
       if(mode()==='projected') notes.push('Projections average the same week in the three prior years.')
       if(mode()==='difference') notes.push('Difference is actual minus projected.')
       if(info().live&&mode()!=='projected') notes.push(mode()==='difference'?'This week is still being played, so it compares the days so far with a full week\'s projection.':'This week is still being played, so it covers only the days so far.')
+      if(L.center!=null&&mode()!=='difference') notes.push('Gray is freezing, 32°.')
       if(L.shade) notes.push('Shading between cities is an estimate and fades where no city is near.')
     }
     return `<p>${notes.join(' ')}</p>`
@@ -124,37 +143,49 @@ export function weatherMap({teams,colors,cities,status}){
     if(state.layer==='teams') return ''
     const L=LAYERS[state.layer], s=scaleFor(entries,state.layer,mode()), diff=mode()==='difference'
     const end=v=>(diff?signed(v,L.digits[0]):plain(v,L.digits[0]))+(L.mark??'')
-    const words=diff?(state.layer==='temp'?['Colder','Warmer']:['Below projection','Above projection']):['','']
-    return `<div class="key"><b>${diff?L.label+' difference':MODES[mode()]+' '+L.label.toLowerCase()} (${L.unit})</b><span>${words[0]} ${end(s.lo)}${s.under?' or less':''}<i style="background:linear-gradient(90deg,${s.stops})"></i>${end(s.hi)}${s.over?' or more':''} ${words[1]}</span>${s.diverging&&!diff?'<span>Gray = freezing (32°)</span>':''}<span><i class="nodata"></i>No data</span></div>`
+    const words=diff?(L.center!=null?['Colder','Warmer']:['Below projection','Above projection']):['','']
+    return `<div class="key"><b>${L.unit}</b><span><small>${words[0]}</small>${end(s.lo)}${s.under?' or less':''}<i style="background:linear-gradient(90deg,${s.stops})"></i>${end(s.hi)}${s.over?' or more':''}<small>${words[1]}</small></span><span><i class="nodata"></i>No data</span></div>`
   }
 
-  // Fit the chosen box to the card, keeping the map's proportions.
-  function frame(){
-    const W=Math.max(260,Math.floor(root.querySelector('.map-canvas').clientWidth))
-    const [,x,y,w,h]=ZOOMS[state.zoom]
-    const H=Math.round(Math.min(W*h/w,W<600?440:640)), k=Math.min(W/w,H/h)
-    return {W,H,k,tx:(W-w*k)/2-x*k,ty:(H-h*k)/2-y*k}
+  // Fill the screen below the page's header. The strip under H holds the controls, so they never cover a city at full size.
+  function measure(){
+    const box=root.querySelector('.map-canvas'), W=Math.max(260,Math.floor(box.clientWidth)), small=W<600
+    const screen=document.documentElement.clientHeight, room=screen-box.getBoundingClientRect().top-scrollY-10
+    const strip=root.querySelector('.map-bar').offsetHeight+8
+    // Phones get a frame taller than the map to explore, but never one that leaves no page to scroll by.
+    const full=Math.round(small?Math.max(340,Math.min(room,screen*.78)):Math.min(Math.max(Math.min(460,screen*.8),room),W*TALL/WIDE+strip))
+    size={W,H:full-strip,small,full}
+    const canvas=root.querySelector('canvas'), svg=root.querySelector('.map-canvas svg'), ratio=devicePixelRatio||1
+    canvas.width=W*ratio;canvas.height=size.full*ratio
+    canvas.style.height=svg.style.height=size.full+'px'
+    svg.setAttribute('viewBox',`0 0 ${W} ${size.full}`)
   }
-  function paint(f){
-    const canvas=root.querySelector('canvas'), ratio=window.devicePixelRatio||1
-    canvas.width=f.W*ratio;canvas.height=f.H*ratio
-    canvas.style.height=f.H+'px'
-    const ctx=canvas.getContext('2d')
-    ctx.setTransform(f.k*ratio,0,0,f.k*ratio,f.tx*ratio,f.ty*ratio)
-    const L=LAYERS[state.layer], scale=L.shade&&scaleFor(entries,state.layer,mode())
-    for(const [name,path] of Object.entries(land)){
-      const shape=new Path2D(path)
-      ctx.fillStyle='#22314a'
-      ctx.fill(shape)
-      if(!scale) continue
+  // The slow part of an overlay, done once per layer rather than on every frame of a drag.
+  function shade(){
+    shades={}
+    if(!LAYERS[state.layer].shade) return
+    const scale=scaleFor(entries,state.layer,mode())
+    for(const name of Object.keys(land)){
       const near=entries.filter(e=>landOf(e.city.state)===name).map(e=>[...places[e.city.name],valueOf(e,state.layer,mode())]).filter(p=>p[2]!=null)
-      if(!near.length) continue
-      ctx.save();ctx.clip(shape);ctx.drawImage(shading(near,scale),0,0,975,610);ctx.restore()
+      if(near.length) shades[name]=shading(near,scale)
     }
+  }
+  function paint(k,tx,ty){
+    const canvas=root.querySelector('canvas'), ratio=canvas.width/size.W, ctx=canvas.getContext('2d')
+    shapes??=Object.entries(land).map(([name,path])=>[name,new Path2D(path)])
+    ctx.setTransform(1,0,0,1,0,0)
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+    ctx.setTransform(k*ratio,0,0,k*ratio,tx*ratio,ty*ratio)
+    ctx.fillStyle='#22314a'
     ctx.strokeStyle='#4a5d7d'
-    ctx.lineWidth=.8/f.k
+    ctx.lineWidth=.8/k
     ctx.lineJoin='round'
-    for(const path of Object.values(land)) ctx.stroke(new Path2D(path))
+    for(const [name,shape] of shapes){
+      ctx.fill(shape)
+      if(!shades[name]) continue
+      ctx.save();ctx.clip(shape);ctx.drawImage(shades[name],0,0,975,610);ctx.restore()
+    }
+    for(const [,shape] of shapes) ctx.stroke(shape)
   }
   // Inverse-distance blend of the cities on one landmass, five map units per pixel.
   function shading(near,scale){
@@ -173,28 +204,65 @@ export function weatherMap({teams,colors,cities,status}){
     ctx.putImageData(image,0,0)
     return tile
   }
-  function draw(){
-    const f=frame(), small=f.W<600, r=small&&state.zoom==='us'?5:small?8:9
+  // Build the dots once. Moving the map only repositions them, so a finger never loses the dot it started on.
+  function build(){
     const plainMap=state.layer==='teams', scale=plainMap?null:scaleFor(entries,state.layer,mode())
-    paint(f)
-    dots=entries.map(e=>{
-      const [x,y]=places[e.city.name], v=plainMap?null:valueOf(e,state.layer,mode())
-      const value=plainMap||v==null?'':formatValue(e,state.layer,mode())
-      return {e,v,x:x*f.k+f.tx,y:y*f.k+f.ty,text:!shown(e)?'':plainMap?e.city.name:state.zoom==='us'?value:e.city.name+(value?' '+value:'')}
-    }).filter(d=>d.x>-r&&d.y>-r&&d.x<f.W+r&&d.y<f.H+r)
+    dots=entries.map(e=>({e,v:plainMap?null:valueOf(e,state.layer,mode())}))
     // Highlighted teams first, then the biggest numbers, get first claim on label space.
     dots.sort((a,b)=>shown(b.e)-shown(a.e)||Math.abs(b.v??0)-Math.abs(a.v??0))
-    const size=small?10:11, labels=placeLabels(dots,{r,size,width:f.W,height:f.H})
-    const svg=root.querySelector('.map-canvas svg')
-    svg.setAttribute('viewBox',`0 0 ${f.W} ${f.H}`)
-    svg.style.height=f.H+'px'
     // Draw the most important dots last so they sit on top.
-    svg.innerHTML=[...dots].reverse().map(({e,x,y,v})=>{
+    root.querySelector('.map-canvas svg').innerHTML=[...dots].reverse().map(({e,v})=>{
       const fill=plainMap?(e.owner<0?'#22314a':color(e.owner)):v==null?'#172338':scale.color(v)
       return `<g data-dot="${e.index}" class="${shown(e)?'':'faded'}${state.city===e.index?' chosen-city':''}" tabindex="${shown(e)?0:-1}" role="button" aria-label="${describe(e).join(', ')}">
-        <circle class="edge" cx="${x}" cy="${y}" r="${r+2}"/><circle cx="${x}" cy="${y}" r="${r-.75}" fill="${fill}" stroke="${color(e.owner)}" stroke-width="${small?2:2.5}" ${v==null&&!plainMap?'stroke-dasharray="2 2"':''}/>
-        ${plainMap&&r>6?`<text class="initials" x="${x}" y="${y+3}">${tag(e.owner)}</text>`:''}</g>`
-    }).join('')+labels.map(l=>`<text class="dot-label" x="${l.x}" y="${l.y}" style="font-size:${size}px" text-anchor="${l.anchor}">${l.text}</text>`).join('')
+        <circle class="edge"/><circle fill="${fill}" stroke="${color(e.owner)}" stroke-width="${size.small?2:2.5}" ${v==null&&!plainMap?'stroke-dasharray="2 2"':''}/>
+        ${plainMap?`<text class="initials" y="3">${tag(e.owner)}</text>`:''}</g>`
+    }).join('')+'<g class="labels"></g>'
+    for(const d of dots) d.g=root.querySelector(`[data-dot="${d.e.index}"]`)
+  }
+  function draw(){
+    cancelAnimationFrame(painting)
+    painting=0
+    state.view=clampView(state.view,size)
+    const {view}=state, k=pixels(view,size), tx=size.W/2-view.x*k, ty=size.H/2-view.y*k
+    const r=size.small?Math.min(9,5+(view.z-1)*2.5):9, plainMap=state.layer==='teams', named=view.z>=1.6
+    paint(k,tx,ty)
+    for(const d of dots){
+      const [x,y]=places[d.e.city.name]
+      d.x=x*k+tx;d.y=y*k+ty
+      d.g.setAttribute('transform',`translate(${d.x.toFixed(1)} ${d.y.toFixed(1)})`)
+      const [edge,dot,initials]=d.g.children
+      edge.setAttribute('r',r+2);dot.setAttribute('r',r-.75)
+      if(initials) initials.style.display=r>7?'':'none'
+      const value=plainMap||d.v==null?'':formatValue(d.e,state.layer,mode())
+      d.text=!shown(d.e)?'':plainMap?d.e.city.name:named?d.e.city.name+(value?' '+value:''):value
+    }
+    const seen=dots.filter(d=>d.x>-r&&d.y>-r&&d.x<size.W+r&&d.y<size.full+r)
+    const font=size.small?10:11, labels=placeLabels(seen,{r,size:font,width:size.W,height:size.H})
+    root.querySelector('.labels').innerHTML=labels.map(l=>`<text class="dot-label" x="${l.x}" y="${l.y}" style="font-size:${font}px" text-anchor="${l.anchor}">${l.text}</text>`).join('')
+    // At full size a finger scrolls the page past the map. Zoomed in, it moves the map.
+    const zoomed=view.z>1.001
+    root.querySelector('.map-canvas').classList.toggle('zoomed',zoomed)
+    root.querySelector('[data-step=out]').disabled=!zoomed
+    root.querySelector('[data-step=in]').disabled=view.z>=MAX_ZOOM
+    root.querySelector('.map-reset').hidden=!zoomed
+  }
+  function move(view){
+    state.view=clampView(view,size)
+    tip(null)
+    painting||=requestAnimationFrame(()=>{if(root.isConnected) draw()})
+  }
+  function stop(){cancelAnimationFrame(moving)}
+  function glide(to){
+    stop()
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches) return move(to)
+    const from=state.view, start=performance.now()
+    const step=now=>{
+      if(!root.isConnected) return
+      const t=Math.max(0,Math.min(1,(now-start)/280)), p=1-(1-t)**3
+      move({x:from.x+(to.x-from.x)*p,y:from.y+(to.y-from.y)*p,z:from.z*(to.z/from.z)**p})
+      if(t<1) moving=requestAnimationFrame(step)
+    }
+    moving=requestAnimationFrame(step)
   }
 
   function describe(e){
@@ -218,21 +286,31 @@ export function weatherMap({teams,colors,cities,status}){
   }
   function render(){
     const held=root.contains(document.activeElement)?document.activeElement:null
-    const kind=['layer','mode','team','dot'].find(k=>held?.dataset[k]!==undefined)
+    const kind=['team','dot'].find(k=>held?.dataset[k]!==undefined)
     const again=kind?`[data-${kind}="${held.dataset[kind]}"]`:held?.name?`[name=${held.name}]`:null
     const scrolled=root.querySelector('.map-teams')?.scrollLeft??0
-    root.innerHTML=`${controls()}${chips()}<section class="data-card">${legend()}<div class="map-canvas"><canvas aria-hidden="true"></canvas><svg role="group" aria-label="Map of the United States with ${entries.length} cities"></svg></div>
-      <div class="map-detail" hidden></div>${caption()}${table()}</section><div class="data-tip" hidden></div>`
+    // Hold the page's height while the map is swapped out, or the browser jumps to the top.
+    root.style.minHeight=root.offsetHeight+'px'
+    root.innerHTML=`${chips()}<section class="data-card"><div class="map-canvas"><canvas aria-hidden="true"></canvas><svg role="group" aria-label="Map of the United States with ${entries.length} cities"></svg>${bar()}</div>
+      <div class="map-notes"><div class="map-detail" hidden></div>${caption()}${table()}</div></section><div class="data-tip" hidden></div>`
+    measure()
+    shade()
+    build()
     draw()
     details()
+    root.style.minHeight=''
     root.querySelector('.map-teams').scrollLeft=scrolled
     if(again) root.querySelector(again)?.focus({preventScroll:true})
   }
 
   // Dots can sit close together, so the nearest one within reach wins.
-  function nearest(event){
+  const onMap=event=>event.target.closest('.map-canvas')&&!event.target.closest('.map-bar,.map-reset')
+  function local(event){
     const box=root.querySelector('.map-canvas svg').getBoundingClientRect()
-    const x=event.clientX-box.left, y=event.clientY-box.top
+    return {x:event.clientX-box.left,y:event.clientY-box.top}
+  }
+  function nearest(event){
+    const {x,y}=local(event)
     let best=null, reach=24
     for(const d of dots){
       const distance=Math.hypot(d.x-x,d.y-y)
@@ -257,20 +335,96 @@ export function weatherMap({teams,colors,cities,status}){
     root.querySelector('.chosen-city')?.classList.remove('chosen-city')
     if(state.city!=null) root.querySelector(`[data-dot="${index}"]`)?.classList.add('chosen-city')
     details()
+    if(state.city!=null) root.querySelector('.map-detail').scrollIntoView({block:'nearest',behavior:'smooth'})
   }
+
+  // One finger or the mouse drags, two fingers pinch.
+  function gestures(){
+    const held=new Map()
+    let start=null, dragged=false, tapped=null, scale=1
+    const middle=()=>{
+      const [a,b=a]=[...held.values()]
+      return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,apart:Math.hypot(a.x-b.x,a.y-b.y)}
+    }
+    root.addEventListener('pointerdown',event=>{
+      if(!held.size) dragged=false
+      if(!onMap(event)||event.button||held.size===2) return
+      stop()
+      held.set(event.pointerId,local(event))
+      if(held.size===1) start=local(event)
+      else dragged=true
+    })
+    root.addEventListener('pointermove',event=>{
+      if(!held.has(event.pointerId)) return
+      if(event.pointerType==='mouse'&&!event.buttons) return held.delete(event.pointerId)
+      const at=local(event)
+      if(!dragged){
+        if(Math.hypot(at.x-start.x,at.y-start.y)<6) return
+        dragged=true
+        // Keep following a mouse that leaves the map.
+        if(event.pointerType==='mouse') root.querySelector('.map-canvas').setPointerCapture(event.pointerId)
+      }
+      const before=middle()
+      held.set(event.pointerId,at)
+      const after=middle(), k=pixels(state.view,size)
+      if(held.size===1&&state.view.z<=1.001) return
+      const view={...state.view,x:state.view.x-(after.x-before.x)/k,y:state.view.y-(after.y-before.y)/k}
+      move(before.apart&&after.apart?zoomAt(view,size,after.x,after.y,after.apart/before.apart):view)
+    })
+    for(const type of ['pointerup','pointercancel']) root.addEventListener(type,event=>held.delete(event.pointerId))
+    // Keep the browser from scrolling or zooming the page during a pinch on the map.
+    root.addEventListener('touchmove',event=>{if(event.touches.length>1&&event.cancelable&&onMap(event)) event.preventDefault()},{passive:false})
+    // Trackpad pinches arrive as Ctrl + wheel. A plain wheel still scrolls the page.
+    root.addEventListener('wheel',event=>{
+      if(!(event.ctrlKey||event.metaKey)||!onMap(event)) return
+      event.preventDefault()
+      stop()
+      const {x,y}=local(event)
+      move(zoomAt(state.view,size,x,y,Math.exp(-Math.max(-25,Math.min(25,event.deltaY))*.01)))
+    },{passive:false})
+    // Safari on a Mac reports trackpad pinches its own way.
+    for(const type of ['gesturestart','gesturechange']) root.addEventListener(type,event=>{
+      if(!onMap(event)) return
+      event.preventDefault()
+      if(type==='gesturestart') scale=1
+      if(!held.size&&event.scale){
+        const {x,y}=local(event)
+        stop()
+        move(zoomAt(state.view,size,x,y,event.scale/scale))
+      }
+      scale=event.scale
+    })
+    // A press that moved the map is not a tap. Two quick taps zoom in.
+    return function tap(event){
+      if(dragged) return
+      const at=local(event), again=tapped&&event.timeStamp-tapped.time<300&&Math.hypot(at.x-tapped.x,at.y-tapped.y)<30
+      if(again){
+        // Undo what the first tap did to the selection.
+        if(state.city!==tapped.city) select(tapped.city??state.city)
+        tapped=null
+        glide(zoomAt(state.view,size,at.x,at.y,2))
+        return
+      }
+      tapped={...at,time:event.timeStamp,city:state.city}
+      const dot=nearest(event)
+      if(dot) select(dot.e.index)
+    }
+  }
+  let tap=null
   function click(event){
     const data=event.target.closest('button')?.dataset
     // City links belong to the page around the map.
     if(data?.profile!==undefined) return
     event.stopPropagation()
     if(!data){
-      const dot=event.target.closest('.map-canvas')&&nearest(event)
-      if(dot) select(dot.e.index)
+      if(onMap(event)) tap(event)
       return
     }
-    if(data.layer) state.layer=data.layer
-    else if(data.mode) state.mode=data.mode
-    else if(data.team!==undefined){
+    if(data.step){
+      glide(data.step==='reset'?WHOLE:zoomAt(state.view,size,size.W/2,size.H/2,data.step==='in'?1.8:1/1.8))
+      return
+    }
+    if(data.team!==undefined){
       const id=Number(data.team)
       if(!state.focus.delete(id)) state.focus.add(id)
     }
@@ -278,12 +432,23 @@ export function weatherMap({teams,colors,cities,status}){
   }
   return {mount(el,currentWeek){
     observer?.disconnect()
+    stop()
     root=el;week=currentWeek;entries=cities(week)
     root.addEventListener('click',click)
-    root.addEventListener('change',event=>{event.stopPropagation();state.zoom=event.target.value;render()})
-    root.addEventListener('pointermove',event=>{if(event.pointerType!=='touch') tip(event.target.closest('.map-canvas')?nearest(event):null)})
+    tap=gestures()
+    root.addEventListener('change',event=>{event.stopPropagation();state[event.target.name]=event.target.value;render()})
+    root.addEventListener('pointermove',event=>{if(event.pointerType!=='touch') tip(onMap(event)&&!event.buttons?nearest(event):null)})
     root.addEventListener('pointerleave',()=>tip(null))
-    root.addEventListener('focusin',event=>{const g=event.target.closest('[data-dot]');if(g?.matches(':focus-visible')) tip(dots.find(d=>d.e.index===+g.dataset.dot))})
+    root.addEventListener('focusin',event=>{const g=event.target.closest('[data-dot]');
+      if(!g?.matches(':focus-visible')) return
+      const dot=dots.find(d=>d.e.index===+g.dataset.dot)
+      // Tabbing to a city outside the frame brings it into view.
+      if(dot.x<0||dot.y<0||dot.x>size.W||dot.y>size.H){
+        const [x,y]=places[dot.e.city.name]
+        stop();move({...state.view,x,y});draw()
+      }
+      tip(dot)
+    })
     root.addEventListener('focusout',()=>tip(null))
     root.addEventListener('keydown',event=>{
       const g=event.target.closest('[data-dot]')
@@ -291,7 +456,7 @@ export function weatherMap({teams,colors,cities,status}){
     })
     render()
     width=root.clientWidth
-    observer=new ResizeObserver(()=>{if(root.isConnected&&root.clientWidth!==width){width=root.clientWidth;draw()}})
+    observer=new ResizeObserver(()=>{if(root.isConnected&&root.clientWidth!==width){width=root.clientWidth;measure();build();draw()}})
     observer.observe(root)
   }}
 }

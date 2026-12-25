@@ -335,20 +335,33 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 .map-page{font-variant-numeric:tabular-nums;margin-bottom:50px}
 .map-page small{letter-spacing:0;font-weight:500;font-size:12px}
 .map-page p{margin:12px 0;font-size:13px}
-.map-controls{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
-.map-controls select{padding:9px 12px;margin-left:auto}
-.segments{display:flex;flex-wrap:wrap;gap:2px;background:#101b2e;border:1px solid var(--line);border-radius:12px;padding:3px}
-.segments button{background:none;color:var(--muted);padding:8px 13px;font-size:13px;border-radius:9px}
-.segments button[aria-pressed=true]{background:#183e43;color:var(--mint)}
-.map-teams{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto}
+.map-teams{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}
 .map-teams button{display:flex;align-items:center;gap:6px;flex:1 0 auto;justify-content:center;background:var(--card);border-color:var(--line);color:inherit;padding:7px 8px;font-size:12px;font-weight:600}
 .map-teams button[aria-pressed=true]{border-color:var(--mint);background:#203449}
 .map-teams b{color:var(--muted);font-weight:600}
 .map-teams i,.map-detail header i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--c);color:#0e1728;font:800 9px system-ui;flex-shrink:0}
+/* The map gets the whole width and whatever height is left on the screen. */
+body:has(.map-page) :is(nav,main){width:min(1700px,96%)}
+main:has(.map-page) .title{margin:14px 0 10px}
+main:has(.map-page) .title small{display:none}
+main:has(.map-page) h1{margin:0;font-size:26px}
+main:has(.map-page) .league-tabs{margin:-6px 0 12px}
+.map-page .data-card{padding:0}
+.map-notes{padding:2px 18px 16px}
+.map-page .key{min-height:0;padding:6px 10px;border-radius:8px;background:#101b2e;margin-right:auto;order:1}
 .map-page .key b{color:#f3f7ff}
 .map-page .key span{display:inline-flex;align-items:center;gap:6px}
 .map-page .key .nodata{width:12px;height:12px;border:2px dashed var(--muted);border-radius:50%}
-.map-canvas{position:relative}
+.map-canvas{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.map-canvas.zoomed{touch-action:none;cursor:grab}
+.map-canvas.zoomed:active{cursor:grabbing}
+.map-bar{position:absolute;left:12px;right:12px;bottom:10px;display:flex;align-items:center;gap:8px;pointer-events:none}
+.map-bar :is(select,button){pointer-events:auto}
+.map-bar>div:last-child{display:flex;gap:6px;margin-left:auto;order:2}
+.map-page :is(.map-bar button,.map-bar select,.map-reset){height:40px;background:#101b2e;border-color:var(--line);color:inherit;touch-action:manipulation}
+.map-bar button{width:40px;padding:0;font-size:20px;line-height:1}
+.map-bar select{padding:0 12px;font-weight:650}
+.map-reset{position:absolute;top:10px;right:12px;padding:0 14px;font-size:13px}
 .map-canvas canvas,.map-canvas svg{display:block;width:100%}
 .map-canvas svg{position:absolute;inset:0}
 .map-canvas g{cursor:pointer;outline:none}
@@ -371,11 +384,33 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 .map-page td button{background:none;color:inherit;padding:0;font-size:inherit;font-weight:600;border-radius:3px}
 .map-page td button:hover{color:var(--mint)}
 .map-page details .scroll{max-height:460px}
+@media(max-width:1000px){
+  /* The color key takes its own line above the controls. */
+  .map-bar{flex-wrap:wrap}
+  .map-page .key{order:-1;flex:0 0 auto;margin:0 auto 0 0}
+  .map-bar::after{content:'';order:-1;flex:0 0 100%;height:0;margin-top:-8px}
+}
 @media(max-width:680px){
-  .segments{width:100%}
-  .segments button{flex:1 0 auto;padding:9px 8px;font-size:12px}
-  .map-controls{gap:8px}
-  .map-controls select{margin-left:0;width:100%;max-width:none}
-  .map-page .data-card{padding:12px 10px}
+  body:has(.map-page) main{width:100%}
+  main:has(.map-page)>:is(.title,.league-tabs,.demo-note){margin-inline:3.5%}
+  main:has(.map-page) .title{margin-block:10px 4px}
+  main:has(.map-page) .title>div:first-child{display:none}
+  main:has(.map-page) .week,main:has(.map-page) .week select{flex:1;width:100%;max-width:none}
+  main:has(.map-page) .league-tabs{margin-block:0 10px}
+  .map-teams{scrollbar-width:none;padding-inline:3.5%}
+  .map-teams button{padding:10px}
+  .map-page .data-card{border-width:1px 0;border-radius:0}
+  .map-notes{padding:2px 14px 14px}
+  .map-bar{left:8px;right:8px;gap:6px}
+  .map-page :is(.map-bar button,.map-bar select,.map-reset){height:44px}
+  .map-bar button{width:44px}
+  .map-bar select{font-size:16px;padding:0 6px 0 10px;min-width:0}
+  .map-page .key small{display:none}
+  .map-page .key{gap:10px}
+  .map-page .key i:not(.nodata){width:56px}
   .map-page :is(th,td){padding:7px 5px;font-size:12px}
+}
+@media(max-width:385px){
+  .map-bar select{font-size:14px}
+  .map-bar button{width:40px}
 }

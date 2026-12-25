@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 process.env.REPLAY_WEEK ??= '2022-01-24'
 const {mapCities,total}=await import('../public/demo.js')
-const {scaleFor,valueOf,formatValue,placeLabels}=await import('../public/map.js')
+const {scaleFor,valueOf,formatValue,placeLabels,WHOLE,pixels,clampView,zoomAt}=await import('../public/map.js')
 const {places}=await import('../public/us-map.js')
 
 test('every city has a place on the map and one owner',()=>{
@@ -47,4 +47,15 @@ test('labels never overlap each other or leave the map',()=>{
   assert.ok(labels.length>0&&labels.length<40)
   const boxes=labels.map(l=>{const w=5*10*.58+2,x=l.anchor==='start'?l.x:l.anchor==='end'?l.x-w:l.x-w/2;return [x,l.y-8.6,x+w,l.y+1.4]})
   boxes.forEach((a,i)=>boxes.slice(i+1).forEach(b=>assert.ok(!(a[0]<b[2]-1e-6&&a[2]>b[0]+1e-6&&a[1]<b[3]-1e-6&&a[3]>b[1]+1e-6))))
+})
+
+test('zooming keeps the point under the finger still and panning stays on the map',()=>{
+  const size={W:360,H:288}, at=(v,px,py)=>[v.x+(px-180)/pixels(v,size),v.y+(py-144)/pixels(v,size)]
+  const near=zoomAt(WHOLE,size,180,144,3), closer=zoomAt(near,size,250,90,1.5)
+  at(near,250,90).forEach((n,i)=>assert.ok(Math.abs(n-at(closer,250,90)[i])<1e-9))
+  assert.deepEqual(zoomAt(closer,size,20,20,.01),WHOLE)
+  assert.deepEqual(clampView({x:-900,y:900,z:1},size),WHOLE)
+  const corner=clampView({x:-900,y:900,z:4},size)
+  assert.ok(at(corner,0,0)[0]>-40&&at(corner,360,288)[1]<650)
+  assert.ok(zoomAt(WHOLE,size,0,0,1e6).z<=10)
 })
