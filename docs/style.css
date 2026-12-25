@@ -133,13 +133,10 @@ article{padding:11px}
 .club svg{width:22px;height:22px}
 .duo:first-child>small{top:14px}
 .points{font-size:36px}
-.points small,.club small,.matchup-city div>small,.stat small{font-size:11px}
+.points small,.club small{font-size:11px}
 .matchup-city .art{display:none}
-.matchup-city b{font-size:12px;overflow-wrap:anywhere}
+.matchup-city b{font-size:inherit;overflow-wrap:anywhere}
 .matchup-city b small{display:none}
-.duel{grid-template-columns:1fr 32px 39px 32px 1fr;gap:6px;padding:15px 10px}
-.duel em{width:39px;font-size:10px}
-.duel .stat{font-size:14px}
 .label{padding:10px 12px}
 .league-tabs{gap:14px}
 .league-tabs button{font-size:13px}
@@ -198,10 +195,10 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 .subnav,.tools,.pills,.bio,.claim,.metrics,.bars,.log,.prow{padding-inline:10px;gap:6px}
 .pool button{font-size:12px;padding:8px}
 .pool small{font-size:10px}
-.prow{grid-template-columns:18px 1fr 32px 40px 56px;font-size:12px;gap:4px}
-.pool .city-link{font-size:12px;gap:5px}
+.prow{grid-template-columns:2.5ch minmax(0,1fr) 50px 48px 58px;padding:9px 7px;font-size:12px;gap:4px}
+.pool .city-link{font-size:13px;gap:5px;overflow-wrap:anywhere}
 .city-link .art{width:30px}
-.pool .prow button:not(.city-link){padding:7px 5px;font-size:11px}
+.pool .prow button:not(.city-link){width:100%;padding:7px 2px;font-size:11px}
 .bio h2{font-size:16px}
 .log{font-size:12px}
 .tools input,.tools select{padding:9px}
@@ -217,28 +214,13 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 @media(max-width:570px){
   .league-tabs{gap:9px}
   .league-tabs button{font-size:11px}
-  .duel{grid-template-columns:minmax(0,1fr) 41px 39px 41px minmax(0,1fr);gap:4px}
-  .duel .stat{font-size:12px}
-  .stat small{font-size:10px}
   .points{font-size:30px}
-  .prow{grid-template-columns:17px 1fr 48px 46px 56px}
   .pills{flex-wrap:wrap}
   .pills select{max-width:100%}
 }
 
 /* Weather amounts under metric values */
 .metrics b small{display:block;font-size:12px;font-weight:500;color:#94b7ff;margin-top:2px;letter-spacing:0}
-
-/* Stack points beneath readings when five columns would split city names. */
-@media(max-width:390px){
-  .duel{grid-template-columns:1fr 39px 1fr;align-items:start;row-gap:7px}
-  .duel em{grid-area:1/2/3/3;align-self:center}
-  .duel .matchup-city:last-child{grid-area:1/3}
-  .duel .stat{grid-area:2/1;display:flex;gap:7px;align-items:baseline}
-  .duel .stat:nth-child(4){grid-area:2/3;justify-content:flex-end}
-  .duel .stat small{margin:0}
-  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-}
 
 /* Scoring settings: metrics in play, then optional rules */
 .settings h3{padding:0;margin-top:14px;border:0;height:auto;min-height:44px}
@@ -413,4 +395,67 @@ main:has(.map-page) .league-tabs{margin:-6px 0 12px}
 @media(max-width:385px){
   .map-bar select{font-size:14px}
   .map-bar button{width:40px}
+}
+
+/* Phone content */
+@media(max-width:680px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .league-grid h3,.grid aside h3,.grid section section h3{height:auto;min-height:54px;padding-block:10px;overflow-wrap:anywhere}
+  .game,.rank button{text-align:left;padding:12px}
+  .game span,.rank button{gap:8px}
+  .game b,.rank button :is(span,b){flex:none;white-space:nowrap}
+  .rank button b{width:6ch}
+  .points{letter-spacing:-1px}
+  .club{max-width:48%;overflow-wrap:anywhere}
+  .label small{text-align:right;letter-spacing:0}
+  .label{gap:10px}
+
+  /* Keep the city and score as separate full-width targets on each side. */
+  .duel{grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:start;padding:10px 10px 2px;gap:0 5px}
+  .duel em{grid-area:1/2/3/3;align-self:center;width:100%;font-size:10px}
+  .duel .matchup-city:last-child{grid-area:1/3}
+  .duel .matchup-city{min-height:44px;font-size:14px}
+  .matchup-city div>small{font-size:12px;line-height:1.4;text-wrap:pretty}
+  .duel button.stat{grid-area:2/1;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;min-height:44px;margin:0;padding:10px 0;font-size:17px}
+  .duel button.stat:nth-child(4){grid-area:2/3;justify-content:flex-end}
+  .duel .stat small{margin:0;font-size:13px}
+  .math header button{min-width:44px;min-height:44px}
+
+  :is(.pool,.map-page,.data-page,.filters,.city,.slot) :is(button,select,input){min-height:44px}
+  .pool .claim button{min-width:44px}
+  .pool .bars{overflow-x:auto}
+  .bars>div{min-width:max-content}
+  .pool .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .settings label{display:grid;gap:6px}
+  .settings select{width:100%;max-width:none}
+  .core-metrics h4{flex-wrap:wrap}
+  .map-detail{padding-inline:8px}
+  .map-detail header{gap:8px}
+  .map-detail header button{flex:none}
+  .map-page .key span{flex-wrap:wrap}
+  .map-page summary,.data-page summary{padding-block:13px}
+  :is(.map-page,.data-page) :is(th,td):has(button){padding-block:0}
+  .data-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .data-tiles>div{padding:10px;overflow-wrap:anywhere}
+  .data-tiles b{font-size:20px}
+  .data-card h3 select{max-width:100%}
+  .filters,.slot{gap:8px}
+  .filters :is(input,select){padding-inline:8px}
+  .slot select{flex:none}
+  .grid .tabs{justify-content:space-between;gap:8px}
+  .join,.join h1{overflow-wrap:anywhere}
+  .join label,dialog label{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:570px){
+  .pool .prow small,.pool .bio small,.pool .pills small{font-size:11px}
+  .subnav button{flex:1;padding-inline:4px}
+  .pills select{width:100%}
+  .log{grid-template-columns:40px minmax(0,1fr) 45px 45px}
+}
+@media(max-width:420px){
+  .pool .city-link .art{display:none}
+  /* Give the metric its own line above the three numeric columns. */
+  .map-detail tr:has(:nth-child(4)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .map-detail tr>:first-child{grid-column:1/-1;border:0;padding-bottom:0;font-weight:700}
+  .map-detail tr>:not(:first-child){padding-inline:2px}
 }
