@@ -90,6 +90,7 @@ function team(i) {
   return `<article style="--c:${colors[i]}" class="${i===g.turn?'active':''}"><span class="avatar">${icon(i)}</span><div><b>${esc(g.teams[i]||'Open seat')}</b><small>${i===g.turn?'On the clock':i===g.me?'You':g.solo?'Bot':g.teams[i]?'Ready':'Waiting'}</small></div></article>`
 }
 import {badgeFor} from './cities.js'
+import {isDemoHash} from './routes.js'
 function roster(i) {
   return `<section><h3>${i===g.me?'My roster':esc(g.teams[i])}<small>${g.lineups[i].length} / ${g.slots.length}</small></h3>${g.slots.map((slot,j)=>{
     const city=g.lineups[i][j]
@@ -141,7 +142,7 @@ async function draftClick(e){
   }
 }
 
-if (['','#matchups','#demo','#cities','#players','#data','#forecast','#map','#news','#team','#league','#standings','#activity','#scoring'].includes(location.hash)) {
+if (isDemoHash(location.hash)) {
   $('#rooms').innerHTML='<option value="matchups">Fisher Hall</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
   const {showDemo}=await import('./demo.js')
   leaveDemo=showDemo(main,{art,icon,colors})
