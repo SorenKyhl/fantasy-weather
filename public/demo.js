@@ -732,14 +732,15 @@ function cityCenter(art,previewWeek) {
   }
   function headings(){
     const by=sortable().includes(sort)?sort:'points'
-    return `<div class="prow headings"><small>#</small><small>City</small>${sortable().map(key=>action('sort',columns[key].label(),`data-sort="${key}" aria-pressed="${key===by}" aria-label="Sort by ${{points:'points',avg:'average points',proj:'projected points',diff:'points above projection'}[key]}"`)).join('')}<span></span></div>`
+    return `<div class="prow headings"><small>#</small><small>City</small>${sortable().map(key=>action('sort',columns[key].label(),`data-sort="${key}" aria-pressed="${key===by}" aria-label="Sort by ${{points:'points',avg:'average points',proj:'projected points',diff:'points above projection'}[key]}"`)).join('')}</div>`
   }
   function rows(){
     return ranked().map(s=>{
       const i=s.index
       if(tab!=='Leaders' && owner(i)>=0 || tab==='Waivers'&&!waiver(i)) return ''
       if(!(name(i)+' '+catalog[i].state).toLowerCase().includes(query.toLowerCase())) return ''
-      return `<div class="prow"><small>${s.rank}</small>${profileLink(i)}${sortable().map(key=>`<span class="col-${key}">${columns[key].cell(s)}</span>`).join('')}<div>${offer(i)}</div></div>`
+      // Add/Claim shares the city's cell, so rows without one give the name that room.
+      return `<div class="prow"><small>${s.rank}</small><div class="who">${profileLink(i)}${offer(i)}</div>${sortable().map(key=>`<span class="col-${key}">${columns[key].cell(s)}</span>`).join('')}</div>`
     }).join('')||'<p>No matching cities.</p>'
   }
   function filters(){
