@@ -564,3 +564,30 @@ main:has(.map-page) h1{margin:0;font-size:26px}
   .map-bar:not(:has(.key)) select{grid-column:1;width:100%}
   .map-bar:not(:has(.key))>div{grid-area:2/2}
 }
+
+/* Watchlist */
+.pool .prow{grid-template-columns:72px minmax(0,1fr) 65px 75px 85px}
+.watch-cell{display:flex;align-items:center;justify-content:space-between}
+.pool button.watch{flex:none;width:40px;min-height:40px;padding:0;background:none;color:var(--muted);font-size:21px;line-height:1}
+.pool .watch span{color:inherit}
+.pool button.watch[aria-pressed=true]{color:#f5d66b}
+.pool button.watch:hover{color:var(--mint)}
+.pool .watch-filter{white-space:nowrap}
+.pool .watch-filter[aria-pressed=true]{border-color:var(--mint);background:#183e43;color:var(--mint)}
+.pool :is(.watch,.watch-filter):focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.watch-empty{padding:8px 0 22px}
+.watch-empty h3{border:0;height:auto;padding-top:14px}
+.watch-empty p{margin-block:8px 16px}
+.watch-empty button{margin-left:22px}
+@media(max-width:1050px),(pointer:coarse){
+  .pool button.watch{width:44px;min-height:44px}
+}
+@media(max-width:570px){
+  /* Rank sits above its star so city names keep their width. */
+  .pool .prow{grid-template-columns:38px minmax(0,1fr) 50px 48px 54px;padding-left:3px}
+  .watch-cell{flex-direction:column;gap:0}
+  .pool .prow button.watch{width:44px;margin-inline:-3px;padding:0;font-size:21px}
+  .tools{flex-wrap:wrap}
+  .tools input{flex:1 0 100%}
+  .tools :is(select,.watch-filter){flex:1}
+}

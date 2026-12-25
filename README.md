@@ -20,6 +20,8 @@ Choose **Data** (or open `#data`) to browse the weekly archive behind the scores
 
 Choose **Scoring** to change how the league scores. The three metrics that fill lineups (rain, snow and temperature) come first, followed by optional rules (dry weeks, snow slots, snow eligibility) and the other metrics, which lineups don't use. Summit League settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Cities position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
 
+Select ☆ beside a city in **Cities** or on its profile to watch it. The **Watchlist** filter narrows any Cities tab to your stars and works with search, position and scoring period. Each league keeps its own list in this browser. Private draft rooms don't have watch controls yet.
+
 To draft your own team, choose **Create league** and **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
 
 1. Open the app on an address everyone can reach **before** creating the league. A localhost link only works on your own machine.

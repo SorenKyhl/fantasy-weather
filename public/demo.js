@@ -2,6 +2,7 @@ import {teamPage} from './team.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
+import {watchlist,watchButton,watchFilter,emptyWatchlist} from './watchlist.js'
 import {eligible,replay,explain,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
@@ -139,7 +140,9 @@ function preview(week,changes){
 const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#standings':'Standings','#scoring':'Scoring','#map':'Map','#data':'Data'}
 export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
-  const cities=cityCenter(art,()=>Math.max(current+1,week))
+  const win=main.ownerDocument?.defaultView
+  const watched=watchlist('demo',catalog.map(city=>city.name),()=>win.localStorage)
+  const cities=cityCenter(art,()=>Math.max(current+1,week),watched)
   const explorer=dataExplorer()
   const map=weatherMap({teams,colors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
   let table=standings(), error=marginError()
@@ -281,7 +284,6 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
       <p>${how}</p><footer>${future?'Projected':'Points'}<b>${format(future?p.projected:p.score)}</b></footer></div>`
   }
-  const win=main.ownerDocument?.defaultView
   function remember(push=false){
     if(!win) return
     const hash=Object.keys(routes).find(key=>routes[key]===page)
@@ -322,6 +324,16 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     if(data.action==='back' && win?.history.state?.city?.profile!=null) return win.history.back()
     if(data.close) return button.closest('dialog').close()
     if(page==='Team'&&data.swap!==undefined) return team.act(main,week,data,draw)
+    if(data.watch!==undefined){
+      // Unstarring can remove the row, so keep the keyboard on a neighboring star.
+      const stars=win?[...main.querySelectorAll('[data-watch]')]:[]
+      const at=stars.indexOf(button)
+      const near=(stars[at+1]??stars[at-1])?.dataset.watch
+      cities.watch(+data.watch)
+      draw()
+      if(win) focusView([data.watch,near].map(i=>`[data-watch="${i}"]`).find(s=>main.querySelector(s))??'[data-action="watching"]')
+      return
+    }
     if(data.math!==undefined){
       const popup=main.querySelector('dialog.math')
       popup.innerHTML=mathCard(...data.math.split(':').map(Number))
@@ -346,7 +358,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     const navigating=page!==previousPage || data.profile!==undefined || data.focus!==undefined
     remember(navigating && data.action!=='back')
     draw()
-    if(data.week && win){
+    if(['watching','watched','browse'].includes(data.action)) focusView('[data-action="watching"]')
+    else if(data.week && win){
       const selector=`.week [data-week="${data.week}"]:enabled`
       focusView(main.querySelector(selector)?selector:'.week select')
     } else if(!data.page && (navigating || data.action==='offer' || data.action==='close')) focusView()
@@ -401,8 +414,8 @@ export function cityStats(index,pos,period=0) {
     avg:points==null?null:Math.round(points/(period?1:played.length)),proj:weeks[(period||current)-1].projected}
 }
 
-function cityCenter(art,previewWeek) {
-  let pos=0, period=0, tab='Leaders', profile=null, back='Cities', query='', transaction=null
+function cityCenter(art,previewWeek,watched) {
+  let pos=0, period=0, tab='Leaders', profile=null, back='Cities', query='', watching=false, transaction=null
   let priority=3, message=''
   const claims=[], dropped=new Set()
   const owner=i=>futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
@@ -416,6 +429,7 @@ function cityCenter(art,previewWeek) {
     if(owner(i)>=0) return ''
     return pending(i)?action('queue','Pending'):action('offer',waiver(i)?'Claim':'+ Add',`data-id="${i}"`)
   }
+  const star=i=>watchButton(i,catalog[i],watched.names().has(name(i)))
   const positionsBar=()=>{
     const p=categories().find(p=>p.key===options()[pos])
     return `<div class="pills"><select aria-label="Position" name="position">${options().map((key,i)=>`<option value="${i}" ${pos===i?'selected':''}>${categories().find(c=>c.key===key).label}</option>`).join('')}</select><small>${p.describe}</small></div>`
@@ -424,12 +438,14 @@ function cityCenter(art,previewWeek) {
     return catalog.map((_,i)=>cityStats(i,pos,period)).sort((a,b)=>(b.points??-Infinity)-(a.points??-Infinity)||a.index-b.index)
   }
   function rows(){
+    const starred=watched.names()
     return ranked().map((s,j)=>{
       const i=s.index
       if(tab!=='Leaders' && owner(i)>=0 || tab==='Waivers'&&!waiver(i)) return ''
+      if(watching && !starred.has(name(i))) return ''
       if(!(name(i)+' '+catalog[i].state).toLowerCase().includes(query.toLowerCase())) return ''
-      return `<div class="prow"><small>${s.points==null?"—":j+1}</small>${profileLink(i)}<b>${format(s.points)}${s.shortAmounts.map(a=>`<small>${a}</small>`).join('')}</b><span>${format(s.proj)}${s.shortProj?`<small>${s.shortProj}</small>`:''}</span><div>${offer(i)}</div></div>`
-    }).join('')||'<p>No matching cities.</p>'
+      return `<div class="prow"><div class="watch-cell"><small>${s.points==null?"—":j+1}</small>${watchButton(i,catalog[i],starred.has(name(i)))}</div>${profileLink(i)}<b>${format(s.points)}${s.shortAmounts.map(a=>`<small>${a}</small>`).join('')}</b><span>${format(s.proj)}${s.shortProj?`<small>${s.shortProj}</small>`:''}</span><div>${offer(i)}</div></div>`
+    }).join('')||(watching?emptyWatchlist(starred.size):'<p>No matching cities.</p>')
   }
   function card(i){
     const stats=cityStats(i,pos)
@@ -439,7 +455,7 @@ function cityCenter(art,previewWeek) {
     const observed=(w,j)=>j>=current||w.value==null?'—':formatShort(w.winner??w.key,w.value,{signed:w.signed})+(w.key==='flex'?`<em>${categoryName[w.winner]}</em>`:'')
     const expected=w=>w.key==='flex'?'':w.projectedValue==null?'—':formatShort(w.key,w.projectedValue)
     return `${action('back','‹ '+back,'class="back"')}
-    <div class="bio">${art(catalog[i].art)}<div><h2>${name(i)}, ${catalog[i].state}</h2><small>${catalog[i].region} · ${status(i)}</small></div>${offer(i)}</div>
+    <div class="bio">${art(catalog[i].art)}<div><h2>${name(i)}, ${catalog[i].state}</h2><small>${catalog[i].region} · ${status(i)}</small></div>${star(i)}${offer(i)}</div>
     ${positionsBar()}
     <div class="metrics">${[['Rank',stats.points==null?'—':'#'+rank],['Season',format(stats.points)+'<small>'+stats.amount+'</small>'],['Avg',format(stats.avg)],['W'+current+' proj',format(stats.proj)+'<small>'+stats.projAmount+'</small>']].map(([label,n])=>`<div><small>${label}</small><b>${n}</b></div>`).join('')}</div>
     <h3>Weekly points <small>Actual · Red = loss · <span>Projected</span></small></h3>
@@ -470,7 +486,7 @@ function cityCenter(art,previewWeek) {
     return `<div class="subnav">${['Leaders','Available','Waivers'].map(t=>action('tab',t+(t==='Waivers'&&claims.length?' ('+claims.length+')':''),`data-tab="${t}" aria-pressed="${tab===t}"`)).join('')}</div>
     ${tab==='Waivers'?wire():''}
     <div class="tools"><input type="search" aria-label="Search cities" placeholder="Search cities" value="${query.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}">
-    <select aria-label="Scoring period">${['Season','Week 1','Week 2','Week 3','Week 4'].map((t,i)=>`<option value="${i}" ${i===period?'selected':''}>${t}</option>`).join('')}</select></div>
+    <select aria-label="Scoring period">${['Season','Week 1','Week 2','Week 3','Week 4'].map((t,i)=>`<option value="${i}" ${i===period?'selected':''}>${t}</option>`).join('')}</select>${watchFilter(watched.names().size,watching)}</div>
     ${positionsBar()}
     <div class="prow headings"><small>#</small><small>City</small><small>Pts</small><small>W${period||4} proj</small></div>
     <div id="pool">${rows()}</div>`
@@ -481,10 +497,10 @@ function cityCenter(art,previewWeek) {
     for(let i=claims.length-1;i>=0;i--) if(claims[i].drop===drop) claims.splice(i,1)
   }
   return {
-    html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload.</p>`,
-    view:()=>({profile,pos,back,tab,period,query}),
+    html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload. Your watchlist stays in this browser.</p>`,
+    view:()=>({profile,pos,back,tab,period,query,watching}),
     restore(view){
-      ({profile,pos,back,tab,period,query}=view)
+      ({profile,pos,back,tab,period,query,watching=false}=view)
       if(!options()[pos]) pos=0
       transaction=null
       message=''
@@ -493,6 +509,9 @@ function cityCenter(art,previewWeek) {
     browse(){profile=transaction=null;message=''},
     resetPosition(){pos=0},
     select(el){if(el.name==='position') pos=Number(el.value);else period=Number(el.value)},
+    watch(i){
+      message=watched.toggle(name(i))?'':'This browser can’t save your watchlist, so it lasts until reload.'
+    },
     filter(value,root){query=value;root.querySelector('#pool').innerHTML=rows()},
     act(data){
       const i=Number(data.id)
@@ -501,7 +520,10 @@ function cityCenter(art,previewWeek) {
         case 'back':profile=null;return back
         case 'position':pos=i;break
         case 'tab':tab=data.tab;query='';break
-        case 'queue':transaction=null;tab='Waivers';profile=null;query='';break
+        case 'watching':watching=!watching;break
+        case 'watched':tab='Leaders';query='';break
+        case 'browse':watching=false;tab='Leaders';query='';break
+        case 'queue':transaction=null;tab='Waivers';profile=null;query='';watching=false;break
         case 'offer':transaction=i;break
         case 'close':transaction=null;break
         case 'drop':
