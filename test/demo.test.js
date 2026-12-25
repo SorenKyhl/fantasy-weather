@@ -32,7 +32,8 @@ test('city logs agree with matchup points and projections at each position',asyn
   for(let id=0;id<8;id++) {
     for(const p of lineup(id,4)){
       const log=cityStats(p.index,p.pos)
-      assert.equal(log.proj,p.projected)
+      assert.equal(log.proj,log.weeks[4].projected)
+      assert.equal(cityStats(p.index,p.pos,4).proj,p.projected)
       assert.equal(cityStats(p.index,p.pos,4).points,p.score)
       assert.equal(log.points,log.weeks.slice(0,4).reduce((sum,w)=>sum+w.score,0))
     }

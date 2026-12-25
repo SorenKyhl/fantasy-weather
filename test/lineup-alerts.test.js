@@ -64,6 +64,15 @@ test('starters who are ineligible or unprojected come first, with a valid fix or
   assert.equal(alerts(['A','B','C'],{A:{rain:0,snow:700},B:{rain:600,snow:0},C:{rain:0,snow:0}},{banned:{A:'rain'}})[0].swap.city,'B')
 })
 
+test('filling a missing projection is never suggested when it lowers the total',()=>{
+  // B has no projection at Snow. Moving A there fills the gap but loses A's 5 points at Rain.
+  const points={A:{rain:500,snow:0},B:{rain:0},C:{}}
+  assert.equal(alerts(['A','B','C'],points)[0].swap,null)
+  // Breaking even this week is not enough if later weeks lose points.
+  assert.equal(alerts(['A','B','C'],{...points,A:{rain:[500,500],snow:[500,0]}})[0].swap,null)
+  assert.equal(alerts(['A','B','C'],{...points,A:{rain:500,snow:500}})[0].swap.city,'A')
+})
+
 test('starters trade places only when the bench offers nothing better',()=>{
   const points={A:{rain:100,snow:700},B:{rain:600,snow:100},C:{rain:50,snow:50}}
   const [trade]=alerts(['A','B','C'],points)
