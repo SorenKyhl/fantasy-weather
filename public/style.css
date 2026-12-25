@@ -655,6 +655,48 @@ button.table-row:hover{background:#203449}
   .map-bar:not(:has(.key))>div{grid-area:2/2}
 }
 
+/* Team identity */
+.team-summary>div:first-of-type,.club>div,.city-link>div,.map-detail h3,.activity .event>button>span:not(:last-child),.activity .event>div,.move-by span{min-width:0}
+.team-summary>div:first-of-type,.club,.game,.activity .event,.team-opponent,.city-link,.bio,.pool p,.map-detail h3,.data-tip{overflow-wrap:anywhere}
+.game{text-align:left}
+.game b{flex:none;white-space:nowrap}
+.map-teams span{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-page details td:nth-child(2){white-space:normal;overflow-wrap:anywhere;min-width:16ch}
+.team-actions{display:flex;gap:8px;flex:none;margin-left:auto}
+.team-summary .team-actions button{margin:0}
+.pool .identity-status{margin:0;padding:10px 20px;font-size:13px}
+.pool .identity-status:empty{padding:0}
+.team-page .identity-dialog{padding:0;color:inherit;overflow:auto;max-height:85dvh}
+.identity-dialog form{padding:0 20px}
+.team-page .identity-dialog h3{height:auto;padding:18px 0 12px;border:0;outline:none}
+.identity-preview{display:flex;align-items:center;gap:12px;padding:14px;border-radius:12px;background:#111d31;overflow-wrap:anywhere}
+.identity-preview div{min-width:0}
+.identity-preview small{display:block;margin-bottom:2px}
+.identity-dialog fieldset{border:0;padding:0;margin:0 0 16px;min-width:0}
+.identity-dialog legend{padding:0;margin-bottom:8px}
+.identity-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.identity-choices label{position:relative;margin:0;padding:10px 2px 8px;gap:5px;justify-items:center;font-size:12px;border:2px solid var(--line);border-radius:10px}
+.identity-choices label:has(:checked){border-color:var(--mint);background:#183e43}
+.identity-choices label:has(:checked)::after{content:'✓';content:'✓' / '';position:absolute;top:2px;right:6px;color:var(--mint);font-weight:800}
+.identity-choices label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+.identity-choices input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.identity-choices i{width:23px;height:23px;border-radius:50%;background:var(--c);forced-color-adjust:none}
+.identity-dialog .identity-error{margin:-8px 0 14px;color:#ff9dab}
+.identity-dialog [aria-invalid=true]{border-color:#ff9dab}
+.identity-dialog .identity-hint{margin:10px 0 0;font-size:13px}
+.identity-dialog footer{position:sticky;bottom:0;display:flex;gap:10px;margin:16px -20px 0;padding:12px 20px;background:var(--card);border-top:1px solid var(--line)}
+.identity-dialog footer button{flex:1;min-height:44px}
+/* Keep empty live regions in the page so screen readers announce what lands in them. */
+.identity-dialog form p:empty{margin:0}
+@media(min-width:681px){.duo .club{max-width:calc(50% - 48px)}}
+@media(max-width:570px){
+  .team-summary{flex-wrap:wrap}
+  .team-summary>div:first-of-type{flex:1}
+  .team-actions{flex:1 0 100%}
+  .team-actions button{flex:1}
+  .pool .identity-status:not(:empty){padding:10px}
+}
+
 /* League activity */
 .activity-tools,.activity .event,.activity .event>button{display:flex;align-items:center;gap:12px}
 .activity-tools{justify-content:space-between;padding-right:20px;border-bottom:1px solid var(--line)}

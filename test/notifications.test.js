@@ -78,15 +78,21 @@ test('league events are consumed once, for this manager only, as escaped text',(
 })
 
 test('moves posted to the activity feed reach the bell; private claims do not',()=>{
-  const win=browser(), list=center(win,{routes:{'#activity':'Activity'}}), before=globalThis.window
+  let log
+  const win=browser(), before=globalThis.window
+  const list=center(win,{routes:{'#activity':'Activity'},textFor:id=>log.events().find(e=>e.id===id)?.text})
   globalThis.window=win
   try{
-    const log=transactionLog({teams:['Me','B'],cityName:i=>'City '+i})
+    const teams=['Me','B']
+    log=transactionLog({teams,cityName:i=>'City '+i})
     log.post('add',{add:1,drop:2,week:5})
     log.post('claim-lost',{add:3,drop:2,week:5,reason:'Taken'})
     log.post('add',{add:4,drop:5,week:5,teamId:1})
     assert.equal(list.items().length,6)
     assert.equal(list.items()[0].text,'Me added City 1')
+    teams[0]='<Storm>'
+    assert.match(list.html(),/&lt;Storm/)
+    assert.equal(list.items()[0].text,'<Storm> added City 1')
     assert.match(list.html(),/Free agent · Week 5/)
     assert.deepEqual(list.act({notice:'open',id:log.events()[2].id}),{page:'Activity',week:5})
   }finally{

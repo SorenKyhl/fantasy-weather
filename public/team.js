@@ -1,8 +1,9 @@
+import {esc} from './identity.js'
 import {current,dates,inProgress,eligible} from './scoring/replay.js'
 
 const editable=week=>Number.isInteger(week)&&week>current&&week<=dates.length
 
-export function teamPage({recordMove,preview,teams,roster,lineup,total,games,labels,format,art,badge,record}){
+export function teamPage({recordMove,preview,teams,roster,lineup,total,games,labels,format,art,identity,record}){
   function blocked(players,a,b){
     for(const [from,to] of [[a,b],[b,a]]){
       if(to===players.length-1) continue
@@ -31,16 +32,17 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
     }
     return `<section class="pool team-page">
       <div class="team-summary">
-        ${badge(0)}<div><b>${teams[0]}</b><small>Rank ${rank} of ${teams.length} · ${record(0)}</small></div>
-        <button class="secondary" data-action="queue">Waivers</button>
+        ${identity.badge(0)}<div><b>${esc(teams[0])}</b><small>Rank ${rank} of ${teams.length} · ${record(0)}</small></div>
+        <div class="team-actions">${identity.editButton}<button class="secondary" data-action="queue">Waivers</button></div>
       </div>
-      <button class="team-opponent" data-focus="0">vs ${teams[opponent]} (${record(opponent)}) <span>${score(opponent)}Proj ${format(total(opponent,week,'projected'))} ›</span></button>
+      <p class="identity-status" role="status"></p>
+      <button class="team-opponent" data-focus="0">vs ${esc(teams[opponent])} (${record(opponent)}) <span>${score(opponent)}Proj ${format(total(opponent,week,'projected'))} ›</span></button>
       <div class="team-lock" role="status">${open?`Swaps apply to Weeks ${current+1}–${dates.length} until reload.`:
         `${state} · Lineup locked <button data-week="${current+1-week}">Edit Week ${current+1}</button>`}</div>
       <h3>Starters <span>${score(0)}Proj ${format(total(0,week,'projected'))}</span></h3>
       ${players.slice(0,-1).map(row).join('')}
       <h3>Bench <small>Flex · Excluded from total</small></h3>${row(players.at(-1),players.length-1)}
-      <dialog aria-labelledby="swap-title" class="team-dialog"></dialog>
+      <dialog aria-labelledby="swap-title" class="team-dialog"></dialog>${identity.dialog}
     </section>`
   }
 
@@ -67,7 +69,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
     dialog.close()
     roster[a]=players[b].index
     roster[b]=players[a].index
-    recordMove?.('swap',`${teams[0]} moved ${name(b)} to ${positions[a]} and ${name(a)} to ${positions[b]}`)
+    recordMove?.('swap',`moved ${name(b)} to ${positions[a]} and ${name(a)} to ${positions[b]}`)
     draw()
     main.querySelector(`[data-swap="${a}"]`).focus()
     main.querySelector('.team-lock').textContent=`${name(b)} → ${positions[a]} · ${name(a)} → ${positions[b]} · Weeks ${current+1}–${dates.length} until reload.`

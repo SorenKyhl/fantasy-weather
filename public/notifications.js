@@ -1,3 +1,5 @@
+import {esc} from './identity.js'
+
 // Notifications for one manager. Items come from the demo league's own results and
 // lineups, plus any 'fw:league-event' the page announces while it is open.
 //
@@ -5,7 +7,6 @@
 // IDs are stable, e.g. result:<week>:<teamId>, so read state survives reloads.
 const kinds={result:'Result',matchup:'Live',lineup:'Lineup',eligibility:'Action needed',
   add:'Free agent',waiver:'Waiver claim',swap:'Lineup change'}
-const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 
 // What the league itself can tell this manager, newest week first.
 export function managerEvents({me,teams,games,total,lineup,labels,eligible,format,current,settled,inProgress,weeks}){
@@ -30,8 +31,9 @@ export function managerEvents({me,teams,games,total,lineup,labels,eligible,forma
   return events
 }
 
+// `textFor` gives a received event's current wording, so renaming a team updates it.
 // `season` separates read state between replays: week 3 of another season is a different result.
-export function notificationCenter({main,win,me,weeks,season,routes,events}){
+export function notificationCenter({main,win,me,weeks,season,routes,events,textFor=()=>null}){
   const key='fantasy-weather:summit:notifications:v1:'+season+':'+me
   const received=new Map()
   function saved(){
@@ -48,7 +50,7 @@ export function notificationCenter({main,win,me,weeks,season,routes,events}){
   }
   function items(){
     const own=events(), known=new Set(own.map(e=>e.id))
-    return [...[...received.values()].reverse().filter(e=>!known.has(e.id)),...own]
+    return [...[...received.values()].reverse().filter(e=>!known.has(e.id)).map(e=>({...e,text:textFor(e.id)??e.text})),...own]
   }
   const unread=(list=items())=>list.filter(e=>!read.has(e.id))
   const label=count=>'Notifications, '+(count?count+' unread':'none unread')

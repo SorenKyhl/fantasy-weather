@@ -1,3 +1,5 @@
+import {esc} from './identity.js'
+
 // League activity: results and highlights derived from scored weeks, plus the
 // transactions managers make in this session.
 //
@@ -5,6 +7,7 @@
 //   {id,type,week,teamId,text,href}. Ids are stable, e.g. result:<week>:<teamId>.
 //   New public transactions fire a window CustomEvent 'fw:league-event' with that detail.
 //   Pending and unsuccessful claims are private, so they are never broadcast.
+//   Text is plain and carries team names as typed. Escape it wherever it enters HTML.
 export const LEAGUE_EVENT='fw:league-event'
 const HREF='#activity'
 
@@ -48,10 +51,13 @@ export function transactionLog({teams,cityName}){
     events:()=>[...events],
     post(type,{add,drop,week,teamId=0,reason,swap}){
       const at=Date.now()
-      const lost=type==='claim-lost', team=teams[teamId]
+      const lost=type==='claim-lost'
       const event={id:`${type}:${week}:${teamId}:${swap?'lineup':add+'-'+drop}:${at}`,type,week,teamId,href:HREF,
-        text:swap || (lost?`Claim for ${cityName(add)} was unsuccessful`:
-          type==='waiver'?`${team} claimed ${cityName(add)} off waivers`:`${team} added ${cityName(add)}`),
+        // Read on demand, so renaming a team also renames its earlier moves.
+        get text(){
+          return lost?`Claim for ${cityName(add)} was unsuccessful`:
+            `${teams[teamId]} ${swap || (type==='waiver'?`claimed ${cityName(add)} off waivers`:`added ${cityName(add)}`)}`
+        },
         context:swap?'Lineup change':lost?reason:`Dropped ${cityName(drop)}`,
         teams:[teamId],badge:teamId,city:add,drop,at,private:lost}
       events.unshift(event)
@@ -90,13 +96,13 @@ export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPo
       const city=e.type==='top-city'
       const target=city?`data-profile="${e.city}" data-pos="${e.pos}"`:`data-focus="${e.teamId}" data-at="${e.week}"`
       return `<li class="event"><button ${target} data-event="${e.id}">${badge(e.badge)}
-        <span><b>${e.text}</b><small>${e.context}</small></span>
+        <span><b>${esc(e.text)}</b><small>${e.context}</small></span>
         <span>${city?'City':'Matchup'} ›</span></button></li>`
     }
     const links=(e.city==null?'':profile(e.city,cityPos()))+
       (e.private?'':`<button class="secondary" data-page="Team" data-at="${e.week}" aria-label="View Week ${e.week} lineup">Lineup</button>`)
     const meta=`${stamp(e.at)} · ${e.private?'For':'Starts'} Week ${e.week} ${e.private?only:''}`
-    return row(e.badge,e.text,e.context,meta,links)
+    return row(e.badge,esc(e.text),e.context,meta,links)
   }
   const section=(title,aside,rows)=>rows.length?`<h3>${title} <small>${aside}</small></h3><ul class="events">${rows.join('')}</ul>`:''
   function html(){
@@ -110,11 +116,11 @@ export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPo
       section('Transactions','Resets on reload',recent.map(eventRow))+waiting+
       weeks.map(week=>section('Week '+week+' · Final',span(week),scored.filter(e=>e.week===week).map(eventRow))).join('')
     const empty=pending.length+recent.length+scored.length?'':`<div class="event-empty" role="status"><b>${filter==='Moves'?'No transactions yet':'No activity to show'}</b>
-      <p>${filter==='Moves'?team>0?`${teams[team]} hasn’t made any moves.`:'Adds and waiver results will appear here.':'Try another filter or team.'}</p>
+      <p>${filter==='Moves'?team>0?`${esc(teams[team])} hasn’t made any moves.`:'Adds and waiver results will appear here.':'Try another filter or team.'}</p>
       ${filter==='Moves'&&team<=0?'<button data-page="Cities">Browse cities</button>':'<button class="secondary" data-feed="reset">Clear filters</button>'}</div>`
     return `<section class="pool activity">
       <div class="activity-tools"><div class="subnav" role="group" aria-label="Activity type">${Object.keys(filters).map(name=>`<button data-feed="${name}" aria-pressed="${filter===name}">${name}</button>`).join('')}</div>
-      <select name="activity-team" aria-label="Team"><option value="-1">All teams</option>${teams.map((name,id)=>`<option value="${id}" ${id===team?'selected':''}>${name}</option>`).join('')}</select></div>
+      <select name="activity-team" aria-label="Team"><option value="-1">All teams</option>${teams.map((name,id)=>`<option value="${id}" ${id===team?'selected':''}>${esc(name)}</option>`).join('')}</select></div>
       ${feed}${empty}</section>`
   }
   // The League page's Activity section: the newest public moves, or the latest
@@ -125,8 +131,8 @@ export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPo
     const latest=highlights.filter(e=>e.week===highlights[0].week)
     const side=(sign,label,city)=>`<button class="move-city ${label.toLowerCase()}" data-profile="${city}" data-pos="${cityPos()}">
       ${cityArt(city)}<span><small>${sign} ${label}</small>${cityName(city)}</span></button>`
-    const move=e=>`<li class="move"><div class="move-by">${badge(e.badge)}<span><b>${teams[e.teamId]}</b><small>${moveNames[e.type]}</small></span>${stamp(e.at)}</div>
-      ${e.type==='swap'?`<p>${e.text}</p>`:`<div class="move-cities">${side('+','Added',e.city)}${side('−','Dropped',e.drop)}</div>`}</li>`
+    const move=e=>`<li class="move"><div class="move-by">${badge(e.badge)}<span><b>${esc(teams[e.teamId])}</b><small>${moveNames[e.type]}</small></span>${stamp(e.at)}</div>
+      ${e.type==='swap'?`<p>${esc(e.text)}</p>`:`<div class="move-cities">${side('+','Added',e.city)}${side('−','Dropped',e.drop)}</div>`}</li>`
     return `<section class="league-section" aria-labelledby="league-activity"><header><h2 id="league-activity">Activity</h2><button class="view-all" data-page="Activity" aria-label="View all activity">View all ›</button></header>
       <div class="activity recent-activity">${recent.length?`<ul class="events">${recent.map(move).join('')}</ul>`:
         `<p>No roster moves yet.${latest.length?` Week ${latest[0].week} highlights:`:''}</p>${latest.length?`<ul class="events">${latest.map(eventRow).join('')}</ul>`:''}`}</div>
