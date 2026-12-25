@@ -109,15 +109,26 @@ article{padding:11px}
 .notice-dialog li span b{color:var(--mint)}
 .notices button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
 main:has(.map-page) .notices{margin-block:-6px}
-.week{gap:6px;max-width:100%}
-.week button,.week select{height:44px;background:var(--card);border-color:#364861}
-.week button{color:white;font-size:23px;padding:0;flex:0 0 44px}
-.week select{font-weight:650;flex:auto;padding-inline:10px}
+.week{max-width:100%}
+.week button{display:grid;place-items:center;flex:0 0 44px;height:44px;padding:0;background:none;color:var(--muted);transition:color .15s}
+.week button:hover:not(:disabled){color:var(--mint)}
+.week button:disabled{opacity:.25}
+.week button:focus-visible,.week-now:has(select:focus-visible){outline:2px solid var(--mint);outline-offset:-2px}
+.week-now{position:relative;display:grid;align-content:center;gap:7px;flex:1 1 164px;min-width:0;height:44px;border-radius:10px}
+.week-now select{position:absolute;inset:0;width:100%;max-width:none;height:100%;padding:0;opacity:0}
+.week-label{display:flex;align-items:baseline;justify-content:center;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.week-label b{font-size:17px;letter-spacing:-.4px;transition:color .15s}
+.week-now:hover b{color:var(--mint)}
+.week-label span{color:var(--muted);font-size:13px;font-weight:550}
+.week-label .live::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--mint);vertical-align:2px}
+.week-rail{display:flex;justify-content:center;gap:4px}
+.week-rail i{flex:0 1 14px;height:3px;border-radius:3px;background:#28374e}
+.week-rail .played{background:#4d6283}
+.week-rail .on{flex-basis:28px;background:var(--mint)}
 @media(max-width:520px){
   .league-title{margin-top:12px}
   .league-title h1{font-size:23px}
   .league-title .week{width:100%}
-  .league-title .week select{max-width:none}
   .league-context{font-size:12px}
 }
 .league-grid{container-type:inline-size;font-variant-numeric:tabular-nums;margin-bottom:14px}
@@ -443,7 +454,6 @@ main:has(.map-page) h1{margin:0;font-size:26px}
   main:has(.map-page)>:is(.title,.demo-note){margin-inline:3.5%}
   main:has(.map-page) .title{margin-block:10px 4px}
   main:has(.map-page) .week{flex:1 0 100%}
-  main:has(.map-page) .week select{flex:1;max-width:none}
   .map-teams{scrollbar-width:none;padding-inline:3.5%}
   .map-teams button{padding:10px}
   .map-page .data-card{border-width:1px 0;border-radius:0}
@@ -580,7 +590,6 @@ strong+#settings{margin-left:auto}
 .league-section{background:none;border:0;border-radius:0;overflow:visible;margin:0}
 .league-section header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:none;border:0;margin-bottom:12px}
 .league-page .week{margin:0;flex:0 1 auto;min-width:0}
-.league-page .week select{width:144px;min-width:0;flex:0 1 auto;padding-inline:12px 4px}
 .league-section h2{margin:0;font-size:20px;letter-spacing:-.4px}
 .league-section small{color:var(--muted);font-size:12px;letter-spacing:0;font-weight:600}
 .league-page button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
@@ -671,8 +680,8 @@ button.table-row:hover{background:#203449}
 }
 
 @media(max-width:360px){
-  .week{gap:3px}
-  .week select{padding-inline:2px}
+  .league-page .week-label span{display:none}
+  .league-page .week-now{flex-basis:96px}
   body:has(.map-page) #rooms{padding-inline:2px}
   body:has(.map-page) #create{padding-inline:4px}
 }

@@ -235,10 +235,24 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     const group=e.target.closest('.nav-group')
     if(group && e.relatedTarget && !group.contains(e.relatedTarget)) closeGroup()
   }
-  const weekPicker=short=>`<div class="week" role="group" aria-label="Week navigation">
-    <button aria-label="Previous week" data-week="-1" ${week===1?'disabled':''}>‹</button>
-    <select aria-label="Week">${dates.map((date,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1}${short?'':' · '+date.slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
-    <button aria-label="Next week" data-week="1" ${week===dates.length?'disabled':''}>›</button></div>`
+  const weekSpan=w=>{
+    const start=new Date(dates[w-1]), end=new Date(+start+6*86400000)
+    const day=(date,month)=>date.toLocaleDateString('en-US',{...(month && {month:'short'}),day:'numeric',timeZone:'UTC'})
+    return day(start,true)+'–'+day(end,start.getUTCMonth()!==end.getUTCMonth())
+  }
+  // The visible label sits under a transparent native select, so a tap still opens the system menu.
+  function weekPicker(){
+    const isLive=w=>inProgress&&w===current
+    const step=(by,label,path,off)=>`<button aria-label="${label}" data-week="${by}" ${off?'disabled':''}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></button>`
+    return `<div class="week" role="group" aria-label="Week navigation">
+    ${step(-1,'Previous week','M15 5l-7 7 7 7',week===1)}
+    <div class="week-now">
+      <select aria-label="Week">${dates.map((_,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${weekSpan(i+1)}${isLive(i+1)?' · Live':''}</option>`).join('')}</select>
+      <div class="week-label" aria-hidden="true"><b>Week ${week}</b><span class="${isLive(week)?'live':''}">${weekSpan(week)}</span></div>
+      <div class="week-rail" aria-hidden="true">${dates.map((_,i)=>`<i class="${[i+1<=current?'played':'',week===i+1?'on':''].join(' ').trim()}"></i>`).join('')}</div>
+    </div>
+    ${step(1,'Next week','M9 5l7 7-7 7',week===dates.length)}</div>`
+  }
   function title(){
     const weekly=['Matchups','Team','Map'].includes(page)
     const context=page==='Forecast'?'Next seven days':`League week ${current} · ${inProgress?'Live':'Final'}`
@@ -303,7 +317,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
       return
     }
     if(page==='League'){
-      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true),activity:activity.summary()})
+      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(),activity:activity.summary()})
       return
     }
     if(page==='Activity'){
