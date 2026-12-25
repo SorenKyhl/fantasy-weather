@@ -91,6 +91,18 @@ test('team changes compare like with like and never count a missing report as a 
   assert.doesNotMatch(html,/<Me>/)
 })
 
+test('the matchup lead is compared only when every starter has both numbers',()=>{
+  const row=(name,projected,score)=>starterChange(player({city:{name},projected,score}),{phase:'final'})
+  const panel=(sides,phase='final')=>projectionPanel({names:['Me','You'],sides,phase,start:'Jan 3',format:n=>(n/100).toFixed(2)})
+  assert.match(panel([[row('Erie',300,500)],[row('Reno',400,400)]]),/Original lead: <b>You by 1\.00<\/b> → Final: <b>Me by 1\.00<\/b>/)
+  assert.match(panel([[row('Erie',300,400)],[row('Reno',300,400)]]),/<b>Tied<\/b> → Final: <b>Tied</)
+  const partial=panel([[row('Erie',300,500)],[row('Reno',400,null)]])
+  assert.match(partial,/Matchup lead not compared: 1 starter is missing a number/)
+  assert.doesNotMatch(partial,/Original lead/)
+  const upcoming=starterChange(player(),{phase:'upcoming'})
+  assert.match(panel([[upcoming],[{...upcoming,original:100}]],'upcoming'),/Original lead: <b>Me by 2\.00</)
+})
+
 test('matchups show final changes and hold upcoming projections still',()=>{
   const rows=projectionChanges(0,4), team=teamChange(rows)
   assert.equal(rows.length,7)

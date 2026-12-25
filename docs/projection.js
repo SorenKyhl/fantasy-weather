@@ -56,6 +56,15 @@ export function projectionPanel({names,sides,phase,start,format,open=false}){
   const teams=sides.map(teamChange)
   const heading=team=>phase==='upcoming'?'<span>No changes yet</span>':
     team.delta==null?'<span>Nothing to compare</span>':change(team.delta)+path(team.original,team.now)
+  // Who leads and by how much. Any starter left out would skew it, so it needs all of them.
+  function lead(field){
+    const [a,b]=sides.map(rows=>rows.reduce((n,r)=>n+r[field],0))
+    return a===b?'Tied':`${esc(names[a>b?0:1])} by ${format(Math.abs(a-b))}`
+  }
+  const left=sides.flat().filter(r=>phase==='upcoming'?r.original==null:r.delta==null).length
+  const edge=!sides.every(rows=>rows.length)?'':left?`Matchup lead not compared: ${left} starter${left===1?' is':'s are'} missing a ${phase==='upcoming'?'projection':'number'}`:
+    phase==='upcoming'?`Original lead: <b>${lead('original')}</b>`:
+    `Original lead: <b>${lead('original')}</b> → ${label}: <b>${lead('now')}</b>`
   const cities=rows=>rows.map(r=>r.city).join(', ')
   function column(team,i){
     const moved=team.compared.filter(r=>direction(r.delta)!=='flat').sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))
@@ -75,6 +84,7 @@ export function projectionPanel({names,sides,phase,start,format,open=false}){
     final:basis+'Final points come from reported weather.'
   }[phase]
   return `<details class="changes" ${open?'open':''}><summary><strong>Projection changes</strong>
-      <span class="change-teams">${teams.map((team,i)=>`<span><span class="sr">${esc(names[i])}: </span>${heading(team)}</span>`).join('')}</span></summary>
+      <span class="change-teams">${teams.map((team,i)=>`<span><span class="sr">${esc(names[i])}: </span>${heading(team)}</span>`).join('')}</span>
+      ${edge?`<span class="change-edge">${edge}</span>`:''}</summary>
     <p>${intro}</p>${phase==='upcoming'?'':`<div class="change-columns">${teams.map(column).join('')}</div>`}</details>`
 }

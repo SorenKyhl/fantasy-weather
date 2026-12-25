@@ -178,6 +178,7 @@ export function createScorer(history, overrides = {}) {
     return {ok: true}
   }
 
+  // Pass `observed` to score a hypothetical week with that value.
   function score(idOrCity, key, date, {method, observed} = {}) {
     if(key==='flex'){
       // A tie counts once. Keep the first category in rain, snow, temperature order.
