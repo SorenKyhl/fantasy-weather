@@ -18,6 +18,8 @@ export const current=4
 export const dates=Array.from({length:7},(_,i)=>new Date(Date.parse(anchor)+(i-current+1)*7*86400000).toISOString().slice(0,10))
 // True when week 4 is still being played (the real current week), so it isn't final yet.
 export const inProgress=anchor===liveWeek && !!history.today && history.today<new Date(Date.parse(anchor)+6*86400000).toISOString().slice(0,10)
+// True when week 4 is a past week chosen for replay, not the newest one with reports.
+export const replaying=anchor<liveWeek
 export const asOf=history.today??null
 const short=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 export const note=(inProgress
@@ -58,7 +60,7 @@ export function replay(city,key,week){
   const projected=prior.length?Math.round(avg(prior.map(r=>r.points))*100)/100:null
   // Projection in weather units too, e.g. "0.62 in rain" (flex uses each year's winning category)
   const projectedValue=key==='flex'?null:avg(prior.map(r=>r.value))
-  const row={...result,projected,projectedValue,observation:formatObservation(result),
+  const row={...result,projected,projectedValue,prior,observation:formatObservation(result),
     projectedObservation:projectedValue==null?null:formatAmount(key,projectedValue)}
   cache.set(id,row)
   return row
