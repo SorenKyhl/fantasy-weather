@@ -18,6 +18,8 @@ Choose **League** (or open `#league`) for the week's matchups with scores and wi
 
 Choose **Team**, then **Edit team**, to change your team's name, avatar and color. The preview updates as you choose, and nothing changes until you save. The look appears throughout Summit League and stays in this browser. Draft rooms keep the team name you joined with.
 
+On **Team**, choose an upcoming week to check for ineligible starters and missing projections. **Review swap** shows a proposed change before you confirm. Upgrades use each city’s projection in its new position and must improve both the selected week and the total across all unlocked weeks. Swaps apply to all unlocked weeks until reload.
+
 The bell beside the page title lists your results, live matchup and lineup reminders, with the number unread. Select one to open the matchup or lineup behind it. What you have read is saved in this browser for each replayed season.
 
 Choose **Map** (or open `#map`) to see every city on a US map, marked by team. Overlay points, rain, snow, temperature deviation from normal or temperature, and switch between projected, actual and the difference. Highlight one or more teams, pinch and drag to look closer, or select a city for its full week. State outlines and city positions come from [scripts/build_map.mjs](scripts/build_map.mjs).
