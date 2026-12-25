@@ -16,7 +16,7 @@ test('live stories stop at the newest report and say when a week is unfinished',
     assert.ok(s.to<=history.today)
     assert.match(s.source,/preliminary · \d of 7 days/)
     if(!s.complete){
-      if(s.kind==='temperature') assert.doesNotMatch(s.comparison.join(' '),/baseline weeks/)
+      if(s.kind==='temperature') assert.doesNotMatch(s.body.join(' '),/past weeks/)
     }
   }
   const main={}

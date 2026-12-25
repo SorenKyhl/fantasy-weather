@@ -24,17 +24,17 @@ test('news stories match recorded weather and never use unplayed weeks',()=>{
     assert.ok(s.replay&&s.complete)
     assert.ok(s.atLeast/s.baselineWeeks<=.1)
     const actual=weather(s.city.name,field[s.kind],s.week).actual
-    if(s.kind==='temperature') assert.ok(s.comparison[0].includes(actual.toFixed(1)))
+    if(s.kind==='temperature') assert.ok(s.body[0].includes(actual.toFixed(1)))
     else assert.equal(s.value,actual)
     assert.equal(s.points,replay(s.city.name,s.key,s.week).points)
   }
   assert.equal(new Set(stories.map(s=>s.week+s.city.name)).size,stories.length)
-  const boston=stories.find(s=>s.city.name==='Boston'&&s.week===4)
-  assert.equal(boston.headline,'Boston: 24.3 in snow')
+  const boston=cityStories(catalog.filter(c=>c.name==='Boston')).find(s=>s.week===4)
+  assert.equal(boston.headline,'Boston had 24.3 inches of snow')
 })
 
 test('unusual snow replaces precipitation from the same storm',()=>{
-  const boston=cityStories(catalog).filter(s=>s.city.name==='Boston'&&s.week===4)
+  const boston=cityStories(catalog.filter(c=>c.name==='Boston')).filter(s=>s.week===4)
   assert.deepEqual(boston.map(s=>s.kind),['snow'])
   // Melted snow is part of the precipitation total, so the two are never both reported.
   assert.ok(weather('Boston','rain',4).actual>.5)
@@ -85,7 +85,7 @@ test('News sits under Weather, labels replays and links to city profiles and bac
     assert.ok(section.split('<article')[0].includes('news-meta')?labels.length===1:labels.length===cards.length)
     for(const card of cards) assert.match(card,/data-profile="\d+" data-pos="\d+"/)
   }
-  assert.match(main.innerHTML,/past-year averages, not forecasts/)
+  assert.match(main.innerHTML,/Past-year averages, not forecasts/)
   const [,index,pos]=main.innerHTML.match(/<h3><button data-profile="(\d+)" data-pos="(\d+)"/)
   const name=catalog[index].name
   click({profile:index,pos})

@@ -24,7 +24,7 @@ Choose **Map** (or open `#map`) to see every city on a US map, marked by team. O
 
 Choose **Data** (or open `#data`) to browse the weekly archive behind the scores: distributions, week-of-year patterns, city comparisons and individual weeks since July 2006. View any metric in weather units or as points under any scoring method. Browsing never changes league settings.
 
-Choose **News** (or open `#news`) for dated city stories computed from the same observations: unusual weeks on record, compared with each city's own baseline, and bench or unrostered cities that project above one of your starters. Each story is labeled observed or projected, and replayed weeks are labeled as replays. Projections average prior years. The page has no weather forecasts.
+Choose **News** (or open `#news`) for short written stories computed from the same observations: unusual weeks on record, compared with each city's own baseline, and bench or unrostered cities that project above one of your starters. Stories are labeled observed or projected, and replayed weeks are labeled as replays. Projections average prior years. The page has no weather forecasts.
 
 The **League** page ends with the latest roster moves. Choose **View all** there (or open `#activity`) for final matchup results, weekly highlights and roster moves. Filter by type or team, then open the matchup, lineup or city behind an event. Pending and unsuccessful waiver claims are marked as visible only to you. Results follow the current scoring settings, and moves reset on reload.
 

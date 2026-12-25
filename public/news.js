@@ -17,12 +17,11 @@ const KINDS={
   temperature:{least:5,daily:d=>d.high==null||d.low==null?null:(d.high+d.low)/2}
 }
 const RARE=.1 // at most this share of baseline weeks were as big
-const PER_WEEK=4, PER_POSITION=2
+const PER_WEEK=3, PER_POSITION=1
 
 const addDays=(date,n)=>new Date(Date.parse(date)+n*DAY).toISOString().slice(0,10)
 const day=(date,year=true)=>new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',...(year&&{year:'numeric'}),timeZone:'UTC'})
 const span=(from,to)=>from===to?day(from):day(from,from.slice(0,4)!==to.slice(0,4))+' – '+day(to)
-const inches=n=>n.toFixed(2)+' in'
 const list=items=>items.length<2?items.join(''):items.slice(0,-1).join(', ')+' and '+items.at(-1)
 
 // The league position that scores this kind of weather for a city.
@@ -54,23 +53,23 @@ function observed(index,city,kind,week){
   const complete=r.status!=='live' || days.length===7&&!early.length
   const temperature=kind==='temperature'
   const direction=r.signed<0?'below':'above'
-  const amount=temperature?`${Math.abs(r.signed).toFixed(1)}°F`:kind==='snow'?`${r.observed.toFixed(1)} in`:inches(r.observed)
-  // The label beside every story says whether the week is finished.
-  const headline=`${city.name}: ${temperature?`${amount} ${direction} normal`:`${amount} ${KINDS[kind].noun}`}`
-  const comparison=[]
-  const count=r.atLeast?`Only ${r.atLeast} of ${r.baselineWeeks}`:`None of ${r.baselineWeeks}`
+  const amount=n=>`${n.toFixed(kind==='snow'?1:2)} inches`
+  const past=`${r.baselineWeeks} comparable past weeks`
+  const headline=temperature
+    ?`${city.name} ${complete?'averaged':'is running'} ${Math.abs(r.signed).toFixed(1)}°F ${direction} normal`
+    :`${city.name} ${complete?'had':'has had'} ${amount(r.observed)} of ${KINDS[kind].noun}`
+  const body=[]
   if(temperature){
-    comparison.push(`Mean ${r.observed.toFixed(1)}°F against a normal of ${r.normal.toFixed(1)}°F for this time of year.`)
+    body.push(`The ${complete?'week averaged':'average so far is'} ${r.observed.toFixed(1)}°F, against a normal of ${r.normal.toFixed(1)}°F for this time of year.`)
     // A few days swing further than a whole week, so they aren't ranked against whole weeks.
-    comparison.push(complete?`${count} baseline weeks ${r.atLeast===1?'was':'were'} at least this far from normal.`:'A partial week can still move back toward normal.')
+    body.push(complete?`${r.atLeast?`Only ${r.atLeast}`:'None'} of ${past} strayed as far.`:'The rest of the week could still pull it back.')
   }else{
-    comparison.push(`A typical full week has ${kind==='snow'?r.normal.toFixed(1)+' in':inches(r.normal)} (median).`)
-    comparison.push(`${count} baseline weeks had this much or more.`)
     const peak=days.reduce((a,b)=>b.value>a.value?b:a,{value:0})
-    if(peak.value) comparison.push(`Biggest day: ${kind==='snow'?peak.value.toFixed(1)+' in':inches(peak.value)} on ${day(peak.date,false)}.`)
+    if(peak.value && days.length>1) body.push(peak.value>=r.observed-.001?`All of it came on ${day(peak.date,false)}.`
+      :peak.value>r.observed/2?`Most of it came on ${day(peak.date,false)}, with ${amount(peak.value)}.`
+      :`The biggest day was ${day(peak.date,false)}, with ${amount(peak.value)}.`)
+    body.push(`A typical full week brings ${r.normal<.05?'little or none':amount(r.normal)}, and ${r.atLeast?`only ${r.atLeast}`:'none'} of ${past} had this much.`)
   }
-  const typical=temperature?`Average ${r.observed.toFixed(1)}°F, normal ${r.normal.toFixed(1)}°F`
-    :`Typical full week ${kind==='snow'?r.normal.toFixed(1)+' in':inches(r.normal)}`
   const from=r.status==='final'?r.weekStart:days[0].date
   const to=r.status==='final'?addDays(r.weekStart,6):last
   const source=r.status==='final'?'NOAA GHCN-Daily':`NWS daily reports, preliminary · ${days.length} of 7 days`
@@ -79,7 +78,7 @@ function observed(index,city,kind,week){
   const league=replay(city.name,key,week)
   return {type:'observed',replay:replaying,index,city,kind,key,week,status:r.status,complete,share,
     value:r.value,signed:r.signed,atLeast:r.atLeast,baselineWeeks:r.baselineWeeks,
-    from,to,source,headline,typical,comparison,points:league.points,reason:league.reason}
+    from,to,source,headline,body,points:league.points,reason:league.reason}
 }
 
 // Precipitation includes melted snow, so unusual snow already covers the same storm.
@@ -124,44 +123,55 @@ export function opportunities(catalog,team,status){
 
 export function newsPage({catalog,team,status,positionOf}){
   const label=key=>categories().find(c=>c.key===key).label
-  const kindOf=s=>s.type==='projected'?'Projected':s.status==='final'?'Observed':s.complete?'Observed · Preliminary':'Observed so far'
-  const meta=s=>`<small class="news-meta">${s.replay?'<b class="replay">Replay</b> · ':''}<b class="${s.type}">${kindOf(s)}</b> · ${span(s.from,s.to)}</small>`
+  const kindOf=s=>s.type==='projected'?'Projected':s.status==='final'?'Observed':s.complete?'Observed, preliminary':'Observed so far'
+  const meta=s=>`<small class="news-meta">${s.replay?'<b class="replay">Replay</b> · ':''}<b class="${s.type}">${kindOf(s)}</b> · ${span(s.from,s.to)}${s.type==='projected'?' · Past-year averages, not forecasts':''}</small>`
+  const place=({label,available})=>!available?`on ${label}’s roster`:label==='Waivers'?'on waivers':'a free agent'
 
-  function row(s,shared){
-    const {label:owner}=status(s.index)
-    const projected=s.type==='projected'
-    const [headline,line,points]=projected
-      ?[`${s.city.name} over ${s.starter}: +${s.gain.toFixed(2)} pts`,`${s.bench?'On your bench':owner} · ${s.prior.length}-year average`,s.projected]
-      :[s.headline,`${s.typical} · ${owner}`,s.points]
-    return `<article class="news-story"><div>${shared?'':meta(s)}
+  function observation(s){
+    const where=place(status(s.index))
+    const points=s.points==null?`The city is ${where} and earns no ${label(s.key)} points: ${s.reason}.`
+      :`That’s ${s.points.toFixed(2)} ${label(s.key)} points${s.complete?'':' so far'} for ${where.startsWith('on')?'a city '+where:where}.`
+    return [s.headline,[...s.body,points]]
+  }
+  function opportunity(s){
+    // An average carried by one year is worth knowing about before a pickup.
+    const best=s.prior.reduce((a,b)=>b.points>a.points?b:a)
+    const total=s.prior.reduce((sum,p)=>sum+p.points,0)
+    return [`${s.city.name} projects ahead of ${s.starter}`,[
+      `${s.city.name} averaged ${s.projected.toFixed(2)} ${label(s.key)} points in this week over ${s.prior.length} past years${best.points>total/2?`, mostly from the week of ${day(best.weekStart)}`:''}.`,
+      `${s.starter}, your lowest-projected starter there, projects ${s.starterProjected.toFixed(2)}.`,
+      `${s.city.name} is ${s.bench?'on your bench':place(status(s.index))}.`]]
+  }
+  function story(s,shared){
+    const [headline,body]=s.type==='projected'?opportunity(s):observation(s)
+    return `<article class="news-story">${shared?'':meta(s)}
       <h3><button data-profile="${s.index}" data-pos="${positionOf(s.key)}">${headline}</button></h3>
-      <p>${line}</p></div>
-      <div class="news-points"><b class="${s.type}">${points==null?'–':points.toFixed(2)}</b><small>${label(s.key)} ${projected?'proj':'pts'}</small></div>
+      <p>${body.join(' ')}</p>
     </article>`
   }
   // Stories that share a label and dates say so once, under the section heading.
   function section(title,stories,empty){
     const shared=new Set(stories.map(meta)).size===1
     return `<section><h2>${title}</h2>${shared?meta(stories[0]):''}
-      ${stories.map(s=>row(s,shared)).join('')||`<p>${empty}</p>`}</section>`
+      ${stories.map(s=>story(s,shared)).join('')||`<p>${empty}</p>`}</section>`
   }
   function detail(s){
-    if(s.type==='projected') return `<li><b>${s.city.name}, ${label(s.key)}, Week ${s.week}.</b> ${s.projected.toFixed(2)} pts against ${s.starterProjected.toFixed(2)} for ${s.starter}, your lowest-projected starter there. Averages the weeks starting ${list(s.prior.map(p=>`${day(p.weekStart)} (${formatAmount(s.key,p.value,{signed:p.signed})}, ${p.points.toFixed(2)} pts)`))}.</li>`
-    return `<li><b>${s.city.name}, Week ${s.week}.</b> ${s.comparison.join(' ')} ${s.points==null?`No league points at ${label(s.key)}: ${s.reason}. `:''}Source: ${s.source}.</li>`
+    if(s.type==='projected') return `<li><b>${s.city.name}, ${label(s.key)}, Week ${s.week}.</b> Weeks starting ${list(s.prior.map(p=>`${day(p.weekStart)} (${formatAmount(s.key,p.value,{signed:p.signed})}, ${p.points.toFixed(2)} pts)`))}.</li>`
+    return `<li><b>${s.city.name}, Week ${s.week}.</b> ${s.source}.</li>`
   }
   return {html(){
     const stories=cityStories(catalog), chances=opportunities(catalog,team(),status)
     const updated=!replaying&&history.liveUpdatedAt
-    const recorded=week=>section(`Week ${week} weather`,stories.filter(s=>s.week===week),`No city has reported unusual rain, snow or temperature for the week of ${day(dates[week-1])}.`)
+    const recorded=week=>section(`Unusual weather in Week ${week}`,stories.filter(s=>s.week===week),`No city has reported unusual rain, snow or temperature for the week of ${day(dates[week-1])}.`)
     return `<section class="news-page pool">
-      <p>${replaying?`Replay of past weather. League Week ${current} began ${day(dates[current-1])}.`:'Unusual recorded weather and cities worth a look.'} Projections are past-year averages, not forecasts.</p>
+      ${replaying?`<p>Replay of past weather. League Week ${current} began ${day(dates[current-1])}.</p>`:''}
       ${recorded(current)}
-      ${section(`Week ${current+1} opportunities`,chances,'No bench or unrostered city projects above your starters.')}
+      ${section(`Worth a look for Week ${current+1}`,chances,'No bench or unrostered city projects above your starters.')}
       ${recorded(current-1)}
       <details><summary>Sources and how stories are chosen</summary>
         ${updated?`<p>Reports last checked ${day(updated.slice(0,10))} at ${updated.slice(11,16)} UTC.</p>`:''}
-        <p>A story needs at least ${KINDS.rain.least} in of precipitation, ${KINDS.snow.least} in of snow, or a mean ${KINDS.temperature.least}°F from normal, at a level reached in no more than ${RARE*100}% of the city's baseline weeks. Baselines use weeks within ${windowWeeks} of the same time of year in the ${season(fromSeason)} to ${season(toSeason)} seasons. Precipitation includes melted snow. The page shows the ${PER_WEEK} rarest stories per week. Each city gets one story per week, and unusual snow takes the place of precipitation from the same storm.</p>
-        <p>Opportunities are bench and unrostered cities that project above your lowest starter at a position. A pickup starts in Week ${current+1} and doesn't earn earlier points.</p>
+        <p>A story needs at least ${KINDS.rain.least} in of precipitation, ${KINDS.snow.least} in of snow, or a mean ${KINDS.temperature.least}°F from normal, at a level reached in no more than ${RARE*100}% of the city's comparable past weeks. Comparable past weeks are those within ${windowWeeks} of the same time of year in the ${season(fromSeason)} to ${season(toSeason)} seasons, and a typical week is their median. Precipitation includes melted snow. The page shows the ${PER_WEEK} rarest stories per week. Each city gets one story per week, and unusual snow takes the place of precipitation from the same storm.</p>
+        <p>Cities worth a look are on your bench or unrostered, and project above your lowest starter at a position. The page shows the best one per position. A pickup starts in Week ${current+1} and doesn't earn earlier points.</p>
         <ul>${[...stories,...chances].map(detail).join('')}</ul></details>
     </section>`
   }}

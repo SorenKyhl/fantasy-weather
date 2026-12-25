@@ -342,30 +342,24 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 /* A finger-sized target around each score, without moving the layout */
 .duel button.stat{padding-block:15px;margin-block:-15px;position:relative}
 
-/* News: one list, the whole row opens the city */
-.news-page{margin-bottom:24px;padding:8px 20px}
-.news-page p{margin:8px 0}
-.news-page h2{font-size:18px;letter-spacing:-.3px;margin:28px 0 2px}
-.news-page .news-story{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0;margin:0;padding:14px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;overflow-wrap:anywhere}
-.news-story:last-child{border-bottom:0}
-.news-story>div{min-width:0}
+/* News: plain stories, no boxes. The whole story opens the city */
+.news-page{max-width:680px;margin:0 0 24px;padding:0;border:0;border-radius:0;background:none}
+.news-page h2{font-size:20px;letter-spacing:-.3px;margin:0 0 4px}
+.news-page>section{margin:0 0 44px;padding:0;border:0;border-radius:0;background:none}
+.news-page .news-story{position:relative;display:block;margin:0;padding:18px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;overflow-wrap:anywhere}
+.news-page .news-story:last-child{border-bottom:0}
 .news-story h3{display:block;height:auto;margin:0;padding:0;border:0}
-.news-page .news-story button{min-height:0;padding:0;background:none;color:inherit;font-size:16px;line-height:1.35;text-align:left}
+.news-page .news-story button{min-height:0;padding:0;background:none;color:inherit;font-size:17px;line-height:1.35;text-align:left}
 .news-story button::after{content:"";position:absolute;inset:0}
-.news-story button:hover{color:var(--mint)}
-.news-story p{margin:3px 0 0;font-size:14px}
-.news-points{flex:none;text-align:right;font-variant-numeric:tabular-nums}
-.news-points b{display:block;font-size:18px;color:#f3f7ff}
+.news-story:hover button{color:var(--mint)}
+.news-story p{margin:6px 0 0;font-size:15px;line-height:1.55}
+.news-page small{font-size:12px}
 .news-page b.projected{color:#94b7ff}
 .news-meta .replay{color:#ffbd85}
 .news-page summary{padding:14px 0;cursor:pointer}
-.news-page details{font-size:14px;line-height:1.5;color:var(--muted);margin-top:12px}
+.news-page details{font-size:14px;line-height:1.5;color:var(--muted)}
 .news-page details ul{padding-left:18px}
 .news-page details li{margin:8px 0}
-@media(max-width:570px){
-  .news-page{padding:4px 14px}
-  .news-page small{font-size:12px}
-}
 
 /* Map */
 .map-page{font-variant-numeric:tabular-nums;margin-bottom:50px}
