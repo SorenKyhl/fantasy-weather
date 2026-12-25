@@ -141,7 +141,7 @@ async function draftClick(e){
   }
 }
 
-if (['','#demo','#cities','#players','#data','#map','#team','#league','#standings','#scoring'].includes(location.hash)) {
+if (['','#demo','#cities','#players','#data','#map','#team','#league','#standings','#activity','#scoring'].includes(location.hash)) {
   $('#rooms').innerHTML='<option value="demo">Summit League · Demo</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
   const {showDemo}=await import('./demo.js')
   leaveDemo=showDemo(main,{art,icon,colors})
