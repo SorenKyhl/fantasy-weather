@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{color-scheme:dark;--mint:#54efcb;--line:#28374e;--muted:#9caec7;--card:#172338}
+:root{color-scheme:dark;--mint:#54efcb;--live:var(--mint);--line:#28374e;--muted:#9caec7;--card:#172338}
 body{margin:0;background:#0e1728;color:#f3f7ff;font:15px system-ui,sans-serif}
 header{background:#131f33;border-bottom:1px solid var(--line)}
 nav,main{width:min(1140px,93%);margin:auto}
@@ -120,7 +120,10 @@ main:has(.map-page) .notices{margin-block:-6px}
 .week-label b{font-size:17px;letter-spacing:-.4px;transition:color .15s}
 .week-now:hover b{color:var(--mint)}
 .week-label span{color:var(--muted);font-size:13px;font-weight:550}
-.week-label .live::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--mint);vertical-align:2px}
+/* One look for anything marked as live. Keep the word "Live" inside it. */
+.live-mark{color:var(--live);font-style:normal;font-weight:700;white-space:nowrap}
+.live-mark::before{content:'';display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:currentColor;vertical-align:2px}
+.week-label .live-mark{font-size:13px}
 .week-rail{display:flex;justify-content:center;gap:4px}
 .week-rail i{flex:0 1 14px;height:3px;border-radius:3px;background:#28374e}
 .week-rail .played{background:#4d6283}
@@ -560,6 +563,7 @@ main:has(.map-page) h1{margin:0;font-size:26px}
 .team-summary button,.team-points{margin-left:auto}
 .team-page .team-opponent{width:100%;border-radius:0;background:#111d31;color:inherit;justify-content:space-between;flex-wrap:wrap;padding:13px 20px}
 .team-lock{justify-content:space-between;font-size:13px}
+.pool .team-lock{color:var(--muted)}
 .team-row .city-link{overflow-wrap:anywhere;min-height:44px}
 .team-row .city-link small:first-child{color:var(--mint)}
 .team-points{text-align:right;flex-shrink:0}
@@ -678,6 +682,9 @@ button.table-row:hover{background:#203449}
   .map-page .key{flex:1;min-width:0}
   .map-page .key small{display:none}
 }
+
+/* The League header has no room for both the dates and the live mark on a phone. */
+@media(max-width:420px){.league-page .week-label span:has(+.live-mark){display:none}}
 
 @media(max-width:360px){
   .league-page .week-label span{display:none}

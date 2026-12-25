@@ -38,7 +38,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
       <p class="identity-status" role="status"></p>
       <button class="team-opponent" data-focus="0">vs ${esc(teams[opponent])} (${record(opponent)}) <span>${score(opponent)}Proj ${format(total(opponent,week,'projected'))} ›</span></button>
       <div class="team-lock" role="status">${open?`Swaps apply to Weeks ${current+1}–${dates.length} until reload.`:
-        `${state} · Lineup locked <button data-week="${current+1-week}">Edit Week ${current+1}</button>`}</div>
+        `<span>${state==='Live'?'<i class="live-mark">Live</i>':state} · Lineup locked</span> <button data-week="${current+1-week}">Edit Week ${current+1}</button>`}</div>
       <h3>Starters <span>${score(0)}Proj ${format(total(0,week,'projected'))}</span></h3>
       ${players.slice(0,-1).map(row).join('')}
       <h3>Bench <small>Flex · Excluded from total</small></h3>${row(players.at(-1),players.length-1)}

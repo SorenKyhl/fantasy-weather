@@ -5,7 +5,7 @@ import {esc} from './identity.js'
 //
 // Event shape, shared with the activity feed: {id,type,week,teamId,text,href}.
 // IDs are stable, e.g. result:<week>:<teamId>, so read state survives reloads.
-const kinds={result:'Result',matchup:'Live',lineup:'Lineup',eligibility:'Action needed',
+const kinds={result:'Result',matchup:'<i class="live-mark">Live</i>',lineup:'Lineup',eligibility:'Action needed',
   add:'Free agent',waiver:'Waiver claim',swap:'Lineup change'}
 
 // What the league itself can tell this manager, newest week first.

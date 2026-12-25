@@ -248,14 +248,14 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     ${step(-1,'Previous week','M15 5l-7 7 7 7',week===1)}
     <div class="week-now">
       <select aria-label="Week">${dates.map((_,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${weekSpan(i+1)}${isLive(i+1)?' · Live':''}</option>`).join('')}</select>
-      <div class="week-label" aria-hidden="true"><b>Week ${week}</b><span class="${isLive(week)?'live':''}">${weekSpan(week)}</span></div>
+      <div class="week-label" aria-hidden="true"><b>Week ${week}</b><span>${weekSpan(week)}</span>${isLive(week)?'<i class="live-mark">Live</i>':''}</div>
       <div class="week-rail" aria-hidden="true">${dates.map((_,i)=>`<i class="${[i+1<=current?'played':'',week===i+1?'on':''].join(' ').trim()}"></i>`).join('')}</div>
     </div>
     ${step(1,'Next week','M9 5l7 7-7 7',week===dates.length)}</div>`
   }
   function title(){
     const weekly=['Matchups','Team','Map'].includes(page)
-    const context=page==='Forecast'?'Next seven days':`League week ${current} · ${inProgress?'Live':'Final'}`
+    const context=page==='Forecast'?'Next seven days':`League week ${current} · ${inProgress?'<i class="live-mark">Live</i>':'Final'}`
     return `<div class="title league-title">
       <div><small>Fisher Hall</small><h1 tabindex="-1">${page}</h1></div>
       ${notices.html()}
@@ -390,7 +390,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
       start:new Date(dates[week-1]).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})})
     const board=`<section class="board" style="--left:${teamColors[a]};--right:${teamColors[b]}">
       <div class="scoreboard">
-        <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'● LIVE'}</small>${summary(b)}</div>
+        <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'<i class="live-mark">LIVE</i>'}</small>${summary(b)}</div>
         <div class="duo totals">${value(a)}<small>VS</small>${value(b)}</div>
         ${chance==null?'<div class="odds"><small>NOT ENOUGH DATA FOR ODDS</small></div>':`<div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
         <div class="meter"><div style="width:${chance}%"></div></div>`}
