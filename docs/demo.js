@@ -3,6 +3,7 @@ import {leaguePage} from './league.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
+import {newsPage} from './news.js'
 import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
@@ -147,7 +148,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data'}
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
   let matchupView="lineup", changes=[]
   let week=current, focus=0, page=initial
@@ -156,6 +157,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   const identity=teamIdentities({league:'summit',teams,defaultName:myName,colors,icon,symbols:[0,1,2,3,2,1,0,3],storage})
   const {badge,colors:teamColors}=identity
   const map=weatherMap({teams,colors:teamColors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
+  const news=newsPage({catalog,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
   let table=standings(), error=marginError()
   const win=main.ownerDocument?.defaultView
   const notices=notificationCenter({main,win,me:0,weeks:dates.length,season:dates[0],routes,
@@ -186,7 +188,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
       ${link('Matchups')}${link('Team')}${link('Cities')}${link('League')}
-      ${group('Weather',['Map','Data'])}
+      ${group('Weather',['Map','Data','News'])}
     </nav>`
   }
   function closeGroup() {
@@ -258,6 +260,10 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     if(page==='Activity'){
       main.innerHTML=header+activity.html()+`<p class="demo-note">${note}</p>`
+      return
+    }
+    if(page==='News'){
+      main.innerHTML=header+news.html()+`<p class="demo-note">${note}</p>`
       return
     }
     if(page==='Data'){
@@ -590,6 +596,7 @@ function cityCenter(art,previewWeek) {
   return {
     html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload.</p>`,
     claims:()=>[...claims],
+    availability:i=>({label:status(i),available:owner(i)<0}),
     view:()=>({profile,pos,back,tab,period,query}),
     restore(view){
       ({profile,pos,back,tab,period,query}=view)

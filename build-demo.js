@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,copyFileSync,mkdirSync} from 'node:fs'
 const read=f=>readFileSync('public/'+f,'utf8')
 for(const dir of ['data','scoring']) mkdirSync('docs/'+dir,{recursive:true})
-for(const file of ['cities.js','team.js','identity.js','league.js','activity.js','scoring-feed.js','demo.js','explorer.js','map.js','notifications.js','us-map.js','style.css','data/weather-weekly.json','data/weather-live.json',
+for(const file of ['scoring-feed.js','cities.js','team.js','identity.js','league.js','activity.js','demo.js','explorer.js','map.js','news.js','notifications.js','us-map.js','style.css','data/weather-weekly.json','data/weather-live.json',
   ...['index','config','methods','positions','replay','live'].map(name=>'scoring/'+name+'.js')]){
   copyFileSync('public/'+file,'docs/'+file)
 }

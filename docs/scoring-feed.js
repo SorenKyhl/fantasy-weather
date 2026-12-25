@@ -9,7 +9,7 @@ export function scoringFeed(history,config,start,starters){
   const index=history.weekStarts.indexOf(start)
   const daily=index >= history.archiveWeeks
   const ids=new Set(starters.map(p=>weekly.station(p.city).id))
-  const reports=id=>history.dailyReports?.[id]??{}
+  const reports=id=>history.daily?.[id]??{}
   const dates=daily?[...new Set([...ids].flatMap(id=>Object.keys(reports(id))))]
     .filter(date=>mondayOf(date)===start && date<=history.today).sort():[]
   const groups=[],previous=new Map()

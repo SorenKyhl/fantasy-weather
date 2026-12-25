@@ -219,7 +219,7 @@ export function createScorer(history, overrides = {}) {
       ...base, observed: raw, value, points: Math.round(points * 100) / 100,
       oneIn: value > 0 ? Math.round(oneIn(b, value) * 10) / 10 : null,
       normal: Math.round(normal * 100) / 100, signed: p.anomaly ? Math.round((raw - b.clim) * 10) / 10 : undefined,
-      baselineWeeks: b.n,
+      baselineWeeks: b.n, atLeast: b.pool.filter(v => v >= value).length,
     }
   }
 
