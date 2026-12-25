@@ -31,6 +31,7 @@
   .snake-scroll{max-height:clamp(190px,31vh,280px)}
 }
 .practice-link{color:var(--mint);font-size:14px;font-weight:700;padding:12px 0}
+@media(max-width:370px){.practice-link span{display:none}}
 .draft-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .snake .pick-art{float:right;width:28px;height:19px}
 .snake .art{border-radius:4px}

@@ -9,7 +9,7 @@ const page=read('index.html')
 const gear=page.match(/<button id="settings".*?<\/button>/s)[0]
 const html=page.split('<select')[0].replaceAll('href="/','href="./')
 const helpers=read('app.js').split('function notify')[0]
-writeFileSync('docs/index.html',html+'<a class="practice-link" href="./practice.html">Practice draft</a>'+gear+`</nav></header><main>Loading NOAA weather history…</main>
+writeFileSync('docs/index.html',html+'<a class="practice-link" href="./practice.html" aria-label="Practice draft">Practice<span> draft</span></a>'+gear+`</nav></header><main>Loading NOAA weather history…</main>
 <script type="module">
 ${helpers}
 try {
