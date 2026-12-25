@@ -1,12 +1,17 @@
 import {teamPage} from './team.js'
+import {leaguePage} from './league.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
 import {newsPage} from './news.js'
+import {teamIdentities,esc} from './identity.js'
+import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {eligible,replay,explain,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
-const teams = ['Soren','Michael','Nick','Brent','Rohit','Jack','Jordan','Patrick']
+const myName = 'Soren'
+// showDemo replaces the first name with the manager's saved one.
+const teams = [myName,'Michael','Nick','Brent','Rohit','Jack','Jordan','Patrick']
 const rosters = [
   // Rain ×2, snow ×2, temperature ×2, flex, bench
   [8,51,0,47,4,55,40,5],
@@ -32,6 +37,9 @@ const labels=()=>split()?slots.with(2,'Snow belt').with(3,'Sun belt'):slots
 const keys=()=>['rain','rain',...(split()?['snowBelt','sunBelt']:['snow','snow']),'temperature','temperature','flex']
 const options=()=>[...new Set([...keys(),...categories().map(p=>p.key)])]
 const futureRoster=[...rosters[0]]
+const cityName=i=>catalog[i].name
+// Lives as long as the roster it describes.
+const transactions=transactionLog({teams,cityName})
 export function performanceFor(index,week,pos) {
   const city=catalog[index]
   const key=options()[pos]
@@ -96,13 +104,14 @@ export function mapCities(week) {
 }
 
 export function standings() {
-  const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0}))
+  const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0,against:0}))
   for(let w=1;w<=settled;w++) for(const [a,b] of games(w)) {
     for(const [i,j] of [[a,b],[b,a]]) {
       if(total(i,w)==null || total(j,w)==null) continue
       const diff=total(i,w)-total(j,w)
       table[i][diff>0?'w':diff<0?'l':'t']++
       table[i].points+=total(i,w)
+      table[i].against+=total(j,w)
     }
   }
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
@@ -137,19 +146,20 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#standings':'Standings','#scoring':'Scoring','#map':'Map','#data':'Data','#news':'News'}
-export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'Matchups') {
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data','#news':'News'}
+export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
-  const map=weatherMap({teams,colors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
+  const identity=teamIdentities({league:'summit',teams,defaultName:myName,colors,icon,symbols:[0,1,2,3,2,1,0,3],storage})
+  const {badge,colors:teamColors}=identity
+  const map=weatherMap({teams,colors:teamColors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
   const news=newsPage({catalog,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
   let table=standings(), error=marginError()
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
   }
-  const badge=id=>`<span class="avatar" style="--c:${colors[id]}">${icon([0,1,2,3,2,1,0,3][id])}</span>`
   function nav() {
     const paths={
       Matchups:'M3 4h6v16H3zM15 4h6v16h-6zM3 9h6m6 6h6',
@@ -159,7 +169,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       Weather:'M5 12a5 5 0 1 1 9-4M8 1v1M1 8h1m1-5 1 1m10 0 1-1M8 21a4 4 0 1 1 1-8 6 6 0 0 1 12 2 3 3 0 0 1-1 6z'
     }
     const symbol=key=>`<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`
-    const link=(key,label=key)=>`<button data-page="${key}" ${page===key?'aria-current="page"':''}>${paths[key]?symbol(key):''}${label}</button>`
+    // Activity opens from the League page, so League stays current there.
+    const link=(key,label=key)=>`<button data-page="${key}" ${page===key||(key==='League'&&page==='Activity')?'aria-current="page"':''}>${paths[key]?symbol(key):''}${label}</button>`
     function group(name,items) {
       const current=items.includes(page)
       return `<div class="nav-group">
@@ -169,8 +180,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       </div>`
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
-      ${link('Matchups')}${link('Team')}${link('Cities')}
-      ${group('League',['Standings','Scoring'])}${group('Weather',['Map','Data','News'])}
+      ${link('Matchups')}${link('Team')}${link('Cities')}${link('League')}
+      ${group('Weather',['Map','Data','News'])}
     </nav>`
   }
   function closeGroup() {
@@ -189,24 +200,58 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     const group=e.target.closest('.nav-group')
     if(group && e.relatedTarget && !group.contains(e.relatedTarget)) closeGroup()
   }
-  const weekPicker=()=>`<div class="week" role="group" aria-label="Week navigation">
+  const weekPicker=short=>`<div class="week" role="group" aria-label="Week navigation">
     <button aria-label="Previous week" data-week="-1" ${week===1?'disabled':''}>‹</button>
-    <select aria-label="Week">${dates.map((date,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${date.slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
+    <select aria-label="Week">${dates.map((date,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1}${short?'':' · '+date.slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
     <button aria-label="Next week" data-week="1" ${week===dates.length?'disabled':''}>›</button></div>`
   function title(){
     const weekly=['Matchups','Team','Map'].includes(page)
-    const context=page==='Standings'?`Through week ${settled}`:`League week ${current} · ${inProgress?'Live':'Final'}`
+    const context=`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
       <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
     </div>`
   }
-  const team=teamPage({preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,badge,record})
+  const team=teamPage({recordMove:(type,swap)=>transactions.post(type,{swap,week:current+1}),
+    preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,identity,record})
+  // Chance in percent that the first team wins, or null until both can be compared.
+  function odds(pair,week) {
+    const future=week>current, final=week<=settled
+    const [a,b]=pair
+    if(pair.some(i=>total(i,week,future?'projected':'score')==null)) return null
+    if(final) return Math.sign(total(a,week)-total(b,week))*50+50
+    // Live week: points so far plus the projection for the days still to come.
+    const left=future?1:(7-daysPlayed(pair,week))/7
+    const expect=i=>future?total(i,week,'projected'):(total(i,week)??0)+left*(total(i,week,'projected')??0)
+    return winChance(expect(a)-expect(b),error,left)
+  }
+  const daysPlayed=(pair,week)=>Math.max(...pair.flatMap(id=>lineup(id,week)).map(p=>p.days??0))
+  const league=leaguePage({teams,games,total,odds,format,badge,record})
+  // Scoring opens from the gear in the site header, which sits outside main.
+  const gear=main.ownerDocument?.querySelector('#settings')
+  if(gear){
+    gear.hidden=false
+    gear.onclick=e=>main.onclick(e)
+  }
+  const activity=activityPage({teams,badge,cityName,cityArt:i=>art(catalog[i].art),dates,liveWeek:inProgress?current:null,
+    cityPos:()=>options().indexOf('flex'),
+    results:()=>resultEvents({weeks:settled,games,total,lineup,labels,teams,format}),
+    moves:transactions.events,claims:cities.claims})
   function draw() {
+    if(page==='Scoring') gear?.setAttribute('aria-current','page')
+    else gear?.removeAttribute('aria-current')
     const header=title()+nav()
     if(page==='Scoring'){main.innerHTML=header+settingsPanel();return}
     if(page==='Team'){
       main.innerHTML=header+team.html(week,table.findIndex(row=>row.id===0)+1)+`<p class="demo-note">${note}</p>`
+      return
+    }
+    if(page==='League'){
+      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true),activity:activity.summary()})+`<p class="demo-note">${note}</p>`
+      return
+    }
+    if(page==='Activity'){
+      main.innerHTML=header+activity.html()+`<p class="demo-note">${note}</p>`
       return
     }
     if(page==='News'){
@@ -234,15 +279,9 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     const proj=i=>format(total(i,week,'projected'))
     const score=i=>future?proj(i):format(total(i,week))
     const sides=pair.map(id=>lineup(id,week))
-    const missing=pair.some(i=>total(i,week,future?"projected":"score")==null)
-    // Live week: points so far plus the projection for the days still to come.
-    const days=Math.max(...sides.flat().map(p=>p.days??0))
-    const left=live?(7-days)/7:1
-    const expect=i=>live?(total(i,week)??0)+left*(total(i,week,'projected')??0):total(i,week,'projected')
-    const chance=missing?50:final?Math.sign(total(a,week)-total(b,week))*50+50:
-      winChance(expect(a)-expect(b),error,left)
+    const days=daysPlayed(pair,week), chance=odds(pair,week)??50
     function summary(id) {
-      return `<div class="club">${badge(id)}<div><b>${teams[id]}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
+      return `<div class="club">${badge(id)}<div><b>${esc(teams[id])}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
     }
     function value(id) {
       return `<div class="points">${score(id)}<small>${future?'Projected':proj(id)+' proj'}</small></div>`
@@ -258,7 +297,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       const [label,color]=badgeFor(labels()[pos])
       return `<div class="duel">${cityEntry(left)}${stat(left,a)}<em style="--c:${colors[color]}">${label}</em>${stat(right,b)}${cityEntry(right)}</div>`
     }
-    const board=`<section class="board" style="--left:${colors[a]};--right:${colors[b]}">
+    const board=`<section class="board" style="--left:${teamColors[a]};--right:${teamColors[b]}">
       <div class="scoreboard">
         <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'● LIVE'}</small>${summary(b)}</div>
         <div class="duo totals">${value(a)}<small>VS</small>${value(b)}</div>
@@ -270,11 +309,10 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}
     </section>`
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
-      ${page==='Standings'?weekPicker():''}
-      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
+      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${esc(teams[i])}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
       <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
     main.innerHTML=`${header}
-      <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week ${settled} <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${list}</div>
+      <div class="grid league-grid">${board}${list}</div>
       <p class="demo-note">${note}</p><dialog class="math" aria-label="Score math"></dialog>`
   }
   // How one city's points came about. Weeks not played yet show the projection.
@@ -296,7 +334,17 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
   }
   function restore(){
     const state=win.history.state
-    if(!state?.demo || routes[win.location.hash]!==state.page) return
+    if(!state?.demo || routes[win.location.hash]!==state.page){
+      // A plain link such as #activity: open that page without reloading the league.
+      const next=routes[win.location.hash]
+      if(!next) return
+      page=next
+      if(page==='Cities') cities.browse()
+      remember()
+      draw()
+      focusView()
+      return
+    }
     page=state.page
     week=state.week
     focus=state.focus
@@ -327,7 +375,18 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     }
     if(data.action==='back' && win?.history.state?.city?.profile!=null) return win.history.back()
     if(data.close) return button.closest('dialog').close()
+    if(data.identity){
+      // The editor's own form handles save and reset.
+      if(data.identity==='edit') identity.edit(main,draw)
+      return
+    }
     if(page==='Team'&&data.swap!==undefined) return team.act(main,week,data,draw)
+    if(data.feed){
+      const selected=activity.filter(data.feed)
+      draw()
+      focusView(`[data-feed="${selected}"]`)
+      return
+    }
     if(data.math!==undefined){
       const popup=main.querySelector('dialog.math')
       popup.innerHTML=mathCard(...data.math.split(':').map(Number))
@@ -347,6 +406,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       if(page==='Matchups') focus=0
     }
     if (data.week) week+=Number(data.week)
+    if (data.at) week=Number(data.at)
     const navigating=page!==previousPage || data.profile!==undefined || data.focus!==undefined
     remember(navigating && data.action!=='back')
     draw()
@@ -357,7 +417,9 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     if(data.page || page!==previousPage || data.focus!==undefined || data.action==='offer' || data.action==='drop' || data.profile!==undefined)
       main.ownerDocument?.defaultView.scrollTo(0,0)
     if(data.page && main.ownerDocument){
-      const active=main.querySelector('.league-nav [aria-current]')
+      // Links inside a page, such as View all, move focus to the new page's heading.
+      const active=button.closest('.league-nav') && main.querySelector('.league-nav [aria-current]')
+      if(!active) return focusView()
       const parent=active.closest('.nav-group')?.querySelector('[data-group]')
       const target=parent?.offsetWidth?parent:active
       target.focus({preventScroll:true})
@@ -373,7 +435,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       table=standings()
       error=marginError()
       cities.resetPosition()
-    } else if(page==='Cities') cities.select(e.target)
+    } else if(page==='Activity') activity.team(Number(e.target.value))
+    else if(page==='Cities') cities.select(e.target)
     else if(e.target.closest('.week')) week=Number(e.target.value)
     else return
     remember()
@@ -387,6 +450,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
   return ()=>{
     win?.removeEventListener('popstate',restore)
     main.ownerDocument?.removeEventListener('pointerdown',dismissMenu)
+    if(gear){gear.hidden=true;gear.onclick=null}
     main.onkeydown=main.onfocusout=main.oninput=main.onclick=main.onchange=null
   }
 }
@@ -411,10 +475,10 @@ function cityCenter(art,previewWeek) {
   const claims=[], dropped=new Set()
   const owner=i=>futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
   const waiver=i=>dropped.has(i)||[33,35,37,39].includes(i)
-  const status=i=>owner(i)>=0?teams[owner(i)]:waiver(i)?'Waivers':'Free agent'
+  const status=i=>owner(i)>=0?esc(teams[owner(i)]):waiver(i)?'Waivers':'Free agent'
   const pending=i=>claims.some(c=>c.add===i)
   const action=(name,label,attrs='')=>`<button data-action="${name}" ${attrs}>${label}</button>`
-  const name=i=>catalog[i].name
+  const name=cityName
   const profileLink=i=>`<button class="city-link" data-profile="${i}" data-pos="${pos}">${art(catalog[i].art)}<div>${name(i)} <small>${catalog[i].state}</small><small>${status(i)}</small></div></button>`
   function offer(i) {
     if(owner(i)>=0) return ''
@@ -465,7 +529,7 @@ function cityCenter(art,previewWeek) {
     return key && eligible(name(add),key).reason
   }
   function content(){
-    if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from ${teams[0]} for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
+    if(transaction!==null) return `${action('close','‹ Cancel','class="back"')}<h3>${waiver(transaction)?'Claim':'Add'} ${name(transaction)}</h3><p>Choose a city to drop from ${esc(teams[0])} for Week 5. ${waiver(transaction)?'This queues a waiver claim.':'This immediately updates your next lineup.'}</p>
       ${futureRoster.map((i,j)=>{
         const reason=dropReason(transaction,i)
         return action('drop',`${labels()[j]} · ${name(i)} <span>${reason||'Drop'}</span>${reason?'':preview(previewWeek(),[[transaction,j]])}`,`class="drop" data-id="${i}" ${reason?'disabled':''}`)
@@ -479,13 +543,18 @@ function cityCenter(art,previewWeek) {
     <div class="prow headings"><small>#</small><small>City</small><small>Pts</small><small>W${period||4} proj</small></div>
     <div id="pool">${rows()}</div>`
   }
-  function acquire(add,drop){
+  function acquire(add,drop,type){
     futureRoster[futureRoster.indexOf(drop)]=add
     dropped.add(drop)
-    for(let i=claims.length-1;i>=0;i--) if(claims[i].drop===drop) claims.splice(i,1)
+    transactions.post(type,{add,drop,week:current+1})
+    for(let i=claims.length-1;i>=0;i--) if(claims[i].drop===drop){
+      const [claim]=claims.splice(i,1)
+      transactions.post('claim-lost',{...claim,reason:`${name(drop)} was already dropped`})
+    }
   }
   return {
     html:()=>`<section class="pool">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload.</p>`,
+    claims:()=>[...claims],
     availability:i=>({label:status(i),available:owner(i)<0}),
     view:()=>({profile,pos,back,tab,period,query}),
     restore(view){
@@ -512,11 +581,11 @@ function cityCenter(art,previewWeek) {
         case 'drop':
           if(transaction===null || dropReason(transaction,i)) break
           if(waiver(transaction)){
-            claims.push({add:transaction,drop:i})
+            claims.push({add:transaction,drop:i,week:current+1,at:Date.now()})
             tab='Waivers'
             message='Claim queued for '+name(transaction)+'.'
           }else{
-            acquire(transaction,i)
+            acquire(transaction,i,'add')
             message=name(transaction)+' replaces '+name(i)+' in Week 5.'
           }
           profile=transaction=null;query='';break
@@ -525,9 +594,14 @@ function cityCenter(art,previewWeek) {
         case 'process':{
           const won=[], skipped=[]
           while(claims.length){
-            const {add,drop}=claims.shift()
-            if(dropReason(add,drop)){skipped.push(name(add));continue}
-            acquire(add,drop)
+            const claim=claims.shift(), {add,drop}=claim
+            const reason=dropReason(add,drop)
+            if(reason){
+              skipped.push(name(add))
+              transactions.post('claim-lost',{...claim,reason})
+              continue
+            }
+            acquire(add,drop,'waiver')
             won.push(name(add))
           }
           if(won.length) priority=8
