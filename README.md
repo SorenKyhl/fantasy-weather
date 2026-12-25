@@ -36,6 +36,8 @@ To draft your own team, choose **Create league** and **Practice with bots**. Use
 2. Use **Copy invite link** and share privately. Anyone with the link can claim an open seat. Each friend enters a unique team name. Use the same device, browser profile, and site address to return. Clearing site data loses the seat. There is no account recovery yet.
 3. The host selects **Start draft** once everyone joins. Picks follow join order and reverse each round. There is no pick timer. Use **Swap** to exchange drafted cities between positions.
 
+Select **+ Queue** beside a city to add it to **My queue**, before the draft starts or while others pick. Reorder it with the arrows, then select **Draft** when you are on the clock. The queue never picks for you. Cities leave it once they are drafted. It is private to your seat, saved in this browser for each league, and separate from anything in Summit League. Phones show it in the **Queue** tab.
+
 ### Connecting friends
 
 - **Shared trusted Wi-Fi** — Run `HOST=0.0.0.0 PORT=3001 npm start` and open `http://<your-computer-LAN-IP>:3001` on the host and other devices. On a Mac, try `ipconfig getifaddr en0` for the address. Keep the server running. This exposes the app on all interfaces using plain HTTP.

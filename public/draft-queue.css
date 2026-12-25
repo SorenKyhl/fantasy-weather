@@ -1,0 +1,32 @@
+/* Private draft queue: pool toggle, and a panel beside the pool or in its own tab */
+#rows .city,.draft-head{grid-template-columns:48px 1fr 18% 86px 70px}
+.draft-head span:last-child{grid-column:span 2;text-align:right}
+.queue-tool{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:#101b2e;border-color:var(--line);color:var(--muted);border-radius:10px;font-size:16px}
+#rows .city .queue-tool{background:#101b2e;color:var(--mint);border-radius:20px;width:86px;height:44px;font-size:13px;padding:0;justify-self:center}
+#rows .city .queue-tool[aria-pressed=true]{background:var(--mint);color:#092838}
+.queue-list{list-style:none;margin:0;padding:0}
+.queue-list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.queue-list b{flex:1 1 88px;min-width:0;overflow-wrap:anywhere}
+.queue-list small{display:block;margin-top:3px;font-size:12px;font-weight:500;letter-spacing:.3px}
+.queue-rank{min-width:18px;color:var(--mint);font-weight:800}
+.queue-list li>div{display:flex;gap:5px;margin-left:auto}
+.queue-list li button:not(.queue-tool){min-height:44px;padding:6px 10px;border-radius:20px}
+#queue .queue-note{font-size:12px;margin-block:14px 16px}
+#queue h3:focus{outline:none}
+#queue h3:focus-visible{outline:2px solid var(--mint);outline-offset:-4px}
+/* The panel is always on screen on a desktop, so its tab is for smaller screens. */
+@media(min-width:851px){[data-tab=Queue]:not(.selected){display:none}}
+@media(max-width:850px){
+  aside>#queue{display:none}
+  #rows .city,.draft-head{grid-template-columns:40px 1fr 86px 62px}
+  .queue-list li{padding-inline:13px}
+}
+#queue button:focus-visible,#rows button:focus-visible{outline:2px solid white;outline-offset:-3px}
+#rows .city button{min-height:44px}
+#rows .city b{overflow-wrap:anywhere}
+@media(max-width:480px){
+  .grid .tabs button{font-size:13px}
+  #rows .city,.draft-head{grid-template-columns:1fr 86px 58px;gap:6px;padding-inline:10px}
+  .draft-head span:first-child{grid-column:1}
+  #rows .city .art{display:none}
+}
