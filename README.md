@@ -16,6 +16,8 @@ The home page opens Summit League, an eight-team demo with prefilled rosters. Br
 
 Choose **League** (or open `#league`) for the week's matchups with scores and win chances, followed by the standings with each team's streak, points for (PF) and points against (PA). Select a game or team to open its matchup.
 
+Choose **View bracket** on the League page (or open `#playoffs`) for the playoffs. The top four teams in the standings meet in Week 8 semifinals and a Week 9 championship, after the seven-week regular season. Seeds stay provisional until every regular season game is scored, and upcoming games show projections. Select a game for its starters. The higher seed wins a tie, and nobody advances while an eligible starter's report is missing. The demo sits at Week 4, so its bracket is always provisional. The rules live in [public/playoffs.js](public/playoffs.js).
+
 Choose **Team**, then **Edit team**, to change your team's name, avatar and color. The preview updates as you choose, and nothing changes until you save. The look appears throughout Summit League and stays in this browser. Draft rooms keep the team name you joined with.
 
 The bell beside the page title lists your results, live matchup and lineup reminders, with the number unread. Select one to open the matchup or lineup behind it. What you have read is saved in this browser for each replayed season.

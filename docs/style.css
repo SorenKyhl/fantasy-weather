@@ -856,3 +856,86 @@ html:has(.detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
   .cities-page .prow{grid-template-columns:20px minmax(0,1fr) 48px 48px 52px 50px;gap:6px;font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){.detail-drawer[open]{animation:none}}
+
+/* Playoffs */
+.spoken{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.playoff-status,.playoff-brief{margin:0;padding:14px 18px;background:var(--card);border:1px solid var(--line);border-radius:18px;color:inherit}
+.playoff-status b,.playoff-brief p b{display:inline-block;margin-right:8px;padding:3px 10px;border-radius:20px;background:#153635;color:var(--mint);font-size:12px}
+.playoff-brief p{margin:0 0 6px}
+.playoff-brief ul,.playoff-round ul{list-style:none;margin:0;padding:0}
+.playoff-brief li{display:flex;gap:4px 14px;flex-wrap:wrap;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.playoff-brief li small{width:92px}
+.playoff-brief li:last-child{padding-bottom:0}
+.playoff-bracket{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}
+.playoff-round{display:flex;flex-direction:column}
+.playoff-round h3{display:block;height:auto;padding:0 0 10px;border:0;font-size:15px}
+.playoff-round h3 small{margin-left:4px}
+.playoff-round ul{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:16px}
+.playoff-round li{position:relative}
+.playoff-game{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.playoff-title-game{background:linear-gradient(130deg,#17363f,var(--card))}
+.playoff-game summary{display:block;list-style:none;color:inherit;font-size:14px}
+.playoff-game summary::-webkit-details-marker{display:none}
+.playoff-game summary:hover{background:#203449}
+.playoff-game summary:focus-visible{outline:2px solid var(--mint);outline-offset:-2px;border-radius:18px}
+.playoff-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;background:#111d31;font-size:13px}
+.playoff-head .tag{letter-spacing:0}
+.playoff-head .tag.final,.playoff-head .tag.live{color:var(--mint);border-color:var(--mint)}
+.playoff-head .tag.awaiting{color:#ffbd85;border-color:#ffbd85}
+.playoff-side{display:grid;grid-template-columns:18px 36px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line)}
+.playoff-side .avatar{margin:0;width:36px;height:36px}
+.playoff-side.open{grid-template-columns:18px minmax(0,1fr);min-height:59px;color:var(--muted)}
+.playoff-side.won{background:#163b40}
+.playoff-side.won :is(.who b,.result){color:var(--mint)}
+.playoff-side .seed{color:var(--muted);font-weight:700}
+.playoff-side .who b{display:block;font-size:15px;overflow-wrap:anywhere}
+.playoff-side .tally{text-align:right}
+.playoff-side .tally b{display:block;font-size:18px;letter-spacing:-.4px}
+.playoff-game>p{margin:0;padding:11px 16px;font-size:13px}
+.playoff-more{display:block;padding:12px 16px;color:var(--mint);font-size:13px;font-weight:650}
+.playoff-more::after{content:' ▾';content:' ▾' / ''}
+[open] .playoff-more::after{content:' ▴';content:' ▴' / ''}
+.playoff-detail{border-top:1px solid var(--line)}
+.playoff-detail p{margin:0;padding:12px 16px;font-size:13px}
+.playoff-detail table,.playoff-seeds{width:100%;border-collapse:collapse;font-size:13px}
+.playoff-detail table{table-layout:fixed}
+.playoff-detail caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.playoff-detail :is(th,td){padding:9px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.playoff-detail tr>:first-child{width:27%;padding-left:16px;color:var(--muted);font-size:12px}
+.playoff-detail td small{display:block;margin:2px 0 5px;font-weight:500}
+.playoff-detail td span{font-weight:700}
+.playoff-detail td span small{display:inline}
+.playoff-detail tfoot td{font-size:16px;font-weight:800}
+.playoff-seeds{background:var(--card);border:1px solid var(--line);border-radius:18px;border-collapse:separate;border-spacing:0;overflow:hidden}
+.playoff-seeds :is(th,td){padding:11px 12px;border-top:1px solid var(--line);text-align:right;color:var(--muted);font-weight:600}
+.playoff-seeds thead th{border-top:0;background:#111d31;font-size:12px}
+.playoff-seeds :is(td:first-child,th){text-align:left}
+.playoff-seeds thead th:nth-child(n+3){text-align:right}
+.playoff-seeds :is(td,th):first-child{width:58px;padding-left:18px}
+.playoff-seeds .in td{color:inherit}
+.playoff-seeds .in td:last-child{color:var(--mint)}
+.playoff-seeds .mine{background:#163b40}
+/* The cut line sits under the last qualifying seed. */
+.playoff-seeds .in+tr:not(.in)>*{border-top:2px dashed var(--mint)}
+.seed-team{display:flex;align-items:center;gap:12px;color:#f3f7ff;font-size:15px;overflow-wrap:anywhere}
+.seed-team small{display:block;margin-top:2px}
+.seed-team .avatar{margin:0;width:36px;height:36px}
+.playoff-rules{margin:0;padding:14px 18px 14px 34px;background:var(--card);border:1px solid var(--line);border-radius:18px;color:var(--muted);font-size:14px;line-height:1.55}
+.playoff-rules li+li{margin-top:8px}
+.playoff-rules b{color:#f3f7ff}
+@container (min-width:701px){
+  /* Semifinals feed the championship: a stub out of each, a spine, a stub in. */
+  .playoff-round:first-child li::after{content:'';position:absolute;left:100%;width:22px;border:2px solid #39626c;border-left:0}
+  .playoff-round:first-child li:first-child::after{top:50%;bottom:-10px;border-bottom:0;border-top-right-radius:10px}
+  .playoff-round:first-child li:last-child::after{top:-10px;bottom:50%;border-top:0;border-bottom-right-radius:10px}
+  .playoff-round:last-child li::before{content:'';position:absolute;right:100%;top:50%;width:22px;border-top:2px solid #39626c}
+}
+@container (max-width:700px){.playoff-bracket{grid-template-columns:minmax(0,1fr);gap:24px}}
+@container (max-width:480px){
+  .playoff-side{padding-inline:12px;gap:8px}
+  .playoff-head,.playoff-more{padding-inline:12px}
+  .playoff-seeds :is(th,td){padding:10px 6px;font-size:12px}
+  .playoff-seeds :is(td,th):first-child{width:42px;padding-left:12px}
+  .playoff-seeds .avatar{display:none}
+  .seed-team{font-size:14px}
+}
