@@ -3,7 +3,7 @@ import {current,dates,inProgress,eligible} from './scoring/replay.js'
 
 const editable=week=>Number.isInteger(week)&&week>current&&week<=dates.length
 
-export function teamPage({recordMove,preview,teams,roster,lineup,total,games,labels,format,art,identity,record}){
+export function teamPage({recordMove,preview,teams,roster,lineup,total,games,labels,format,art,identity,record,falling=()=>''}){
   function blocked(players,a,b){
     for(const [from,to] of [[a,b],[b,a]]){
       if(to===players.length-1) continue
@@ -24,7 +24,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
         eligible(p.city.name,p.key).reason
       return `<div class="team-row">
         <button class="city-link" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}
-          <div><small>${positions[i]}</small>${p.city.name} ${p.city.state}<small>${reason||(open?p.projReading:p.reading)}</small></div>
+          <div><small>${positions[i]}</small>${p.city.name} ${p.city.state}<small>${reason||(open?p.projReading:p.reading)}</small>${falling(i,week)}</div>
         </button>
         <div class="team-points">${open?format(p.projected):format(p.score)}<small>${open?'Projected':'Proj '+format(p.projected)}</small></div>
         ${open?`<button class="secondary" data-swap="${i}" aria-label="Swap ${p.city.name}, ${positions[i]}">Swap</button>`:''}

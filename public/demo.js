@@ -14,7 +14,8 @@ import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {scoringFeed,feedView,eventMath,dayName} from './scoring-feed.js'
 import {starterChange,projectionPanel} from './projection.js'
-import {history,eligible,replay,outlook,elapsed,weather,dates,current,inProgress,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
+import {stationReports,liveNow,watchReports} from './live-now.js'
+import {history,eligible,replay,replaying,outlook,elapsed,weather,dates,current,inProgress,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const myName = 'Soren'
@@ -174,7 +175,7 @@ function preview(week,changes){
 }
 
 const routes={'#matchups':'Matchups','#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#sources':'Sources','#news':'News'}
-export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
+export function showDemo(main,{art,icon,colors,storage,reports=stationReports(history.stations)},initial=routes[location.hash]??'Matchups') {
   let matchupView='lineup', feedGroups=[]
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
@@ -251,7 +252,9 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   // underneath stays mounted; `opener` is the button to return to.
   let profile=null, opener=null
   const drawer=detailDrawer(main.ownerDocument,{label:'profile-name',onDismiss:dismissProfile})
-  const cityCard=cityProfile({art,badge,teams,format,nextWeek,options,lineupKeys:keys,stats:cityStats,spot:spotFor,status:cities.status,offer:cities.offer})
+  const now=liveNow({reports,weeks:dates,replaying,teams,labels,lineup,eligible})
+  const cityCard=cityProfile({art,badge,teams,format,nextWeek,options,lineupKeys:keys,stats:cityStats,spot:spotFor,status:cities.status,offer:cities.offer,
+    slots:{now:index=>now.slot('profile',index)}})
   function profileHtml(){
     const {index,from,week:shownWeek,adding,message}=profile
     if(adding) return cityCard.transaction(index,cities.picker(index,'profile-name'))
@@ -260,7 +263,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     return cityCard.html({index,pos,from,week:shownWeek,back:page,shown,message})
   }
   const team=teamPage({recordMove:(type,swap)=>transactions.post(type,{swap,week:current+1}),
-    preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,identity,record})
+    preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,identity,record,falling:(pos,week)=>now.slot('city',0,pos,week)})
   // Chance in percent that the first team wins, or null until both can be compared.
   function odds(pair,week) {
     const future=week>current, final=week<=settled
@@ -275,7 +278,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     return winChance(mine-theirs,error,(7-daysPlayed(pair,week))/7)
   }
   const daysPlayed=(pair,week)=>Math.max(...pair.flatMap(id=>lineup(id,week)).map(p=>p.days??0))
-  const league=leaguePage({teams,games,total,odds,format,badge,record})
+  const league=leaguePage({teams,games,total,odds,format,badge,record,falling:(id,week)=>now.slot('cities',id,week),fallingKey:week=>now.slot('key',week)})
   // Scoring opens from the gear in the site header, which sits outside main.
   const gear=main.ownerDocument?.querySelector('#settings')
   if(gear){
@@ -351,14 +354,14 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     function slot(pos) {
       const [left,right]=sides.map(s=>s[pos])
-      function cityEntry(p) {
-        return `<button class="matchup-city" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${live && p.status==='live' && p.days===days?p.observation:p.reading}</small></div></button>`
+      function cityEntry(p,id) {
+        return `<button class="matchup-city" data-profile="${p.index}" data-pos="${p.pos}">${art(p.city.art)}<div><b>${p.city.name} <small>${p.city.state}</small></b><small>${live && p.status==='live' && p.days===days?p.observation:p.reading}</small>${now.slot('city',id,pos,week)}</div></button>`
       }
       function stat(p,id) {
         return `<button class="stat" data-math="${id}:${pos}" aria-label="${future?'Projection for '+p.city.name:'How '+p.city.name+' scored'}">${future?format(p.projected):format(p.score)+`<small>${format(p.projected)}</small>`}</button>`
       }
       const [label,color]=badgeFor(labels()[pos])
-      return `<div class="duel">${cityEntry(left)}${stat(left,a)}<em style="--c:${colors[color]}">${label}</em>${stat(right,b)}${cityEntry(right)}</div>`
+      return `<div class="duel">${cityEntry(left,a)}${stat(left,a)}<em style="--c:${colors[color]}">${label}</em>${stat(right,b)}${cityEntry(right,b)}</div>`
     }
     const feed=matchupView==='feed'
     feedGroups=feed && !future?scoringFeed(history,rules(),dates[week-1],sides.flatMap((side,i)=>
@@ -378,6 +381,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
         ${chance==null?'<div class="odds"><small>NOT ENOUGH DATA FOR ODDS</small></div>':`<div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
         <div class="meter"><div style="width:${chance}%"></div></div>`}
       </div>
+      ${now.slot('matchup',a,b,week)}
       ${views}
       ${feed?feedView(feedGroups,{future,pair,teams,badge,labels:labels(),format}):`${changes}
       <div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
@@ -385,8 +389,8 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}`}
     </section>`
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
-      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${esc(teams[i])}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
-      <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
+      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${esc(teams[i])}${now.slot('team',i,week)}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
+      <p>${future?'Projected points':'Points scored'} · 8 teams${now.slot('key',week)}</p></section>`
     main.innerHTML=`${header}
       <div class="grid league-grid">${board}${list}</div>
       <dialog class="math" aria-label="Score math"></dialog>`
@@ -443,6 +447,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     else if(moved) focusView()
   }
   let drawn=false
+  const stopWatching=win && !replaying?watchReports(reports,()=>{now.update(main);now.update(drawer.el)},win):null
   function returnToPage(scroll){
     profile=null
     drawer.hide()
@@ -655,6 +660,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   return ()=>{
     win?.removeEventListener('popstate',restore)
     notices.stop()
+    stopWatching?.()
     main.ownerDocument?.removeEventListener('pointerdown',dismissMenu)
     drawer.remove()
     if(gear){gear.hidden=true;gear.onclick=null}

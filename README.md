@@ -14,6 +14,8 @@ Each team drafts eight distinct cities. Start two for rain, two for snow, two fo
 
 The home page opens Fisher Hall, an eight-team league with prefilled rosters. Browse seven weeks of matchups, select another pairing, or open the league page. Weeks 1–4 replay NOAA GHCN-Daily observations from January 3–30, 2022. Weeks 5–7 show projections based on the mean available scores from 52, 104 and 156 weeks earlier. These are illustrative estimates. The standings exclude unscored slots. City logs use the Monday start date.
 
+During the current week, matchups, the league list, your team and city profiles mark starters with rain or snow **falling now**. This comes from unofficial airport station reports that the browser fetches in one Iowa Environmental Mesonet request every ten minutes. It never changes scores, which wait for the official daily report. Replayed weeks (`?week=`) don't show it. See `public/live-now.js`.
+
 Choose **League** (or open `#league`) for the week's matchups with scores and win chances, followed by the standings with each team's streak, points for (PF) and points against (PA). Select a game or team to open its matchup.
 
 Open **Projection changes** in any matchup to see which starters moved their team at least one point away from its original projection, and the weather behind each move. During a live week, expected points combine the weather reported so far with the three prior years' weather for the days left, and the live odds use the same numbers. The estimate comes from past weeks and never uses a weather forecast. Starters without a report are left out or keep their original projection.
