@@ -258,8 +258,9 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     const context=page==='Forecast'?'Next seven days':`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
       <div><small>Fisher Hall</small><h1 tabindex="-1">${page}</h1></div>
+      ${weekly?'':`<div class="league-context">${context}</div>`}
       ${notices.html()}
-      ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
+      ${weekly?weekPicker():''}
     </div>`
   }
   // The open city profile, or null: {index,key,from,week,adding,message}. The page

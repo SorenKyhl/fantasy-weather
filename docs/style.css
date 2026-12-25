@@ -78,11 +78,14 @@ article{padding:11px}
 
 /* Weekly league view */
 .week,.duo,.club,.odds,.label,.matchup-city,.game>span{display:flex;align-items:center}
-.league-title{flex-flow:row wrap;align-items:center;gap:10px;margin:18px 0 14px}
+/* The bell ends the title's first row on every page. A full-width week picker takes order 2 to sit under it;
+   reading-flow keeps tab order matching what is shown, where the browser supports it. */
+.league-title{flex-flow:row wrap;align-items:center;gap:10px;margin:18px 0 14px;reading-flow:flex-visual}
+.league-title>div:first-child{margin-right:auto}
 .league-title small{display:flex;align-items:center;gap:8px;text-transform:uppercase}
 .league-title h1{font-size:27px;letter-spacing:-.8px;margin:2px 0 0}
 .league-context{color:var(--muted);font-size:13px;font-weight:650}
-.notices{position:relative;margin-left:auto}
+.notices{position:relative;order:1}
 .notice-bell{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;background:var(--card);border-color:#364861;color:inherit}
 .notice-count{position:absolute;top:-6px;right:-6px;min-width:20px;padding:0 5px;border-radius:10px;background:var(--mint);color:#092838;font:800 12px/20px system-ui;text-align:center}
 .notice-count[hidden]{display:none}
@@ -128,7 +131,7 @@ main:has(.map-page) .notices{margin-block:-6px}
 @media(max-width:520px){
   .league-title{margin-top:12px}
   .league-title h1{font-size:23px}
-  .league-title .week{width:100%}
+  .league-title .week{order:2;width:100%}
   .league-context{font-size:12px}
 }
 .league-grid{container-type:inline-size;font-variant-numeric:tabular-nums;margin-bottom:14px}
@@ -405,6 +408,8 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 body:has(.map-page) :is(header>nav,main){width:min(1700px,96%)}
 main:has(.map-page) .title{margin:14px 0 10px}
 main:has(.map-page) h1{margin:0;font-size:26px}
+/* The map page is wider than the others; its title row is not, so the bell stays put. */
+main:has(.map-page)>.title{width:min(1140px,96.875%);margin-inline:auto}
 .map-page .data-card{padding:0}
 .map-notes{padding:2px 18px 16px}
 .map-page .key{min-height:0;padding:6px 10px;border-radius:8px;background:#101b2e;margin-right:auto;order:1}
@@ -451,9 +456,8 @@ main:has(.map-page) h1{margin:0;font-size:26px}
 }
 @media(max-width:680px){
   body:has(.map-page) main{width:100%}
-  main:has(.map-page)>:is(.title,.demo-note){margin-inline:3.5%}
   main:has(.map-page) .title{margin-block:10px 4px}
-  main:has(.map-page) .week{flex:1 0 100%}
+  main:has(.map-page) .week{order:2;flex:1 0 100%}
   .map-teams{scrollbar-width:none;padding-inline:3.5%}
   .map-teams button{padding:10px}
   .map-page .data-card{border-width:1px 0;border-radius:0}
@@ -671,7 +675,7 @@ button.table-row:hover{background:#203449}
   .league-nav>button,.league-nav [data-group]{min-height:44px;padding:2px;gap:1px}
 }
 @media(max-height:480px) and (min-width:600px) and (max-width:1050px){
-  main:has(.map-page) .week{flex:0 1 330px}
+  main:has(.map-page) .week{order:0;flex:0 1 330px}
   .league-nav>button,.league-nav [data-group]{flex-direction:row;gap:5px}
   .map-bar{flex-wrap:nowrap}
   .map-bar::after{display:none}
@@ -687,7 +691,7 @@ button.table-row:hover{background:#203449}
 }
 @media(min-width:740px) and (max-width:1050px) and (max-height:480px){
   body:has(.map-page)>header:has(#rooms){position:absolute;left:2%;width:43%;border:0;background:none}
-  body:has(.map-page):has(#rooms) .league-title{margin-left:47%}
+  body:has(.map-page):has(#rooms) .league-title{width:auto;margin-left:47%;margin-right:1.5625%}
   main:has(.map-page) .league-title .week{flex-basis:min(300px,calc(100% - 110px))}
 }
 @media(min-width:740px) and (max-width:1050px) and (max-height:480px) and (min-aspect-ratio:2/1){
