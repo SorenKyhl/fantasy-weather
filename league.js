@@ -1,3 +1,4 @@
+import {trade} from './trades.js'
 import {catalog,slots} from './public/cities.js'
 
 const bots = ['Cold Front','Rainmakers','High Pressure','The Cyclones','Sun Dogs','Jet Stream','Cirrus Club']
@@ -43,6 +44,7 @@ export function move(g,action,key) {
     g.started=true
     return
   }
+  if (action.type==='trade') return trade(g,me,action,(g.slots??legacySlots).length)
   const lineup = g.lineups[me]
   if (action.type==='swap') {
     const {from,to} = action
