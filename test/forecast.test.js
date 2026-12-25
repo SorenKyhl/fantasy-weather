@@ -144,8 +144,8 @@ const station=history.stations.find(s=>s.city==='Buffalo').id
 
 test('predicted points score whole weeks from past reports plus the forecast',()=>{
   const report={high:30,low:20,precip:.5,snow:null}
-  const reports={stations:{[station]:{'2026-01-05':report,'2026-01-06':report,'2026-01-07':{...report,precip:9}}}}
-  const [week,next]=forecastPoints(outlook(22),{...history,reports},{},wednesday).city('Buffalo')
+  const daily={[station]:{'2026-01-05':report,'2026-01-06':report,'2026-01-07':{...report,precip:9}}}
+  const [week,next]=forecastPoints(outlook(22),{...history,daily},{},wednesday).city('Buffalo')
   assert.deepEqual([week.start,week.end,next.start],['2026-01-05','2026-01-11','2026-01-12'])
   const points=w=>Object.fromEntries(w.scores.map(s=>[s.label,s.points]))
   // Two reported days of 0.5 in, then five forecast days of 0.1 in. Today's partial report is ignored,

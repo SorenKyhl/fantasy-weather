@@ -41,7 +41,7 @@ const LABEL={rain:'Rain',snow:'Snow',temperature:'Temp'}
 // `days` maps each date to the points it adds to the week, given the days before it, so
 // they add up to the week. A day that brings temperature back toward normal takes points away.
 export function forecastPoints(snapshot,history,config,now=Date.now()){
-  const scorer=createScorer(history,config), reports=history.reports?.stations??{}
+  const scorer=createScorer(history,config), reports=history.daily??{}
   function outlook(city){
     const saved=snapshot.cities[city]
     if(!saved) return null
