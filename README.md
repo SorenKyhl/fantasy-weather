@@ -53,7 +53,7 @@ To draft your own team, choose **Create league** and **Practice with bots**. Use
 
 ### Structure
 
-- [public/](public/) contains the responsive browser interface. Each league has a random invitation URL and each manager has a separate browser token. Shared rooms refresh every two seconds.
+- [public/](public/) contains the responsive browser interface. The site icon is the header bolt, in `favicon.svg`, `favicon.ico` and `apple-touch-icon.png`. Each league has a random invitation URL and each manager has a separate browser token. Shared rooms refresh every two seconds.
 - [server.js](server.js) serves the UI and league API. SQLite stores the room state and hashed seat tokens. Revision checks reject stale writes.
 - [league.js](league.js) owns the sample city pool, snake draft, bot picks, and lineup rules. One server can run multiple independent leagues.
 - [test/](test/) exercises permissions, pick order, roster changes, and bot drafts.
