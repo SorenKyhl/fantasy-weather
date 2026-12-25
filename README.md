@@ -18,7 +18,7 @@ During the current week, matchups, the league list, your team and city profiles 
 
 Choose **League** (or open `#league`) for the week's matchups with scores and win chances, followed by the standings with each team's streak, points for (PF) and points against (PA). Select a game or team to open its matchup.
 
-Open **Projection changes** in any matchup to see which starters moved their team at least one point away from its original projection, and the weather behind each move. During a live week, expected points combine the weather reported so far with the three prior years' weather for the days left, and the live odds use the same numbers. The estimate comes from past weeks and never uses a weather forecast. Starters without a report are left out or keep their original projection.
+Open **Projection changes** in any matchup to see which starters moved their team at least one point away from its original projection, and the weather behind each move. During a live week, expected points combine the weather reported so far with the three prior years' weather for the days left, and the live odds use the same numbers. League cards and the Matchups scoreboard and game list show each team's expected final total beside its score until the week is final. The estimate comes from past weeks and never uses a weather forecast. Starters without a report are left out or keep their original projection.
 
 Choose **Team**, then **Edit team**, to change your team's name, avatar and color. The preview updates as you choose, and nothing changes until you save. The look appears throughout Fisher Hall and stays in this browser. Draft rooms keep the team name you joined with.
 

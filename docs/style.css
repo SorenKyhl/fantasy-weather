@@ -164,6 +164,7 @@ main:has(.map-page) .notices{margin-block:-6px}
 .game>span{gap:12px}
 .game>span+span{margin-top:11px}
 .game b{margin-left:auto}
+.game b small{display:block;text-align:right;color:var(--muted);font-size:12px;font-weight:500;letter-spacing:0}
 .game .avatar{height:31px;width:31px;margin:0}
 .game svg{width:17px;height:17px}
 .demo-note{margin:0 0 35px;font-size:13px}
@@ -637,7 +638,7 @@ button.table-row:hover{background:#203449}
   .side .avatar{width:32px;height:32px}
   .odds-line{font-size:11px}
   .score b{font-size:17px}
-  .score i{display:none}
+  .score i{display:block}
   .table-row{grid-template-columns:18px 34px minmax(0,1fr) 56px 56px;gap:8px;padding:11px 12px;font-size:13px}
   .table-row .avatar{width:34px;height:34px}
 }
