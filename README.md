@@ -16,6 +16,8 @@ The home page opens Summit League, an eight-team demo with prefilled rosters. Br
 
 Choose **Map** (or open `#map`) to see every city on a US map, marked by team. Overlay points, rain, snow, temperature deviation from normal or temperature, and switch between projected, actual and the difference. Highlight one or more teams, pinch and drag to look closer, or select a city for its full week. State outlines and city positions come from [scripts/build_map.mjs](scripts/build_map.mjs).
 
+Select a city in Cities, a matchup, Team or the map to open its profile: who holds it, that week's points and historical projection, how it fits each lineup position, and a game log with the scoring math. Closing it returns to the same spot. The panel is [public/drawer.js](public/drawer.js) and its contents are [public/profile.js](public/profile.js), which has empty `watch` and `forecast` slots for later features.
+
 Choose **Data** (or open `#data`) to browse the weekly archive behind the scores: distributions, week-of-year patterns, city comparisons and individual weeks since July 2006. View any metric in weather units or as points under any scoring method. Browsing never changes league settings.
 
 Choose **Scoring** to change how the league scores. The three metrics that fill lineups (rain, snow and temperature) come first, followed by optional rules (dry weeks, snow slots, snow eligibility) and the other metrics, which lineups don't use. Summit League settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Cities position selector. The simulated waiver queue resets on reload. The demo runs in the browser independently of saved drafts.
