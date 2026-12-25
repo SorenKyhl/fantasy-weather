@@ -514,7 +514,7 @@ main:has(.map-page) h1{margin:0;font-size:26px}
 .home-main{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;min-width:0}
 .league-home small{letter-spacing:0;font-weight:500;font-size:12px}
 .league-home :is(.home-team,.home-rules,.featured-game) small{display:block;margin-top:3px}
-.home-summary>button{display:flex;align-items:center;gap:12px;width:100%;border-radius:0;color:inherit;text-align:left;padding:14px 20px}
+.home-summary>button{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:0;color:inherit;text-align:left;padding:14px 20px}
 .home-summary .home-team{background:linear-gradient(115deg,#17433f,#17283a);font-size:21px}
 .home-summary .home-rules{background:none;font-weight:600;font-size:13px}
 .home-summary .home-rules:hover{background:#203449}
@@ -532,7 +532,10 @@ main:has(.map-page) h1{margin:0;font-size:26px}
 .home-standings .mine{background:#163b40}
 .home-standings button:last-child{border-bottom:0;color:var(--mint);font-size:13px}
 .league-home button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
-@media(max-width:850px){.home-main{gap:14px}.league-home{gap:14px}}
+@media(max-width:850px){
+  .home-main,.league-home{gap:14px}
+  .home-summary>:is(button,.metrics),.featured-game .home-result{padding-inline:14px}
+}
 
 @media(max-width:1050px),(pointer:coarse){
   :is(body>header,.league-grid,.pool,.map-page,.data-page,.filters,.city,.slot,.join,dialog) :is(button,select,input){min-height:44px}
