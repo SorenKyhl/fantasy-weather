@@ -2,6 +2,7 @@ import {teamPage} from './team.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
+import {forecastView} from './forecast-view.js'
 import {eligible,replay,explain,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
@@ -136,12 +137,13 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#standings':'Standings','#scoring':'Scoring','#map':'Map','#data':'Data'}
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#standings':'Standings','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data'}
 export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
   const map=weatherMap({teams,colors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
+  const forecast=forecastView({catalog,teams,roster:id=>id?rosters[id]:futureRoster})
   let table=standings(), error=marginError()
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
@@ -168,7 +170,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
       ${link('Matchups')}${link('Team')}${link('Cities')}
-      ${group('League',['Standings','Scoring'])}${group('Weather',['Map','Data'])}
+      ${group('League',['Standings','Scoring'])}${group('Weather',['Forecast','Map','Data'])}
     </nav>`
   }
   function closeGroup() {
@@ -193,7 +195,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     <button aria-label="Next week" data-week="1" ${week===dates.length?'disabled':''}>›</button></div>`
   function title(){
     const weekly=['Matchups','Team','Map'].includes(page)
-    const context=page==='Standings'?`Through week ${settled}`:`League week ${current} · ${inProgress?'Live':'Final'}`
+    const context=page==='Forecast'?'Daily forecast':page==='Standings'?`Through week ${settled}`:`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
       <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
@@ -210,6 +212,11 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     if(page==='Data'){
       main.innerHTML=header+'<div class="data-page"></div>'
       explorer.mount(main.querySelector('.data-page'))
+      return
+    }
+    if(page==='Forecast'){
+      main.innerHTML=header+'<div class="forecast-page"></div>'
+      forecast.mount(main.querySelector('.forecast-page'))
       return
     }
     if(page==='Map'){

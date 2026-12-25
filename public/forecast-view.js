@@ -1,0 +1,44 @@
+// Weather → Forecast: cards for one team's cities, or every city.
+import {freshness,loadForecast} from './forecast.js'
+import {forecastCard,forecastCredit} from './forecast-card.js'
+
+// `result` is what loadForecast returned, or null while the first load is running.
+export function forecastResults(cities,result,now=Date.now()){
+  if(!result) return '<p role="status">Loading forecast…</p>'
+  const {snapshot,error}=result
+  const retry='<button class="secondary" data-retry>Try again</button>'
+  if(!snapshot) return `<div class="forecast-notice" role="status"><p>Could not load the forecast. Check your connection and try again.</p>${retry}</div>`
+  const {stale,label}=freshness(snapshot,now)
+  const notice=error?`<div class="forecast-notice" role="status"><p>Could not check for a newer forecast. This one was fetched ${label}.</p>${retry}</div>`:
+    stale?`<div class="forecast-notice" role="status"><p>This forecast was fetched ${label}, so conditions may have changed.</p></div>`:''
+  return `${notice}<div class="forecast-grid">${cities.map(city=>forecastCard(city,snapshot,now)).join('')}</div>
+    ${forecastCredit(snapshot,now)}
+    <p>Chance is the day’s highest chance of precipitation. Precip includes rain and melted snow. Snow is new snowfall. Forecasts don’t change league scores or projections.</p>`
+}
+
+export function forecastView({catalog,teams,roster,load=loadForecast}){
+  let shown='0', result=null
+  const cities=()=>shown==='all'?[...catalog].sort((a,b)=>a.name.localeCompare(b.name)):roster(+shown).map(i=>catalog[i])
+  return {mount(root){
+    root.innerHTML=`<label>Cities <select name="forecast-cities">${teams.map((name,i)=>`<option value="${i}">${name}’s team</option>`).join('')}<option value="all">All ${catalog.length} cities</option></select></label><div class="forecast-results"></div>`
+    const select=root.querySelector('select'), results=root.querySelector('.forecast-results')
+    select.value=shown
+    const render=()=>{results.innerHTML=forecastResults(cities(),result)}
+    async function refresh(){
+      result=await load()
+      if(root.isConnected) render()
+    }
+    // The page around this view redraws on clicks and changes it doesn't recognize.
+    root.onchange=e=>{e.stopPropagation();shown=select.value;render()}
+    root.onclick=e=>{
+      e.stopPropagation()
+      const button=e.target.closest('[data-retry]')
+      if(!button || button.disabled) return
+      button.disabled=true
+      select.focus({preventScroll:true})
+      refresh()
+    }
+    render()
+    refresh()
+  }}
+}

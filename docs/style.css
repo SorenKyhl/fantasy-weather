@@ -318,6 +318,36 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 /* A finger-sized target around each score, without moving the layout */
 .duel button.stat{padding-block:15px;margin-block:-15px;position:relative}
 
+/* City forecasts */
+.forecast-page{margin:24px 0 50px}
+.forecast-page>label{display:flex;align-items:center;gap:10px;margin:0 0 16px;font-size:14px}
+.forecast-page select{min-height:44px;max-width:min(260px,75%)}
+.forecast-page p{margin:12px 0;font-size:13px}
+.forecast-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:16px}
+.forecast-notice{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;border:1px solid #ffbd85;border-radius:12px;padding:4px 14px;margin-bottom:16px}
+.forecast-notice button{min-height:44px;margin-block:4px}
+.forecast-credit{color:var(--muted)}
+.forecast-credit a{display:inline-block;padding-block:4px;color:var(--mint)}
+.forecast-card{padding:14px 16px 12px;font-variant-numeric:tabular-nums}
+.forecast-card small{letter-spacing:0;font-weight:500}
+.forecast-card>header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;background:none;border:0;margin-bottom:8px}
+.forecast-card h3{display:block;height:auto;min-height:0;padding:0;border:0}
+.forecast-card>p{margin:4px 0;font-size:13px}
+.forecast-card table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}
+.forecast-card :is(th,td){padding:4px 0;text-align:center;font-weight:500}
+.forecast-card :is(th,td):first-child{width:58px;text-align:left}
+.forecast-card th{color:var(--muted);font-size:12px}
+.forecast-card thead small{display:block;margin-top:1px}
+.forecast-card tbody tr+tr{border-top:1px solid var(--line)}
+.forecast-card .high td{font-weight:750}
+.forecast-card svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:#87dbff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:420px){
+  .forecast-card{padding-inline:10px}
+  .forecast-card :is(td,th){font-size:12px}
+  .forecast-card :is(th,td):first-child{width:52px}
+  .forecast-card :is(thead,tbody) small{font-size:10px}
+}
+
 /* Map */
 .map-page{font-variant-numeric:tabular-nums;margin-bottom:50px}
 .map-page small{letter-spacing:0;font-weight:500;font-size:12px}

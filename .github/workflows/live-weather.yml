@@ -1,5 +1,5 @@
 # Keep the current week's scores fresh on GitHub Pages.
-# Every 3 hours: pull the latest NWS daily climate reports, rebuild docs/, commit if changed.
+# Every 3 hours: pull the latest NWS daily climate reports and city forecasts, rebuild docs/, commit if changed.
 name: Update live weather
 
 on:
@@ -25,10 +25,15 @@ jobs:
       - run: node scripts/update-live.mjs
         env:
           NODE_OPTIONS: --dns-result-order=ipv4first
+      # A failed forecast keeps the previous file and must not hold up live scores.
+      - run: node scripts/update-forecast.mjs
+        continue-on-error: true
+        env:
+          NODE_OPTIONS: --dns-result-order=ipv4first
       - run: node build-demo.js
       - name: Commit if changed
         run: |
-          git add public/data/weather-live.json docs/
+          git add public/data/weather-live.json public/data/weather-forecast.json docs/
           if git diff --cached --quiet; then echo "No new reports"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
