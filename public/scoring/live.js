@@ -68,17 +68,17 @@ export function mergeLive(history, live) {
       const i = index.get(w)
       if (i == null) continue
       const current = w === thisWeek
-      let filled = false
+      const fields = {}
       for (const [field, [pick, how, need]] of Object.entries(FIELDS)) {
         if (series[s.id][field]?.[i] != null) continue // archive is final
-        const vals = list.map(([, o]) => pick(o)).filter(v => v != null)
+        const readings = list.map(([date, obs]) => [date, pick(obs)]).filter(([, value]) => value != null)
+        const vals = readings.map(([, value]) => value)
         if (!vals.length || (!current && vals.length < need)) continue
         series[s.id][field][i] = round(COMBINE[how](vals), DECIMALS[field] ?? 0)
-        filled = true
+        fields[field] = {daysReported: vals.length, through: readings.map(([date]) => date).sort().at(-1)}
       }
-      if (filled) {
-        const through = list.map(([d]) => d).sort().at(-1)
-        status[s.id][i] = {status: current ? 'live' : 'preliminary', daysReported: list.length, through}
+      if (Object.keys(fields).length) {
+        status[s.id][i] = {status: current ? 'live' : 'preliminary', fields}
       }
     }
   }
