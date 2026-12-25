@@ -82,5 +82,5 @@ export function mergeLive(history, live) {
       }
     }
   }
-  return {...history, archiveWeeks: history.weekStarts.length, weekStarts, series, status, today, liveUpdatedAt: live.updatedAt, liveSource: live.source}
+  return {...history, archiveWeeks: history.weekStarts.length, weekStarts, series, status, today, daily: live.stations, issued: live.issued, liveUpdatedAt: live.updatedAt, liveSource: live.source}
 }
