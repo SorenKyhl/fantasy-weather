@@ -29,18 +29,28 @@ function sky(code){
 const NAMES=['','good','big','huge']
 const said=text=>`<span class="sr-only">${text} </span>`
 
-function pointsTable(city,{levels,city:weeksFor}){
-  const weeks=weeksFor(city.name)
-  if(!weeks) return ''
+// One score as a table cell, colored by what is shown so a rounded 38 matches the key's 38+.
+function scoreCell(points,levels,title){
   const digits=levels[0]<10?1:0 // methods that score low need the decimal
-  const cell=s=>{
-    if(s.points==null) return `<td><span title="${s.reason}" aria-label="${s.reason}">—</span></td>`
-    // Color what is shown, so a rounded 38 matches the key's 38+.
-    const shown=(+s.points.toFixed(digits)||0).toFixed(digits), n=shown>0?levels.filter(cut=>shown>=cut).length:0
-    return `<td${n?` class="points-${n}"`:''} title="${formatShort(s.key,s.value,{signed:s.signed})}">${n?said(NAMES[n]):''}${shown}</td>`
-  }
+  const shown=(+points.toFixed(digits)||0).toFixed(digits), n=levels.filter(cut=>+shown>=cut).length
+  const style=n?`points-${n}`:+shown===0?'zero':''
+  return `<td${style?` class="${style}"`:''}${title?` title="${title}"`:''}>${n?said(NAMES[n]):''}${shown.replace('-','−')}</td>`
+}
+
+function pointsTable(city,weeks,levels){
+  const cell=s=>s.points==null?`<td><span title="${s.reason}" aria-label="${s.reason}">—</span></td>`:
+    scoreCell(s.points,levels,formatShort(s.key,s.value,{signed:s.signed}))
   return `<table class="forecast-points" aria-label="${city.name} predicted points"><thead><tr><td></td>${weeks[0].scores.map(s=>`<th scope="col">${s.label}</th>`).join('')}</tr></thead>
     <tbody>${weeks.map(w=>`<tr><th scope="row">${w.name}</th>${w.scores.map(cell).join('')}</tr>`).join('')}</tbody></table>`
+}
+
+// The points each day adds, one row per category the city can score in.
+function dailyPoints(days,weeks,levels){
+  return weeks[0].scores.map(({label},i)=>{
+    const added=Object.assign({},...weeks.map(w=>w.scores[i].days))
+    if(!Object.keys(added).length) return ''
+    return `<tr class="day-points"><th scope="row">${label}</th>${days.map(d=>added[d.date]==null?`<td>${DASH}</td>`:scoreCell(added[d.date],levels)).join('')}</tr>`
+  }).join('')
 }
 
 export function pointsKey({levels}){
@@ -60,14 +70,16 @@ export function forecastCard(city,snapshot,now=Date.now(),points=null){
   const heading=`<h3>${city.name} <small>${city.state}</small></h3>`
   if(status!=='ready') return `<section class="forecast-card">${heading}
     <p>${status==='expired'?'The saved forecast has ended. New days appear after the next update.':'No forecast is available for this city.'}</p></section>`
-  const row=(cell,kind)=>`<tr class="${kind}">${days.map(d=>`<td>${cell(d)}</td>`).join('')}</tr>`
+  const weeks=points?.city(city.name)
+  // With points, a first column names the score rows.
+  const row=(cell,kind)=>`<tr class="${kind}">${weeks?'<td></td>':''}${days.map(d=>`<td>${cell(d)}</td>`).join('')}</tr>`
   return `<section class="forecast-card">${heading}
-    ${points?pointsTable(city,points):''}
-    <table aria-label="${city.name} daily forecast"><thead><tr>${days.map(d=>`<th scope="col">${d.date===today?'Today':day(d.date,{weekday:'short'})}</th>`).join('')}</tr></thead>
+    ${weeks?pointsTable(city,weeks,points.levels):''}
+    <table${weeks?' class="daily-points"':''} aria-label="${city.name} daily forecast"><thead><tr>${weeks?'<td></td>':''}${days.map(d=>`<th scope="col">${d.date===today?'Today':day(d.date,{weekday:'short'})}</th>`).join('')}</tr></thead>
     <tbody>${row(d=>sky(d.code),'sky')}
     ${row(d=>said('High')+degrees(d.high),'high')}
     ${row(d=>said('Low')+degrees(d.low),'low')}
-    ${row(amount,'amount')}</tbody></table></section>`
+    ${weeks?dailyPoints(days,weeks,points.levels):row(amount,'amount')}</tbody></table></section>`
 }
 
 export function forecastCredit(snapshot,now=Date.now()){

@@ -1,7 +1,7 @@
 // Points the league's current rules would give each city if the forecast came true.
 // Scoring weeks run Monday to Sunday, so each total covers a whole week: official
 // reports for days already played, then the forecast. Actual scores never use this.
-import {createScorer,mergeLive,mondayOf} from './scoring/index.js'
+import {createScorer,mondayOf} from './scoring/index.js'
 import {localDate} from './forecast.js'
 
 const DAY=86400000
@@ -25,35 +25,56 @@ export function pointLevels(scorer,weeks){
   })
 }
 
-// `history` is what loadHistory returns. The result is {levels, city(name)}, where city
-// gives this week and next week as {name,start,end,scores:[{label,key,points,value,signed,reason}]}.
+// What a run of days adds up to, rounded like the weekly archive. `normal` stands in
+// for the days still to come, so temperature builds up over the week as rain and snow do.
+const sum=(days,pick)=>days.reduce((total,d)=>total+pick(d),0)
+const round=(n,places)=>Math.round(n*10**places)/10**places
+const TOTAL={
+  rain:days=>round(sum(days,d=>d.precip),2),
+  snow:days=>round(sum(days,d=>d.snow),1),
+  temperature:(days,normal)=>round(normal+sum(days,d=>(d.high+d.low)/2-normal)/7,1),
+}
+const LABEL={rain:'Rain',snow:'Snow',temperature:'Temp'}
+
+// `history` is what loadHistory returns. The result is {levels, city(name)}. For each of
+// this week and next, city gives {name,start,end,scores:[{label,key,points,value,signed,reason,days}]}.
+// `days` maps each date to the points it adds to the week, given the days before it, so
+// they add up to the week. A day that brings temperature back toward normal takes points away.
 export function forecastPoints(snapshot,history,config,now=Date.now()){
-  const reports=history.reports?.stations??{}, stations={}, starts={}
-  for(const {id,city} of history.stations){
+  const scorer=createScorer(history,config), reports=history.reports?.stations??{}
+  function outlook(city){
     const saved=snapshot.cities[city]
-    if(!saved) continue
-    const today=localDate(saved.timezone,now), start=starts[city]=mondayOf(today)
+    if(!saved) return null
+    const {id}=scorer.station(city), today=localDate(saved.timezone,now)
     const forecast=new Map(saved.days.map(d=>[d.date,d]))
-    stations[id]={}
-    for(let i=0;i<14;i++){
-      const date=addDays(start,i), report=date<today?reports[id]?.[date]:null
+    const dayOn=date=>{
+      const report=date<today?reports[id]?.[date]:null
       const day=Object.fromEntries(FIELDS.map(f=>[f,report?.[f]??forecast.get(date)?.[f]]))
-      if(FIELDS.every(f=>Number.isFinite(day[f]))) stations[id][date]=day
+      return FIELDS.every(f=>Number.isFinite(day[f]))?day:null
     }
+    return ['This week','Next week'].map((name,n)=>{
+      const start=addDays(mondayOf(today),7*n), dates=Array.from({length:7},(_,i)=>addDays(start,i)), week=dates.map(dayOn)
+      const missing=week.indexOf(null), known=missing<0?week:week.slice(0,missing)
+      const scores=Object.keys(LABEL).map(kind=>{
+        const keys=kind==='snow'?snowKeys(scorer.config):[kind]
+        const key=keys.find(k=>scorer.eligible(city,k).ok)??keys[0]
+        const score=observed=>scorer.score(city,key,start,{observed})
+        const {normal,points:quiet,reason}=score(0), label=LABEL[kind]
+        if(quiet==null) return {label,key,points:null,reason,days:{}}
+        const upTo=n=>score(TOTAL[kind](known.slice(0,n),normal)), days={}
+        let before=upTo(0).points, last
+        known.forEach((_,i)=>{
+          last=upTo(i+1)
+          days[dates[i]]=last.points-before
+          before=last.points
+        })
+        // Part of a week would look like a low score, so only whole weeks get a total.
+        return missing<0?{label,key,points:last.points,value:last.value,signed:last.signed,days}:
+          {label,key,points:null,reason:'The forecast does not cover this whole week',days}
+      })
+      return {name,start,end:dates[6],scores}
+    })
   }
-  const dates=[...new Set(Object.values(stations).flatMap(Object.keys))].sort()
-  const scorer=createScorer(mergeLive(history.archive??history,{dates,stations}),config)
-  const week=(city,start,name)=>({name,start,end:addDays(start,6),scores:['rain','snow','temperature'].map(kind=>{
-    const keys=kind==='snow'?snowKeys(scorer.config):[kind]
-    const key=keys.find(k=>scorer.eligible(city,k).ok)??keys[0]
-    const r=scorer.score(city,key,start), label={rain:'Rain',snow:'Snow',temperature:'Temp'}[kind]
-    // Part of a week would look like a low score, so only whole weeks count.
-    if(r.points!=null&&r.daysReported!==7) return {label,key,points:null,reason:'The forecast does not cover this whole week'}
-    return {label,key,points:r.points,value:r.value,signed:r.signed,reason:r.reason}
-  })})
-  const monday=Object.values(starts).sort()[0]
-  return {
-    levels:monday?pointLevels(scorer,[monday,addDays(monday,7)]):[],
-    city:name=>starts[name]?[week(name,starts[name],'This week'),week(name,addDays(starts[name],7),'Next week')]:null,
-  }
+  const monday=mondayOf(new Date(now).toISOString().slice(0,10))
+  return {levels:pointLevels(scorer,[monday,addDays(monday,7)]),city:outlook}
 }
