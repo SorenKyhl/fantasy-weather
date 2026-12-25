@@ -234,6 +234,7 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 /* Scoring settings: metrics in play, then optional rules */
 .settings h3{padding:0;margin-top:14px;border:0;height:auto;min-height:44px}
 .settings p{margin-inline:0}
+.sources a{color:inherit}
 .core-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:26px}
 .core-metrics>div{background:#111d31;border:1px solid var(--mint);border-radius:12px;padding:16px;display:flex;flex-direction:column}
 .core-metrics h4{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
