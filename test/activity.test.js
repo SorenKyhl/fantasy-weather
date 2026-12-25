@@ -65,7 +65,7 @@ test('Activity sits under League, filters, and opens the matchup behind a result
   assert.match(main.innerHTML,/<h1 tabindex="-1">Activity/)
 })
 
-test('claims stay private until processed, and only outcomes are broadcast',()=>{
+test('claims stay private until processed, and only public moves are broadcast',()=>{
   const seen=[]
   globalThis.window=new EventTarget()
   window.addEventListener('fw:league-event',e=>seen.push(e.detail))
@@ -86,7 +86,7 @@ test('claims stay private until processed, and only outcomes are broadcast',()=>
 
     click({action:'queue'})
     click({action:'process'})
-    assert.deepEqual(seen.map(e=>e.type),['waiver','claim-lost'])
+    assert.deepEqual(seen.map(e=>e.type),['waiver'])
     click({page:'Cities'})
     click({action:'offer',id:'71'})
     click({action:'drop',id:second})
@@ -96,7 +96,7 @@ test('claims stay private until processed, and only outcomes are broadcast',()=>
       assert.equal(e.week,5)
       assert.equal(e.href,'#activity')
     }
-    assert.equal(new Set(seen.map(e=>e.id)).size,3)
+    assert.equal(new Set(seen.map(e=>e.id)).size,2)
 
     click({page:'Activity'})
     assert.doesNotMatch(main.innerHTML,/Pending claims/)
@@ -108,6 +108,12 @@ test('claims stay private until processed, and only outcomes are broadcast',()=>
     assert.match(rows[2],/off waivers/)
     click({page:'Team',at:'5'})
     assert.match(main.innerHTML,/value="5" selected/)
+    main.querySelector=()=>({close(){},focus(){}})
+    click({swap:'0',with:'1'})
+    assert.equal(seen.at(-1).type,'swap')
+    click({page:'Activity'})
+    assert.ok(main.innerHTML.includes(seen.at(-1).text))
+    assert.match(main.innerHTML,/<small>Lineup change/)
   }finally{delete globalThis.window}
 })
 

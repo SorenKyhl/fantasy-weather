@@ -205,7 +205,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
     </div>`
   }
-  const team=teamPage({preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,badge,record})
+  const team=teamPage({recordMove:(type,swap)=>transactions.post(type,{swap,week:current+1}),
+    preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,badge,record})
   // Chance in percent that the first team wins, or null until both can be compared.
   function odds(pair,week) {
     const future=week>current, final=week<=settled

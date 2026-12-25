@@ -627,18 +627,29 @@ button.table-row:hover{background:#203449}
 }
 
 /* League activity */
+.activity-tools,.activity .event,.activity .event>button{display:flex;align-items:center;gap:12px}
+.activity-tools{justify-content:space-between;padding-right:20px;border-bottom:1px solid var(--line)}
+.activity .subnav{border:0}
 .activity .events{list-style:none;margin:0;padding:0}
-.event{display:flex;align-items:center;gap:12px;padding:13px 20px;border-bottom:1px solid var(--line);font-size:14px}
-.event>div:not(.event-links){flex:1;min-width:0;overflow-wrap:anywhere}
-.event small{display:block;margin-top:3px}
-.event .avatar{width:38px;height:38px}
-.event .tag{margin-left:4px}
-.event-links{display:flex;gap:6px;flex-shrink:0}
+.activity .event{border-bottom:1px solid var(--line)}
+.activity .event:has(>.avatar),.activity .event>button{padding:14px 20px;font-size:15px}
+.activity .event>button{width:100%;border:0;border-radius:0;text-align:left;background:transparent;color:inherit}
+.activity .event>button:hover,.activity .event>button:focus-visible{background:#203449}
+.activity .event>button>span:last-child{margin-left:auto;white-space:nowrap;color:var(--mint);font-size:13px}
+.activity .event small{display:block;margin-top:4px;font-size:13px}
+.activity .avatar{width:38px;height:38px}
+.activity .event-links{display:flex;gap:6px;margin-left:auto}
 .activity h3{background:#111d31}
-.event-empty{padding:36px 20px;text-align:center}
+.activity .event-empty{padding:36px 20px;text-align:center;color:inherit}
 .activity button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
-@media(max-width:570px){
-  .event{padding:12px 10px;flex-wrap:wrap;align-items:start}
-  .event-links{flex-basis:100%;padding-left:50px}
+@media(max-width:660px){
+  .activity-tools{flex-wrap:wrap;gap:0;padding:0 10px 10px}
+  .activity .subnav{width:100%;padding:10px 0;gap:2px}
+  .activity .subnav button{padding-inline:3px;flex:1}
+  .activity select{width:100%;max-width:none}
+  .activity>p{margin-inline:14px}
+  .activity .event:has(>.avatar),.activity .event>button{padding:12px 10px;gap:9px;font-size:14px}
+  .activity .event:has(>.avatar){display:grid;grid-template-columns:auto 1fr}
+  .activity .event-links{grid-column:2;margin:0}
   .activity h3{height:auto;min-height:48px}
 }
