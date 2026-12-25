@@ -1,5 +1,5 @@
 import {teamPage} from './team.js'
-import {leagueHome} from './league-home.js'
+import {leaguePage} from './league.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
@@ -96,13 +96,14 @@ export function mapCities(week) {
 }
 
 export function standings() {
-  const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0}))
+  const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0,against:0}))
   for(let w=1;w<=settled;w++) for(const [a,b] of games(w)) {
     for(const [i,j] of [[a,b],[b,a]]) {
       if(total(i,w)==null || total(j,w)==null) continue
       const diff=total(i,w)-total(j,w)
       table[i][diff>0?'w':diff<0?'l':'t']++
       table[i].points+=total(i,w)
+      table[i].against+=total(j,w)
     }
   }
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
@@ -137,7 +138,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'Standings','#scoring':'Scoring','#map':'Map','#data':'Data'}
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#scoring':'Scoring','#map':'Map','#data':'Data'}
 export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
@@ -158,20 +159,18 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       Weather:'M5 12a5 5 0 1 1 9-4M8 1v1M1 8h1m1-5 1 1m10 0 1-1M8 21a4 4 0 1 1 1-8 6 6 0 0 1 12 2 3 3 0 0 1-1 6z'
     }
     const symbol=key=>`<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`
-    const link=(key,label=key,mark=paths[key]?symbol(key):'')=>`<button data-page="${key}" ${page===key?'aria-current="page"':''}>${mark}${label}</button>`
-    // A group's landing page shares its name, so its menu entry reads Home.
-    const entry=(name,key)=>key===name?'Home':key
+    const link=(key,label=key)=>`<button data-page="${key}" ${page===key?'aria-current="page"':''}>${paths[key]?symbol(key):''}${label}</button>`
     function group(name,items) {
       const current=items.includes(page)
       return `<div class="nav-group">
-        <button data-group="${name}" aria-controls="nav-${name}" aria-expanded="false" ${current?`aria-label="${name}, current page ${entry(name,page)}" class="selected"`:''}>${symbol(name)}${name}</button>
+        <button data-group="${name}" aria-controls="nav-${name}" aria-expanded="false" ${current?`aria-label="${name}, current page ${page}" class="selected"`:''}>${symbol(name)}${name}</button>
         <div class="nav-heading">${symbol(name)}${name}</div>
-        <div id="nav-${name}" class="nav-options">${items.map(key=>link(key,entry(name,key),'')).join('')}</div>
+        <div id="nav-${name}" class="nav-options">${items.map(key=>link(key)).join('')}</div>
       </div>`
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
-      ${link('Matchups')}${link('Team')}${link('Cities')}
-      ${group('League',['League','Standings','Scoring'])}${group('Weather',['Map','Data'])}
+      ${link('Matchups')}${link('Team')}${link('Cities')}${link('League')}
+      ${group('Weather',['Map','Data'])}
     </nav>`
   }
   function closeGroup() {
@@ -190,30 +189,41 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     const group=e.target.closest('.nav-group')
     if(group && e.relatedTarget && !group.contains(e.relatedTarget)) closeGroup()
   }
-  const weekPicker=()=>`<div class="week" role="group" aria-label="Week navigation">
+  const weekPicker=short=>`<div class="week" role="group" aria-label="Week navigation">
     <button aria-label="Previous week" data-week="-1" ${week===1?'disabled':''}>‹</button>
-    <select aria-label="Week">${dates.map((date,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${date.slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
+    <select aria-label="Week">${dates.map((date,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1}${short?'':' · '+date.slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
     <button aria-label="Next week" data-week="1" ${week===dates.length?'disabled':''}>›</button></div>`
   function title(){
     const weekly=['Matchups','Team','Map'].includes(page)
-    const context=page==='Standings'?`Through week ${settled}`:`League week ${current} · ${inProgress?'Live':'Final'}`
+    const context=`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
-      <div><small>${page==='League'?'League home':'Summit League'} <span>Demo</span></small><h1 tabindex="-1">${page==='League'?'Summit League':page}</h1></div>
+      <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
       ${weekly?weekPicker():`<div class="league-context">${context}</div>`}
     </div>`
   }
   const team=teamPage({preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,badge,record})
-  const home=leagueHome({teams,games,total,format,badge,record})
-  // The week's four games. Matchups marks the pair on its board as selected.
-  function weekSchedule() {
-    const future=week>current
-    const label=future?'Projected points':week<=settled?'Final scores':'Live points'
-    return `<section class="schedule"><h3>Week ${week} matchups</h3>
-      ${page==='Matchups'?'':weekPicker()}
-      ${games(week).map(game=>`<button class="game" ${page==='League'?'':`aria-pressed="${game.includes(focus)}"`} data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${format(total(i,week,future?'projected':'score'))}</b></span>`).join('')}</button>`).join('')}
-      <p>${label} · ${teams.length} teams</p></section>`
+  // Chance in percent that the first team wins, or null until both can be compared.
+  function odds(pair,week) {
+    const future=week>current, final=week<=settled
+    const [a,b]=pair
+    if(pair.some(i=>total(i,week,future?'projected':'score')==null)) return null
+    if(final) return Math.sign(total(a,week)-total(b,week))*50+50
+    // Live week: points so far plus the projection for the days still to come.
+    const left=future?1:(7-daysPlayed(pair,week))/7
+    const expect=i=>future?total(i,week,'projected'):(total(i,week)??0)+left*(total(i,week,'projected')??0)
+    return winChance(expect(a)-expect(b),error,left)
+  }
+  const daysPlayed=(pair,week)=>Math.max(...pair.flatMap(id=>lineup(id,week)).map(p=>p.days??0))
+  const league=leaguePage({teams,games,total,odds,format,badge,record})
+  // Scoring opens from the gear in the site header, which sits outside main.
+  const gear=main.ownerDocument?.querySelector('#settings')
+  if(gear){
+    gear.hidden=false
+    gear.onclick=e=>main.onclick(e)
   }
   function draw() {
+    if(page==='Scoring') gear?.setAttribute('aria-current','page')
+    else gear?.removeAttribute('aria-current')
     const header=title()+nav()
     if(page==='Scoring'){main.innerHTML=header+settingsPanel();return}
     if(page==='Team'){
@@ -221,7 +231,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       return
     }
     if(page==='League'){
-      main.innerHTML=header+home({table,settled,schedule:weekSchedule()})+`<p class="demo-note">${note}</p>`
+      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true)})+`<p class="demo-note">${note}</p>`
       return
     }
     if(page==='Data'){
@@ -238,19 +248,14 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       main.innerHTML=header+cities.html()
       return
     }
-    const pair=games(week).find(game=>game.includes(focus))
+    const schedule=games(week)
+    const pair=schedule.find(game=>game.includes(focus))
     const [a,b]=pair
     const future=week>current, final=week<=settled, live=!future && !final
     const proj=i=>format(total(i,week,'projected'))
     const score=i=>future?proj(i):format(total(i,week))
     const sides=pair.map(id=>lineup(id,week))
-    const missing=pair.some(i=>total(i,week,future?"projected":"score")==null)
-    // Live week: points so far plus the projection for the days still to come.
-    const days=Math.max(...sides.flat().map(p=>p.days??0))
-    const left=live?(7-days)/7:1
-    const expect=i=>live?(total(i,week)??0)+left*(total(i,week,'projected')??0):total(i,week,'projected')
-    const chance=missing?50:final?Math.sign(total(a,week)-total(b,week))*50+50:
-      winChance(expect(a)-expect(b),error,left)
+    const days=daysPlayed(pair,week), chance=odds(pair,week)??50
     function summary(id) {
       return `<div class="club">${badge(id)}<div><b>${teams[id]}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
     }
@@ -279,8 +284,11 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       ${keys().map((_,i)=>slot(i)).join('')}
       <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}
     </section>`
+    const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
+      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
+      <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
     main.innerHTML=`${header}
-      <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week ${settled} <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${weekSchedule()}</div>
+      <div class="grid league-grid">${board}${list}</div>
       <p class="demo-note">${note}</p><dialog class="math" aria-label="Score math"></dialog>`
   }
   // How one city's points came about. Weeks not played yet show the projection.
@@ -346,11 +354,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       page='Cities'
     } else if(data.action){
       page=cities.act(data)
-    } else if (data.focus!==undefined) {
-      if(data.current!==undefined) week=current
-      focus=Number(data.focus)
-      page='Matchups'
-    }
+    } else if (data.focus!==undefined) {focus=Number(data.focus);page='Matchups'}
     if (data.page==='Cities') cities.browse()
     if (data.page) {
       page=data.page
@@ -368,6 +372,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       main.ownerDocument?.defaultView.scrollTo(0,0)
     if(data.page && main.ownerDocument){
       const active=main.querySelector('.league-nav [aria-current]')
+      if(!active) return focusView()
       const parent=active.closest('.nav-group')?.querySelector('[data-group]')
       const target=parent?.offsetWidth?parent:active
       target.focus({preventScroll:true})
@@ -397,6 +402,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
   return ()=>{
     win?.removeEventListener('popstate',restore)
     main.ownerDocument?.removeEventListener('pointerdown',dismissMenu)
+    if(gear){gear.hidden=true;gear.onclick=null}
     main.onkeydown=main.onfocusout=main.oninput=main.onclick=main.onchange=null
   }
 }
