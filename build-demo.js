@@ -7,9 +7,9 @@ for(const file of ['scoring-feed.js','live-now.js','cities.js','team.js','identi
 }
 const page=read('index.html')
 const gear=page.match(/<button id="settings".*?<\/button>/s)[0]
-const html=page.split('<select')[0].replace('href="/style.css"','href="./style.css"')
+const html=page.split('<div class="league-picker"')[0].replace('href="/style.css"','href="./style.css"')
 const helpers=read('app.js').split('function notify')[0]
-writeFileSync('docs/index.html',html+gear+`</nav></header><main>Loading NOAA weather history…</main>
+writeFileSync('docs/index.html',html+'<div class="league-picker static">Fisher Hall</div>'+gear+`</nav></header><main>Loading NOAA weather history…</main>
 <script type="module">
 ${helpers}
 try {
