@@ -85,13 +85,12 @@ test('demo header separates week navigation from league context',async()=>{
   assert.match(header(),/Summit League/)
   assert.match(header(),/Previous week/)
   click({week:'1'})
-  for(const page of ['Cities','Scoring','Standings']){
+  for(const page of ['Cities','Scoring']){
     click({page})
     assert.ok(header().includes(`<h1 tabindex="-1">${page}</h1>`))
     assert.doesNotMatch(header(),/Previous week/)
-    assert.match(header(),page==='Standings'?/Through week 4/:/League week 4/)
+    assert.match(header(),/League week 4/)
   }
-  assert.match(main.innerHTML,/class="schedule".*Week 5 matchups.*Previous week/s)
   click({page:'Matchups'})
   assert.match(header(),/value="5" selected/)
 })
@@ -108,7 +107,7 @@ test('persistent navigation opens Team once and releases demo handlers for the d
   assert.equal(main.innerHTML.match(/data-page="Team"/g).length,1)
   assert.equal(main.innerHTML.match(/aria-current="page"/g).length,1)
   assert.equal(main.innerHTML.match(/aria-label="Week"/g).length,1)
-  assert.deepEqual([...main.innerHTML.matchAll(/data-group="(\w+)"/g)].map(m=>m[1]),['League','Weather'])
+  assert.deepEqual([...main.innerHTML.matchAll(/data-group="(\w+)"/g)].map(m=>m[1]),['Weather'])
   click({focus:'0'})
   assert.match(main.innerHTML,/Week 6 matchups/)
   leave()

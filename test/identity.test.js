@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs'
 process.env.REPLAY_WEEK ??= '2022-01-24'
 const {showDemo,standings,lineup}=await import('../public/demo.js')
 const {cleanName,nameError,initials,palette,avatars,teamIdentities,esc}=await import('../public/identity.js')
+const {activityPage,transactionLog}=await import('../public/activity.js')
+const TEAMS=['Me','You']
 const KEY='fantasy-weather:summit:team:v1'
 const COLORS=['#50edc6','#69afff','#ffae69','#c798ff','#fd80aa','#f5d66b','#87dbff','#b6eb70']
 
@@ -107,7 +109,10 @@ test('a saved look reaches every page, escaped, and survives a reload',()=>{
   assert.match(main.innerHTML,/--left:#ff6b5e/)
   // Slot labels keep their own colors, including the mint this team used to share.
   assert.match(main.innerHTML,/<em style="--c:#50edc6"/)
-  click({page:'Standings'})
+  click({page:'League'})
+  check()
+  assert.ok(main.innerHTML.includes(badge))
+  click({page:'Activity'})
   check()
   click({page:'Cities'})
   check()
@@ -121,6 +126,26 @@ test('a saved look reaches every page, escaped, and survives a reload',()=>{
   assert.deepEqual(standings().map(({id,w,l,points})=>[id,w,l,points]),record)
   assert.equal(storage.data.get('key:room'),'secret')
   assert.equal(storage.data.get('last'),'room')
+})
+
+test('renaming the team updates standings and moves already in the activity feed',()=>{
+  const log=transactionLog({teams:TEAMS,cityName:i=>'City '+i})
+  log.post('add',{add:1,drop:2,week:5})
+  log.post('swap',{swap:'moved City 1 to Flex',week:5})
+  TEAMS[0]='<b>Gale</b>'
+  assert.deepEqual(log.events().map(e=>e.text),['<b>Gale</b> moved City 1 to Flex','<b>Gale</b> added City 1'])
+  const {html,summary}=activityPage({teams:TEAMS,badge:()=>'',cityName:i=>'City '+i,cityArt:()=>'',dates:[],
+    cityPos:()=>0,results:()=>[],moves:log.events,claims:()=>[]})
+  for(const page of [html(),summary()]){
+    assert.ok(page.includes('&lt;b&gt;Gale'))
+    assert.ok(!page.includes('<b>Gale'))
+  }
+  const {main,edit,submit,click}=open(memory())
+  edit({team:'Gale Force'})
+  submit()
+  click({page:'League'})
+  assert.match(main.innerHTML,/<span class="name"><b>Gale Force<\/b>/)
+  assert.doesNotMatch(main.innerHTML,/Soren/)
 })
 
 test('reset previews the default look, and saving it clears the stored one',()=>{
