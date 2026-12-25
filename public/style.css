@@ -611,7 +611,8 @@ html:has(.detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 .profile-note{font-size:12px}
 @media(max-width:680px){
   .detail-drawer{--from:translateY(60px);inset:auto 0 0;width:100%;height:calc(100dvh - 24px - env(safe-area-inset-top));border-width:1px 0 0;border-radius:17px 17px 0 0}
-  .profile .bio,.profile-roster{padding-inline:14px}
+  .profile :is(.bio,.pills,.log),.profile-roster{padding-inline:14px}
+  .log-week p{margin-inline:14px}
   .profile-week,.profile-slot[data-slot=forecast]{margin-inline:14px}
   .profile-positions{padding-inline:14px;grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
   .pool.profile .metrics{grid-template-columns:repeat(3,minmax(0,1fr));padding-inline:14px}

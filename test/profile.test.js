@@ -59,6 +59,27 @@ for(const [page,open] of [['Matchups',{profile:'8',pos:'0'}],['Team',{profile:'8
   })
 }
 
+test('browser Back from a profile keeps the Cities search and focuses the city again',()=>{
+  const app=browser('Cities')
+  const pool={innerHTML:''}
+  app.main.querySelector=(find=>selector=>selector==='#pool'?pool:find(selector))(app.main.querySelector)
+  app.main.oninput({target:{type:'search',value:'seat',closest:()=>null}})
+  assert.match(pool.innerHTML,/Seattle/)
+  assert.doesNotMatch(pool.innerHTML,/Mobile/)
+  const draws=app.draws.length
+  app.click({profile:'8',pos:'0'},{name:'opener'})
+  app.win.history.back()
+  assert.equal(app.drawer.open,false)
+  assert.equal(app.draws.length,draws)
+  assert.equal(app.focused.at(-1),'opener')
+  // Coming back from another page redraws the list, still filtered.
+  app.click({profile:'8',pos:'0'})
+  app.click({action:'manage'})
+  app.win.history.back()
+  assert.match(app.main.innerHTML,/type="search"[^>]*value="seat"/)
+  assert.equal(app.focused.at(-1),'[data-profile="8"][data-pos="0"]')
+})
+
 test('Escape, backdrop and a system close all use the same way back',()=>{
   const app=browser('Team'), at=app.at()
   const opened=()=>app.click({profile:'33',pos:'0'})
