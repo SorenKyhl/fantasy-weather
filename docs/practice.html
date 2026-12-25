@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fantasy Weather</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./draft.css">
+<header><nav><strong><svg width="34" height="34" viewBox="0 0 32 32"><path fill="#52f1cb" d="M16 1H30L19 13H28L6 32L13 19H2Z"/></svg> Fantasy Weather</strong><a class="practice-link" href="./index.html">Back to demo</a>
+</nav></header><div id="draft-turn" class="draft-sr" role="status" aria-atomic="true"></div><main><section class="join"><h1>Practice draft</h1>
+<form><label>Your team<input name="team" required maxlength="32"></label>
+<label>Managers<select name="size"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label>
+<p>Draft against bots. Reloading clears this practice room.</p>
+<button>Start draft</button></form></section></main>
+<script type="module">
+const $ = s=>document.querySelector(s)
+const esc = s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const main=$('main'), dialog=$('dialog')
+let g, busy=false, timer
+const colors=['#50edc6','#69afff','#ffae69','#c798ff','#fd80aa','#f5d66b','#87dbff','#b6eb70']
+const symbols=[
+'M14 1 3 14h7l-2 9 13-14h-8z',
+'M12 1v22M2 6l20 12M2 18 22 6M8 4l4 4 4-4M8 20l4-4 4 4',
+'M12 2C9 7 4 12 4 15a8 8 0 0016 0c0-3-5-8-8-13Z',
+'M2 8h12a3 3 0 10-3-3M2 12h17a3 3 0 11-3 3M3 16h6a3 3 0 11-3 3']
+function icon(i) {
+  return `<svg viewBox="0 0 24 24" width="23" height="23" fill="${i%2?'none':'currentColor'}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[i%4]}"/></svg>`
+}
+function art(type) {
+  const [sky,mid,base]=({sea:['#84dfff','#198cab','#105077'],peak:['#feb478','#8664a4','#363874'],forest:['#a3e5d6','#409c96','#134758'],snow:['#96cfff','#518aca','#253e74'],sun:['#ffd681','#de744a','#843f55']})[type]
+  return `<svg class="art" viewBox="0 0 64 42"><rect width="64" height="42" fill="${sky}"/><circle cx="45" cy="13" r="8" fill="#fff6ce"/><path fill="${mid}" d="M0 25 14 12 25 22 39 8 64 29V42H0Z"/>${
+  type==='sea'?'<path fill="#21acca" d="M0 19H64V42H0Z"/><path stroke="white" d="M35 22h19m-15 4h11m-7 4h12"/>':
+  type==='sun'?'<path fill="#c66039" d="M0 25H17V14H26V25H64V38H0Z"/>':
+  '<path fill="#f4ffff" d="M30 17 39 8 51 18 41 15 38 18 36 15Z"/>'}
+  <path fill="${base}" d="M0 22Q16 22 32 34L64 26V42H0Z"/>${type==='forest'||type==='snow'?'<path fill="#123451" d="M4 32 11 9 18 32M14 35 22 16 29 35M51 36 57 17 63 36"/>':''}</svg>`
+}
+
+import {practice} from './practice.js'
+import * as rules from './draft-engine.js'
+practice(main,{art,icon,colors,esc},rules)
+</script></html>
