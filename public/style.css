@@ -330,3 +330,52 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 .math footer b{font-size:24px}
 /* A finger-sized target around each score, without moving the layout */
 .duel button.stat{padding-block:15px;margin-block:-15px;position:relative}
+
+/* Map */
+.map-page{font-variant-numeric:tabular-nums;margin-bottom:50px}
+.map-page small{letter-spacing:0;font-weight:500;font-size:12px}
+.map-page p{margin:12px 0;font-size:13px}
+.map-controls{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.map-controls select{padding:9px 12px;margin-left:auto}
+.segments{display:flex;flex-wrap:wrap;gap:2px;background:#101b2e;border:1px solid var(--line);border-radius:12px;padding:3px}
+.segments button{background:none;color:var(--muted);padding:8px 13px;font-size:13px;border-radius:9px}
+.segments button[aria-pressed=true]{background:#183e43;color:var(--mint)}
+.map-teams{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto}
+.map-teams button{display:flex;align-items:center;gap:6px;flex:1 0 auto;justify-content:center;background:var(--card);border-color:var(--line);color:inherit;padding:7px 8px;font-size:12px;font-weight:600}
+.map-teams button[aria-pressed=true]{border-color:var(--mint);background:#203449}
+.map-teams b{color:var(--muted);font-weight:600}
+.map-teams i,.map-detail header i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--c);color:#0e1728;font:800 9px system-ui;flex-shrink:0}
+.map-page .key b{color:#f3f7ff}
+.map-page .key span{display:inline-flex;align-items:center;gap:6px}
+.map-page .key .nodata{width:12px;height:12px;border:2px dashed var(--muted);border-radius:50%}
+.map-canvas{position:relative}
+.map-canvas canvas,.map-canvas svg{display:block;width:100%}
+.map-canvas svg{position:absolute;inset:0}
+.map-canvas g{cursor:pointer;outline:none}
+.map-canvas .faded{opacity:.16;pointer-events:none}
+.map-canvas .edge{fill:#0e1728}
+.map-canvas :is(.hover,.chosen-city,g:focus-visible) .edge{fill:#fff}
+.map-canvas svg .initials{fill:#0e1728;font:800 9px system-ui;text-anchor:middle}
+.map-canvas svg .dot-label{fill:#f3f7ff;font-weight:650;paint-order:stroke;stroke:#0e1728;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.map-detail{border:1px solid var(--line);border-radius:12px;margin-top:14px;padding:6px 14px 10px;background:#111d31}
+.map-detail header{display:flex;align-items:center;gap:12px;background:none;border:0;padding:8px 0}
+.map-detail h3{display:block;padding:0;border:0;height:auto;margin-right:auto}
+.map-detail h3 small{display:block;margin-top:2px}
+.map-detail header i{width:28px;height:28px;font-size:11px}
+.map-detail header button{padding:8px 12px;font-size:13px}
+.map-page table{border-collapse:collapse;width:100%;font-size:13px}
+.map-page :is(th,td){padding:7px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.map-page tr:last-child td{border-bottom:0}
+.map-page th{color:var(--muted);font-size:12px}
+.map-page :is(th,td):first-child,.map-page details :is(th,td):nth-child(2){text-align:left}
+.map-page td button{background:none;color:inherit;padding:0;font-size:inherit;font-weight:600;border-radius:3px}
+.map-page td button:hover{color:var(--mint)}
+.map-page details .scroll{max-height:460px}
+@media(max-width:680px){
+  .segments{width:100%}
+  .segments button{flex:1 0 auto;padding:9px 8px;font-size:12px}
+  .map-controls{gap:8px}
+  .map-controls select{margin-left:0;width:100%;max-width:none}
+  .map-page .data-card{padding:12px 10px}
+  .map-page :is(th,td){padding:7px 5px;font-size:12px}
+}
