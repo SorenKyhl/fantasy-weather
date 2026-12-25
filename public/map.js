@@ -1,6 +1,7 @@
 // Map tab: every city on a US map, with the week's points or weather laid over it.
 // Scales and label placement are pure functions so tests can check them.
 import {land,places} from './us-map.js'
+import {esc,initials} from './identity.js'
 
 const BLUES=['#1b2b45','#0f4a96','#2370cd','#519ced','#b6d5f8']
 const MINTS=['#1b2f3d','#17584f','#1f8d78','#54efcb','#c9fbef']
@@ -100,8 +101,9 @@ export function weatherMap({teams,colors,cities,status}){
   let root=null, week=1, entries=[], dots=[], observer=null, width=0, height=0, size=null, shapes=null, shades={}, moving=0, painting=0
   const info=()=>status(week)
   const mode=()=>info().upcoming?'projected':state.mode
-  const tag=owner=>owner<0?'':teams[owner].slice(0,2)
+  const tag=owner=>owner<0?'':esc(initials(teams[owner]))
   const color=owner=>owner<0?'#9caec7':colors[owner]
+  // Plain text, for the tooltip. Escape it in HTML.
   const teamName=e=>e.owner<0?'Free agent':teams[e.owner]+' · '+e.slot
   const shown=e=>!state.focus.size||state.focus.has(e.owner)
   const button=(kind,value,label,pressed)=>`<button data-${kind}="${value}" aria-pressed="${pressed}">${label}</button>`
@@ -121,7 +123,7 @@ export function weatherMap({teams,colors,cities,status}){
       const sum=own.reduce((a,b)=>a+b,0)
       return mode()==='difference'?signed(sum,1):plain(sum,1)
     }
-    return `<div class="map-teams" role="group" aria-label="Highlight teams">${teams.map((name,id)=>button('team',id,`<i style="--c:${color(id)}">${tag(id)}</i>${name}<b>${total(id)}</b>`,state.focus.has(id))).join('')}${button('team',-1,`<i style="--c:${color(-1)}"></i>Free agents`,state.focus.has(-1))}</div>`
+    return `<div class="map-teams" role="group" aria-label="Highlight teams">${teams.map((name,id)=>button('team',id,`<i style="--c:${color(id)}">${tag(id)}</i><span>${esc(name)}</span><b>${total(id)}</b>`,state.focus.has(id))).join('')}${button('team',-1,`<i style="--c:${color(-1)}"></i>Free agents`,state.focus.has(-1))}</div>`
   }
   function caption(){
     const L=LAYERS[state.layer]
@@ -221,7 +223,7 @@ export function weatherMap({teams,colors,cities,status}){
     // Draw the most important dots last so they sit on top.
     root.querySelector('.map-canvas svg').innerHTML=[...dots].reverse().map(({e,v})=>{
       const fill=plainMap?(e.owner<0?'#22314a':color(e.owner)):v==null?'#172338':scale.color(v)
-      return `<g data-dot="${e.index}" class="${shown(e)?'':'faded'}${state.city===e.index?' chosen-city':''}" tabindex="${shown(e)?0:-1}" role="button" aria-label="${describe(e).join(', ')}">
+      return `<g data-dot="${e.index}" class="${shown(e)?'':'faded'}${state.city===e.index?' chosen-city':''}" tabindex="${shown(e)?0:-1}" role="button" aria-label="${esc(describe(e).join(', '))}">
         <circle class="edge"/><circle fill="${fill}" stroke="${color(e.owner)}" stroke-width="${size.small?2:2.5}" ${v==null&&!plainMap?'stroke-dasharray="2 2"':''}/>
         ${plainMap?`<text class="initials" y="3">${tag(e.owner)}</text>`:''}</g>`
     }).join('')+'<g class="labels"></g>'
@@ -283,14 +285,14 @@ export function weatherMap({teams,colors,cities,status}){
     box.hidden=!e
     if(!e) return
     const modes=info().upcoming?['projected']:Object.keys(MODES)
-    box.innerHTML=`<header><i style="--c:${color(e.owner)}">${tag(e.owner)}</i><h3>${e.city.name}, ${e.city.state}<small>${teamName(e)}</small></h3><button data-profile="${e.index}" data-pos="${e.pos}">Open city</button></header>
+    box.innerHTML=`<header><i style="--c:${color(e.owner)}">${tag(e.owner)}</i><h3>${e.city.name}, ${e.city.state}<small>${esc(teamName(e))}</small></h3><button data-profile="${e.index}" data-pos="${e.pos}">Open city</button></header>
       <table><tr><th></th>${modes.map(m=>`<th>${MODES[m]}</th>`).join('')}</tr>${Object.entries(LAYERS).slice(1).map(([k,l])=>`<tr><td>${k==='swing'?'Temp deviation (absolute)':l.label}</td>${modes.map(m=>`<td>${formatValue(e,k,m,true)}</td>`).join('')}</tr>`).join('')}</table>`
   }
   function table(){
     const layer=state.layer==='teams'?'points':state.layer, modes=info().upcoming?['projected']:Object.keys(MODES)
     const by=state.layer==='teams'&&!info().upcoming?'actual':mode()
     const list=entries.filter(shown).sort((a,b)=>(valueOf(b,layer,by)??-Infinity)-(valueOf(a,layer,by)??-Infinity)||a.index-b.index)
-    return `<details ${root.querySelector('details')?.open?'open':''}><summary>Show ${LAYERS[layer].label.toLowerCase()} as a table</summary><div class="scroll"><table><tr><th>City</th><th>Team</th>${modes.map(m=>`<th>${MODES[m]}</th>`).join('')}</tr>${list.map(e=>`<tr><td><button data-profile="${e.index}" data-pos="${e.pos}">${e.city.name}, ${e.city.state}</button></td><td>${teamName(e)}</td>${modes.map(m=>`<td>${formatValue(e,layer,m,true)}</td>`).join('')}</tr>`).join('')}</table></div></details>`
+    return `<details ${root.querySelector('details')?.open?'open':''}><summary>Show ${LAYERS[layer].label.toLowerCase()} as a table</summary><div class="scroll"><table><tr><th>City</th><th>Team</th>${modes.map(m=>`<th>${MODES[m]}</th>`).join('')}</tr>${list.map(e=>`<tr><td><button data-profile="${e.index}" data-pos="${e.pos}">${e.city.name}, ${e.city.state}</button></td><td>${esc(teamName(e))}</td>${modes.map(m=>`<td>${formatValue(e,layer,m,true)}</td>`).join('')}</tr>`).join('')}</table></div></details>`
   }
   function render(){
     const held=root.contains(document.activeElement)?document.activeElement:null
