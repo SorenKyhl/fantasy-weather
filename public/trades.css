@@ -1,0 +1,53 @@
+/* Trades tab in shared leagues */
+#trades{overflow-wrap:anywhere}
+#trades ul{list-style:none;margin:0;padding:0}
+#trades h3{height:auto;min-height:63px;padding-block:10px;outline:none}
+#trades h3 button{flex:none}
+#trades h4{margin:0;font-size:14px}
+#trades h4 small{letter-spacing:0;font-size:12px;font-weight:500}
+#trades button,#trades select{min-height:44px}
+#trades :is(button,select,input):focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#trades .trade-label{padding:12px 22px;background:#132035;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
+.trade-card,.trade-past{padding:16px 22px;border-bottom:1px solid var(--line)}
+:is(.trade-card,.trade-past)>p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 12px;color:inherit;font-size:15px}
+:is(.trade-card,.trade-past) small{letter-spacing:0;font-size:12px;font-weight:600}
+.trade-card>p small{flex:none}
+.trade-past>span{display:block;margin-bottom:5px;color:var(--muted);font-size:14px}
+.trade-past>span b{color:#f3f7ff}
+.trade-past>p{margin-bottom:8px}
+.trade-past .trade-accepted{color:var(--mint)}
+.trade-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#trades>.trade-sides{padding:18px 22px 0}
+.trade-sides>div{padding:12px;border:1px solid var(--line);border-radius:12px;background:#111d31}
+.trade-sides>div+div{border-color:#2b6d68}
+.trade-sides>div+div h4{color:var(--mint)}
+.trade-sides li{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}
+.trade-sides li .art{width:42px;flex:none}
+.trade-sides li>span{min-width:0}
+.trade-slot{display:block;margin-top:2px;letter-spacing:0;font-weight:500;font-size:12px}
+.trade-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+#trades>.trade-actions{margin:0;padding:0 22px 22px}
+.trade-form{padding:6px 22px 22px}
+.trade-form>label{max-width:340px;font-weight:650}
+.trade-form .trade-balance{margin:16px 0 0}
+.trade-form fieldset{min-width:0;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.trade-form legend{float:left;width:100%;padding:11px 14px;background:#111d31;font-weight:700;font-size:14px}
+.trade-pick{display:flex;clear:both;align-items:center;gap:12px;min-height:54px;margin:0;padding:8px 14px;border-top:1px solid var(--line);cursor:pointer;font-size:14px}
+.trade-pick:hover{background:#203449}
+.trade-pick:has(:checked){background:#163b40}
+#trades .trade-pick input{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--mint)}
+.trade-pick span{min-width:0}
+.trade-pick small{display:block;margin-top:2px;letter-spacing:0;font-weight:500;font-size:12px}
+@media(max-width:680px){
+  .trade-card,.trade-past,#trades .trade-label{padding-inline:13px}
+  #trades>.trade-sides{padding-inline:13px}
+  #trades>p{margin-inline:13px}
+  .trade-form,#trades>.trade-actions{padding-inline:13px}
+  .trade-sides{gap:8px}
+  .trade-sides>div{padding:10px}
+  .trade-sides li{gap:7px}
+  .trade-sides li .art{width:30px}
+  .trade-pick{padding-inline:9px;gap:9px}
+  .trade-actions button{flex:1 1 auto}
+}
+@media(max-width:360px){.trade-sides li .art{display:none}}

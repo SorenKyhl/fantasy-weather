@@ -1,4 +1,5 @@
 import {catalog,slots} from './public/cities.js'
+import {isTrade,trade,tradesFor} from './trades.js'
 
 const bots = ['Cold Front','Rainmakers','High Pressure','The Cyclones','Sun Dogs','Jet Stream','Cirrus Club']
 export {slots}
@@ -26,7 +27,7 @@ export function view(g,key) {
   const me = g.keys.indexOf(key)
   if (me < 0) return {name:g.name,full:g.teams.length===g.size,count:g.teams.length,size:g.size,me}
   const {keys,...state} = g
-  return {...state,me,slots:g.slots??legacySlots,turn:turn(g),complete:g.started && turn(g)===null}
+  return {...state,trades:tradesFor(g,me),me,slots:g.slots??legacySlots,turn:turn(g),complete:g.started && turn(g)===null}
 }
 
 export function move(g,action,key) {
@@ -42,6 +43,10 @@ export function move(g,action,key) {
   if (action.type==='start' && me===0 && !g.started && g.teams.length===g.size) {
     g.started=true
     return
+  }
+  if (isTrade(action.type)) {
+    if (!g.started || turn(g)!==null) throw Error('Trades open when the draft ends.')
+    return trade(g,me,action)
   }
   const lineup = g.lineups[me]
   if (action.type==='swap') {
