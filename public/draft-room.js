@@ -3,7 +3,7 @@ import {draftBoard,revealPick,pickList,turnMessage} from './draft-board.js'
 
 export function draftRoom(main,{art,icon,colors,esc,sync,notify}) {
   const $=selector=>main.querySelector(selector)
-  let g, tab='Cities', query='', region=''
+  let g, shown, tab='Cities', query='', region=''
   function team(i) {
     return `<article style="--c:${colors[i]}" class="${i===g.turn?'active':''}"><span class="avatar">${icon(i)}</span><div><b>${esc(g.teams[i]||'Open seat')}</b><small>${i===g.turn?'On the clock':i===g.me?'You':g.solo?'Bot':g.teams[i]?'Ready':'Waiting'}</small></div></article>`
   }
@@ -23,12 +23,14 @@ export function draftRoom(main,{art,icon,colors,esc,sync,notify}) {
   function render(next=g) {
     if(next!==g && next.id!==g?.id) {tab='Cities';query=region=''}
     const old=main.querySelector('.snake-scroll')
-    const follow=!old || next.id!==g.id || next.picks.length!==g.picks.length
+    const follow=!old || next.id!==g.id || next.picks.length!==shown
     const focused=main.ownerDocument.activeElement
     const scroll=old && [old.scrollLeft,old.scrollTop]
     const rowsTop=$('#rows')?.scrollTop
     const sameRoom=g && next.id===g.id
     g=next
+    // Practice rooms mutate their picks in place, so keep the count, not the array.
+    shown=g.picks.length
     const live=main.ownerDocument.getElementById?.('draft-turn')
     if(live && live.textContent!==turnMessage(g)) live.textContent=turnMessage(g)
     main.onclick=draftClick

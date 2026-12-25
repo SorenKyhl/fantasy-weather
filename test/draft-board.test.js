@@ -98,3 +98,25 @@ test('personal picks show both sides of the snake and announce the latest select
   assert.doesNotMatch(history,/<East>/)
   assert.equal(turnMessage(view(game,0)),'<East> drafted Denver. <East> is on the clock.')
 })
+
+test('the board follows new picks in rooms that change in place, but not roster swaps',()=>{
+  const game=create({size:4,name:'Practice',team:'Me',solo:true},'local')
+  const cell={offsetLeft:0,offsetTop:170,offsetWidth:120,offsetHeight:59}
+  const board={clientWidth:290,clientHeight:216,scrollLeft:0,scrollTop:0,
+    querySelector:()=>cell,scrollTo(x,y){this.scrollLeft=x;this.scrollTop=y}}
+  const main={ownerDocument:{},querySelector:s=>s==='.snake-scroll'?main.innerHTML?board:null:{}}
+  const render=draftRoom(main,{...helpers,sync(){},notify(){}})
+  render(view(game,'local'))
+  const followed=board.scrollTop
+  assert.notEqual(followed,0)
+  board.scrollTop=7
+  move(game,{type:'draft',city:'Buffalo'},'local')
+  render(view(game,'local'))
+  assert.equal(board.scrollTop,followed)
+  move(game,{type:'draft',city:game.cities.find(c=>!game.picks.some(p=>p.city===c.name)).name},'local')
+  render(view(game,'local'))
+  board.scrollTop=7
+  move(game,{type:'swap',from:0,to:1},'local')
+  render(view(game,'local'))
+  assert.equal(board.scrollTop,7)
+})
