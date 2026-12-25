@@ -10,6 +10,7 @@ import {cityProfile,averageNote,scoreMath,categoryName} from './profile.js'
 import {newsPage} from './news.js'
 import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
+import {matchupTimeline} from './timeline.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {history,eligible,replay,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
@@ -260,6 +261,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const expect=i=>future?total(i,week,'projected'):(total(i,week)??0)+left*(total(i,week,'projected')??0)
     return winChance(expect(a)-expect(b),error,left)
   }
+  const timeline=matchupTimeline({teams,format,labels,history,config:rules})
   const daysPlayed=(pair,week)=>Math.max(...pair.flatMap(id=>lineup(id,week)).map(p=>p.days??0))
   const league=leaguePage({teams,games,total,odds,format,badge,record})
   // Scoring opens from the gear in the site header, which sits outside main.
@@ -348,9 +350,10 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
         <div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
         <div class="meter"><div style="width:${chance}%"></div></div>
       </div>
-      <div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
+      ${timeline.tabs()}
+      ${timeline.open()?timeline.html({week,weekStart:dates[week-1],future,pair,lineups:sides,scores:pair.map(id=>total(id,week))}):`<div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
       ${keys().map((_,i)=>slot(i)).join('')}
-      <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}
+      <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}`}
     </section>`
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
       ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${esc(teams[i])}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
@@ -367,7 +370,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
       <p>${scoreMath(p,week)}</p><footer>${future?'Projected':'Points'}<b>${format(future?p.projected:p.score)}</b></footer></div>`
   }
-  const snapshot=()=>({page,week,focus,city:cities.view()})
+  const snapshot=()=>({page,week,focus,city:cities.view(),timeline:timeline.view()})
   function remember(push=false){
     if(!win) return
     const hash=Object.keys(routes).find(key=>routes[key]===page)
@@ -391,15 +394,16 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       focusView()
       return
     }
-    const {page:nextPage,week:nextWeek,focus:nextFocus,city}=state
+    const {page:nextPage,week:nextWeek,focus:nextFocus,city,timeline:nextTimeline}=state
     // Only the profile opened or closed: leave the page underneath alone.
-    const moved=!drawn || JSON.stringify(snapshot())!==JSON.stringify({page:nextPage,week:nextWeek,focus:nextFocus,city})
+    const moved=!drawn || JSON.stringify(snapshot())!==JSON.stringify({page:nextPage,week:nextWeek,focus:nextFocus,city,timeline:nextTimeline})
     const returning=profile && !state.profile
     if(moved){
       page=nextPage
       week=nextWeek
       focus=nextFocus
       cities.restore(city)
+      timeline.restore(nextTimeline)
       drawPage()
       drawn=true
     }
@@ -546,6 +550,13 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       const popup=main.querySelector('dialog.math')
       popup.innerHTML=mathCard(...data.math.split(':').map(Number))
       popup.showModal()
+      return
+    }
+    const shown=page==='Matchups' && timeline.act(data,week)
+    if(shown){
+      remember()
+      draw()
+      focusView(shown)
       return
     }
     if(data.reset){configure('reset');cities.resetPosition();table=standings();error=marginError();draw();return}
