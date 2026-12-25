@@ -14,7 +14,7 @@ files.set('/scoring-feed.js','text/javascript')
 files.set('/data/weather-weekly.json','application/json')
 files.set('/data/weather-live.json','application/json')
 files.set('/data/weather-forecast.json','application/json')
-for(const file of ['/forecast.js','/forecast-points.js','/forecast-card.js','/forecast-view.js']) files.set(file,'text/javascript')
+for(const file of ['/forecast.js','/forecast-points.js','/forecast-card.js','/forecast-view.js','/sources.js']) files.set(file,'text/javascript')
 for(const file of ['index','config','methods','positions','replay','live','expected']) files.set('/scoring/'+file+'.js','text/javascript')
 const port = Number(process.env.PORT || 3000)
 const host = process.env.HOST || '127.0.0.1'

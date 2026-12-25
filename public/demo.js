@@ -5,6 +5,7 @@ import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
 import {forecastView} from './forecast-view.js'
 import {forecastPoints} from './forecast-points.js'
+import {sourcesView} from './sources.js'
 import {detailDrawer} from './drawer.js'
 import {cityProfile,averageNote,scoreMath,categoryName} from './profile.js'
 import {newsPage} from './news.js'
@@ -13,7 +14,7 @@ import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {scoringFeed,feedView,eventMath,dayName} from './scoring-feed.js'
 import {starterChange,projectionPanel} from './projection.js'
-import {history,eligible,replay,outlook,elapsed,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
+import {history,eligible,replay,outlook,elapsed,weather,dates,current,inProgress,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const myName = 'Soren'
@@ -172,7 +173,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#matchups':'Matchups','#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
+const routes={'#matchups':'Matchups','#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#sources':'Sources','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
   let matchupView='lineup', feedGroups=[]
   let week=current, focus=0, page=initial
@@ -183,6 +184,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   const map=weatherMap({teams,colors:teamColors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
   const forecast=forecastView({catalog,teams,roster:id=>id?rosters[id]:futureRoster,points:(snapshot,now)=>forecastPoints(snapshot,history,rules(),now)})
   const news=newsPage({catalog,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
+  const sources=sourcesView({history})
   let table=standings(), error=marginError()
   const win=main.ownerDocument?.defaultView
   const notices=notificationCenter({main,win,me:0,weeks:dates.length,season:dates[0],routes,
@@ -213,7 +215,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
       ${link('Matchups')}${link('Team')}${link('Cities')}${link('League')}
-      ${group('Weather',['Forecast','Map','Data','News'])}
+      ${group('Weather',['Forecast','Map','Data','News','Sources'])}
     </nav>`
   }
   function closeGroup() {
@@ -294,24 +296,29 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const header=title()+nav()
     if(page==='Scoring'){main.innerHTML=header+settingsPanel();return}
     if(page==='Team'){
-      main.innerHTML=header+team.html(week,table.findIndex(row=>row.id===0)+1)+`<p class="demo-note">${note}</p>`
+      main.innerHTML=header+team.html(week,table.findIndex(row=>row.id===0)+1)
       return
     }
     if(page==='League'){
-      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true),activity:activity.summary()})+`<p class="demo-note">${note}</p>`
+      main.innerHTML=header+league({table,settled,week,weekPicker:weekPicker(true),activity:activity.summary()})
       return
     }
     if(page==='Activity'){
-      main.innerHTML=header+activity.html()+`<p class="demo-note">${note}</p>`
+      main.innerHTML=header+activity.html()
       return
     }
     if(page==='News'){
-      main.innerHTML=header+news.html()+`<p class="demo-note">${note}</p>`
+      main.innerHTML=header+news.html()
       return
     }
     if(page==='Data'){
       main.innerHTML=header+'<div class="data-page"></div>'
       explorer.mount(main.querySelector('.data-page'))
+      return
+    }
+    if(page==='Sources'){
+      main.innerHTML=header+'<div class="sources-page"></div>'
+      sources.mount(main.querySelector('.sources-page'))
       return
     }
     if(page==='Forecast'){
@@ -320,7 +327,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       return
     }
     if(page==='Map'){
-      main.innerHTML=header+`<div class="map-page"></div><p class="demo-note">${note}</p>`
+      main.innerHTML=header+`<div class="map-page"></div>`
       map.mount(main.querySelector('.map-page'),week)
       return
     }
@@ -382,7 +389,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
     main.innerHTML=`${header}
       <div class="grid league-grid">${board}${list}</div>
-      <p class="demo-note">${note}</p><dialog class="math" aria-label="Score math"></dialog>`
+      <dialog class="math" aria-label="Score math"></dialog>`
   }
   // How one city's points came about. Weeks not played yet show the projection.
   function mathCard(id,slot,event) {
@@ -771,7 +778,7 @@ function cityCenter(art,previewWeek) {
     }
   }
   return {
-    html:()=>`<section class="pool cities-page">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${note} Moves last until reload.</p>`,
+    html:()=>`<section class="pool cities-page">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">Moves last until reload.</p>`,
     claims:()=>[...claims],
     status,offer,picker,move,
     view:()=>({pos,tab,period,sort,query}),
