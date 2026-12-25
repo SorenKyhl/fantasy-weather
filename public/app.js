@@ -58,6 +58,7 @@ async function sync(action) {
       if (!action && g?.me<0 && !next.full) return
       if (next.id!==g?.id) {tab='Cities';query=region=''}
       g=next
+      const lost=queue.prune(), refocus=queue.hold()
       if (action?.type==='create') dialog.close()
       const searching = document.activeElement?.type==='search'
       const position = searching && document.activeElement.selectionStart
@@ -66,6 +67,8 @@ async function sync(action) {
       main.onclick=draftClick
       main.onchange=draftChange
       render()
+      refocus()
+      if (lost) notify(lost)
       if (searching && $('.filters input')) {
         $('.filters input').focus()
         $('.filters input').setSelectionRange(position,position)
@@ -90,6 +93,8 @@ function team(i) {
   return `<article style="--c:${colors[i]}" class="${i===g.turn?'active':''}"><span class="avatar">${icon(i)}</span><div><b>${esc(g.teams[i]||'Open seat')}</b><small>${i===g.turn?'On the clock':i===g.me?'You':g.solo?'Bot':g.teams[i]?'Ready':'Waiting'}</small></div></article>`
 }
 import {badgeFor} from './cities.js'
+import {draftQueue} from './draft-queue.js'
+const queue=draftQueue({win:window,doc:document,game:()=>g,warn:notify})
 function roster(i) {
   return `<section><h3>${i===g.me?'My roster':esc(g.teams[i])}<small>${g.lineups[i].length} / ${g.slots.length}</small></h3>${g.slots.map((slot,j)=>{
     const city=g.lineups[i][j]
@@ -100,7 +105,7 @@ function roster(i) {
 }
 function rows() {
   const cities=g.cities.filter(c=>!g.picks.some(p=>p.city===c.name) && (!region||c.region===region) && (c.name+' '+c.state).toLowerCase().includes(query.toLowerCase()))
-  $('#rows').innerHTML=cities.map(c=>`<div class="city">${art(c.art)}<b>${c.name} <small>${c.state}</small></b><span>${c.region}</span><button data-city="${c.name}" ${g.turn===g.me?'':'disabled'}>Draft</button></div>`).join('')||'<p>No cities match your filters.</p>'
+  $('#rows').innerHTML=cities.map(c=>`<div class="city">${art(c.art)}<b>${c.name} <small>${c.state}</small></b><span>${c.region}</span>${queue.toggle(c.name)}<button aria-label="Draft ${c.name}" data-city="${c.name}" ${g.turn===g.me?'':'disabled'}>Draft</button></div>`).join('')||'<p>No cities match your filters.</p>'
 }
 function render() {
   $('#rooms').innerHTML='<option value="demo">Summit League · Demo</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}" ${id===g.id?'selected':''}>${esc(name)}</option>`).join('')+(g.me<0?'<option selected disabled>Invitation</option>':'')
@@ -109,6 +114,7 @@ function render() {
     if (!g.full) $('main form').onsubmit=e=>{e.preventDefault();sync({type:'join',team:$('main input').value})}
     return
   }
+  if (g.complete && tab==='Queue') tab='Cities'
   const round=Math.min(g.slots.length,Math.floor(g.picks.length/g.size)+1)
   const status=g.complete?'Draft complete':!g.started?g.teams.length+' of '+g.size+' joined':g.turn===g.me?'Your pick':esc(g.teams[g.turn])+' is picking'
   main.innerHTML=`
@@ -116,11 +122,12 @@ function render() {
   <div class="status"><b>● &nbsp;${status}</b>${!g.started?`<button id="invite">Copy invite link</button>${g.me===0?`<button id="start" ${g.teams.length===g.size?'':'disabled'}>Start draft</button>`:''}`:g.complete?'':`<span>Round ${round} &nbsp;·&nbsp; Pick ${g.picks.length+1}</span>`}</div></div>
   <div class="strip">${Array.from({length:g.size},(_,i)=>team(i)).join('')}</div>
   ${!g.started?'<p>Share the link privately. The host starts when all seats are filled. Draft order follows join order.</p>':''}
-  <div class="grid"><section><div class="tabs">${['Cities','Draft log','Teams'].map(t=>`<button data-tab="${t}" class="${tab===t?'selected':''}">${t}</button>`).join('')}</div>
-  ${tab==='Cities'?`<div class="filters"><input type="search" placeholder="Search cities" aria-label="Search cities" value="${esc(query)}"><select id="region" aria-label="Region"><option value="">All regions</option>${[...new Set(g.cities.map(c=>c.region))].sort().map(r=>`<option ${r===region?'selected':''}>${r}</option>`).join('')}</select></div><div class="head"><span>CITY</span><span>REGION</span><span>${g.cities.length-g.picks.length} LEFT</span></div><div id="rows"></div>`:
+  <div class="grid"><section><div class="tabs">${['Cities',...(g.complete?[]:['Queue']),'Draft log','Teams'].map(t=>`<button data-tab="${t}" class="${tab===t?'selected':''}">${t==='Queue'?queue.label():t}</button>`).join('')}</div>
+  ${tab==='Cities'?`<div class="filters"><input type="search" placeholder="Search cities" aria-label="Search cities" value="${esc(query)}"><select id="region" aria-label="Region"><option value="">All regions</option>${[...new Set(g.cities.map(c=>c.region))].sort().map(r=>`<option ${r===region?'selected':''}>${r}</option>`).join('')}</select></div><div class="head draft-head"><span>CITY</span><span>REGION</span><span>${g.cities.length-g.picks.length} LEFT</span></div><div id="rows"></div>`:
+  tab==='Queue'?queue.panel():
   tab==='Teams'?g.teams.map((_,i)=>roster(i)).join(''):
   g.picks.map((p,i)=>`<div class="slot">#${i+1} <b>${p.city}</b> ${esc(g.teams[p.team])}</div>`).reverse().join('')||'<p>No picks yet.</p>'}</section>
-  <aside>${roster(g.me)}<section><h3>Draft details</h3><p>${g.slots.length} rounds, reversing order each round. Draft any city into the next open slot, then swap positions on your roster.</p><p>${g.solo?'Practice against bots or create a league to invite friends.':'Picks update automatically. Return using this browser to keep your seat.'}</p></section></aside></div>`
+  <aside>${g.complete||tab==='Queue'?'':queue.panel()}${roster(g.me)}<section><h3>Draft details</h3><p>${g.slots.length} rounds, reversing order each round. Draft any city into the next open slot, then swap positions on your roster.</p><p>${g.solo?'Practice against bots or create a league to invite friends.':'Picks update automatically. Return using this browser to keep your seat.'}</p></section></aside></div>`
   if (tab==='Cities') {
     rows()
     $('.filters input').oninput=e=>{query=e.target.value;rows()}
@@ -131,9 +138,11 @@ function draftChange(e){
   if (e.target.hasAttribute('data-from') && e.target.value) sync({type:'swap',from:+e.target.dataset.from,to:+e.target.value})
 }
 async function draftClick(e){
-  const {city,tab:t}=e.target.dataset
-  if (t) {tab=t;render()}
-  if (city) sync({type:'draft',city})
+  const {city,tab:t,queue:change}=e.target.dataset
+  if (change) return queue.act(change,city)
+  if (t) {tab=t;render();$('.tabs .selected')?.focus({preventScroll:true})}
+  // The list moves up after a pick, so a double-click must not draft the next city too.
+  if (city && (e.detail ?? 0)<=1) sync({type:'draft',city})
   if (e.target.id==='start') sync({type:'start'})
   if (e.target.id==='invite') {
     try {await navigator.clipboard.writeText(location.href);notify('Invite link copied')}
