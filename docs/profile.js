@@ -32,6 +32,7 @@ export const averageNote=inProgress?`Avg leaves out live Week ${current}.`:''
 //   status(index)      ownership for the next editable lineup
 //   offer(index)       Add / Claim / Pending button, empty when a team owns the city
 //   nextWeek           the week whose projection matters now
+//   slots.now(index)   HTML for what is falling at the station right now
 //   slots.watch(index) HTML for the watchlist control beside the city actions
 //   slots.forecast(index,week) HTML for a forecast card above the position table
 export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spot,status,offer,nextWeek,slots={}}){
@@ -96,6 +97,7 @@ export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spo
         <div class="bio">${art(city.art)}<div><h2 id="profile-name" tabindex="-1">${city.name}, ${city.state}</h2><small>${city.region}</small></div></div>
         ${message?`<p role="status">${message}</p>`:''}
         <div class="profile-roster">${ownership(index)}<div class="profile-actions">${actions(index,shown)}<div class="profile-slot" data-slot="watch">${slots.watch?.(index)??''}</div></div></div>
+        ${slots.now?.(index)??''}
         <div class="profile-slot" data-slot="forecast">${slots.forecast?.(index,week)??''}</div>
         ${positions(index,pos,from)}
         ${weekly(stats(index,pos),pos,week)}

@@ -3,7 +3,7 @@ import {current,dates} from './scoring/replay.js'
 
 // The League page: every game of the browsed week, the standings, then recent
 // activity when the caller supplies it.
-export function leaguePage({teams,games,total,odds,format,badge,record}){
+export function leaguePage({teams,games,total,odds,format,badge,record,falling=()=>'',fallingKey=()=>''}){
   // How many settled weeks in a row a team has won, lost or tied.
   function streak(id,settled){
     let run='', count=0
@@ -29,12 +29,12 @@ export function leaguePage({teams,games,total,odds,format,badge,record}){
     })
     const label=sides.map(({id,result,score,projected})=>
       `${esc(teams[id])} ${score} ${future?'projected':'points, '+projected+' projected'}${result?', '+result:''}`).join(', versus ')
-    return `<button class="versus" data-focus="${pair[0]}" aria-label="${label}. View matchup">
+    return `<button class="versus" data-focus="${pair[0]}" aria-label="${label}. View matchup" aria-describedby="now-${pair[0]} now-${pair[1]}">
       ${sides.map(({id,win,result,score,projected})=>`<span class="side ${win==null?'':win>=50?'ahead':'behind'}" style="--win:${win??0}%">
         ${badge(id)}<span class="odds-line">${result}</span>
         <span class="score"><b>${score}</b><small>${future?'proj':projected+'<i> proj</i>'}</small></span>
         <span class="bar"><span></span></span>
-        <strong>${esc(teams[id])}</strong><small class="form">${record(id)} ${streak(id,settled)} (#${place(id)})</small>
+        <strong>${esc(teams[id])}</strong><small class="form">${record(id)} ${streak(id,settled)} (#${place(id)})</small><span class="side-now" id="now-${id}">${falling(id,week)}</span>
       </span>`).join('<em>VS</em>')}</button>`
   }
 
@@ -42,7 +42,7 @@ export function leaguePage({teams,games,total,odds,format,badge,record}){
     const place=id=>table.findIndex(row=>row.id===id)+1
     return `<div class="league-page">
       <section class="league-section" aria-labelledby="league-matchups"><header><h2 id="league-matchups">Matchups</h2>${weekPicker}</header>
-        <div class="versus-list">${games(week).map(pair=>card(pair,week,settled,place)).join('')}</div>
+        <div class="versus-list">${games(week).map(pair=>card(pair,week,settled,place)).join('')}</div>${fallingKey(week)}
       </section>
       <section class="league-section" aria-labelledby="league-standings"><header><h2 id="league-standings">Standings</h2><small>Through week ${settled} of ${dates.length}</small></header>
         <div class="table">
