@@ -112,7 +112,11 @@ test('live reports fill recent weeks: week to date now, complete weeks only befo
   assert.equal(now.status, 'live')
   assert.equal(now.observed, 2)
   assert.equal(now.daysReported, 2)
-  assert.equal(s.score('Buffalo', 'rain', day(14)).observed, 0.2) // missing day isn't counted as dry or wet
+  assert.equal(now.through, day(15))
+  const rain = s.score('Buffalo', 'rain', day(14))
+  assert.equal(rain.observed, 0.2)
+  assert.equal(rain.daysReported, 1)
+  assert.equal(rain.through, day(14))
   assert.equal(s.score('Buffalo', 'snow', day(21)).status, 'upcoming')
   assert.equal(s.score('Denver', 'snow', day(14)).points, null) // no reports yet
   assert.equal(s.score('Buffalo', 'snow', last).status, 'final')

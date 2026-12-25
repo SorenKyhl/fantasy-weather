@@ -12,7 +12,8 @@ import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
 import {scoringFeed,feedView,eventMath,dayName} from './scoring-feed.js'
-import {history,eligible,replay,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
+import {starterChange,projectionPanel} from './projection.js'
+import {history,eligible,replay,outlook,elapsed,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const myName = 'Soren'
@@ -135,6 +136,13 @@ export function standings() {
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
 }
 
+// Each starter's original projection beside its expected or final points.
+export function projectionChanges(id,week){
+  const phase=week>current?'upcoming':week<=settled?'final':'live'
+  return lineup(id,week).slice(0,-1).map((p,i)=>({slot:labels()[i],
+    ...starterChange(p,{phase,elapsed,expected:phase==='live'?outlook(p.city.name,p.key,week):null})}))
+}
+
 // Estimate uncertainty from completed games' projection errors, in score cents.
 function marginError(){
   const errors=[]
@@ -166,7 +174,7 @@ function preview(week,changes){
 
 const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
-  let matchupView='lineup', changes=[]
+  let matchupView='lineup', feedGroups=[]
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
@@ -257,10 +265,12 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const [a,b]=pair
     if(pair.some(i=>total(i,week,future?'projected':'score')==null)) return null
     if(final) return Math.sign(total(a,week)-total(b,week))*50+50
-    // Live week: points so far plus the projection for the days still to come.
-    const left=future?1:(7-daysPlayed(pair,week))/7
-    const expect=i=>future?total(i,week,'projected'):(total(i,week)??0)+left*(total(i,week,'projected')??0)
-    return winChance(expect(a)-expect(b),error,left)
+    if(future) return winChance(total(a,week,'projected')-total(b,week,'projected'),error,1)
+    // A starter with no expected points would count as zero, so give no odds instead.
+    const expected=pair.map(i=>projectionChanges(i,week).map(r=>r.now))
+    if(expected.flat().includes(null)) return null
+    const [mine,theirs]=expected.map(list=>list.reduce((x,y)=>x+y,0))
+    return winChance(mine-theirs,error,(7-daysPlayed(pair,week))/7)
   }
   const daysPlayed=(pair,week)=>Math.max(...pair.flatMap(id=>lineup(id,week)).map(p=>p.days??0))
   const league=leaguePage({teams,games,total,odds,format,badge,record})
@@ -325,7 +335,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const proj=i=>format(total(i,week,'projected'))
     const score=i=>future?proj(i):format(total(i,week))
     const sides=pair.map(id=>lineup(id,week))
-    const days=daysPlayed(pair,week), chance=odds(pair,week)??50
+    const days=daysPlayed(pair,week), chance=odds(pair,week)
     function summary(id) {
       return `<div class="club">${badge(id)}<div><b>${esc(teams[id])}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
     }
@@ -344,22 +354,26 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       return `<div class="duel">${cityEntry(left)}${stat(left,a)}<em style="--c:${colors[color]}">${label}</em>${stat(right,b)}${cityEntry(right)}</div>`
     }
     const feed=matchupView==='feed'
-    changes=feed && !future?scoringFeed(history,rules(),dates[week-1],sides.flatMap((side,i)=>
+    feedGroups=feed && !future?scoringFeed(history,rules(),dates[week-1],sides.flatMap((side,i)=>
       side.slice(0,-1).map(({city,key},slot)=>({id:pair[i],slot,city:city.name,key})))):[]
     const views=`<div class="tabs" role="group" aria-label="Matchup view">
       <button data-matchup="lineup" aria-pressed="${!feed}" class="${feed?'':'selected'}">Lineup</button>
       <button data-matchup="feed" aria-pressed="${feed}" class="${feed?'selected':''}">Scoring Feed</button>
       ${feed?'<button class="feed-games" data-games="true">Games ↓</button>':''}
     </div>`
+    const changes=projectionPanel({names:pair.map(id=>teams[id]),sides:pair.map(id=>projectionChanges(id,week)),
+      phase:future?'upcoming':final?'final':'live',format,open:main.querySelector?.('.changes')?.open,
+      start:new Date(dates[week-1]).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})})
     const board=`<section class="board" style="--left:${teamColors[a]};--right:${teamColors[b]}">
       <div class="scoreboard">
         <div class="duo">${summary(a)}<small>${final?'FINAL':future?'UPCOMING':'● LIVE'}</small>${summary(b)}</div>
         <div class="duo totals">${value(a)}<small>VS</small>${value(b)}</div>
-        <div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
-        <div class="meter"><div style="width:${chance}%"></div></div>
+        ${chance==null?'<div class="odds"><small>NOT ENOUGH DATA FOR ODDS</small></div>':`<div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
+        <div class="meter"><div style="width:${chance}%"></div></div>`}
       </div>
       ${views}
-      ${feed?feedView(changes,{future,pair,teams,badge,labels:labels(),format}):`<div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
+      ${feed?feedView(feedGroups,{future,pair,teams,badge,labels:labels(),format}):`${changes}
+      <div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
       ${keys().map((_,i)=>slot(i)).join('')}
       <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}`}
     </section>`
@@ -568,7 +582,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     if(data.math!==undefined || data.change!==undefined){
       const popup=main.querySelector('dialog.math')
       const [i,j]=(data.change??data.math).split(':').map(Number)
-      const event=data.change?changes[i].events[j]:null
+      const event=data.change?feedGroups[i].events[j]:null
       popup.innerHTML=event?mathCard(event.id,event.slot,event):mathCard(i,j)
       popup.showModal()
       return

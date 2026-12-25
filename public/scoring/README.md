@@ -121,7 +121,7 @@ official same-day number, parsed by the Iowa Environmental Mesonet. It writes
 | --- | --- |
 | `final` | Week is in the NOAA archive |
 | `preliminary` | A complete week of NWS daily reports, waiting on NOAA |
-| `live` | The current week so far (`daysReported`, `through`) |
+| `live` | The current week so far (`daysReported` and `through` for the scored field) |
 | `pending` | No report yet. Never scored as zero. |
 | `upcoming` | Week hasn't started |
 
