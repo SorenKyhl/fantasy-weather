@@ -16,6 +16,8 @@ The home page opens Summit League, an eight-team demo with prefilled rosters. Br
 
 Choose **League** (or open `#league`) for the week's matchups with scores and win chances, followed by the standings with each team's streak, points for (PF) and points against (PA). Select a game or team to open its matchup.
 
+In a matchup, choose **Timeline** to see both teams' cumulative score after each day's reports, with lead changes and a table of every day. Select a day for each starter's report and the points it changed. Days with missing reports are marked incomplete, and upcoming days stay blank. A finished week shows a separate scoreboard row when weekly settlement drops a starter with too few reports. Archived weeks have only weekly totals, so they have no timeline. Scores come from [public/scoring/timeline.js](public/scoring/timeline.js) and the view from [public/timeline.js](public/timeline.js).
+
 Choose **Team**, then **Edit team**, to change your team's name, avatar and color. The preview updates as you choose, and nothing changes until you save. The look appears throughout Summit League and stays in this browser. Draft rooms keep the team name you joined with.
 
 The bell beside the page title lists your results, live matchup and lineup reminders, with the number unread. Select one to open the matchup or lineup behind it. What you have read is saved in this browser for each replayed season.
