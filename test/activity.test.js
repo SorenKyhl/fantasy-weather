@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 process.env.REPLAY_WEEK='2022-01-24'
 const {showDemo,games,lineup,standings,total}=await import('../public/demo.js')
-const {resultEvents}=await import('../public/activity.js')
+const {activityPage,resultEvents}=await import('../public/activity.js')
 const {configure}=await import('../public/scoring/replay.js')
 
 const league={weeks:4,games,total,lineup,labels:()=>Array(8).fill('Slot'),teams:[...'ABCDEFGH'],format:n=>(n/100).toFixed(2)}
@@ -132,4 +132,20 @@ test('a plain #activity link opens the page in place and leaves invitation links
   win.history.state=null
   popstate()
   assert.equal(win.history.state,null)
+})
+
+test('the League summary shows the newest public moves, or highlights before any are made',()=>{
+  let made=[]
+  const {summary}=activityPage({teams:league.teams,badge:()=>'',cityName:i=>'City '+i,cityArt:()=>'',dates:[],
+    cityPos:()=>0,results:()=>resultEvents(league),moves:()=>made,claims:()=>[]})
+  const moved=(type,city,more)=>({id:type+city,type,week:5,teamId:0,teams:[0],badge:0,city,drop:9,at:0,text:type+' text',...more})
+  assert.match(summary(),/data-page="Activity"[^>]*>View all/)
+  assert.match(summary(),/No roster moves yet\. Week 4 highlights:/)
+  assert.doesNotMatch(summary(),/data-event="(result|[a-z-]+:3)/)
+  made=[moved('claim-lost',1,{private:true}),moved('swap',null),moved('waiver',2),moved('add',3),moved('add',4)]
+  const html=summary()
+  assert.equal(html.match(/class="move"/g).length,3)
+  assert.doesNotMatch(html,/City 1<|City 4<|highlights/)
+  assert.match(html,/swap text/)
+  assert.match(html,/Waiver claim.*Added<\/small>City 2<.*Dropped<\/small>City 9</s)
 })

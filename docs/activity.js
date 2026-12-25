@@ -53,7 +53,7 @@ export function transactionLog({teams,cityName}){
         text:swap || (lost?`Claim for ${cityName(add)} was unsuccessful`:
           type==='waiver'?`${team} claimed ${cityName(add)} off waivers`:`${team} added ${cityName(add)}`),
         context:swap?'Lineup change':lost?reason:`Dropped ${cityName(drop)}`,
-        teams:[teamId],badge:teamId,city:add,at,private:lost}
+        teams:[teamId],badge:teamId,city:add,drop,at,private:lost}
       events.unshift(event)
       const target=globalThis.window
       if(!event.private && target?.dispatchEvent){
@@ -73,7 +73,9 @@ const filters={
 const day=ms=>new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
 const stamp=at=>`<time datetime="${new Date(at).toISOString()}">${new Date(at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time>`
 
-export function activityPage({teams,badge,cityName,dates,liveWeek,cityPos,results,moves,claims}){
+const moveNames={add:'Free agent',waiver:'Waiver claim',swap:'Lineup change'}
+
+export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPos,results,moves,claims}){
   let filter='All', team=-1
   const span=week=>{
     const start=Date.parse(dates[week-1])
@@ -115,7 +117,22 @@ export function activityPage({teams,badge,cityName,dates,liveWeek,cityPos,result
       <select name="activity-team" aria-label="Team"><option value="-1">All teams</option>${teams.map((name,id)=>`<option value="${id}" ${id===team?'selected':''}>${name}</option>`).join('')}</select></div>
       ${feed}${empty}</section>`
   }
-  return {html,
+  // The League page's Activity section: the newest public moves, or the latest
+  // week's highlights until someone makes one.
+  function summary(limit=3){
+    const recent=moves().filter(e=>!e.private).slice(0,limit)
+    const highlights=recent.length?[]:results().filter(filters.Highlights)
+    const latest=highlights.filter(e=>e.week===highlights[0].week)
+    const side=(sign,label,city)=>`<button class="move-city ${label.toLowerCase()}" data-profile="${city}" data-pos="${cityPos()}">
+      ${cityArt(city)}<span><small>${sign} ${label}</small>${cityName(city)}</span></button>`
+    const move=e=>`<li class="move"><div class="move-by">${badge(e.badge)}<span><b>${teams[e.teamId]}</b><small>${moveNames[e.type]}</small></span>${stamp(e.at)}</div>
+      ${e.type==='swap'?`<p>${e.text}</p>`:`<div class="move-cities">${side('+','Added',e.city)}${side('−','Dropped',e.drop)}</div>`}</li>`
+    return `<section class="activity recent-activity"><h3>Activity <button class="view-all" data-page="Activity" aria-label="View all activity">View all ›</button></h3>
+      ${recent.length?`<ul class="events">${recent.map(move).join('')}</ul>`:
+        `<p>No roster moves yet.${latest.length?` Week ${latest[0].week} highlights:`:''}</p>${latest.length?`<ul class="events">${latest.map(eventRow).join('')}</ul>`:''}`}
+    </section>`
+  }
+  return {html,summary,
     filter(name){
       if(name==='reset'){filter='All';team=-1}
       else if(Object.hasOwn(filters,name)) filter=name

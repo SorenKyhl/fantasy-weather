@@ -226,7 +226,7 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     gear.hidden=false
     gear.onclick=e=>main.onclick(e)
   }
-  const activity=activityPage({teams,badge,cityName,dates,liveWeek:inProgress?current:null,
+  const activity=activityPage({teams,badge,cityName,cityArt:i=>art(catalog[i].art),dates,liveWeek:inProgress?current:null,
     cityPos:()=>options().indexOf('flex'),
     results:()=>resultEvents({weeks:settled,games,total,lineup,labels,teams,format}),
     moves:transactions.events,claims:cities.claims})

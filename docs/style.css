@@ -642,6 +642,21 @@ button.table-row:hover{background:#203449}
 .activity h3{background:#111d31}
 .activity .event-empty{padding:36px 20px;text-align:center;color:inherit}
 .activity button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.recent-activity .view-all{margin-left:auto;min-height:44px;padding:8px 0;background:none;color:var(--mint);font-size:13px}
+.recent-activity .move{padding:14px 20px;border-bottom:1px solid var(--line)}
+.recent-activity .events li:last-child{border-bottom:0}
+.move-by{display:flex;align-items:center;gap:12px}
+.move-by time{margin-left:auto;color:var(--muted);font-size:13px;white-space:nowrap}
+.move>p{margin:10px 0 0;font-size:14px}
+.move-cities{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.move-city{display:flex;align-items:center;gap:10px;min-width:0;padding:8px;background:#111d31;color:inherit;text-align:left;font-size:14px}
+.move-city:hover{background:#203449}
+.move-city .art{width:44px;flex-shrink:0}
+.move-city span{min-width:0;overflow-wrap:anywhere}
+.activity .move small{display:block;margin-top:3px;letter-spacing:0;font-weight:550;font-size:12px}
+.activity .move-city small{margin:0 0 2px}
+.move-city.added small{color:var(--mint)}
+.move-city.dropped small{color:#ff8fa8}
 @media(max-width:660px){
   .activity-tools{flex-wrap:wrap;gap:0;padding:0 10px 10px}
   .activity .subnav{width:100%;padding:10px 0;gap:2px}
@@ -652,4 +667,5 @@ button.table-row:hover{background:#203449}
   .activity .event:has(>.avatar){display:grid;grid-template-columns:auto 1fr}
   .activity .event-links{grid-column:2;margin:0}
   .activity h3{height:auto;min-height:48px}
+  .recent-activity .move{padding:12px 10px}
 }
