@@ -2,7 +2,7 @@ import {createScorer,formatAmount,formatObservation,mondayOf,POSITIONS} from './
 import {aggregateReports} from './scoring/live.js'
 import {esc} from './identity.js'
 
-const dayName=(date,weekday='long')=>new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{weekday,month:'short',day:'numeric',timeZone:'UTC'})
+export const dayName=(date,weekday='long')=>new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{weekday,month:'short',day:'numeric',timeZone:'UTC'})
 // Report times are stored as yyyymmddhhmm in UTC.
 function issuedTime(stamp){
   const [,y,m,d,h,min]=/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(stamp??'')??[]
@@ -22,6 +22,11 @@ export function scoringFeed(history,config,start,starters){
   const dates=daily?[...new Set([...ids].flatMap(id=>Object.keys(reports(id))))]
     .filter(date=>mondayOf(date)===start && date<=history.today).sort():[]
   const groups=[],previous=new Map()
+  // Flex can score from any eligible category, so one usable reading is enough.
+  function hasReading({city,key},report){
+    return (key==='flex'?weekly.flexKeys():[key]).some(k=>weekly.eligible(city,k).ok &&
+      report && aggregateReports(POSITIONS[k].field,[report],true)!=null)
+  }
   function append(date,scorer,kind){
     const events=[],missing=[]
     for(const p of starters){
@@ -29,8 +34,7 @@ export function scoringFeed(history,config,start,starters){
       const score=result.points==null?null:Math.round(result.points*100)
       const before=previous.get(p)
       const report=reports(result.stationId)[date]
-      if(kind==='daily' && weekly.eligible(p.city,p.key).ok && (!report ||
-        (p.key!=='flex' && aggregateReports(POSITIONS[p.key].field,[report],true)==null))) missing.push(p.city)
+      if(kind==='daily' && weekly.eligible(p.city,p.key).ok && !hasReading(p,report)) missing.push(p.city)
       if(kind==='weekly' && score==null) missing.push(p.city)
       if(score==null && before==null) continue
       if(before?.score===score && before.winner===result.winner) continue
@@ -68,6 +72,12 @@ export function scoringFeed(history,config,start,starters){
   if(!dates.length) append(start,weekly,'weekly')
   else if(mondayOf(history.today)>start) append(null,weekly,'settlement')
   return groups
+}
+
+// Score math for one change: that day's report, the running total and its source.
+export function eventMath({key,winner,context,how,source}){
+  const best=key==='flex'&&winner?`Best was ${{rain:'rain',temperature:'temperature'}[winner]??'snow'}: `:''
+  return context+best+how+source
 }
 
 export function feedView(groups,{future,pair,teams,badge,labels,format}){

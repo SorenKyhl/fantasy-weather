@@ -178,7 +178,8 @@ export function createScorer(history, overrides = {}) {
     return {ok: true}
   }
 
-  function score(idOrCity, key, date, {method} = {}) {
+  // Pass `observed` to score a hypothetical week with that value.
+  function score(idOrCity, key, date, {method, observed} = {}) {
     if(key==='flex'){
       // A tie counts once. Keep the first category in rain, snow, temperature order.
       const results=flexKeys().map(k=>score(idOrCity,k,date))
@@ -193,7 +194,7 @@ export function createScorer(history, overrides = {}) {
     const m = method ?? config.methods[key]
     const i = weekIndex.get(weekStart)
     const live = i == null ? null : history.status?.[s.id]?.[i]
-    const raw = i == null ? null : history.series[s.id][p.field][i]
+    const raw = observed ?? (i == null ? null : history.series[s.id][p.field][i])
     const latest = history.today ?? weeks.at(-1)
     // final: NOAA archive. preliminary: a complete week of NWS daily reports.
     // live: this week so far. pending: waiting on reports. upcoming: not played yet.
@@ -243,7 +244,7 @@ export function createScorer(history, overrides = {}) {
   }
 
   return {
-    config, weeks, stations,
+    config, weeks, stations, flexKeys,
     // Date of the newest report (or archive week) and the Monday of the week it falls in
     today: history.today ?? weeks.at(-1),
     currentWeek: mondayOf(history.today ?? weeks.at(-1)),

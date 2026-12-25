@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {games,lineup,total,showDemo} from '../public/demo.js'
 import {history,dates,rules,configure,current} from '../public/scoring/replay.js'
 import {loadHistory,mergeLive,createScorer} from '../public/scoring/index.js'
-import {scoringFeed} from '../public/scoring-feed.js'
+import {scoringFeed,feedView,dayName} from '../public/scoring-feed.js'
 
 function starters(pair,w){
   return pair.flatMap(id=>lineup(id,w).slice(0,-1).map(({city,key},slot)=>({id,slot,key,city:city.name})))
@@ -75,7 +75,7 @@ test('Matchups switches pairing and week, opens score math and returns to the li
     assert.ok(!main.innerHTML.split('class="score-feed"')[1].includes('>Bench'))
     click({change:'0:0'})
     assert.ok(dialog.open && dialog.innerHTML.includes(event.how))
-    if(event.date) assert.ok(dialog.innerHTML.includes('Through '+event.date))
+    if(event.date) assert.ok(dialog.innerHTML.includes('Through '+dayName(event.date,'short')))
   }
   click({week:'1'})
   assert.match(main.innerHTML,/Upcoming matchup/)
@@ -118,4 +118,24 @@ test('each dated contribution matches replaying only reports available through t
       assert.equal(running.get(city+key)??null,points==null?null:Math.round(points*100))
     }
   }
+})
+
+test('daily rows show flex switches and signed changes, and name starters without usable readings',async()=>{
+  const archive=await loadHistory(undefined,{live:false})
+  const id=createScorer(archive).station('Seattle').id
+  const dates=['2099-01-05','2099-01-06','2099-01-07']
+  const history=mergeLive(archive,{dates,issued:{[id]:{[dates[2]]:'209901080130'}},stations:{[id]:{
+    [dates[0]]:{high:90,low:80},[dates[1]]:{precip:null},[dates[2]]:{precip:20,high:30,low:10}
+  }}})
+  const players=[{id:0,city:'Seattle',key:'flex',slot:0},{id:0,city:'Seattle',key:'rain',slot:1}]
+  const groups=scoringFeed(history,{},dates[0],players)
+  assert.deepEqual(groups.map(g=>g.missing),[['Seattle'],['Seattle','Seattle'],[]])
+  assert.equal(groups[1].events.length,0)
+  assert.equal(groups[2].events[0].switched,'temperature')
+  assert.match(groups[2].events[0].source,/datetime="2099-01-08T01:30:00.000Z"/)
+  const html=feedView(groups,{pair:[0,1],teams:['A <b>','B'],badge:()=>'',labels:['Flex','Rain'],format:v=>v==null?'—':(v/100).toFixed(2)})
+  assert.match(html,/Temperature → Rain/)
+  assert.match(html,/No starter points changed/)
+  assert.match(html,/Missing reports · Seattle</)
+  assert.ok(html.includes('A &lt;b&gt;'))
 })
