@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 process.env.REPLAY_WEEK ??= '2022-01-24'
 const {games,lineup,showDemo,total}=await import('../public/demo.js')
+const {transactionLog}=await import('../public/activity.js')
 const {managerEvents,notificationCenter}=await import('../public/notifications.js')
 
 const league={me:0,teams:['Me','B','C','D','E','F','G','H'],games,total,lineup,labels:()=>['Rainfall 1'],eligible:()=>({ok:true}),
@@ -76,11 +77,30 @@ test('league events are consumed once, for this manager only, as escaped text',(
   assert.equal(list.items().length,7)
 })
 
+test('moves posted to the activity feed reach the bell; private claims do not',()=>{
+  const win=browser(), list=center(win,{routes:{'#activity':'Activity'}}), before=globalThis.window
+  globalThis.window=win
+  try{
+    const log=transactionLog({teams:['Me','B'],cityName:i=>'City '+i})
+    log.post('add',{add:1,drop:2,week:5})
+    log.post('claim-lost',{add:3,drop:2,week:5,reason:'Taken'})
+    log.post('add',{add:4,drop:5,week:5,teamId:1})
+    assert.equal(list.items().length,6)
+    assert.equal(list.items()[0].text,'Me added City 1')
+    assert.match(list.html(),/Free agent · Week 5/)
+    assert.deepEqual(list.act({notice:'open',id:log.events()[2].id}),{page:'Activity',week:5})
+  }finally{
+    list.stop()
+    if(before===undefined) delete globalThis.window
+    else globalThis.window=before
+  }
+})
+
 test('the bell appears on every page and drills into the matchup and lineup',()=>{
   const main={}
   const leave=showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Matchups')
   const click=dataset=>main.onclick({target:{closest:()=>({dataset})}})
-  for(const page of ['Team','Cities','Standings','Scoring','Matchups']){
+  for(const page of ['Team','Cities','League','Activity','Scoring','Matchups']){
     click({page})
     assert.equal(main.innerHTML.match(/class="notice-bell"/g).length,1,page)
   }

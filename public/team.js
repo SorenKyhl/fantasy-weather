@@ -2,7 +2,7 @@ import {current,dates,inProgress,eligible} from './scoring/replay.js'
 
 const editable=week=>Number.isInteger(week)&&week>current&&week<=dates.length
 
-export function teamPage({preview,teams,roster,lineup,total,games,labels,format,art,badge,record}){
+export function teamPage({recordMove,preview,teams,roster,lineup,total,games,labels,format,art,badge,record}){
   function blocked(players,a,b){
     for(const [from,to] of [[a,b],[b,a]]){
       if(to===players.length-1) continue
@@ -67,6 +67,7 @@ export function teamPage({preview,teams,roster,lineup,total,games,labels,format,
     dialog.close()
     roster[a]=players[b].index
     roster[b]=players[a].index
+    recordMove?.('swap',`${teams[0]} moved ${name(b)} to ${positions[a]} and ${name(a)} to ${positions[b]}`)
     draw()
     main.querySelector(`[data-swap="${a}"]`).focus()
     main.querySelector('.team-lock').textContent=`${name(b)} → ${positions[a]} · ${name(a)} → ${positions[b]} · Weeks ${current+1}–${dates.length} until reload.`

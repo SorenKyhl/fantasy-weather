@@ -3,7 +3,8 @@
 //
 // Event shape, shared with the activity feed: {id,type,week,teamId,text,href}.
 // IDs are stable, e.g. result:<week>:<teamId>, so read state survives reloads.
-const kinds={result:'Result',matchup:'Live',lineup:'Lineup',eligibility:'Action needed',transaction:'Transaction'}
+const kinds={result:'Result',matchup:'Live',lineup:'Lineup',eligibility:'Action needed',
+  add:'Free agent',waiver:'Waiver claim',swap:'Lineup change'}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 
 // What the league itself can tell this manager, newest week first.
