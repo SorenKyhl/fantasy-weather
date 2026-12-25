@@ -150,7 +150,7 @@ function preview(week,changes){
 
 const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
-  let matchupView="lineup", changes=[]
+  let matchupView='lineup', changes=[]
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
@@ -311,6 +311,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const views=`<div class="tabs" role="group" aria-label="Matchup view">
       <button data-matchup="lineup" aria-pressed="${!feed}" class="${feed?'':'selected'}">Lineup</button>
       <button data-matchup="feed" aria-pressed="${feed}" class="${feed?'selected':''}">Scoring Feed</button>
+      ${feed?'<button class="feed-games" data-games="true">Games ↓</button>':''}
     </div>`
     const board=`<section class="board" style="--left:${teamColors[a]};--right:${teamColors[b]}">
       <div class="scoreboard">
@@ -417,6 +418,12 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       const selected=activity.filter(data.feed)
       draw()
       focusView(`[data-feed="${selected}"]`)
+      return
+    }
+    if(data.games){
+      const game=main.querySelector('.schedule [aria-pressed="true"]')
+      game.focus({preventScroll:true})
+      game.scrollIntoView({block:'center'})
       return
     }
     if(data.matchup){

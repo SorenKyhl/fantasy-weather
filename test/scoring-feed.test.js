@@ -84,3 +84,38 @@ test('Matchups switches pairing and week, opens score math and returns to the li
   assert.match(main.innerHTML,/class="duel"/)
   leave()
 })
+
+test('each dated contribution matches replaying only reports available through that day',async()=>{
+  const archive=await loadHistory(undefined,{live:false})
+  const scorer=createScorer(archive)
+  const cities=['Seattle','Buffalo']
+  const players=cities.flatMap((city,id)=>['rain','snow','temperature','flex'].map((key,slot)=>({city,id,key,slot})))
+  const dates=['2099-01-05','2099-01-06','2099-01-07']
+  const rows=[
+    [{precip:0,snow:0,high:55,low:35},{precip:0.12,high:45,low:30},{precip:1.8,high:39,low:27}],
+    [null,{snow:3.1,high:28,low:15},{snow:0,precip:0.25,high:31,low:18}]
+  ]
+  function through(n){
+    const stations=Object.fromEntries(cities.map((city,i)=>[scorer.station(city).id,
+      Object.fromEntries(dates.slice(0,n).flatMap((date,j)=>rows[i][j]?[[date,rows[i][j]]]:[]))]))
+    return mergeLive(archive,{dates:dates.slice(0,n),stations})
+  }
+  const config={methods:{rain:'percentile'},dryWeeks:'penalty'}
+  const groups=scoringFeed(through(3),config,dates[0],players)
+  assert.deepEqual(groups.map(group=>group.date),dates)
+  assert.ok(groups[0].events.some(event=>event.delta<0))
+  assert.equal(groups[0].totals.has(1),false)
+  const running=new Map()
+  for(const [i,group] of groups.entries()){
+    const expected=createScorer(through(i+1),config)
+    for(const event of group.events){
+      const key=event.city+event.key
+      running.set(key,(running.get(key)??0)+event.delta)
+      assert.equal(event.how,expected.explain(event.city,event.winner??event.key,dates[0]))
+    }
+    for(const {city,key} of players){
+      const {points}=expected.score(city,key,dates[0])
+      assert.equal(running.get(city+key)??null,points==null?null:Math.round(points*100))
+    }
+  }
+})

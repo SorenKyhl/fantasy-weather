@@ -774,3 +774,7 @@ button.table-row:hover{background:#203449}
 .score-feed button span:last-child{text-align:right;color:var(--mint);flex:none}
 .score-feed button span.loss{color:#ffa4ab}
 .score-feed small{display:block;letter-spacing:.2px;line-height:1.6}
+.board .feed-games{display:none}
+@media(max-width:850px){
+  .board .tabs .feed-games{display:block;margin-left:auto;font-size:13px}
+}
