@@ -77,8 +77,8 @@ test('matchups and standings rows open the browsed week',()=>{
 test('League is one tab and Scoring opens from the header gear',()=>{
   const gear={attributes:{},setAttribute(k,v){this.attributes[k]=v},removeAttribute(k){delete this.attributes[k]},
     dataset:{page:'Scoring'},closest(){return this},hidden:true}
-  const view={history:{replaceState(){},pushState(){}},location:{},scrollTo(){},addEventListener(){},removeEventListener(){}}
-  const {main,leave}=open('League',{ownerDocument:{defaultView:view,querySelector:()=>gear,addEventListener(){},removeEventListener(){}},querySelector:()=>null})
+  const view={history:{replaceState(){},pushState(){}},location:{},scrollTo(){},addEventListener(){},removeEventListener(){},createElement:()=>({}),body:{append(){}}}
+  const {main,leave}=open('League',{ownerDocument:{defaultView:view,querySelector:()=>gear,addEventListener(){},removeEventListener(){},createElement:()=>({}),body:{append(){}}},querySelector:()=>null})
   const nav=()=>main.innerHTML.split('<nav')[1].split('</nav>')[0]
   assert.match(nav(),/data-page="League" aria-current="page"/)
   assert.doesNotMatch(nav(),/Standings|Scoring|Home/)

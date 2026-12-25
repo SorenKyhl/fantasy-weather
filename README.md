@@ -2,13 +2,15 @@
 
 [Play the public demo](https://sorenkyhl.github.io/fantasy-weather/) · [Browse cities](https://sorenkyhl.github.io/fantasy-weather/#cities)
 
-GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the demo and commit the rebuilt docs directory. The shared draft requires the Node server below.
+GitHub Pages serves the simulated league from `docs/index.html`. Run `node build-demo.js` after changing the demo and commit the rebuilt docs directory. The shared draft requires the Node server below. The static site also has a **Practice draft** page (`docs/practice.html`) against bots, which clears on reload.
 
 Draft cities, set a weekly lineup, and play head-to-head against other weather forecasters. Can you spot a rare snow week in San Antonio before your opponent does, or would you rather count on Buffalo?
 
 ## Play the draft prototype
 
 Use Node.js 24 or later. Run `npm start` and open http://127.0.0.1:3000. There are no packages to install. Run `npm test` to check the league rules.
+
+The snake draft board shows a column per manager and a row per round, with the current and next pick marked. **My picks** and **Draft log** list your picks and every pick. The finished board stays in the room.
 
 Each team drafts eight distinct cities. Start two for rain, two for snow, two for temperature and one flex. Flex automatically takes the highest eligible weekly score from those three categories, once. Its projection averages the winning score from each prior comparison week. The bench shows flex value for comparison and contributes no points. Eight teams use 64 of 72 cities, leaving eight for pickups.
 
@@ -21,6 +23,10 @@ Choose **Team**, then **Edit team**, to change your team's name, avatar and colo
 The bell beside the page title lists your results, live matchup and lineup reminders, with the number unread. Select one to open the matchup or lineup behind it. What you have read is saved in this browser for each replayed season.
 
 Choose **Map** (or open `#map`) to see every city on a US map, marked by team. Overlay points, rain, snow, temperature deviation from normal or temperature, and switch between projected, actual and the difference. Highlight one or more teams, pinch and drag to look closer, or select a city for its full week. State outlines and city positions come from [scripts/build_map.mjs](scripts/build_map.mjs).
+
+Cities ranks every city at one position. Sort by points, average or the next projection, or pick a week to see who beat their projection. Select a city there, in a matchup, on Team or on the map to open its profile: who holds it, how it ranks and projects at each lineup position, and every week's weather, points and projection with the scoring math. Closing it returns to the same spot. The panel is [public/drawer.js](public/drawer.js) and its contents are [public/profile.js](public/profile.js), which has empty `watch` and `forecast` slots for later features.
+
+Choose **Forecast** (or open `#forecast`) for the next seven days in one team's cities, or all 72, using each city's local dates. Forecasts come from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use) and never affect scores or projections. Each card also predicts rain, snow and temperature points for this scoring week and the next under the current league rules, with stronger colors for bigger weeks. It also shows the points each day adds to its week, with the weather behind every score. Past days use official reports, and the forecast fills in the rest ([public/forecast-points.js](public/forecast-points.js)). [scripts/update-forecast.mjs](scripts/update-forecast.mjs) fetches every city in one request, and GitHub Actions runs it every three hours. Browsers load only the saved file. To refresh a local copy, run `node scripts/update-forecast.mjs`. To put a city's forecast on another page, use `forecastCard` and `forecastCredit` from [public/forecast-card.js](public/forecast-card.js).
 
 Choose **Data** (or open `#data`) to browse the weekly archive behind the scores: distributions, week-of-year patterns, city comparisons and individual weeks since July 2006. View any metric in weather units or as points under any scoring method. Browsing never changes league settings.
 

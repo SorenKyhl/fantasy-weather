@@ -184,39 +184,24 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 .pool{max-width:810px;margin:auto;font-variant-numeric:tabular-nums}
 .pool button{font-size:13px;padding:8px 12px}
 .pool small{letter-spacing:0;font-weight:550;font-size:12px}
-.subnav,.tools,.pills,.bio,.claim,.metrics,.city-link,.bars,.drop{display:flex;align-items:center;gap:12px}
-.subnav,.tools,.pills,.bio,.claim,.metrics,.bars{padding:14px 20px}
+.subnav,.tools,.bio,.claim,.city-link,.drop{display:flex;align-items:center;gap:12px}
+.subnav,.tools,.bio,.claim{padding:14px 20px}
 .subnav,.prow,.claim,.log{border-bottom:1px solid var(--line)}
 .subnav button,.pool .back{background:none;color:var(--muted)}
 .subnav button[aria-pressed=true],.pool .back{color:var(--mint)}
 .subnav button[aria-pressed=true]{background:#183e43}
 .tools input{flex:1}
-.pills{padding-top:2px}
-.pills button{background:#263750;border-radius:20px;color:#c0cfe8;min-width:70px}
-.pills button[aria-pressed=true]{color:#092838;background:var(--mint)}
 .prow,.log{display:grid;grid-template-columns:32px 1fr 65px 75px 85px;align-items:center;padding:12px 20px;gap:8px;font-size:14px}
 .prow>*:nth-child(n+3),.log>*:last-child,.log b:nth-child(2){text-align:right}
 .prow span,.pool h3 span,.log span,.pool .drop span{color:#94b7ff}
 .pool .city-link{display:flex;gap:10px;padding:0;font-size:15px}
 .city-link .art,.bio .art{width:50px;flex-shrink:0}
-.city-link div>small:last-child,.claim small,.metrics b{display:block;margin-top:3px}
-.headings,.metrics{background:#111d31}
+.city-link div>small:last-child,.claim small{display:block;margin-top:3px}
+.headings{background:#111d31}
 .bio h2{margin:0 0 4px;font-size:21px}
 .bio button,.claim div{margin-right:0}
 .bio div,.claim div{flex:1}
-.metrics,.bars,.drop{justify-content:space-between}
-.metrics b{font-size:20px}
-.bars{color:var(--muted);font-size:12px;text-align:center}
-.bars>div>div{display:flex;height:90px;align-items:end;gap:3px;margin-bottom:6px}
-.bars i{background:var(--mint);width:12px;border-radius:3px 3px 0 0}
-.bars i+i{background:#8dacf0}
-.bars{align-items:start;gap:4px}
-.bars>div{flex:1;min-width:0}
-.bars>div>div{justify-content:center}
-.bars b,.bars span,.bars em{display:block;font-size:11px;margin-top:4px;white-space:nowrap;letter-spacing:-.2px}
-.bars b{color:#f3f7ff}
-.bars span{color:#8dacf0}
-.bars em{width:auto;height:auto;margin:0;font:500 10px system-ui;color:var(--muted)}
+.drop{justify-content:space-between}
 .prow b small,.prow span small{display:block;margin-top:3px;font-weight:500}
 .prow span small{color:#94b7ff}
 .log{grid-template-columns:50px 1fr 45px 45px}
@@ -224,7 +209,7 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 .pool .process{margin:0 16px 14px}
 .pool [role=status]{color:var(--mint)}
 @media(max-width:570px){
-.subnav,.tools,.pills,.bio,.claim,.metrics,.bars,.log,.prow{padding-inline:10px;gap:6px}
+.subnav,.tools,.bio,.claim,.log,.prow{padding-inline:10px;gap:6px}
 .pool button{font-size:12px;padding:8px}
 .pool small{font-size:10px}
 .prow{grid-template-columns:2.5ch minmax(0,1fr) 50px 48px 58px;padding:9px 7px;font-size:12px;gap:4px}
@@ -240,16 +225,11 @@ button.matchup-city:hover,.pool .city-link:hover{color:var(--mint)}
 .settings label{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .settings select{max-width:56%}
 .settings p{margin:8px 0 16px}
-.pills select{max-width:53%}
 .matchup-city small,.log{overflow-wrap:anywhere}
 @media(max-width:570px){
   .points{font-size:30px}
-  .pills{flex-wrap:wrap}
-  .pills select{max-width:100%}
 }
 
-/* Weather amounts under metric values */
-.metrics b small{display:block;font-size:12px;font-weight:500;color:#94b7ff;margin-top:2px;letter-spacing:0}
 
 /* Scoring settings: metrics in play, then optional rules */
 .settings h3{padding:0;margin-top:14px;border:0;height:auto;min-height:44px}
@@ -341,6 +321,46 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
 .math footer b{font-size:24px}
 /* A finger-sized target around each score, without moving the layout */
 .duel button.stat{padding-block:15px;margin-block:-15px;position:relative}
+
+/* City forecasts */
+.forecast-page{margin:24px 0 50px}
+.forecast-page>label{display:flex;align-items:center;gap:10px;margin:0 0 16px;font-size:14px}
+.forecast-page select{min-height:44px;max-width:min(260px,75%)}
+.forecast-page p{margin:12px 0;font-size:13px}
+.forecast-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:16px}
+.forecast-notice{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;border:1px solid #ffbd85;border-radius:12px;padding:4px 14px;margin-bottom:16px}
+.forecast-notice button{min-height:44px;margin-block:4px}
+.forecast-credit{color:var(--muted)}
+.forecast-credit a{display:inline-block;padding-block:4px;color:var(--mint)}
+.forecast-page summary{cursor:pointer;color:var(--muted);font-size:13px;padding-block:10px}
+.forecast-card{padding:14px 16px;font-variant-numeric:tabular-nums}
+.forecast-card small{letter-spacing:0;font-weight:500}
+.forecast-card h3{display:block;height:auto;min-height:0;padding:0;border:0;margin-bottom:8px}
+.forecast-card>p{margin:4px 0;font-size:13px}
+.forecast-card table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px}
+.forecast-card :is(th,td){padding:2px 0;text-align:center;font-weight:500}
+.forecast-card th{color:var(--muted);font-size:12px}
+.forecast-card svg{display:block;margin:4px auto;width:24px;height:24px;fill:none;stroke:#87dbff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.forecast-card .high td{font-weight:750}
+.forecast-card .low td{color:var(--muted)}
+.forecast-card .amount td{height:34px;font-size:12px;color:#87dbff;vertical-align:top}
+.forecast-card .amount small{display:block;font-size:11px}
+.forecast-card .forecast-points{margin-bottom:14px}
+.forecast-points :is(th,td):first-child{width:28%;text-align:left}
+.forecast-card .forecast-points tbody td{border:2px solid transparent;background-clip:padding-box;border-radius:9px;padding:4px 0;font-size:16px;font-weight:750;vertical-align:top}
+.daily-points :is(th,td):first-child{width:13%;text-align:left}
+.forecast-card .day-points td{border:1px solid transparent;background-clip:padding-box;border-radius:7px;padding:3px 0;font-weight:750;vertical-align:top}
+.forecast-card :is(.day-points,.forecast-points) small{display:block;margin-top:1px;font-size:11px}
+:is(.points-1,.points-2,.points-3) small{color:inherit}
+.forecast-card :is(.day-points,.forecast-points) th{vertical-align:top;padding-top:5px}
+.forecast-card .day-points .zero{color:#64748f;font-weight:500}
+.forecast-card .low td{padding-bottom:8px}
+.forecast-card .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:350px){.daily-points thead th{font-size:11px}.forecast-card .day-points small{font-size:10px}}
+.points-1{background-color:#4a3a1c;color:#ffe3a6}
+.points-2{background-color:#a3620f;color:#fff}
+.points-3{background-color:#ffc53d;color:#1d1300}
+.points-key span{display:inline-block;border-radius:6px;padding:3px 8px;margin:2px 0 2px 4px;font-weight:700}
 
 /* News: plain stories, no boxes. The whole story opens the city */
 .news-page{max-width:680px;margin:0 0 24px;padding:0;border:0;border-radius:0;background:none}
@@ -466,9 +486,6 @@ main:has(.map-page) h1{margin:0;font-size:26px}
   .math header button{min-width:44px;min-height:44px}
 
   .pool .claim button{min-width:44px}
-  .pool .bars{overflow-x:auto}
-  .bars>div{min-width:max-content}
-  .pool .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .settings label{display:grid;gap:6px}
   .settings select{width:100%;max-width:none}
   .core-metrics h4{flex-wrap:wrap}
@@ -490,9 +507,8 @@ main:has(.map-page) h1{margin:0;font-size:26px}
   .join label,dialog label{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:570px){
-  .pool .prow small,.pool .bio small,.pool .pills small{font-size:11px}
+  .pool .prow small,.pool .bio small{font-size:11px}
   .subnav button{flex:1;padding-inline:4px}
-  .pills select{width:100%}
   .log{grid-template-columns:40px minmax(0,1fr) 45px 45px}
 }
 @media(max-width:420px){
@@ -762,3 +778,81 @@ button.table-row:hover{background:#203449}
   .recent-activity .move{padding:12px 10px}
   .activity.recent-activity>p{padding:12px 10px}
 }
+
+/* City profile: a side drawer, or a bottom sheet on phones */
+.detail-drawer{position:fixed;inset:0 0 0 auto;margin:0;padding:0;width:min(540px,100%);max-width:none;height:100dvh;max-height:none;border-width:0 0 0 1px;border-radius:17px 0 0 17px;color:inherit;overflow:hidden auto;overscroll-behavior:contain}
+.detail-drawer[open]{animation:drawer-in .2s ease-out}
+@keyframes drawer-in{from{transform:var(--from,translateX(40px));opacity:0}}
+html:has(.detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
+.detail-drawer .profile{max-width:none;padding-bottom:env(safe-area-inset-bottom)}
+.profile-bar{position:sticky;top:0;z-index:1;background:var(--card);border-bottom:1px solid var(--line);padding:6px 8px}
+.profile-bar .back{background:none;color:var(--mint)}
+.detail-drawer :is(button,select,summary):focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.detail-drawer h2:focus,.detail-drawer h3:focus{outline:none}
+.profile .bio{padding-bottom:10px}
+.profile .bio h2{font-size:24px}
+.profile .bio .art{width:72px}
+.profile-roster,.profile-owner,.profile-actions,.profile-week header,.profile-week header span{display:flex;align-items:center;gap:10px}
+.profile-roster{justify-content:space-between;flex-wrap:wrap;padding:0 20px 14px}
+.profile-owner small{display:block}
+.profile-owner .avatar{width:36px;height:36px}
+.profile-slot:empty{display:none}
+.profile-slot[data-slot=forecast]{margin:0 20px 14px}
+.profile h3{height:auto;min-height:48px;border-top:1px solid var(--line)}
+.profile-table{border-top:1px solid var(--line)}
+.fit{display:grid;grid-template-columns:minmax(0,1fr) 42px 62px 54px 64px;gap:8px;align-items:center;text-align:right;padding:10px 20px}
+.fit>:first-child{text-align:left}
+.pool button.fit{width:100%;min-height:44px;padding:8px 20px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:inherit;font-size:14px;font-weight:500}
+.pool button.fit:hover{background:#203449}
+.pool button.fit[aria-pressed=true]{background:#163b40;box-shadow:inset 3px 0 var(--mint)}
+.profile .proj{color:#94b7ff}
+.profile .profile-table+h3{border-bottom:0;padding-bottom:0}
+.profile-summary{margin:0 20px 14px;font-size:14px;color:inherit}
+.profile-summary small{display:block;margin-top:4px}
+.profile .log{grid-template-columns:44px minmax(0,1fr) 54px 54px;gap:10px;padding:10px 20px;font-size:14px}
+.profile .log>:nth-child(n+3){text-align:right}
+.profile .log>:first-child{text-align:left}
+.profile .log b small{display:block}
+.profile summary.log{color:inherit;list-style:none;border:0;cursor:pointer}
+.profile summary.log::-webkit-details-marker{display:none}
+.profile summary.log:hover{background:#203449}
+.log-week{border-bottom:1px solid var(--line)}
+.log-week.on{box-shadow:inset 3px 0 var(--mint)}
+.log-week p{margin:0 20px 14px 74px;font-size:13px}
+.track{position:relative;height:6px;margin-top:7px;border-radius:3px;background:#0e192b}
+.track i,.key i{background:var(--mint);border-radius:3px}
+.track i{display:block;height:100%}
+.track i.loss{background:#ff8292}
+.track em,.key em{background:#94b7ff;width:3px;height:12px;margin:0;border-radius:2px}
+.track em{position:absolute;top:-3px;transform:translateX(-50%)}
+.profile .key{display:flex;align-items:center;gap:5px}
+.key i{width:12px;height:6px}
+.key em{margin-left:5px}
+.profile-note{font-size:12px}
+
+/* Cities list */
+.cities-page .tools input{flex:1;min-width:0}
+.cities-page .describe{margin:0;padding:0 20px 14px;font-size:13px}
+.cities-page .prow{grid-template-columns:28px minmax(0,1fr) 72px 72px 72px 78px}
+.cities-page .prow>:nth-child(n+3){text-align:right}
+.cities-page .prow>span{color:inherit}
+.cities-page .prow>.col-points{font-weight:700}
+.cities-page .prow>.col-proj{color:#94b7ff}
+.cities-page .prow>span small{display:block;margin-top:3px}
+.pool.cities-page .headings{padding-block:4px}
+.pool.cities-page .headings button{text-align:right;background:none;color:var(--muted);padding:6px 0;font-size:12px;letter-spacing:0;white-space:nowrap}
+.pool.cities-page .headings button[aria-pressed=true]{text-decoration:underline 2px;text-underline-offset:5px;color:var(--mint)}
+@media(max-width:680px){
+  .detail-drawer{--from:translateY(60px);inset:auto 0 0;width:100%;height:calc(100dvh - 24px - env(safe-area-inset-top));border-width:1px 0 0;border-radius:17px 17px 0 0}
+  .profile .bio,.profile-roster,.profile .fit,.pool button.fit,.profile .log{padding-inline:14px}
+  .profile-summary,.profile-slot[data-slot=forecast]{margin-inline:14px}
+  .log-week p{margin:0 14px 14px 68px}
+  .fit{grid-template-columns:minmax(0,1fr) 34px 54px 46px 56px;gap:6px}
+  .pool button.fit{font-size:13px}
+  .cities-page .tools{flex-wrap:wrap}
+  .cities-page .tools input{flex:1 0 100%}
+  .cities-page .tools select{flex:1;min-width:0}
+  .cities-page .describe{padding-inline:10px}
+  .cities-page .prow{grid-template-columns:20px minmax(0,1fr) 48px 48px 52px 50px;gap:6px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){.detail-drawer[open]{animation:none}}

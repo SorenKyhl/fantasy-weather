@@ -8,7 +8,7 @@ const {configure,replay,weather,current,dates}=await import('../public/scoring/r
 const {catalog}=await import('../public/cities.js')
 
 function open(page='News'){
-  const main={}
+  const main={querySelector:()=>null}
   showDemo(main,{art:()=>'',icon:()=>'',colors:[]},page)
   return {main,click:dataset=>main.onclick({target:{closest:()=>({dataset})}})}
 }
@@ -89,9 +89,9 @@ test('News sits under Weather, labels replays and links to city profiles and bac
   const [,index,pos]=main.innerHTML.match(/<h3><button data-profile="(\d+)" data-pos="(\d+)"/)
   const name=catalog[index].name
   click({profile:index,pos})
-  assert.ok(main.innerHTML.includes(`<h2>${name},`))
-  assert.match(main.innerHTML,/‹ News/)
-  click({action:'back'})
+  // The profile opens over News, which stays as it was.
+  assert.match(main.innerHTML,/<h1 tabindex="-1">News/)
+  click({action:'leave-profile'})
   assert.match(main.innerHTML,/class="news-page pool"/)
 })
 

@@ -64,8 +64,7 @@ test('Activity follows standings on the League page, filters, and opens the matc
   assert.match(main.innerHTML,/Week 2 matchups/)
   click({page:'Activity'})
   click({profile:'5',pos:'0'})
-  assert.match(main.innerHTML,/‹ Activity/)
-  click({action:'back'})
+  click({action:'leave-profile'})
   assert.match(main.innerHTML,/<h1 tabindex="-1">Activity/)
 })
 
@@ -126,7 +125,7 @@ test('a plain #activity link opens the page in place and leaves invitation links
   const win={location:{hash:'#demo'},scrollTo(){},removeEventListener(){},
     addEventListener:(_,fn)=>{popstate=fn},
     history:{state:null,replaceState(state,_,hash){this.state=state;win.location.hash=hash},pushState(state,_,hash){this.replaceState(state,_,hash)}}}
-  const {main}=open('Matchups',{ownerDocument:{defaultView:win,querySelector:()=>null,addEventListener(){},removeEventListener(){}}})
+  const {main}=open('Matchups',{ownerDocument:{defaultView:win,querySelector:()=>null,addEventListener(){},removeEventListener(){},createElement:()=>({}),body:{append(){}}}})
   win.location.hash='#activity'
   win.history.state=null
   popstate()
