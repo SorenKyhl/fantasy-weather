@@ -43,10 +43,14 @@ test('ties name both teams and never pick a high scorer',()=>{
   assert.ok(!events.some(e=>e.type==='high-score'))
 })
 
-test('Activity sits under League, filters, and opens the matchup behind a result',()=>{
+test('Activity follows standings on the League page, filters, and opens the matchup behind a result',()=>{
   const {main,click,change}=open()
   assert.match(main.innerHTML,/<h1 tabindex="-1">Activity/)
-  assert.match(main.innerHTML,/id="nav-League".*data-page="Standings".*data-page="Activity" aria-current="page".*data-page="Scoring"/s)
+  assert.match(main.innerHTML,/data-page="League" aria-current="page"/)
+  assert.equal(main.innerHTML.match(/aria-current/g).length,1)
+  click({page:'League'})
+  assert.ok(main.innerHTML.indexOf('>Standings</h2>')<main.innerHTML.indexOf('>Activity</h2>'))
+  click({page:'Activity'})
   assert.match(main.innerHTML,/Jan 24 – Jan 30/)
   click({feed:'Moves'})
   assert.match(main.innerHTML,/No transactions yet/)
@@ -122,7 +126,7 @@ test('a plain #activity link opens the page in place and leaves invitation links
   const win={location:{hash:'#demo'},scrollTo(){},removeEventListener(){},
     addEventListener:(_,fn)=>{popstate=fn},
     history:{state:null,replaceState(state,_,hash){this.state=state;win.location.hash=hash},pushState(state,_,hash){this.replaceState(state,_,hash)}}}
-  const {main}=open('Matchups',{ownerDocument:{defaultView:win,addEventListener(){},removeEventListener(){}}})
+  const {main}=open('Matchups',{ownerDocument:{defaultView:win,querySelector:()=>null,addEventListener(){},removeEventListener(){}}})
   win.location.hash='#activity'
   win.history.state=null
   popstate()

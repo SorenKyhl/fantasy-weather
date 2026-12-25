@@ -127,9 +127,9 @@ export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPo
       ${cityArt(city)}<span><small>${sign} ${label}</small>${cityName(city)}</span></button>`
     const move=e=>`<li class="move"><div class="move-by">${badge(e.badge)}<span><b>${teams[e.teamId]}</b><small>${moveNames[e.type]}</small></span>${stamp(e.at)}</div>
       ${e.type==='swap'?`<p>${e.text}</p>`:`<div class="move-cities">${side('+','Added',e.city)}${side('−','Dropped',e.drop)}</div>`}</li>`
-    return `<section class="activity recent-activity"><h3>Activity <button class="view-all" data-page="Activity" aria-label="View all activity">View all ›</button></h3>
-      ${recent.length?`<ul class="events">${recent.map(move).join('')}</ul>`:
-        `<p>No roster moves yet.${latest.length?` Week ${latest[0].week} highlights:`:''}</p>${latest.length?`<ul class="events">${latest.map(eventRow).join('')}</ul>`:''}`}
+    return `<section class="league-section" aria-labelledby="league-activity"><header><h2 id="league-activity">Activity</h2><button class="view-all" data-page="Activity" aria-label="View all activity">View all ›</button></header>
+      <div class="activity recent-activity">${recent.length?`<ul class="events">${recent.map(move).join('')}</ul>`:
+        `<p>No roster moves yet.${latest.length?` Week ${latest[0].week} highlights:`:''}</p>${latest.length?`<ul class="events">${latest.map(eventRow).join('')}</ul>`:''}`}</div>
     </section>`
   }
   return {html,summary,

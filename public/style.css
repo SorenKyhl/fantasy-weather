@@ -642,7 +642,9 @@ button.table-row:hover{background:#203449}
 .activity h3{background:#111d31}
 .activity .event-empty{padding:36px 20px;text-align:center;color:inherit}
 .activity button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
-.recent-activity .view-all{margin-left:auto;min-height:44px;padding:8px 0;background:none;color:var(--mint);font-size:13px}
+.recent-activity{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.activity.recent-activity>p{margin:0;padding:14px 18px;border-bottom:1px solid var(--line);color:var(--muted);font-size:14px}
+.view-all{min-height:44px;margin-block:-10px;padding:8px 0;background:none;color:var(--mint);font-size:13px}
 .recent-activity .move{padding:14px 20px;border-bottom:1px solid var(--line)}
 .recent-activity .events li:last-child{border-bottom:0}
 .move-by{display:flex;align-items:center;gap:12px}
@@ -668,4 +670,5 @@ button.table-row:hover{background:#203449}
   .activity .event-links{grid-column:2;margin:0}
   .activity h3{height:auto;min-height:48px}
   .recent-activity .move{padding:12px 10px}
+  .activity.recent-activity>p{padding:12px 10px}
 }

@@ -163,7 +163,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
       Weather:'M5 12a5 5 0 1 1 9-4M8 1v1M1 8h1m1-5 1 1m10 0 1-1M8 21a4 4 0 1 1 1-8 6 6 0 0 1 12 2 3 3 0 0 1-1 6z'
     }
     const symbol=key=>`<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`
-    const link=(key,label=key)=>`<button data-page="${key}" ${page===key?'aria-current="page"':''}>${paths[key]?symbol(key):''}${label}</button>`
+    // Activity opens from the League page, so League stays current there.
+    const link=(key,label=key)=>`<button data-page="${key}" ${page===key||(key==='League'&&page==='Activity')?'aria-current="page"':''}>${paths[key]?symbol(key):''}${label}</button>`
     function group(name,items) {
       const current=items.includes(page)
       return `<div class="nav-group">
@@ -401,7 +402,8 @@ export function showDemo(main,{art,icon,colors},initial=routes[location.hash]??'
     if(data.page || page!==previousPage || data.focus!==undefined || data.action==='offer' || data.action==='drop' || data.profile!==undefined)
       main.ownerDocument?.defaultView.scrollTo(0,0)
     if(data.page && main.ownerDocument){
-      const active=main.querySelector('.league-nav [aria-current]')
+      // Links inside a page, such as View all, move focus to the new page's heading.
+      const active=button.closest('.league-nav') && main.querySelector('.league-nav [aria-current]')
       if(!active) return focusView()
       const parent=active.closest('.nav-group')?.querySelector('[data-group]')
       const target=parent?.offsetWidth?parent:active
