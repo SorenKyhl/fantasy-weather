@@ -3,13 +3,15 @@ import {leaguePage} from './league.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
 import {weatherMap} from './map.js'
+import {forecastView} from './forecast-view.js'
+import {forecastPoints} from './forecast-points.js'
 import {detailDrawer} from './drawer.js'
 import {cityProfile,averageNote,scoreMath,categoryName} from './profile.js'
 import {newsPage} from './news.js'
 import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
-import {eligible,replay,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
+import {history,eligible,replay,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const myName = 'Soren'
@@ -161,7 +163,7 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#map':'Map','#data':'Data','#news':'News'}
+const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
@@ -169,6 +171,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   const identity=teamIdentities({league:'summit',teams,defaultName:myName,colors,icon,symbols:[0,1,2,3,2,1,0,3],storage})
   const {badge,colors:teamColors}=identity
   const map=weatherMap({teams,colors:teamColors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
+  const forecast=forecastView({catalog,teams,roster:id=>id?rosters[id]:futureRoster,points:(snapshot,now)=>forecastPoints(snapshot,history,rules(),now)})
   const news=newsPage({catalog,team:()=>lineup(0,current+1),status:cities.availability,positionOf:key=>options().indexOf(key)})
   let table=standings(), error=marginError()
   const win=main.ownerDocument?.defaultView
@@ -200,7 +203,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     }
     return `<nav class="league-nav" aria-label="Fantasy league">
       ${link('Matchups')}${link('Team')}${link('Cities')}${link('League')}
-      ${group('Weather',['Map','Data','News'])}
+      ${group('Weather',['Forecast','Map','Data','News'])}
     </nav>`
   }
   function closeGroup() {
@@ -225,7 +228,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     <button aria-label="Next week" data-week="1" ${week===dates.length?'disabled':''}>›</button></div>`
   function title(){
     const weekly=['Matchups','Team','Map'].includes(page)
-    const context=`League week ${current} · ${inProgress?'Live':'Final'}`
+    const context=page==='Forecast'?'Next seven days':`League week ${current} · ${inProgress?'Live':'Final'}`
     return `<div class="title league-title">
       <div><small>Summit League <span>Demo</span></small><h1 tabindex="-1">${page}</h1></div>
       ${notices.html()}
@@ -297,6 +300,11 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     if(page==='Data'){
       main.innerHTML=header+'<div class="data-page"></div>'
       explorer.mount(main.querySelector('.data-page'))
+      return
+    }
+    if(page==='Forecast'){
+      main.innerHTML=header+'<div class="forecast-page"></div>'
+      forecast.mount(main.querySelector('.forecast-page'))
       return
     }
     if(page==='Map'){
