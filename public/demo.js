@@ -1,4 +1,5 @@
 import {teamPage} from './team.js'
+import {moveStore} from './moves.js'
 import {leaguePage} from './league.js'
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
@@ -48,6 +49,11 @@ const labels=()=>split()?slots.with(2,'Snow belt').with(3,'Sun belt'):slots
 const keys=()=>['rain','rain',...(split()?['snowBelt','sunBelt']:['snow','snow']),'temperature','temperature','flex']
 const options=()=>[...new Set([...keys(),...categories().map(p=>p.key)])]
 const futureRoster=[...rosters[0]]
+// A replayed week keeps its own moves, so it can't rewrite the live league's.
+const book=moveStore({key:'fantasy-weather:summit:moves:v1'+(replaying?':replay:'+dates[current-1]:''),
+  dates,current,original:rosters[0],rivals:new Set(rosters.slice(1).flat()),cities:catalog.length})
+const browserStorage=()=>{try{return typeof window==='undefined'?null:window.localStorage}catch{return null}}
+const movesNote=()=>book.kept?'Moves are saved in this browser.':'Moves last until reload. This browser blocked saving.'
 const cityName=i=>catalog[i].name
 // Lives as long as the roster it describes.
 const transactions=transactionLog({teams,cityName})
@@ -87,7 +93,7 @@ function amounts(key,weeks){
   })
 }
 
-const rosterFor=(id,week)=>id===0 && week>current?futureRoster:rosters[id]
+const rosterFor=(id,week)=>id?rosters[id]:week>current?futureRoster:book.on(dates[week-1])
 
 // Where a city sits in one week's lineups, or null when no team holds it.
 export function spotFor(index,week){
@@ -178,7 +184,23 @@ const routes={'#matchups':'Matchups','#demo':'Matchups','#team':'Team','#cities'
 export function showDemo(main,{art,icon,colors,storage,reports=stationReports(history.stations)},initial=routes[location.hash]??'Matchups') {
   let matchupView='lineup', feedGroups=[]
   let week=current, focus=0, page=initial
-  const cities=cityCenter(art,()=>Math.max(current+1,week))
+  // Load saved moves before anything reads a lineup.
+  const saved=book.open(storage??browserStorage())
+  futureRoster.splice(0,futureRoster.length,...book.on(dates[current]??dates.at(-1)))
+  transactions.restore(saved.events)
+  const persist=()=>book.save({roster:futureRoster,...cities.state(),events:transactions.records()})
+  const cities=cityCenter(art,()=>Math.max(current+1,week),saved,persist)
+  const changed=()=>{
+    const {claims,dropped}=cities.state()
+    return futureRoster.join()!==rosters[0].join() || claims.length>0 || dropped.length>0
+  }
+  // Back to the original roster from next week on. Locked weeks keep theirs.
+  function undoMoves(){
+    futureRoster.splice(0,futureRoster.length,...rosters[0])
+    cities.clear()
+    transactions.restore(transactions.records().filter(e=>e.week<=current))
+    persist()
+  }
   const explorer=dataExplorer()
   const identity=teamIdentities({league:'summit',teams,defaultName:myName,colors,icon,symbols:[0,1,2,3,2,1,0,3],storage})
   const {badge,colors:teamColors}=identity
@@ -268,7 +290,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
   const drawer=detailDrawer(main.ownerDocument,{label:'profile-name',onDismiss:dismissProfile})
   const now=liveNow({reports,weeks:dates,replaying,teams,labels,lineup,eligible})
   const cityCard=cityProfile({art,badge,teams,format,nextWeek,options,lineupKeys:keys,stats:cityStats,spot:spotFor,status:cities.status,offer:cities.offer,
-    slots:{now:index=>now.slot('profile',index)}})
+    slots:{now:index=>now.slot('profile',index)},note:movesNote})
   function profileHtml(){
     const {index,from,week:shownWeek,adding,message}=profile
     if(adding) return cityCard.transaction(index,cities.picker(index,'profile-name'))
@@ -276,7 +298,8 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     const shown=page==='Matchups'?games(week).find(game=>game.includes(focus)):null
     return cityCard.html({index,pos,from,week:shownWeek,back:page,shown,message})
   }
-  const team=teamPage({recordMove:(type,swap)=>transactions.post(type,{swap,week:current+1}),
+  const team=teamPage({recordMove:(type,swap)=>{transactions.post(type,{swap,week:current+1});persist()},
+    changed,undoMoves,note:movesNote,
     preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,identity,record,falling:(pos,week)=>now.slot('city',0,pos,week)})
   // Chance in percent that the first team wins, or null until both can be compared.
   function odds(pair,week) {
@@ -302,7 +325,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
   const activity=activityPage({teams,badge,cityName,cityArt:i=>art(catalog[i].art),dates,liveWeek:inProgress?current:null,
     cityPos:()=>options().indexOf('flex'),
     results:()=>resultEvents({weeks:settled,games,total,lineup,labels,teams,format}),
-    moves:transactions.events,claims:cities.claims})
+    moves:transactions.events,claims:cities.claims,kept:()=>book.kept})
   function draw() {
     drawPage()
     if(profile) drawer.update(profileHtml())
@@ -586,7 +609,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
       if(data.identity==='edit') identity.edit(main,draw)
       return
     }
-    if(page==='Team'&&data.swap!==undefined) return team.act(main,week,data,draw)
+    if(page==='Team'&&(data.swap!==undefined||data.lineup)) return team.act(main,week,data,draw)
     if(data.feed){
       const selected=activity.filter(data.feed)
       draw()
@@ -702,10 +725,10 @@ export function cityStats(index,pos,period=0) {
     diff:points==null||proj==null?null:points-proj}
 }
 
-function cityCenter(art,previewWeek) {
+function cityCenter(art,previewWeek,saved,persist) {
   let pos=0, period=0, sort='points', tab='Leaders', query='', transaction=null
-  let priority=3, message=''
-  const claims=[], dropped=new Set()
+  let priority=saved.priority, message=''
+  const claims=[...saved.claims], dropped=new Set(saved.dropped)
   const owner=i=>futureRoster.includes(i)?0:rosters.findIndex((r,id)=>id>0&&r.includes(i))
   const waiver=i=>dropped.has(i)||[33,35,37,39].includes(i)
   const status=i=>owner(i)>=0?esc(teams[owner(i)]):waiver(i)?'Waivers':'Free agent'
@@ -775,9 +798,11 @@ function cityCenter(art,previewWeek) {
     if(dropReason(add,drop)) return ''
     if(waiver(add)){
       claims.push({add,drop,week:current+1,at:Date.now()})
+      persist()
       return 'Claim queued for '+name(add)+'.'
     }
     acquire(add,drop,'add')
+    persist()
     return name(add)+' replaces '+name(drop)+' in Week 5.'
   }
   function content(){
@@ -798,8 +823,10 @@ function cityCenter(art,previewWeek) {
     }
   }
   return {
-    html:()=>`<section class="pool cities-page">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">Moves last until reload.</p>`,
+    html:()=>`<section class="pool cities-page">${message?`<p role="status">${message}</p>`:''}${content()}</section><p class="demo-note">${movesNote()}</p>`,
     claims:()=>[...claims],
+    state:()=>({claims:[...claims],dropped:[...dropped],priority}),
+    clear(){claims.length=0;dropped.clear();priority=3;message='';transaction=null},
     status,offer,picker,move,
     view:()=>({pos,tab,period,sort,query}),
     availability:i=>({label:status(i),available:owner(i)<0}),
@@ -830,8 +857,8 @@ function cityCenter(art,previewWeek) {
           message=result
           transaction=null;query='';break
         }
-        case 'up':claims.splice(i-1,0,claims.splice(i,1)[0]);break
-        case 'cancel':claims.splice(i,1);break
+        case 'up':claims.splice(i-1,0,claims.splice(i,1)[0]);persist();break
+        case 'cancel':claims.splice(i,1);persist();break
         case 'process':{
           const won=[], skipped=[]
           while(claims.length){
@@ -848,6 +875,7 @@ function cityCenter(art,previewWeek) {
           if(won.length) priority=8
           message='Week 5 additions: '+(won.join(', ')||'none')+'. Claims using the same drop were cleared.'
           if(skipped.length) message+=' Ineligible after lineup changes: '+skipped.join(', ')+'.'
+          persist()
         }
       }
       return 'Cities'

@@ -35,7 +35,7 @@ export const averageNote=inProgress?`Avg leaves out live Week ${current}.`:''
 //   slots.now(index)   HTML for what is falling at the station right now
 //   slots.watch(index) HTML for the watchlist control beside the city actions
 //   slots.forecast(index,week) HTML for a forecast card above the position table
-export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spot,status,offer,nextWeek,slots={}}){
+export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spot,status,offer,nextWeek,slots={},note=()=>''}){
   const category=key=>categories().find(c=>c.key===key)
   const button=(action,text,attrs='')=>`<button data-action="${action}" ${attrs}>${text}</button>`
   const bar=(action,text)=>`<div class="profile-bar">${button(action,'‹ '+text,`class="back" aria-label="Back to ${text}"`)}</div>`
@@ -101,7 +101,7 @@ export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spo
         <div class="profile-slot" data-slot="forecast">${slots.forecast?.(index,week)??''}</div>
         ${positions(index,pos,from)}
         ${weekly(stats(index,pos),pos,week)}
-        <p class="profile-note">Moves last until reload.</p></div>`
+        <p class="profile-note">${note()}</p></div>`
     },
     // The same drawer while choosing who to drop.
     transaction:(index,picker)=>`${bar('close',catalog[index].name)}<div class="pool profile">${picker}</div>`

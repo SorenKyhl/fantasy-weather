@@ -44,26 +44,32 @@ export function resultEvents({weeks,games,total,lineup,labels,teams,format}){
   return events
 }
 
-// In-memory like the demo roster: a reload resets both together.
+// Saved along with the roster it describes (see moves.js).
 export function transactionLog({teams,cityName}){
   const events=[]
+  function entry({type,add,drop,week,teamId=0,reason,swap},at){
+    const lost=type==='claim-lost'
+    return {id:`${type}:${week}:${teamId}:${swap?'lineup':add+'-'+drop}:${at}`,type,week,teamId,href:HREF,
+      // Read on demand, so renaming a team also renames its earlier moves.
+      get text(){
+        return lost?`Claim for ${cityName(add)} was unsuccessful`:
+          `${teams[teamId]} ${swap || (type==='waiver'?`claimed ${cityName(add)} off waivers`:`added ${cityName(add)}`)}`
+      },
+      context:swap?'Lineup change':lost?reason:`Dropped ${cityName(drop)}`,
+      teams:[teamId],badge:teamId,city:add,drop,at,private:lost,
+      record:{type,add,drop,week,teamId,reason,swap,at}}
+  }
   return {
     events:()=>[...events],
-    post(type,{add,drop,week,teamId=0,reason,swap}){
-      const at=Date.now()
-      const lost=type==='claim-lost'
-      const event={id:`${type}:${week}:${teamId}:${swap?'lineup':add+'-'+drop}:${at}`,type,week,teamId,href:HREF,
-        // Read on demand, so renaming a team also renames its earlier moves.
-        get text(){
-          return lost?`Claim for ${cityName(add)} was unsuccessful`:
-            `${teams[teamId]} ${swap || (type==='waiver'?`claimed ${cityName(add)} off waivers`:`added ${cityName(add)}`)}`
-        },
-        context:swap?'Lineup change':lost?reason:`Dropped ${cityName(drop)}`,
-        teams:[teamId],badge:teamId,city:add,drop,at,private:lost}
+    // What to save, and how to bring it back without announcing it again.
+    records:()=>events.map(e=>e.record),
+    restore(records){events.splice(0,events.length,...records.map(r=>entry(r,r.at)))},
+    post(type,move){
+      const event=entry({...move,type},Date.now())
       events.unshift(event)
       const target=globalThis.window
       if(!event.private && target?.dispatchEvent){
-        const {id,text,href}=event
+        const {id,week,teamId,text,href}=event
         target.dispatchEvent(new CustomEvent(LEAGUE_EVENT,{detail:{id,type,week,teamId,text,href}}))
       }
     }
@@ -81,7 +87,7 @@ const stamp=at=>`<time datetime="${new Date(at).toISOString()}">${new Date(at).t
 
 const moveNames={add:'Free agent',waiver:'Waiver claim',swap:'Lineup change'}
 
-export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPos,results,moves,claims}){
+export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPos,results,moves,claims,kept=()=>false}){
   let filter='All', team=-1
   const span=week=>{
     const start=Date.parse(dates[week-1])
@@ -102,7 +108,7 @@ export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPo
     const links=(e.city==null?'':profile(e.city,cityPos()))+
       (e.private?'':`<button class="secondary" data-page="Team" data-at="${e.week}" aria-label="View Week ${e.week} lineup">Lineup</button>`)
     const meta=`${stamp(e.at)} · ${e.private?'For':'Starts'} Week ${e.week} ${e.private?only:''}`
-    return row(e.badge,esc(e.text),e.context,meta,links)
+    return row(e.badge,esc(e.text),esc(e.context),meta,links)
   }
   const section=(title,aside,rows)=>rows.length?`<h3>${title} <small>${aside}</small></h3><ul class="events">${rows.join('')}</ul>`:''
   function html(){
@@ -113,7 +119,7 @@ export function activityPage({teams,badge,cityName,cityArt,dates,liveWeek,cityPo
     const waiting=liveWeek && ['All','Results'].includes(filter)?`<p>Week ${liveWeek} is in progress. Only final scores appear here.</p>`:''
     const feed=section('Pending claims','Only you can see these',pending.map(c=>
         row(0,`Claim ${cityName(c.add)}`,`Drop ${cityName(c.drop)}`,`${stamp(c.at)} · For Week ${c.week}`,'<button class="secondary" data-action="queue">Manage</button>')))+
-      section('Transactions','Resets on reload',recent.map(eventRow))+waiting+
+      section('Transactions',kept()?'Saved in this browser':'Resets on reload',recent.map(eventRow))+waiting+
       weeks.map(week=>section('Week '+week+' · Final',span(week),scored.filter(e=>e.week===week).map(eventRow))).join('')
     const empty=pending.length+recent.length+scored.length?'':`<div class="event-empty" role="status"><b>${filter==='Moves'?'No transactions yet':'No activity to show'}</b>
       <p>${filter==='Moves'?team>0?`${esc(teams[team])} hasn’t made any moves.`:'Adds and waiver results will appear here.':'Try another filter or team.'}</p>
