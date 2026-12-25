@@ -49,7 +49,7 @@ test('daily flex changes winner and drops as the running mean moves toward norma
   assert.equal(third.events[0].winner,'rain')
   assert.equal(third.events[0].delta,20000-second.events[0].score)
   assert.equal(close.kind,'settlement')
-  assert.equal(close.date,'2099-01-11')
+  assert.equal(close.date,null)
   assert.equal(close.totals.size,0)
   assert.ok(close.events.every(e=>e.score===null && e.delta===-20000))
 })

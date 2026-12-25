@@ -321,7 +321,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
         <div class="meter"><div style="width:${chance}%"></div></div>
       </div>
       ${views}
-      ${feed?feedView(changes,{future,pair,teams,labels:labels(),format}):`<div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
+      ${feed?feedView(changes,{future,pair,teams,badge,labels:labels(),format}):`<div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
       ${keys().map((_,i)=>slot(i)).join('')}
       <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}`}
     </section>`
@@ -341,7 +341,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const how=future?'Not played yet. Projection is the average of this week in the last 3 years.':best+(event?.how??explain(p.city.name,key,week))
     const [label,color]=badgeFor(labels()[slot]??'Bench')
     return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}${event?.date?' · Through '+event.date:''}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
-      <p>${how}</p><footer>${future?'Projected':'Points'}<b>${format(event?event.score:future?p.projected:p.score)}</b></footer></div>`
+      <p>${event?.context??''}${how}${event?.source??''}</p><footer>${future?'Projected':'Points'}<b>${format(event?event.score:future?p.projected:p.score)}</b></footer></div>`
   }
   function remember(push=false){
     if(!win) return
