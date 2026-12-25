@@ -510,6 +510,30 @@ main:has(.map-page) h1{margin:0;font-size:26px}
   .team-page .secondary{min-height:44px}
 }
 
+/* League home */
+.home-main{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;min-width:0}
+.league-home small{letter-spacing:0;font-weight:500;font-size:12px}
+.league-home :is(.home-team,.home-rules,.featured-game) small{display:block;margin-top:3px}
+.home-summary>button{display:flex;align-items:center;gap:12px;width:100%;border-radius:0;color:inherit;text-align:left;padding:14px 20px}
+.home-summary .home-team{background:linear-gradient(115deg,#17433f,#17283a);font-size:21px}
+.home-summary .home-rules{background:none;font-weight:600;font-size:13px}
+.home-summary .home-rules:hover{background:#203449}
+.home-rules b{margin-left:auto;color:var(--mint);white-space:nowrap}
+.home-summary .metrics b small{display:inline;color:var(--muted)}
+.featured-game{display:grid;grid-template-columns:1fr 1fr;width:100%;padding:14px 0 0;background:none;color:inherit;border-radius:0}
+.featured-game:hover,.home-team:hover{filter:brightness(1.15);background-color:#203449}
+.featured-game>span{display:grid;justify-items:center;font-size:16px}
+.featured-game>span+span:not(.home-result){border-left:1px solid var(--line)}
+.featured-game .avatar{margin:0 0 6px}
+.featured-game b{font-size:25px;margin-top:6px}
+.featured-game .home-result{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin-top:14px;padding:14px 16px;font-size:14px}
+.home-result b{font-size:13px;color:var(--mint);margin:0}
+.league-home .schedule [data-focus="0"]{background:#163b40}
+.home-standings .mine{background:#163b40}
+.home-standings button:last-child{border-bottom:0;color:var(--mint);font-size:13px}
+.league-home button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+@media(max-width:850px){.home-main{gap:14px}.league-home{gap:14px}}
+
 @media(max-width:1050px),(pointer:coarse){
   :is(body>header,.league-grid,.pool,.map-page,.data-page,.filters,.city,.slot,.join,dialog) :is(button,select,input){min-height:44px}
   body :is(input,select),.slot select,.data-card h3 select{font-size:16px}
