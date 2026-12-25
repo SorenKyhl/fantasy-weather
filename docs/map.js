@@ -131,7 +131,7 @@ export function weatherMap({teams,colors,cities,status}){
     if(state.layer==='teams') notes.push('Each dot is a city, marked with its team\'s color and first two letters. Pick teams above to highlight them, or a metric on the map to see the week\'s numbers. Pinch, double-tap or use + and − to zoom, then drag to move around. With a mouse wheel, hold Ctrl or ⌘ to zoom.')
     else{
       notes.push(L.about)
-      if(mode()==='projected') notes.push('Projections average the same week in the three prior years.')
+      if(mode()==='projected') notes.push('Projections average the same week in every earlier year on record.')
       if(mode()==='difference') notes.push('Difference is actual minus projected.')
       if(info().live&&mode()!=='projected') notes.push(mode()==='difference'?'This week is still being played, so it compares the days so far with a full week\'s projection.':'This week is still being played, so it covers only the days so far.')
       if(L.center!=null&&mode()!=='difference') notes.push('Gray is freezing, 32°.')

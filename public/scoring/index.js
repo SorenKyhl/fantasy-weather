@@ -35,6 +35,19 @@ export function mondayOf(date) {
   return new Date(t - back * DAY).toISOString().slice(0, 10)
 }
 
+// The same week in every earlier year on record, newest first: for each year, the
+// Monday closest to the same calendar date (Feb 29 counts as Mar 1 in other years).
+// Stepping back 52 weeks at a time instead would drift about a day a year.
+export function priorWeeks(date, since) {
+  const [year, month, day] = date.split('-').map(Number)
+  const weeks = []
+  for (let y = year - 1; ; y--) {
+    const week = mondayOf(new Date(Date.UTC(y, month - 1, day) + 3 * DAY).toISOString().slice(0, 10))
+    if (week < since) return weeks
+    weeks.push(week)
+  }
+}
+
 // Loads the weekly archive and, unless {live: false}, merges the same-day NWS
 // reports from weather-live.json (see live.js) so the current week scores too.
 export async function loadHistory(source, {live = true, liveSource} = {}) {

@@ -1,4 +1,4 @@
-import {createScorer,loadHistory,mondayOf,formatAmount,formatShort,formatObservation,rateLabel,DEFAULT_CONFIG,POSITIONS,METHODS} from './index.js'
+import {createScorer,loadHistory,mondayOf,priorWeeks,formatAmount,formatShort,formatObservation,rateLabel,DEFAULT_CONFIG,POSITIONS,METHODS} from './index.js'
 import {expectedFinal} from './expected.js'
 export {formatAmount,formatShort,formatObservation}
 
@@ -45,8 +45,11 @@ export function configure(field,value){
 export const eligible=(city,key)=>scorer.eligible(city,key)
 export const explain=(city,key,week)=>scorer.explain(city,key,dates[week-1])
 
-const priorDates=date=>[1,2,3].map(y=>new Date(Date.parse(date)-y*364*86400000).toISOString().slice(0,10))
-// Estimated points use the same scoring rules on three prior 52-week offsets.
+// The weeks a projection averages: this time of year in every earlier year on record.
+const priorDates=date=>priorWeeks(date,history.weekStarts[0])
+const weekIndex=new Map(history.weekStarts.map((w,i)=>[w,i]))
+// Estimated points are the plain mean of those weeks under the same scoring rules.
+// A year without a report is skipped, never counted as zero.
 export function replay(city,key,week){
   const id=[city,key,week].join('/')
   if(cache.has(id)) return cache.get(id)
@@ -71,12 +74,12 @@ export const elapsed=asOf?Math.max(0,Math.min(7,(Date.parse(asOf)-Date.parse(anc
 
 const FIELDS={rain:'precip',snow:'snow',temp:'tavg'}
 // A city's plain weather for a week, whether or not it can score. The projection
-// averages the same three prior weeks that replay() uses.
+// averages the same prior weeks that replay() uses.
 export function weather(city,kind,week){
   const raw=history.series[scorer.station(city).id][FIELDS[kind]]
-  const at=years=>raw[history.weekStarts.indexOf(new Date(Date.parse(dates[week-1])-years*364*86400000).toISOString().slice(0,10))]??null
-  const prior=[1,2,3].map(at).filter(v=>v!=null)
-  return {actual:week>current?null:at(0),projected:prior.length?prior.reduce((a,b)=>a+b,0)/prior.length:null}
+  const at=date=>raw[weekIndex.get(date)]??null
+  const prior=priorDates(dates[week-1]).map(at).filter(v=>v!=null)
+  return {actual:week>current?null:at(dates[week-1]),projected:prior.length?prior.reduce((a,b)=>a+b,0)/prior.length:null}
 }
 
 export function settingsPanel(){

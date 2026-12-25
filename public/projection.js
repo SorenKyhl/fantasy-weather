@@ -2,7 +2,7 @@ import {esc} from './identity.js'
 import {formatAmount} from './scoring/index.js'
 
 // Projection changes: how a matchup's expected or final points moved from the original
-// weekly projection. The original is a fixed average of prior years, so reported
+// weekly projection. The original is a fixed average of past years, so reported
 // weather is the only thing that moves it. Nothing here is a forecast revision.
 // All points are in cents, like the rest of the league.
 
@@ -78,7 +78,7 @@ export function projectionPanel({names,sides,phase,start,format,open=false}){
       ${waiting.length?`<p>No reports yet, original kept: ${cities(waiting)}.</p>`:''}
       ${team.left.map(r=>`<p>Left out of the comparison: ${r.city}${r.original==null?'':`, originally ${format(r.original)}`}${r.now==null?'':`, ${phase==='final'?'scored':'now at'} ${format(r.now)}`}. ${r.reason}.</p>`).join('')}</div>`
   }
-  const basis='Original projections average each city’s score for the same week in the three prior years. '
+  const basis='Original projections average each city’s score for the same week in every earlier year on record. '
   const intro={
     upcoming:basis+`They stay fixed until daily weather reports begin on ${start}.`,
     live:basis+'Expected points combine weather reported so far with those years’ weather for the days left, at an even daily pace. This is not a weather forecast. Only new reports move it. Temperature scores the weekly average, so expected points can end below points so far.',

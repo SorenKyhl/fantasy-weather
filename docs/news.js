@@ -3,6 +3,7 @@
 // cities the league's historical projections favor next. There are no forecasts here.
 import {createScorer,formatAmount} from './scoring/index.js'
 import {history,replay,eligible,rules,categories,dates,current,replaying} from './scoring/replay.js'
+import {pastYears} from './profile.js'
 
 const DAY=86400000
 // Weather facts ignore league settings, so changing the scoring never changes the news.
@@ -156,7 +157,7 @@ export function newsPage({catalog,team,status,positionOf}){
       ${stories.map(s=>story(s,shared)).join('')||`<p>${empty}</p>`}</section>`
   }
   function detail(s){
-    if(s.type==='projected') return `<li><b>${s.city.name}, ${label(s.key)}, Week ${s.week}.</b> Weeks starting ${list(s.prior.map(p=>`${day(p.weekStart)} (${formatAmount(s.key,p.value,{signed:p.signed})}, ${p.points.toFixed(2)} pts)`))}.</li>`
+    if(s.type==='projected') return `<li><b>${s.city.name}, ${label(s.key)}, Week ${s.week}.</b>${pastYears({key:s.key,projected:s.projected*100,prior:s.prior})}</li>`
     return `<li><b>${s.city.name}, Week ${s.week}.</b> ${s.source}.</li>`
   }
   return {html(){
