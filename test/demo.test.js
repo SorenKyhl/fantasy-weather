@@ -75,3 +75,42 @@ test('both snow modes have seven starters and a bench with only the best flex re
     }
   } finally { configure('reset') }
 })
+
+test('demo header separates week navigation from league context',async()=>{
+  const {showDemo}=await import('../public/demo.js')
+  const main={}
+  showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Matchups')
+  const click=dataset=>main.onclick({target:{closest:()=>({dataset})}})
+  const header=()=>main.innerHTML.split('class="schedule"')[0]
+  assert.match(header(),/Summit League/)
+  assert.match(header(),/Previous week/)
+  click({week:'1'})
+  for(const page of ['Cities','Scoring','Standings']){
+    click({page})
+    assert.ok(header().includes(`<h1>${page}</h1>`))
+    assert.doesNotMatch(header(),/Previous week/)
+    assert.match(header(),page==='Standings'?/Through week 4/:/League week 4/)
+  }
+  assert.match(main.innerHTML,/class="schedule".*Week 5 matchups.*Previous week/s)
+  click({page:'Matchups'})
+  assert.match(header(),/value="5" selected/)
+})
+
+test('persistent navigation opens Team once and releases demo handlers for the draft',async()=>{
+  const {showDemo}=await import('../public/demo.js')
+  const main={}
+  const leave=showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Matchups')
+  const click=dataset=>main.onclick({target:{closest:()=>({dataset})}})
+  click({week:'2'})
+  click({page:'Team'})
+  assert.match(main.innerHTML,/class="pool team-page"/)
+  assert.match(main.innerHTML,/value="6" selected/)
+  assert.equal(main.innerHTML.match(/data-page="Team"/g).length,1)
+  assert.equal(main.innerHTML.match(/aria-current="page"/g).length,1)
+  assert.equal(main.innerHTML.match(/aria-label="Week"/g).length,1)
+  assert.deepEqual([...main.innerHTML.matchAll(/data-group="(\w+)"/g)].map(m=>m[1]),['League','Weather'])
+  click({focus:'0'})
+  assert.match(main.innerHTML,/Week 6 matchups/)
+  leave()
+  for(const event of ['onclick','onchange','oninput','onkeydown','onfocusout']) assert.equal(main[event],null)
+})

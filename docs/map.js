@@ -150,10 +150,12 @@ export function weatherMap({teams,colors,cities,status}){
   // Fill the screen below the page's header. The strip under H holds the controls, so they never cover a city at full size.
   function measure(){
     const box=root.querySelector('.map-canvas'), W=Math.max(260,Math.floor(box.clientWidth)), small=W<600
-    const screen=document.documentElement.clientHeight, room=screen-box.getBoundingClientRect().top-scrollY-10
+    const dock=root.closest('main')?.querySelector('.league-nav')
+    const reserved=dock && getComputedStyle(dock).display==='grid'?dock.offsetHeight:0
+    const screen=document.documentElement.clientHeight-reserved, room=screen-box.getBoundingClientRect().top-scrollY-10
     const strip=root.querySelector('.map-bar').offsetHeight+8
     // Phones get a frame taller than the map to explore, but never one that leaves no page to scroll by.
-    const full=Math.round(small?Math.max(340,Math.min(room,screen*.78)):Math.min(Math.max(Math.min(460,screen*.8),room),W*TALL/WIDE+strip))
+    const full=Math.round(small?Math.max(260,Math.min(room,screen*.78)):Math.min(Math.max(Math.min(460,screen*.8),room),W*TALL/WIDE+strip))
     size={W,H:full-strip,small,full}
     const canvas=root.querySelector('canvas'), svg=root.querySelector('.map-canvas svg'), ratio=devicePixelRatio||1
     canvas.width=W*ratio;canvas.height=size.full*ratio

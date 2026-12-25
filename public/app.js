@@ -26,6 +26,7 @@ function notify(msg) {
   clearTimeout(timer)
   timer=setTimeout(()=>el.hidePopover(),3500)
 }
+let leaveDemo
 const saved=()=>JSON.parse(localStorage.rooms||'{}')
 function visit(id) {
   location.hash=id
@@ -60,6 +61,8 @@ async function sync(action) {
       if (action?.type==='create') dialog.close()
       const searching = document.activeElement?.type==='search'
       const position = searching && document.activeElement.selectionStart
+      leaveDemo?.()
+      leaveDemo=undefined
       main.onclick=draftClick
       main.onchange=draftChange
       render()
@@ -138,10 +141,10 @@ async function draftClick(e){
   }
 }
 
-if (['','#demo','#cities','#players','#data','#map'].includes(location.hash)) {
+if (['','#demo','#cities','#players','#data','#map','#team'].includes(location.hash)) {
   $('#rooms').innerHTML='<option value="demo">Summit League · Demo</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
   const {showDemo}=await import('./demo.js')
-  showDemo(main,{art,icon,colors})
+  leaveDemo=showDemo(main,{art,icon,colors})
 } else {
   await sync()
 }

@@ -43,6 +43,7 @@ export function configure(field,value){
   if(typeof window!=="undefined") try{localStorage.setItem(storageKey,JSON.stringify(config))}catch{}
 }
 
+export const eligible=(city,key)=>scorer.eligible(city,key)
 export const explain=(city,key,week)=>scorer.explain(city,key,dates[week-1])
 
 // Estimated points use the same scoring rules on three prior 52-week offsets.
