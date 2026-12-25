@@ -35,7 +35,7 @@ export function forecastCard(city,snapshot,now=Date.now()){
   const zone=new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'short'}).formatToParts(now).find(p=>p.type==='timeZoneName').value
   const row=(label,unit,cell,kind='')=>`<tr${kind?` class="${kind}"`:''}><th scope="row">${label}${unit?` <small>${unit}</small>`:''}</th>${days.map(d=>`<td>${cell(d)}</td>`).join('')}</tr>`
   return `<section class="forecast-card">${heading('Local days, '+zone)}
-    <table><thead><tr><td></td>${days.map(d=>`<th scope="col">${d.date===today?'Today':day(d.date,{weekday:'short'})}<small>${day(d.date,{month:'numeric',day:'numeric'})}</small></th>`).join('')}</tr></thead>
+    <table aria-label="${city.name} daily forecast"><thead><tr><td></td>${days.map(d=>`<th scope="col">${d.date===today?'Today':day(d.date,{weekday:'short'})}<small>${day(d.date,{month:'numeric',day:'numeric'})}</small></th>`).join('')}</tr></thead>
     <tbody>${row('Sky','',d=>sky(d.code),'sky')}
     ${row('High','°F',d=>known(d.high,degrees),'high')}
     ${row('Low','°F',d=>known(d.low,degrees))}

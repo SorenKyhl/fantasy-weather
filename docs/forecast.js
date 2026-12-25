@@ -12,7 +12,7 @@ export function parseForecast(data){
 
 // One small file covers every city. Keep the last good copy so a dropped connection
 // still shows a forecast; `error` says the copy could not be refreshed.
-export function forecastLoader(get=url=>fetch(url,{cache:'no-cache'}),now=Date.now){
+export function forecastLoader(get=url=>fetch(url,{cache:'no-cache',signal:AbortSignal.timeout(15000)}),now=Date.now){
   let snapshot=null, checked=-Infinity, pending=null
   async function load(){
     try{

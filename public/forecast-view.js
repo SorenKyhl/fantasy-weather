@@ -38,6 +38,12 @@ export function forecastView({catalog,teams,roster,load=loadForecast}){
       select.focus({preventScroll:true})
       refresh()
     }
+    // A tab left open overnight would keep yesterday's "Today", so update when it is seen again.
+    const page=root.ownerDocument
+    page?.addEventListener('visibilitychange',function seen(){
+      if(!root.isConnected) return page.removeEventListener('visibilitychange',seen)
+      if(page.visibilityState==='visible') refresh()
+    })
     render()
     refresh()
   }}

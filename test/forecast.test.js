@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 process.env.REPLAY_WEEK ??= '2022-01-24'
 const {parseForecast,forecastLoader,cityForecast,localDate,freshness,condition}=await import('../public/forecast.js')
 const {forecastCard,forecastCredit}=await import('../public/forecast-card.js')
-const {forecastResults}=await import('../public/forecast-view.js')
+const {forecastResults,forecastView}=await import('../public/forecast-view.js')
 const {normalize,requestUrl}=await import('../scripts/update-forecast.mjs')
 const {catalog}=await import('../public/cities.js')
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
@@ -40,6 +40,7 @@ test('days start at each city\'s own local date',()=>{
 test('card shows units, local days and small amounts, and never fills in missing values',()=>{
   const html=forecastCard(buffalo,snapshot,now)
   assert.match(html,/Local days, EST/)
+  assert.match(html,/<table aria-label="Buffalo daily forecast">/)
   assert.match(html,/Today<small>1\/10/)
   assert.match(html,/Sun<small>1\/11/)
   assert.match(html,/High <small>°F<\/small><\/th><td>32°/)
@@ -113,4 +114,19 @@ test('Forecast opens from Weather and its files ship with the server and static 
   leave()
   for(const file of ['forecast.js','forecast-card.js','forecast-view.js','data/weather-forecast.json'])
     assert.equal(read('docs/'+file),read('public/'+file),file)
+})
+
+test('a page left open refreshes when it is seen again, until it is replaced',async()=>{
+  const page=Object.assign(new EventTarget(),{visibilityState:'visible'}), parts={select:{},'.forecast-results':{}}
+  const root={isConnected:true,ownerDocument:page,querySelector:key=>parts[key]}
+  let loads=0
+  forecastView({catalog:[buffalo],teams:['Team'],roster:()=>[0],load:async()=>{loads++;return {snapshot,error:null}}}).mount(root)
+  const seen=()=>page.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(loads,1)
+  seen()
+  assert.equal(loads,2)
+  page.visibilityState='hidden';seen()
+  assert.equal(loads,2)
+  page.visibilityState='visible';root.isConnected=false;seen()
+  assert.equal(loads,2)
 })

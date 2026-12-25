@@ -347,6 +347,9 @@ dialog.math{padding:0;width:min(380px,92%);color:inherit;font-variant-numeric:ta
   .forecast-card :is(th,td):first-child{width:52px}
   .forecast-card :is(thead,tbody) small{font-size:10px}
 }
+@media(max-width:350px){
+  .forecast-card :is(td,th){font-size:11px}
+}
 
 /* Map */
 .map-page{font-variant-numeric:tabular-nums;margin-bottom:50px}
