@@ -1,6 +1,7 @@
 import {catalog,slots,badgeFor} from './cities.js'
 import {dataExplorer} from './explorer.js'
-import {replay,explain,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
+import {weatherMap} from './map.js'
+import {replay,explain,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
 
 const teams = ['Soren','Michael','Nick','Brent','Rohit','Jack','Jordan','Patrick']
@@ -76,6 +77,21 @@ export function total(id,week,field='score') {
   return values.length?values.reduce((a,b)=>a+b,0):null
 }
 
+// Everything the map shows for one week: each city's team, slot, points and weather.
+export function mapCities(week) {
+  const held=new Map(teams.flatMap((_,id)=>lineup(id,week).map((p,i)=>[p.index,{owner:id,slot:labels()[i],p}])))
+  const flex=options().indexOf('flex')
+  const cents=n=>n==null?null:n/100
+  return catalog.map((city,index)=>{
+    const {owner,slot,p}=held.get(index)??{owner:-1,slot:null,p:performanceFor(index,week,flex)}
+    const swing=replay(city.name,'temperature',week), played=week<=current
+    return {index,city,owner,slot,pos:p.pos,
+      points:{actual:played?cents(p.score):null,projected:cents(p.projected)},
+      rain:weather(city.name,'rain',week),snow:weather(city.name,'snow',week),temp:weather(city.name,'temp',week),
+      swing:{actual:played?swing.value??null:null,signed:played?swing.signed??null:null,projected:swing.projectedValue}}
+  })
+}
+
 export function standings() {
   const table=teams.map((name,id)=>({id,name,w:0,l:0,t:0,points:0}))
   for(let w=1;w<=settled;w++) for(const [a,b] of games(w)) {
@@ -89,22 +105,32 @@ export function standings() {
   return table.sort((a,b)=>b.w-a.w || b.t-a.t || b.points-a.points)
 }
 
-export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].includes(location.hash)?'Cities':location.hash==='#data'?'Data':'Matchups') {
+export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].includes(location.hash)?'Cities':({'#data':'Data','#map':'Map'})[location.hash]??'Matchups') {
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,draw)
   const explorer=dataExplorer()
+  const map=weatherMap({teams,colors,cities:mapCities,status:w=>({upcoming:w>current,live:inProgress&&w===current})})
   let table=standings()
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
   }
   const badge=id=>`<span class="avatar" style="--c:${colors[id]}">${icon([0,1,2,3,2,1,0,3][id])}</span>`
-  const nav=()=>`<div class="tabs league-tabs">${['Matchups','Cities','Standings','Scoring','Data'].map(t=>`<button data-page="${t}" class="${t===page?'selected':''}">${t}</button>`).join('')}<button data-focus="0">Mine</button></div>`
+  const nav=()=>`<div class="tabs league-tabs">${['Matchups','Map','Cities','Standings','Scoring','Data'].map(t=>`<button data-page="${t}" class="${t===page?'selected':''}">${t}</button>`).join('')}<button data-focus="0">Mine</button></div>`
+  const title=()=>`<div class="title"><div><small>SUMMIT LEAGUE &nbsp; / &nbsp; DEMO</small><h1>${page}</h1></div>
+      <div class="week"><button aria-label="Previous week" data-week="-1" ${week===1?'disabled':''}>‹</button>
+      <select aria-label="Week">${Array.from({length:7},(_,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${dates[i].slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
+      <button aria-label="Next week" data-week="1" ${week===7?'disabled':''}>›</button></div></div>`
   function draw() {
     if(page==='Scoring'){main.innerHTML=nav()+settingsPanel();return}
     if(page==='Data'){
       main.innerHTML=nav()+'<div class="data-page"></div>'
       explorer.mount(main.querySelector('.data-page'))
+      return
+    }
+    if(page==='Map'){
+      main.innerHTML=title()+nav()+`<div class="map-page"></div><p class="demo-note">${note}</p>`
+      map.mount(main.querySelector('.map-page'),week)
       return
     }
     if(page==='Cities'){
@@ -155,10 +181,7 @@ export function showDemo(main,{art,icon,colors},initial=['#cities','#players'].i
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
       ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${teams[i]}<b>${future?proj(i):score(i)}</b></span>`).join('')}</button>`).join('')}
       <p>${future?'Projected points':'Points scored'} · 8 teams</p></section>`
-    main.innerHTML=`<div class="title"><div><small>SUMMIT LEAGUE &nbsp; / &nbsp; DEMO</small><h1>${page}</h1></div>
-      <div class="week"><button aria-label="Previous week" data-week="-1" ${week===1?'disabled':''}>‹</button>
-      <select aria-label="Week">${Array.from({length:7},(_,i)=>`<option value="${i+1}" ${week===i+1?'selected':''}>Week ${i+1} · ${dates[i].slice(5)}${inProgress&&i+1===current?' · Live':''}</option>`).join('')}</select>
-      <button aria-label="Next week" data-week="1" ${week===7?'disabled':''}>›</button></div></div>
+    main.innerHTML=`${title()}
       ${nav()}
       <div class="grid league-grid">${page==='Matchups'?board:`<section class="rank"><h3>Through week ${settled} <small>W–L &nbsp; / &nbsp; Points for</small></h3>${table.map(({id,name,points},i)=>`<button data-focus="${id}">${i+1} ${badge(id)}${name}<span>${record(id)}</span><b>${format(points)}</b></button>`).join('')}</section>`}${list}</div>
       <p class="demo-note">${note}</p><dialog class="math" aria-label="Score math"></dialog>`

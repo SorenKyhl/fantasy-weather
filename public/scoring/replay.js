@@ -63,6 +63,16 @@ export function replay(city,key,week){
   return row
 }
 
+const FIELDS={rain:'precip',snow:'snow',temp:'tavg'}
+// A city's plain weather for a week, whether or not it can score. The projection
+// averages the same three prior weeks that replay() uses.
+export function weather(city,kind,week){
+  const raw=history.series[scorer.station(city).id][FIELDS[kind]]
+  const at=years=>raw[history.weekStarts.indexOf(new Date(Date.parse(dates[week-1])-years*364*86400000).toISOString().slice(0,10))]??null
+  const prior=[1,2,3].map(at).filter(v=>v!=null)
+  return {actual:week>current?null:at(0),projected:prior.length?prior.reduce((a,b)=>a+b,0)/prior.length:null}
+}
+
 export function settingsPanel(){
   const initial=field=>field in POSITIONS?DEFAULT_CONFIG.methods[field]:DEFAULT_CONFIG[field]
   const tag=(field,value)=>value===initial(field)?'<span class="tag">Default</span>':'<span class="tag changed">Changed</span>'
