@@ -9,7 +9,7 @@ const kinds={result:'Result',matchup:'Live',lineup:'Lineup',eligibility:'Action 
   add:'Free agent',waiver:'Waiver claim',swap:'Lineup change'}
 
 // What the league itself can tell this manager, newest week first.
-export function managerEvents({me,teams,games,total,lineup,labels,eligible,format,current,settled,inProgress,weeks}){
+export function managerEvents({alerts,me,teams,games,total,lineup,labels,eligible,format,current,settled,inProgress,weeks}){
   const events=[]
   const rival=week=>games(week).find(pair=>pair.includes(me)).find(id=>id!==me)
   const add=(type,week,text,href,id=`${type}:${week}:${me}`)=>events.push({id,type,week,teamId:me,text,href})
@@ -19,7 +19,13 @@ export function managerEvents({me,teams,games,total,lineup,labels,eligible,forma
       const {ok,reason}=eligible(p.city.name,p.key)
       if(!ok) add('eligibility',next,`${p.city.name} can't score at ${labels()[i]}: ${reason}`,'#team',`eligibility:${next}:${me}:${p.index}:${p.key}`)
     })
-    add('lineup',next,`Set your Week ${next} lineup against ${teams[rival(next)]}`,'#team')
+    // Keep one stable reminder even as the best move changes.
+    const report=alerts?.(next)??[]
+    const missing=report.find(a=>a.kind==='projection')
+    const upgrade=report.find(a=>a.kind==='upgrade')
+    const hint=missing ? `${missing.city} has no projection at ${missing.label}`
+      : upgrade ? `${upgrade.swap.city} projects ${format(upgrade.swap.gain)} more than ${upgrade.city} at ${upgrade.label}` : null
+    add('lineup',next,hint ?? `Set your Week ${next} lineup against ${teams[rival(next)]}`,'#team')
   }
   if(inProgress) add('matchup',current,`Your Week ${current} matchup against ${teams[rival(current)]} is live`,'#demo')
   for(let week=settled;week>0;week--){

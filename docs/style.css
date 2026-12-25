@@ -558,12 +558,24 @@ main:has(.map-page) h1{margin:0;font-size:26px}
 .move-preview{flex-basis:100%;line-height:1.5}
 .move-preview small{display:block}
 .move-preview strong{font-size:14px;letter-spacing:0;color:var(--mint);margin-top:4px}
+.lineup-alerts{border-bottom:1px solid var(--line)}
+.lineup-alerts ul{list-style:none;margin:0;padding:0}
+.lineup-alert{display:flex;align-items:center;gap:12px;padding:12px 20px;background:#163b4080;box-shadow:inset 3px 0 var(--mint)}
+.lineup-alert.problem{background:#3a2a2e80;box-shadow:inset 3px 0 #ffae69}
+.lineup-alert+.lineup-alert{border-top:1px solid var(--line)}
+.lineup-alert div{flex:1;min-width:0;overflow-wrap:anywhere}
+.lineup-alert small{display:block;margin-top:3px;font-size:12px;font-weight:500;letter-spacing:0;line-height:1.4}
+.lineup-alert small b{color:var(--mint)}
+.lineup-alert button{flex-shrink:0;min-height:44px}
 .team-points{font-weight:750;font-variant-numeric:tabular-nums}
 .team-dialog h3{position:sticky;top:0;background:var(--card)}
 .team-dialog .drop:disabled{opacity:.75}
 .team-page button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
 @media(max-width:570px){
-  .team-summary,.team-row,.team-lock,.team-page .team-opponent{padding:10px;gap:7px}
+  .team-summary,.team-row,.team-lock,.lineup-alert,.team-page .team-opponent{padding:10px;gap:7px}
+  .lineup-alert{flex-wrap:wrap}
+  .lineup-alert div{flex-basis:220px}
+  .lineup-alert button{flex-grow:1}
   .team-page h3{font-size:14px;height:50px}
   .team-page .secondary{min-height:44px}
 }

@@ -1,3 +1,4 @@
+import {lineupAlerts} from './lineup-alerts.js'
 import {teamPage} from './team.js'
 import {leaguePage} from './league.js'
 import {catalog,slots,badgeFor} from './cities.js'
@@ -100,6 +101,9 @@ export function lineup(id,week) {
   return roster.map((index,i)=>performanceFor(index,week,options().indexOf(positions[i]??'flex')))
 }
 
+const alerts=week=>lineupAlerts({week,first:current+1,last:dates.length,
+  lineup:w=>lineup(0,w),performance:performanceFor,eligible,labels:labels()})
+
 export function total(id,week,field='score') {
   const values=lineup(id,week).slice(0,-1).map(p=>p[field]).filter(Number.isFinite)
   return values.length?values.reduce((a,b)=>a+b,0):null
@@ -154,13 +158,16 @@ export function winChance(margin,error,remaining){
 // Only starters affect the total. Bench numbers show flex value for comparison.
 function preview(week,changes){
   const players=lineup(0,week)
-  let delta=0
+  let delta=0, comparable=true
   const rows=changes.map(([index,slot])=>{
     const before=players[slot], after=performanceFor(index,week,before.pos)
-    if(slot<players.length-1) delta+=(after.projected??0)-(before.projected??0)
+    if(slot<players.length-1){
+      if(!Number.isFinite(before.projected)||!Number.isFinite(after.projected)) comparable=false
+      delta+=(after.projected??0)-(before.projected??0)
+    }
     return `<small>${after.city.name} → ${labels()[slot]} · ${format(after.projected)}</small>`
   })
-  return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
+  return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)}${comparable?' ('+(delta>0?'+':'')+format(delta)+')':' · Unprojected slots excluded'}</strong></div>`
 }
 
 const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
@@ -177,7 +184,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
   const win=main.ownerDocument?.defaultView
   const notices=notificationCenter({main,win,me:0,weeks:dates.length,season:dates[0],routes,
     textFor:id=>transactions.events().find(e=>e.id===id)?.text,
-    events:()=>managerEvents({me:0,teams,games,total,lineup,labels,eligible,format,current,settled,inProgress,weeks:dates.length})})
+    events:()=>managerEvents({alerts,me:0,teams,games,total,lineup,labels,eligible,format,current,settled,inProgress,weeks:dates.length})})
   const record=id=>{
     const {w,l,t}=table.find(row=>row.id===id)
     return w+'–'+l+(t?'–'+t:'')
@@ -247,7 +254,7 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
     const shown=page==='Matchups'?games(week).find(game=>game.includes(focus)):null
     return cityCard.html({index,pos,from,week:shownWeek,back:page,shown,message})
   }
-  const team=teamPage({recordMove:(type,swap)=>transactions.post(type,{swap,week:current+1}),
+  const team=teamPage({alerts,recordMove:(type,swap)=>transactions.post(type,{swap,week:current+1}),
     preview,teams,roster:futureRoster,lineup,total,games,labels,format,art,identity,record})
   // Chance in percent that the first team wins, or null until both can be compared.
   function odds(pair,week) {
