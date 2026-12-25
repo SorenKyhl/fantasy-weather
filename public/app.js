@@ -26,6 +26,8 @@ function notify(msg) {
   clearTimeout(timer)
   timer=setTimeout(()=>el.hidePopover(),3500)
 }
+import {leagueChat} from './chat.js'
+const showChat=leagueChat({icon,colors})
 let leaveDemo
 const saved=()=>JSON.parse(localStorage.rooms||'{}')
 function visit(id) {
@@ -66,6 +68,7 @@ async function sync(action) {
       main.onclick=draftClick
       main.onchange=draftChange
       render()
+      showChat(g,token)
       if (searching && $('.filters input')) {
         $('.filters input').focus()
         $('.filters input').setSelectionRange(position,position)
