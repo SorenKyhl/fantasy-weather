@@ -34,6 +34,14 @@ const COMBINE = {
 const round = (v, k) => v == null ? null : Math.round(v * 10 ** k) / 10 ** k
 const DECIMALS = {snow: 1, precip: 2, precipMaxDay: 2, tavg: 1, tempRange: 1}
 
+// Use identical rounding and completeness rules for feed snapshots and weekly scores.
+export function aggregateReports(field, reports, current) {
+  const [pick, how, need] = FIELDS[field]
+  const vals = reports.map(pick).filter(v => v != null)
+  if (!vals.length || (!current && vals.length < need)) return null
+  return round(COMBINE[how](vals), DECIMALS[field] ?? 0)
+}
+
 export function mergeLive(history, live) {
   if (!live?.dates?.length) return history
   // Newest date any station has reported (UTC 'today' can run ahead of US evenings).
@@ -69,13 +77,14 @@ export function mergeLive(history, live) {
       if (i == null) continue
       const current = w === thisWeek
       const fields = {}
-      for (const [field, [pick, how, need]] of Object.entries(FIELDS)) {
+      const reports = list.map(([, obs]) => obs)
+      for (const [field, [pick]] of Object.entries(FIELDS)) {
         if (series[s.id][field]?.[i] != null) continue // archive is final
-        const readings = list.map(([date, obs]) => [date, pick(obs)]).filter(([, value]) => value != null)
-        const vals = readings.map(([, value]) => value)
-        if (!vals.length || (!current && vals.length < need)) continue
-        series[s.id][field][i] = round(COMBINE[how](vals), DECIMALS[field] ?? 0)
-        fields[field] = {daysReported: vals.length, through: readings.map(([date]) => date).sort().at(-1)}
+        const value = aggregateReports(field, reports, current)
+        if (value == null) continue
+        series[s.id][field][i] = value
+        const days = list.filter(([, obs]) => pick(obs) != null).map(([date]) => date)
+        fields[field] = {daysReported: days.length, through: days.sort().at(-1)}
       }
       if (Object.keys(fields).length) {
         status[s.id][i] = {status: current ? 'live' : 'preliminary', fields}

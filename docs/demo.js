@@ -11,6 +11,7 @@ import {newsPage} from './news.js'
 import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
 import {activityPage,resultEvents,transactionLog} from './activity.js'
+import {scoringFeed,feedView,eventMath,dayName} from './scoring-feed.js'
 import {starterChange,projectionPanel} from './projection.js'
 import {history,eligible,replay,outlook,elapsed,weather,dates,current,inProgress,note,categories,rules,configure,settingsPanel,formatAmount,formatShort} from './scoring/replay.js'
 const split=()=>rules().snowSlots==='split'
@@ -173,6 +174,7 @@ function preview(week,changes){
 
 const routes={'#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage},initial=routes[location.hash]??'Matchups') {
+  let matchupView='lineup', feedGroups=[]
   let week=current, focus=0, page=initial
   const cities=cityCenter(art,()=>Math.max(current+1,week))
   const explorer=dataExplorer()
@@ -351,6 +353,14 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       const [label,color]=badgeFor(labels()[pos])
       return `<div class="duel">${cityEntry(left)}${stat(left,a)}<em style="--c:${colors[color]}">${label}</em>${stat(right,b)}${cityEntry(right)}</div>`
     }
+    const feed=matchupView==='feed'
+    feedGroups=feed && !future?scoringFeed(history,rules(),dates[week-1],sides.flatMap((side,i)=>
+      side.slice(0,-1).map(({city,key},slot)=>({id:pair[i],slot,city:city.name,key})))):[]
+    const views=`<div class="tabs" role="group" aria-label="Matchup view">
+      <button data-matchup="lineup" aria-pressed="${!feed}" class="${feed?'':'selected'}">Lineup</button>
+      <button data-matchup="feed" aria-pressed="${feed}" class="${feed?'selected':''}">Scoring Feed</button>
+      ${feed?'<button class="feed-games" data-games="true">Games ↓</button>':''}
+    </div>`
     const changes=projectionPanel({names:pair.map(id=>teams[id]),sides:pair.map(id=>projectionChanges(id,week)),
       phase:future?'upcoming':final?'final':'live',format,open:main.querySelector?.('.changes')?.open,
       start:new Date(dates[week-1]).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})})
@@ -361,10 +371,11 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
         ${chance==null?'<div class="odds"><small>NOT ENOUGH DATA FOR ODDS</small></div>':`<div class="odds"><b>${chance}%</b><small>${final?'RESULT':live?'LIVE ODDS':'SIMULATED ODDS'}</small><b>${100-chance}%</b></div>
         <div class="meter"><div style="width:${chance}%"></div></div>`}
       </div>
-      ${changes}
+      ${views}
+      ${feed?feedView(feedGroups,{future,pair,teams,badge,labels:labels(),format}):`${changes}
       <div class="label">7 starters${live?` · ${days}/7 days`:''} <small>${future?'':'Points / '} <span>Projected</span></small></div>
       ${keys().map((_,i)=>slot(i)).join('')}
-      <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}
+      <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}`}
     </section>`
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
       ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${esc(teams[i])}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
@@ -374,12 +385,12 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       <p class="demo-note">${note}</p><dialog class="math" aria-label="Score math"></dialog>`
   }
   // How one city's points came about. Weeks not played yet show the projection.
-  function mathCard(id,slot) {
+  function mathCard(id,slot,event) {
     const p=lineup(id,week)[slot]
     const future=week>current
     const [label,color]=badgeFor(labels()[slot]??'Bench')
-    return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
-      <p>${scoreMath(p,week)}</p><footer>${future?'Projected':'Points'}<b>${format(future?p.projected:p.score)}</b></footer></div>`
+    return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}${event?.date?' · Through '+dayName(event.date,'short'):''}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
+      <p>${event?eventMath(event):scoreMath(p,week)}</p><footer>${future?'Projected':'Points'}<b>${format(event?event.score:future?p.projected:p.score)}</b></footer></div>`
   }
   const snapshot=()=>({page,week,focus,city:cities.view()})
   function remember(push=false){
@@ -556,9 +567,23 @@ export function showDemo(main,{art,icon,colors,storage},initial=routes[location.
       focusView(`[data-feed="${selected}"]`)
       return
     }
-    if(data.math!==undefined){
+    if(data.games){
+      const game=main.querySelector('.schedule [aria-pressed="true"]')
+      game.focus({preventScroll:true})
+      game.scrollIntoView({block:'center'})
+      return
+    }
+    if(data.matchup){
+      matchupView=data.matchup
+      draw()
+      focusView(`[data-matchup="${matchupView}"]`)
+      return
+    }
+    if(data.math!==undefined || data.change!==undefined){
       const popup=main.querySelector('dialog.math')
-      popup.innerHTML=mathCard(...data.math.split(':').map(Number))
+      const [i,j]=(data.change??data.math).split(':').map(Number)
+      const event=data.change?feedGroups[i].events[j]:null
+      popup.innerHTML=event?mathCard(event.id,event.slot,event):mathCard(i,j)
       popup.showModal()
       return
     }

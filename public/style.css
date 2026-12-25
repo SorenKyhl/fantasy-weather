@@ -857,6 +857,37 @@ html:has(.detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 }
 @media(prefers-reduced-motion:reduce){.detail-drawer[open]{animation:none}}
 
+/* Matchup scoring feed */
+.score-feed>p{margin:0;padding:14px 24px;font-size:13px}
+.score-feed h3{height:auto;min-height:44px;padding-block:10px;background:#111d31;border-top:1px solid var(--line)}
+.score-feed small{letter-spacing:0;font-weight:550;font-size:12px}
+.feed-score{display:flex;justify-content:space-between;gap:12px;padding:10px 24px;color:var(--muted);font-size:13px}
+.feed-score span{min-width:0;overflow-wrap:anywhere}
+.feed-score b{color:#f3f7ff;margin-left:6px}
+.score-feed ol{list-style:none;margin:0;padding:0}
+.score-feed li{border-top:1px solid var(--line)}
+.score-feed li button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 24px;border:0;border-radius:0;background:none;color:inherit;text-align:left}
+.score-feed li button:hover{background:#203449}
+.score-feed .avatar{width:34px;height:34px}
+.score-feed .avatar svg{width:18px;height:18px}
+.feed-what{flex:1;min-width:0;overflow-wrap:anywhere}
+.feed-what small,.feed-points small{display:block;margin-top:3px}
+.feed-points{flex:none;text-align:right}
+.feed-points b{font-size:17px}
+.feed-points.gain b{color:var(--mint)}
+.feed-points.loss b{color:#ff8292}
+.score-feed .feed-missing{border-top:1px solid var(--line);font-size:12px}
+.math p small{display:block;margin-top:10px;letter-spacing:0;font-weight:500;font-size:12px}
+@media(max-width:680px){
+  .score-feed>p,.feed-score,.score-feed li button{padding-inline:12px}
+  .score-feed li button{gap:9px}
+}
+.score-feed button:focus-visible,.board .tabs button:focus-visible{outline:2px solid var(--mint);outline-offset:-3px}
+.board .feed-games{display:none}
+@media(max-width:850px){
+  .board .tabs .feed-games{display:block;margin-left:auto;font-size:13px}
+}
+
 /* Projection changes */
 .changes{border-top:1px solid var(--line)}
 .changes summary{display:grid;gap:10px;padding:14px 24px;color:inherit}

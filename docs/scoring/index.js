@@ -246,7 +246,7 @@ export function createScorer(history, overrides = {}) {
   }
 
   return {
-    config, weeks, stations,
+    config, weeks, stations, flexKeys,
     // Date of the newest report (or archive week) and the Monday of the week it falls in
     today: history.today ?? weeks.at(-1),
     currentWeek: mondayOf(history.today ?? weeks.at(-1)),
