@@ -116,7 +116,7 @@ test('Forecast opens from Weather and its files ship with the server and static 
   leave()
   for(const file of ['forecast.js','forecast-points.js','forecast-card.js','forecast-view.js','data/weather-forecast.json'])
     assert.equal(read('docs/'+file),read('public/'+file),file)
-  for(const name of ['forecast','forecast-points','forecast-card','forecast-view']) assert.ok(read('server.js').includes(`'${name}'`),name)
+  for(const name of ['forecast','forecast-points','forecast-card','forecast-view']) assert.ok(read('server.js').includes(`'/${name}.js'`),name)
 })
 
 test('a page left open refreshes when it is seen again, until it is replaced',async()=>{
