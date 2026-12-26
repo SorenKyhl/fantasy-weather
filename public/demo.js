@@ -6,6 +6,7 @@ import {weatherMap} from './map.js'
 import {forecastView} from './forecast-view.js'
 import {forecastPoints} from './forecast-points.js'
 import {sourcesView} from './sources.js'
+import {routes} from './routes.js'
 import {detailDrawer} from './drawer.js'
 import {cityProfile,averageNote,scoreMath,categoryName} from './profile.js'
 import {newsPage} from './news.js'
@@ -174,7 +175,6 @@ function preview(week,changes){
   return `<div class="move-preview">${rows.join('')}<strong>W${week} projection ${format((total(0,week,'projected')??0)+delta)} (${delta>0?'+':''}${format(delta)})</strong></div>`
 }
 
-const routes={'#matchups':'Matchups','#demo':'Matchups','#team':'Team','#cities':'Cities','#players':'Cities','#league':'League','#standings':'League','#activity':'Activity','#scoring':'Scoring','#forecast':'Forecast','#map':'Map','#data':'Data','#sources':'Sources','#news':'News'}
 export function showDemo(main,{art,icon,colors,storage,reports=stationReports(history.stations)},initial=routes[location.hash]??'Matchups') {
   let matchupView='lineup', feedGroups=[]
   let week=current, focus=0, page=initial

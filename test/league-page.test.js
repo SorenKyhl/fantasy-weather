@@ -92,7 +92,7 @@ test('League is one tab and Scoring opens from the header gear',()=>{
 
 test('league links and the gear work in the server app and the static demo',()=>{
   const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
-  assert.match(read('public/app.js'),/'#league'/)
+  assert.match(read('public/routes.js'),/'#league'/)
   assert.match(read('server.js'),/'\/league\.js'/)
   assert.equal(read('docs/league.js'),read('public/league.js'))
   for(const file of ['public/index.html','docs/index.html']) assert.match(read(file),/<button id="settings" data-page="Scoring" aria-label/)

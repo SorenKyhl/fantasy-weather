@@ -99,5 +99,5 @@ test('the static demo ships the news module and both hosts accept #news',()=>{
   const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
   assert.equal(read('docs/news.js'),read('public/news.js'))
   assert.match(read('server.js'),/'\/news\.js'/)
-  assert.match(read('public/app.js'),/'#news'/)
+  assert.match(read('public/routes.js'),/'#news'/)
 })
