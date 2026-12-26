@@ -3,7 +3,7 @@ import {current,dates,inProgress,eligible} from './scoring/replay.js'
 
 const editable=week=>Number.isInteger(week)&&week>current&&week<=dates.length
 
-export function teamPage({recordMove,preview,teams,roster,lineup,total,games,labels,format,art,identity,record,falling=()=>''}){
+export function teamPage({recordMove,changed,undoMoves,note,preview,teams,roster,lineup,total,games,labels,format,art,identity,record,falling=()=>''}){
   function blocked(players,a,b){
     for(const [from,to] of [[a,b],[b,a]]){
       if(to===players.length-1) continue
@@ -37,7 +37,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
       </div>
       <p class="identity-status" role="status"></p>
       <button class="team-opponent" data-focus="0">vs ${esc(teams[opponent])} (${record(opponent)}) <span>${score(opponent)}Proj ${format(total(opponent,week,'projected'))} ›</span></button>
-      <div class="team-lock" role="status">${open?`Swaps apply to Weeks ${current+1}–${dates.length} until reload.`:
+      <div class="team-lock" role="status">${open?`<span>Swaps apply to Weeks ${current+1}–${dates.length}. ${note()}</span>${changed()?' <button class="secondary" data-lineup="undo">Undo all moves</button>':''}`:
         `${state} · Lineup locked <button data-week="${current+1-week}">Edit Week ${current+1}</button>`}</div>
       <h3>Starters <span>${score(0)}Proj ${format(total(0,week,'projected'))}</span></h3>
       ${players.slice(0,-1).map(row).join('')}
@@ -48,6 +48,22 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
 
   function act(main,week,data,draw){
     if(!editable(week)) return
+    if(data.lineup){
+      const dialog=main.querySelector('.team-dialog')
+      if(data.lineup==='undo'){
+        dialog.innerHTML=`<h3 id="swap-title">Undo all moves? <button class="secondary" data-close="true">Cancel</button></h3>
+          <p>Restores your original roster and lineup for Weeks ${current+1}–${dates.length} and clears pending claims. Locked weeks keep their lineups.</p>
+          <button class="drop" data-lineup="restore">Restore original roster</button>`
+        dialog.showModal()
+      } else {
+        dialog.close()
+        undoMoves()
+        draw()
+        main.querySelector('h1').focus()
+        main.querySelector('.team-lock span').textContent=`Original roster restored for Weeks ${current+1}–${dates.length}.`
+      }
+      return
+    }
     const players=lineup(0,week), positions=labels()
     const a=Number(data.swap)
     if(!players[a]) return
@@ -72,7 +88,7 @@ export function teamPage({recordMove,preview,teams,roster,lineup,total,games,lab
     recordMove?.('swap',`moved ${name(b)} to ${positions[a]} and ${name(a)} to ${positions[b]}`)
     draw()
     main.querySelector(`[data-swap="${a}"]`).focus()
-    main.querySelector('.team-lock').textContent=`${name(b)} → ${positions[a]} · ${name(a)} → ${positions[b]} · Weeks ${current+1}–${dates.length} until reload.`
+    main.querySelector('.team-lock span').textContent=`${name(b)} → ${positions[a]} · ${name(a)} → ${positions[b]} · Weeks ${current+1}–${dates.length}. ${note()}`
   }
   return {html,act}
 }
