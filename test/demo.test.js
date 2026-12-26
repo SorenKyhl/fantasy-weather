@@ -83,7 +83,7 @@ test('demo header separates week navigation from league context',async()=>{
   showDemo(main,{art:()=>'',icon:()=>'',colors:[]},'Matchups')
   const click=dataset=>main.onclick({target:{closest:()=>({dataset})}})
   const header=()=>main.innerHTML.split('class="schedule"')[0]
-  assert.match(header(),/Fisher Hall/)
+  assert.doesNotMatch(header(),/Fisher Hall/)
   assert.match(header(),/Previous week/)
   click({week:'1'})
   for(const page of ['Cities','Scoring']){

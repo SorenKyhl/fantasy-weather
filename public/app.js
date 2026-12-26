@@ -1,7 +1,7 @@
 const $ = s=>document.querySelector(s)
 const esc = s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const main=$('main'), dialog=$('dialog')
-let g, busy=false, tab='Cities', query='', region='', timer
+let g, current, busy=false, tab='Cities', query='', region='', timer
 const colors=['#50edc6','#69afff','#ffae69','#c798ff','#fd80aa','#f5d66b','#87dbff','#b6eb70']
 const symbols=[
 'M14 1 3 14h7l-2 9 13-14h-8z',
@@ -28,6 +28,13 @@ function notify(msg) {
 }
 let leaveDemo
 const saved=()=>JSON.parse(localStorage.rooms||'{}')
+// The league picker in the header. Creating a league is its last option.
+function leagues(id,placeholder) {
+  const rooms=saved(), select=$('#rooms')
+  select.innerHTML='<option value="matchups">Fisher Hall</option>'+Object.entries(rooms).map(([key,name])=>`<option value="${key}" ${key===id?'selected':''}>${esc(name)}</option>`).join('')+(placeholder&&!rooms[id]?`<option value="" selected disabled>${placeholder}</option>`:'')+'<option value="create">+ Create league…</option>'
+  $('.league-picker span').textContent=select.selectedOptions[0].textContent
+  current=select.value
+}
 function visit(id) {
   location.hash=id
   location.reload()
@@ -76,14 +83,17 @@ async function sync(action) {
     if (!g) main.textContent=e.message
   } finally {busy=false}
 }
-$('#create').onclick=()=>dialog.showModal()
 $('#cancel').onclick=()=>dialog.close()
 $('dialog form').onsubmit=e=>{
   e.preventDefault()
   const f=Object.fromEntries(new FormData(e.target))
   sync({...f,size:Number(f.size),solo:f.mode==='solo',type:'create'})
 }
-$('#rooms').onchange=e=>visit(e.target.value)
+$('#rooms').onchange=e=>{
+  if (e.target.value!=='create') return visit(e.target.value)
+  e.target.value=current
+  dialog.showModal()
+}
 window.onhashchange=()=>{if(!leaveDemo || !history.state?.demo) location.reload()}
 
 function team(i) {
@@ -103,7 +113,8 @@ function rows() {
   $('#rows').innerHTML=cities.map(c=>`<div class="city">${art(c.art)}<b>${c.name} <small>${c.state}</small></b><span>${c.region}</span><button data-city="${c.name}" ${g.turn===g.me?'':'disabled'}>Draft</button></div>`).join('')||'<p>No cities match your filters.</p>'
 }
 function render() {
-  $('#rooms').innerHTML='<option value="matchups">Fisher Hall</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}" ${id===g.id?'selected':''}>${esc(name)}</option>`).join('')+(g.me<0?'<option selected disabled>Invitation</option>':'')
+  if (g.me<0) leagues(null,'Invitation')
+  else leagues(g.id)
   if (g.me<0) {
     main.innerHTML=`<section class="join"><small>LEAGUE INVITATION</small><h1>${esc(g.name)}</h1>${g.full?'This league is full.':`<form><label>Your team<input required maxlength="32" placeholder="Team name"></label><p>Your seat is saved in this browser only.</p><button>Join league</button></form>`}</section>`
     if (!g.full) $('main form').onsubmit=e=>{e.preventDefault();sync({type:'join',team:$('main input').value})}
@@ -112,7 +123,7 @@ function render() {
   const round=Math.min(g.slots.length,Math.floor(g.picks.length/g.size)+1)
   const status=g.complete?'Draft complete':!g.started?g.teams.length+' of '+g.size+' joined':g.turn===g.me?'Your pick':esc(g.teams[g.turn])+' is picking'
   main.innerHTML=`
-  <div class="title"><div><small>${g.solo?'PRACTICE':'PRIVATE LEAGUE'} &nbsp; / &nbsp; ${g.size} TEAMS &nbsp; / &nbsp; SNAKE</small><h1>${g.started?'Draft room':esc(g.name)}</h1></div>
+  <div class="title"><div><small>${g.solo?'PRACTICE':'PRIVATE LEAGUE'} &nbsp; / &nbsp; ${g.size} TEAMS &nbsp; / &nbsp; SNAKE</small><h1>${g.started?'Draft room':'Draft lobby'}</h1></div>
   <div class="status"><b>● &nbsp;${status}</b>${!g.started?`<button id="invite">Copy invite link</button>${g.me===0?`<button id="start" ${g.teams.length===g.size?'':'disabled'}>Start draft</button>`:''}`:g.complete?'':`<span>Round ${round} &nbsp;·&nbsp; Pick ${g.picks.length+1}</span>`}</div></div>
   <div class="strip">${Array.from({length:g.size},(_,i)=>team(i)).join('')}</div>
   ${!g.started?'<p>Share the link privately. The host starts when all seats are filled. Draft order follows join order.</p>':''}
@@ -142,10 +153,11 @@ async function draftClick(e){
 }
 
 if (['','#matchups','#demo','#cities','#players','#data','#forecast','#map','#news','#team','#league','#standings','#activity','#scoring'].includes(location.hash)) {
-  $('#rooms').innerHTML='<option value="matchups">Fisher Hall</option>'+Object.entries(saved()).map(([id,name])=>`<option value="${id}">${esc(name)}</option>`).join('')
+  leagues()
   const {showDemo}=await import('./demo.js')
   leaveDemo=showDemo(main,{art,icon,colors})
 } else {
+  leagues(location.hash.slice(1),'Choose league')
   await sync()
 }
 setInterval(()=>{if(g&&!g.solo&&!document.hidden) sync()},2000)

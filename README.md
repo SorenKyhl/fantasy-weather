@@ -40,7 +40,7 @@ The **League** page ends with the latest roster moves. Choose **View all** there
 
 Select the gear in the top banner to open **Scoring** and change how the league scores. The three metrics that fill lineups (rain, snow and temperature) come first, followed by optional rules (dry weeks, snow slots, snow eligibility) and the other metrics, which lineups don't use. Fisher Hall settings stay in this browser. Split mode uses one Snow-belt and one Sun-belt city in the two snow slots. Other categories are available in the Cities position selector. The simulated waiver queue resets on reload. Fisher Hall runs in the browser independently of saved drafts.
 
-To draft your own team, choose **Create league** and **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
+To draft your own team, open the league menu at the top, choose **Create league**, then **Practice with bots**. Use **Create league** to name your league and team, choose 2, 4, 6, or 8 managers, and select **Invite friends**.
 
 1. Open the app on an address everyone can reach **before** creating the league. A localhost link only works on your own machine.
 2. Use **Copy invite link** and share privately. Anyone with the link can claim an open seat. Each friend enters a unique team name. Use the same device, browser profile, and site address to return. Clearing site data loses the seat. There is no account recovery yet.
