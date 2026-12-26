@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {games,lineup,total,showDemo} from '../public/demo.js'
-import {history,dates,rules,configure,current} from '../public/scoring/replay.js'
+// Pin the replay so the checks don't depend on today's place in the season.
+process.env.REPLAY_WEEK ??= '2022-01-24'
+const {games,lineup,total,showDemo}=await import('../public/demo.js')
+const {history,dates,rules,configure,current}=await import('../public/scoring/replay.js')
 import {loadHistory,mergeLive,createScorer} from '../public/scoring/index.js'
 import {scoringFeed,feedView,dayName} from '../public/scoring-feed.js'
 

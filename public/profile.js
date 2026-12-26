@@ -43,14 +43,14 @@ export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spo
   function ownership(index){
     const now=spot(index,current), next=spot(index,current+1)
     const change=now?.owner===next?.owner?'':
-      next?`Joins from Week ${current+1}`:`${esc(teams[now.owner])} through Week ${current}`
+      next?`Joins from Week ${current+1}`:current?`${esc(teams[now.owner])} through Week ${current}`:''
     const detail=[next?.slot,change].filter(Boolean).join(' · ')
     return `<div class="profile-owner">${next?badge(next.owner):''}<div><b>${status(index)}</b>${detail?`<small>${detail}</small>`:''}</div></div>`
   }
   function actions(index,shown){
     const next=spot(index,current+1)
     if(!next) return offer(index)
-    if(next.owner===0) return button('manage','Manage lineup')
+    if(next.owner===0) return current<dates.length?button('manage','Manage lineup'):''
     // Skip the link when that team's matchup is already the page underneath.
     return shown?.includes(next.owner)?'':`<button class="secondary" data-focus="${next.owner}">View ${esc(teams[next.owner])}’s matchup</button>`
   }

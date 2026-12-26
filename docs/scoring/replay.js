@@ -3,9 +3,11 @@ import {expectedFinal} from './expected.js'
 export {formatAmount,formatShort,formatObservation}
 
 export const history=await loadHistory()
-// The league's week 4 is the current real week, scored live from NWS daily reports.
+// The season is seven fixed weeks, so a week keeps its number, pairings and result.
+const SEASON_START='2026-11-30', SEASON_WEEKS=7, DAY=86400000
+const plusDays=(date,n)=>new Date(Date.parse(date)+n*DAY).toISOString().slice(0,10)
 // Override with ?week=YYYY-MM-DD in the browser or REPLAY_WEEK in Node to replay any week.
-function anchorWeek(){
+function replayWeek(){
   if(typeof location!=="undefined"){
     const q=new URLSearchParams(location.search).get('week')
     if(q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return mondayOf(q)
@@ -13,14 +15,22 @@ function anchorWeek(){
   if(typeof process!=="undefined" && process.env?.REPLAY_WEEK) return mondayOf(process.env.REPLAY_WEEK)
   return null
 }
+// The league's week turns over Monday at noon Central, once Sunday's reports are in.
+const realWeek=mondayOf(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago'}).format(Date.now()-DAY/2))
 const liveWeek=createScorer(history).currentWeek
-const anchor=anchorWeek()??liveWeek
-export const current=4
-export const dates=Array.from({length:7},(_,i)=>new Date(Date.parse(anchor)+(i-current+1)*7*86400000).toISOString().slice(0,10))
-// True when week 4 is still being played (the real current week), so it isn't final yet.
-export const inProgress=anchor===liveWeek && !!history.today && history.today<new Date(Date.parse(anchor)+6*86400000).toISOString().slice(0,10)
-// True when week 4 is a past week chosen for replay, not the newest one with reports.
-export const replaying=anchor<liveWeek
+const override=replayWeek()
+const anchor=override??realWeek
+const sinceStart=(Date.parse(anchor)-Date.parse(SEASON_START))/(7*DAY)
+// A replay from outside the season is shown as week 4 of its own seven weeks.
+const outside=override!=null && (sinceStart<0 || sinceStart>=SEASON_WEEKS)
+const start=outside?plusDays(override,-21):SEASON_START
+export const dates=Array.from({length:SEASON_WEEKS},(_,i)=>plusDays(start,7*i))
+// The latest week that has begun: 0 before the season, and the last week after it.
+export const current=outside?4:Math.max(0,Math.min(SEASON_WEEKS,Math.floor(sinceStart)+1))
+// True while the current week is still being played, so it isn't final yet.
+export const inProgress=dates[current-1]===(override?liveWeek:realWeek) && !!history.today && history.today<plusDays(dates[current-1],6)
+// True when a past week was chosen for replay, not the newest one with reports.
+export const replaying=override!=null && override<liveWeek
 export const asOf=history.today??null
 const storageKey='fantasy-weather:summit:rules:v1'
 function savedRules(){
@@ -67,7 +77,7 @@ export function replay(city,key,week){
 // Expected final points for a week in progress. See expected.js.
 export const outlook=(city,key,week)=>expectedFinal(scorer,city,key,dates[week-1],priorDates(dates[week-1]))
 // Days of the current week that at least one city has reported.
-export const elapsed=asOf?Math.max(0,Math.min(7,(Date.parse(asOf)-Date.parse(anchor))/86400000+1)):0
+export const elapsed=asOf&&current?Math.max(0,Math.min(7,(Date.parse(asOf)-Date.parse(dates[current-1]))/DAY+1)):0
 
 const FIELDS={rain:'precip',snow:'snow',temp:'tavg'}
 // A city's plain weather for a week, whether or not it can score. The projection
