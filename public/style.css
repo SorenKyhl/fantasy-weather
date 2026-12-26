@@ -828,6 +828,20 @@ html:has(.detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
 .log-week{border-bottom:1px solid var(--line)}
 .log-week.on{box-shadow:inset 3px 0 var(--mint)}
 .log-week p{margin:0 20px 14px 74px;font-size:13px}
+.log-week .past p{margin-bottom:0}
+.past-years{margin:0 20px 6px 74px;font-size:13px}
+.math .past-years{margin:0;padding:0 18px 8px}
+.math header{position:sticky;top:0;background:var(--card)}
+.past-years summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:#94b7ff;font-weight:700}
+.past-years ul{list-style:none;margin:0;padding:0}
+.past-years li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
+.past-years li span small{display:block;color:var(--muted)}
+.past-years li b{font-variant-numeric:tabular-nums}
+.news-page .past p{margin:4px 0 0}
+.news-page .past-years{margin:0;padding:0}
+.news-page .past-years summary{padding:0}
+.news-page .past-years ul{padding:0}
+.news-page .past-years li{margin:0}
 .track{position:relative;height:6px;margin-top:7px;border-radius:3px;background:#0e192b}
 .track i,.key i{background:var(--mint);border-radius:3px}
 .track i{display:block;height:100%}
@@ -856,6 +870,7 @@ html:has(.detail-drawer[open]){overflow:hidden;scrollbar-gutter:stable}
   .profile .bio,.profile-roster,.profile .fit,.pool button.fit,.profile .log{padding-inline:14px}
   .profile-summary,.profile-slot[data-slot=forecast]{margin-inline:14px}
   .log-week p{margin:0 14px 14px 68px}
+  .past-years{margin-inline:68px 14px}
   .fit{grid-template-columns:minmax(0,1fr) 34px 54px 46px 56px;gap:6px}
   .pool button.fit{font-size:13px}
   .cities-page .tools{flex-wrap:wrap}

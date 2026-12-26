@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createScorer,loadHistory,mergeLive} from '../public/scoring/index.js'
+import {createScorer,loadHistory,mergeLive,priorWeeks} from '../public/scoring/index.js'
 import {expectedFinal} from '../public/scoring/expected.js'
 import {starterChange,teamChange,projectionPanel} from '../public/projection.js'
 process.env.REPLAY_WEEK ??= '2022-01-24'
@@ -11,7 +11,7 @@ const history=await loadHistory(undefined,{live:false})
 const DAY=86400000
 const plus=(date,n)=>new Date(Date.parse(date)+n*DAY).toISOString().slice(0,10)
 const week=plus(history.weekStarts.at(-1),7)
-const priors=[1,2,3].map(y=>plus(week,-364*y))
+const priors=priorWeeks(week,history.weekStarts[0])
 const id=city=>history.stations.find(s=>s.city===city).id
 // The first week after the archive, with the given daily reports.
 function scorerWith(reports,config){
@@ -125,4 +125,18 @@ test('the server and static build ship the projection modules',()=>{
   assert.ok(server.includes("'/projection.js'") && server.includes("'expected'"))
   for(const file of ['projection.js','scoring/expected.js'])
     assert.equal(readFileSync('docs/'+file,'utf8'),readFileSync('public/'+file,'utf8'))
+})
+
+test('projections and plain weather average every earlier year and skip missing ones',async()=>{
+  const {replay,weather,history:league,dates,current}=await import('../public/scoring/replay.js')
+  for(const week of [current,current+1]){
+    const row=replay('Buffalo','snow',week), weeks=priorWeeks(dates[week-1],league.weekStarts[0])
+    const s=createScorer(league)
+    const points=weeks.map(d=>s.score('Buffalo','snow',d).points).filter(Number.isFinite)
+    assert.ok(points.length>10)
+    assert.equal(row.prior.length,points.length)
+    near(row.projected,points.reduce((a,b)=>a+b,0)/points.length,'snow')
+    const raw=weeks.map(d=>league.series[id('Buffalo')].snow[league.weekStarts.indexOf(d)]).filter(v=>v!=null)
+    near(weather('Buffalo','snow',week).projected,raw.reduce((a,b)=>a+b,0)/raw.length,'weather')
+  }
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createScorer, loadHistory, mondayOf, weekInfo, METHODS, POSITIONS} from '../public/scoring/index.js'
+import {createScorer, loadHistory, mondayOf, priorWeeks, weekInfo, METHODS, POSITIONS} from '../public/scoring/index.js'
 
 const history = await loadHistory()
 
@@ -9,6 +9,27 @@ test('weeks snap to Monday and carry ISO week and winter season', () => {
   assert.deepEqual(weekInfo('2021-01-04'), {isoWeek: 1, month: 1, year: 2021, season: 2021})
   assert.equal(weekInfo('2020-12-28').isoWeek, 53)
   assert.equal(weekInfo('2020-11-02').season, 2021)
+})
+
+test('prior weeks are the Monday nearest the same date, one per year, newest first', () => {
+  const since = '2006-07-03'
+  assert.deepEqual(priorWeeks('2026-12-28', since).slice(0, 3), ['2025-12-29', '2024-12-30', '2023-12-25'])
+  // Around New Year and Feb 29, and twenty years back without drifting.
+  assert.deepEqual(priorWeeks('2027-01-04', since).slice(0, 3), ['2026-01-05', '2025-01-06', '2024-01-01'])
+  assert.equal(priorWeeks('2029-01-01', since)[0], '2028-01-03')
+  assert.equal(priorWeeks('2016-02-29', since)[0], '2015-03-02')
+  assert.ok(priorWeeks('2027-03-01', since).includes('2016-02-29'))
+  for (let date = '2026-06-29'; date <= '2028-07-03'; date = new Date(Date.parse(date) + 7 * 86400000).toISOString().slice(0, 10)) {
+    const weeks = priorWeeks(date, since)
+    assert.ok(weeks.length >= 19 && new Set(weeks).size === weeks.length)
+    weeks.forEach((w, i) => {
+      const year = Number(date.slice(0, 4)) - 1 - i
+      const same = Date.UTC(year, Number(date.slice(5, 7)) - 1, Number(date.slice(8)))
+      assert.equal(mondayOf(w), w)
+      assert.ok(Math.abs(Date.parse(w) - same) <= 3 * 86400000, `${date} -> ${w}`)
+      assert.ok(w >= since && w < date)
+    })
+  }
 })
 
 test('default scoring is a fixed rate per tenth for snow, rain and temperature', () => {

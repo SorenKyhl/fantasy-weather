@@ -1,9 +1,23 @@
 import {catalog} from './cities.js'
 import {esc} from './identity.js'
+import {formatAmount} from './scoring/index.js'
 import {current,dates,inProgress,categories,explain} from './scoring/replay.js'
 
 export const categoryName={rain:'rain',snow:'snow',snowBelt:'snow',sunBelt:'snow',temperature:'temp'}
-const PROJECTION='Projections average this week’s points in the three prior years. They are not weather forecasts.'
+const PROJECTION='Projections average this week’s points in every earlier year on record. They are not weather forecasts.'
+
+const shortDay=date=>new Date(date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
+
+// The years behind one projection: a short summary, with every year behind a tap.
+export function pastYears(p){
+  const prior=p.prior??[]
+  if(!prior.length) return ''
+  const points=prior.map(r=>r.points), count=`${prior.length} past year${prior.length===1?'':'s'}`
+  const range=prior.length>1?`, which ranged from ${Math.min(...points).toFixed(2)} to ${Math.max(...points).toFixed(2)}`:''
+  return `<div class="past"><p>Projected ${(p.projected/100).toFixed(2)}: the average of ${count}${range}.</p>
+    <details class="past-years"><summary>Show ${prior.length===1?'that year':`all ${prior.length} years`}</summary>
+    <ul>${prior.map(r=>`<li><span>Week of ${shortDay(r.weekStart)}<small>${formatAmount(r.winner??p.key,r.value,{signed:r.signed})}</small></span><b>${r.points.toFixed(2)}</b></li>`).join('')}</ul></details></div>`
+}
 
 // How one week's points came about. Weeks not played yet describe the projection.
 export function scoreMath(p,week){
@@ -81,8 +95,7 @@ export function cityProfile({art,badge,teams,format,options,lineupKeys,stats,spo
       const played=j<current, on=j+1===week?' on':''
       const track=`<div class="track" aria-hidden="true">${played&&w.score?`<i class="${w.score<0?'loss':''}" style="width:${width(w.score)}"></i>`:''}${w.projected==null?'':`<em style="left:${width(w.projected)}"></em>`}</div>`
       const cells=`<b>W${j+1}<small>${dates[j].slice(5).replace('-','/')}</small></b><div>${played||w.reason?w.reading:w.projReading}${track}</div><b>${played?format(w.score):'—'}</b><span class="proj">${format(w.projected)}</span>`
-      return played?`<details class="log-week${on}" ${on?'open':''}><summary class="log">${cells}</summary><p>${scoreMath(w,j+1)}</p></details>`:
-        `<div class="log-week log upcoming${on}">${cells}</div>`
+      return `<details class="log-week${played?'':' upcoming'}${on}" ${on?'open':''}><summary class="log">${cells}</summary><p>${scoreMath(w,j+1)}</p>${pastYears(w)}</details>`
     }
     const total=s.points==null?'':`${s.amount} this season. `
     return `${heading}<p class="profile-summary">${total}${versusProjection(s.versus,format)}<small>${describe.replace(/\.$/,'')}. ${averageNote}</small></p>

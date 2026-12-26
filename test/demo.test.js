@@ -45,7 +45,8 @@ test('replay uses NOAA observations and scores its projection in the same units'
   const result=replay('Buffalo','snow',4)
   assert.equal(result.observed,5.2)
   assert.equal(result.points,26) // 52 tenths x 0.5
-  assert.equal(result.projected,47.67)
+  assert.equal(result.prior.length,15) // every earlier January on record, 2007–2021
+  assert.equal(result.projected,32.73)
   assert.equal(replay('Miami','snow',4).points,null)
   try {
     configure('snow','raw')

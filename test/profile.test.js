@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 process.env.REPLAY_WEEK='2022-01-24'
 const {showDemo,lineup,cityStats,spotFor}=await import('../public/demo.js')
 const {cityProfile,versusProjection}=await import('../public/profile.js')
-const {explain,configure,history}=await import('../public/scoring/replay.js')
+const {explain,configure,history,replay}=await import('../public/scoring/replay.js')
 const {sourcesHtml}=await import('../public/sources.js')
 
 // Enough of a browser to follow history, scroll and focus around the drawer.
@@ -190,7 +190,10 @@ test('profile keeps score math and marks projections as historical, never as for
   assert.match(played,/class="log-week on" open><summary class="log"><b>W4<small>01\/24/)
   assert.ok(played.includes('W5 proj'))
   const upcoming=card().html({...view,week:5})
-  assert.match(upcoming,/class="log-week log upcoming on"><b>W5/)
+  assert.match(upcoming,/class="log-week upcoming on" open><summary class="log"><b>W5/)
+  const years=replay('Buffalo','snow',5).prior.length
+  assert.ok(upcoming.includes(`the average of ${years} past years`))
+  assert.ok(upcoming.includes(`<summary>Show all ${years} years</summary>`))
   assert.match(sourcesHtml(history,null),/not weather forecasts/)
   assert.ok(upcoming.includes((stats.weeks[4].projected/100).toFixed(2)))
 })

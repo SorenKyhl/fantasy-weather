@@ -7,7 +7,7 @@ import {forecastView} from './forecast-view.js'
 import {forecastPoints} from './forecast-points.js'
 import {sourcesView} from './sources.js'
 import {detailDrawer} from './drawer.js'
-import {cityProfile,averageNote,scoreMath,categoryName} from './profile.js'
+import {cityProfile,averageNote,scoreMath,categoryName,pastYears} from './profile.js'
 import {newsPage} from './news.js'
 import {managerEvents,notificationCenter} from './notifications.js'
 import {teamIdentities,esc} from './identity.js'
@@ -64,7 +64,7 @@ export function performanceFor(index,week,pos) {
   const reading=r.reason||upcoming?observation:observation+sofar
   const cents=n=>n==null?null:Math.round(n*100)
   return {index,pos,key,city,winner:r.winner,score:cents(r.points),projected:cents(r.projected),observation,reading,projReading,
-    value:r.points==null?null:r.value,signed:r.signed,projectedValue:r.projectedValue,projectedObservation:r.projectedObservation,reason:r.reason,status:r.status,days:r.daysReported}
+    value:r.points==null?null:r.value,signed:r.signed,projectedValue:r.projectedValue,projectedObservation:r.projectedObservation,prior:r.prior,reason:r.reason,status:r.status,days:r.daysReported}
 }
 
 // Weather amounts behind a set of weeks, in the scored units: totals for snow and
@@ -415,7 +415,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     const future=week>current
     const [label,color]=badgeFor(labels()[slot]??'Bench')
     return `<div><header><em style="--c:${colors[color]}">${label}</em><h3>${p.city.name}<small>Week ${week}${event?.date?' · Through '+dayName(event.date,'short'):''}</small></h3><button data-close="true" aria-label="Close">✕</button></header>
-      <p>${event?eventMath(event):scoreMath(p,week)}</p><footer>${future?'Projected':'Points'}<b>${format(event?event.score:future?p.projected:p.score)}</b></footer></div>`
+      <p>${event?eventMath(event):scoreMath(p,week)}</p>${event?'':pastYears(p)}<footer>${future?'Projected':'Points'}<b>${format(event?event.score:future?p.projected:p.score)}</b></footer></div>`
   }
   const snapshot=()=>({page,week,focus,city:cities.view()})
   function remember(push=false){

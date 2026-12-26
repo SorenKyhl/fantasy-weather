@@ -23,7 +23,7 @@ export function sourcesHtml(history,forecast,now=Date.now()){
     <h3>Historical archive</h3>
     <p><b>Complete through:</b> ${day(archiveEnd)}</p>
     <p><a href="https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily">NOAA GHCN-Daily</a> observations for ${history.stations.length} stations, one per city, since ${day(history.weekStarts[0])}. Refreshed every Tuesday, usually about a week behind. It replaces the preliminary reports, sets each city’s normal for the time of year and feeds the Data page.</p>
-    <p>Scoring weeks run Monday to Sunday. Projections average the same week in the three prior years. They are not weather forecasts. Unreported or ineligible slots are left out of totals.</p>
+    <p>Scoring weeks run Monday to Sunday. Projections average the same week in every earlier year on record, back to ${history.weekStarts[0].slice(0,4)}, and skip years without a report. They are not weather forecasts. Unreported or ineligible slots are left out of totals.</p>
     <h3>Live station reports</h3>
     <p>“Falling now” comes straight from each airport station’s latest report, by way of the <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>. Your browser checks every ten minutes while the league is open and ignores reports over 90 minutes old.</p>
     <p>These are unofficial and never change scores, standings or projections. They show what is falling and how hard, not how much: gauges misread in snow, and these reports have no reliable snowfall total. Falling snow often melts or adds up to only a trace. Points wait for the Daily Climate Report, usually overnight.</p>
