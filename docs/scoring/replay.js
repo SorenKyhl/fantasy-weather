@@ -1,4 +1,4 @@
-import {createScorer,loadHistory,mondayOf,formatAmount,formatShort,formatObservation,rateLabel,DEFAULT_CONFIG,POSITIONS,METHODS} from './index.js'
+import {createScorer,loadHistory,mondayOf,formatAmount,formatShort,formatObservation,usualFlex,rateLabel,DEFAULT_CONFIG,POSITIONS,METHODS} from './index.js'
 import {expectedFinal} from './expected.js'
 export {formatAmount,formatShort,formatObservation}
 
@@ -56,10 +56,11 @@ export function replay(city,key,week){
     .map(d=>scorer.score(city,key,d)).filter(r=>Number.isFinite(r.points))
   const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null
   const projected=prior.length?Math.round(avg(prior.map(r=>r.points))*100)/100:null
-  // Projection in weather units too, e.g. "0.62 in rain" (flex uses each year's winning category)
+  // Projection in weather units too, e.g. "0.62 in rain" (flex has none, see usualFlex)
   const projectedValue=key==='flex'?null:avg(prior.map(r=>r.value))
   const row={...result,projected,projectedValue,prior,observation:formatObservation(result),
-    projectedObservation:projectedValue==null?null:formatAmount(key,projectedValue)}
+    projectedObservation:projectedValue==null?null:formatAmount(key,projectedValue),
+    usual:key==='flex'?usualFlex(prior):null}
   cache.set(id,row)
   return row
 }

@@ -294,6 +294,22 @@ export function formatShort(key, value, {signed} = {}) {
   return `${value.toFixed(digits)} ${p.unit}`
 }
 
+// Which category has most often been a city's best flex score, from past flex results.
+// Flex has no single weather amount to project, so upcoming weeks say this instead.
+export function usualFlex(results) {
+  const counts = {rain: 0, snow: 0, temp: 0}
+  for (const {winner} of results) {
+    if (winner) counts[winner === 'temperature' ? 'temp' : winner === 'rain' ? 'rain' : 'snow']++
+  }
+  const total = counts.rain + counts.snow + counts.temp, most = Math.max(...Object.values(counts))
+  if (!total) return null
+  const top = Object.keys(counts).filter(k => counts[k] === most)
+  if (top.length === 3) return 'Mixed history'
+  // Two tied leaders always cover most years, so "usually" holds for the pair.
+  if (top.length === 2) return 'Usually ' + top.join(' or ')
+  return (most * 2 > total ? 'Usually ' : 'Most often ') + top[0]
+}
+
 // A score result's observation in units (uses the flex winner's position when present).
 export function formatObservation(r) {
   const key = r.winner ?? r.position

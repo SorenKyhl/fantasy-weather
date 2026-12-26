@@ -58,7 +58,7 @@ export function performanceFor(index,week,pos) {
   const winner={rain:'Rain',snow:'Snow',snowBelt:'Snow',sunBelt:'Snow',temperature:'Temp'}[r.winner]
   const sofar=r.status==='live'&&r.points!=null?` · ${r.daysReported}/7 days`:r.status==='preliminary'&&r.points!=null?' · prelim':''
   // Observations always carry units: "0.41 in rain", "5.7 in snow", "45.6°F avg · +16.1°F vs normal"
-  const projReading=r.projectedObservation?'Proj '+r.projectedObservation:'Scheduled'
+  const projReading=r.projectedObservation?'Proj '+r.projectedObservation:r.usual??'Scheduled'
   const upcoming=r.status==='upcoming' && !/eligible|history|averages|split|single/i.test(r.reason??'')
   const observation=upcoming?projReading:r.reason || (winner?winner+' · ':'') + r.observation
   const reading=r.reason||upcoming?observation:observation+sofar
