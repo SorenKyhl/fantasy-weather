@@ -145,6 +145,12 @@ export function projectionChanges(id,week){
     ...starterChange(p,{phase,elapsed,expected:phase==='live'?outlook(p.city.name,p.key,week):null})}))
 }
 
+// A live week's expected final total, which its odds are based on. Null if any starter lacks a number.
+function expectedTotal(id,week){
+  const points=projectionChanges(id,week).map(r=>r.now)
+  return points.includes(null)?null:points.reduce((a,b)=>a+b,0)
+}
+
 // Estimate uncertainty from completed games' projection errors, in score cents.
 function marginError(){
   const errors=[]
@@ -286,13 +292,12 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
     if(final) return Math.sign(total(a,week)-total(b,week))*50+50
     if(future) return winChance(total(a,week,'projected')-total(b,week,'projected'),error,1)
     // A starter with no expected points would count as zero, so give no odds instead.
-    const expected=pair.map(i=>projectionChanges(i,week).map(r=>r.now))
-    if(expected.flat().includes(null)) return null
-    const [mine,theirs]=expected.map(list=>list.reduce((x,y)=>x+y,0))
+    const [mine,theirs]=pair.map(i=>expectedTotal(i,week))
+    if(mine==null || theirs==null) return null
     return winChance(mine-theirs,error,(7-daysPlayed(pair,week))/7)
   }
   const daysPlayed=(pair,week)=>Math.max(...pair.flatMap(id=>lineup(id,week)).map(p=>p.days??0))
-  const league=leaguePage({teams,games,total,odds,format,badge,record,falling:(id,week)=>now.slot('cities',id,week),fallingKey:week=>now.slot('key',week)})
+  const league=leaguePage({teams,games,total,expected:expectedTotal,odds,format,badge,record,falling:(id,week)=>now.slot('cities',id,week),fallingKey:week=>now.slot('key',week)})
   // Scoring opens from the gear in the site header, which sits outside main.
   const gear=main.ownerDocument?.querySelector('#settings')
   if(gear){
@@ -364,7 +369,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
       return `<div class="club">${badge(id)}<div><b>${esc(teams[id])}</b><small>${record(id)} · #${table.findIndex(row=>row.id===id)+1} overall</small></div></div>`
     }
     function value(id) {
-      return `<div class="points">${score(id)}<small>${future?'Projected':proj(id)+' proj'}</small></div>`
+      return `<div class="points">${score(id)}<small>${future?'Projected':live?format(expectedTotal(id,week))+' expected':proj(id)+' proj'}</small></div>`
     }
     function slot(pos) {
       const [left,right]=sides.map(s=>s[pos])
@@ -403,7 +408,7 @@ export function showDemo(main,{art,icon,colors,storage,reports=stationReports(hi
       <div class="label">Bench <small>Flex value · excluded from totals</small></div>${slot(keys().length)}`}
     </section>`
     const list=`<section class="schedule"><h3>Week ${week} matchups</h3>
-      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${esc(teams[i])}${now.slot('team',i,week)}<b>${score(i)}</b></span>`).join('')}</button>`).join('')}
+      ${schedule.map(game=>`<button class="game" aria-pressed="${pair===game}" data-focus="${game[0]}">${game.map(i=>`<span>${badge(i)}${esc(teams[i])}${now.slot('team',i,week)}<b>${score(i)}${live?`<small>${format(expectedTotal(i,week))} expected</small>`:''}</b></span>`).join('')}</button>`).join('')}
       <p>${future?'Projected points':'Points scored'} · 8 teams${now.slot('key',week)}</p></section>`
     main.innerHTML=`${header}
       <div class="grid league-grid">${board}${list}</div>

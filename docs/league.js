@@ -3,7 +3,7 @@ import {current,dates} from './scoring/replay.js'
 
 // The League page: every game of the browsed week, the standings, then recent
 // activity when the caller supplies it.
-export function leaguePage({teams,games,total,odds,format,badge,record,falling=()=>'',fallingKey=()=>''}){
+export function leaguePage({teams,games,total,expected=()=>null,odds,format,badge,record,falling=()=>'',fallingKey=()=>''}){
   // How many settled weeks in a row a team has won, lost or tied.
   function streak(id,settled){
     let run='', count=0
@@ -20,19 +20,21 @@ export function leaguePage({teams,games,total,odds,format,badge,record,falling=(
   }
 
   function card(pair,week,settled,place){
-    const future=week>current, final=week<=settled
+    const future=week>current, final=week<=settled, live=!future && !final
     const chance=odds(pair,week)
     const sides=pair.map((id,i)=>{
       const win=chance==null?null:i?100-chance:chance
       const result=win==null?'':final?(win===50?'Tied':win?'Won':'Lost'):`${win}% win`
-      return {id,win,result,score:format(total(id,week,future?'projected':'score')),projected:format(total(id,week,'projected'))}
+      return {id,win,result,score:format(total(id,week,future?'projected':'score')),projected:format(live?expected(id,week):total(id,week,'projected'))}
     })
+    // A live week pairs its odds with the expected final total they come from.
+    const kind=live?'expected':'projected'
     const label=sides.map(({id,result,score,projected})=>
-      `${esc(teams[id])} ${score} ${future?'projected':'points, '+projected+' projected'}${result?', '+result:''}`).join(', versus ')
+      `${esc(teams[id])} ${score} ${future?'projected':'points, '+projected+' '+kind}${result?', '+result:''}`).join(', versus ')
     return `<button class="versus" data-focus="${pair[0]}" aria-label="${label}. View matchup" aria-describedby="now-${pair[0]} now-${pair[1]}">
       ${sides.map(({id,win,result,score,projected})=>`<span class="side ${win==null?'':win>=50?'ahead':'behind'}" style="--win:${win??0}%">
         ${badge(id)}<span class="odds-line">${result}</span>
-        <span class="score"><b>${score}</b><small>${future?'proj':projected+'<i> proj</i>'}</small></span>
+        <span class="score"><b>${score}</b><small>${future?'proj':projected+`<i> ${live?'expected':'proj'}</i>`}</small></span>
         <span class="bar"><span></span></span>
         <strong>${esc(teams[id])}</strong><small class="form">${record(id)} ${streak(id,settled)} (#${place(id)})</small><span class="side-now" id="now-${id}">${falling(id,week)}</span>
       </span>`).join('<em>VS</em>')}</button>`
