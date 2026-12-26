@@ -109,6 +109,12 @@ export function liveNow({reports,weeks,replaying,teams,labels,lineup,eligible}){
   const starters=(id,week)=>lineup(id,week).slice(0,-1)
     .map((p,i)=>({city:p.city.name,slot:labels()[i],report:entry(p,week)})).filter(s=>s.report)
 
+  // The matchup panel is redrawn often, so remember whether the manager opened it.
+  let opened=false
+  const keep=root=>{
+    const panel=root?.querySelector?.('details.now-panel')
+    if(panel) opened=panel.open
+  }
   const views={
     city(id,pos,week){
       const report=entry(lineup(id,week)[pos],week)
@@ -143,12 +149,17 @@ export function liveNow({reports,weeks,replaying,teams,labels,lineup,eligible}){
       const sides=[a,b].map(id=>({id,list:starters(id,week)}))
       const silent=players.map(p=>p.city.name).filter(name=>!reports.at(name))
       const missing=silent.length?` No current report: ${silent.join(', ')}.`:''
-      if(!sides.some(side=>side.list.length)) return note(`No rain or snow falling at rain, snow or flex starters’ stations.${missing}`)
+      const falls=sides.flatMap(side=>side.list)
+      // One collapsed line: what is falling, with the detail a tap away.
+      const panel=(summary,body)=>`<details class="now-panel" ${opened?'open':''}><summary><b>Falling now</b><small>Unofficial</small><span class="now-sum">${summary}</span></summary>${body}</details>`
+      if(!falls.length) return panel(`No rain or snow${silent.length?` · ${silent.length} not reporting`:''}`,
+        `<p>No rain or snow falling at rain, snow or flex starters’ stations.${missing}</p>`)
       const melted=sides.some(({list})=>list.some(s=>s.report.sky.snow && s.slot.startsWith('Rain')))
-      return `<section class="now-panel" aria-label="Falling now"><h3>Falling now <small>Unofficial</small></h3>
-        <div>${sides.map(({id,list})=>`<div><h4>${esc(teams[id])}</h4>${list.length?`<ul role="list">${list.map(({city,slot,report})=>
+      const summary=falls.length===1?`${falls[0].city} · ${falls[0].report.sky.label}`:
+        `${falls.length} starters · ${falls.map(s=>s.city).join(', ')}`
+      return panel(summary,`<div>${sides.map(({id,list})=>`<div><h4>${esc(teams[id])}</h4>${list.length?`<ul role="list">${list.map(({city,slot,report})=>
           `<li><b>${city}</b>${chip(report.sky,report.sky.label)}<small>${slot} · ${clock(report.at)}</small></li>`).join('')}</ul>`:'<p>Nothing falling</p>'}</div>`).join('')}</div>
-        <p>Airport station reports, not yet scored. Official totals usually arrive overnight and decide the points.${melted?' Snow counts as melted water in rain slots.':''}${missing}</p></section>`
+        <p>Airport station reports, not yet scored. Official totals usually arrive overnight and decide the points.${melted?' Snow counts as melted water in rain slots.':''}${missing}</p>`)
     }
   }
   const fill=name=>{
@@ -157,8 +168,18 @@ export function liveNow({reports,weeks,replaying,teams,labels,lineup,eligible}){
   }
   return {
     slot:(...parts)=>`<span data-now="${parts.join(':')}">${fill(parts.join(':'))}</span>`,
+    keep,
     update(root){
-      for(const el of root?.querySelectorAll?.('[data-now]')??[]) el.innerHTML=fill(el.dataset.now)
+      keep(root)
+      for(const el of root?.querySelectorAll?.('[data-now]')??[]){
+        const html=fill(el.dataset.now), next=el.cloneNode(false)
+        next.innerHTML=html
+        // Leave unchanged views alone, so the manager keeps their place.
+        if(next.innerHTML===el.innerHTML) continue
+        const focused=el.contains(el.ownerDocument.activeElement)
+        el.innerHTML=html
+        if(focused) el.querySelector('summary')?.focus({preventScroll:true})
+      }
     }
   }
 }

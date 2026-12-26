@@ -94,17 +94,25 @@ test('team changes compare like with like and never count a missing report as a 
 
 test('the matchup lead is compared only when every starter has both numbers',()=>{
   const row=(name,projected,score)=>starterChange(player({city:{name},projected,score}),{phase:'final'})
-  const panel=(sides,phase='final')=>projectionPanel({names:['Me','You'],sides,phase,start:'Jan 3',format:n=>(n/100).toFixed(2)})
+  const panel=sides=>projectionPanel({names:['Me','You'],sides,phase:'final',format:n=>(n/100).toFixed(2)})
   assert.match(panel([[row('Erie',300,500)],[row('Reno',400,400)]]),/Original lead: <b>You by 1\.00<\/b> →<\/span> <span>Final: <b>Me by 1\.00<\/b>/)
   assert.match(panel([[row('Erie',300,400)],[row('Reno',300,400)]]),/<b>Tied<\/b> →<\/span> <span>Final: <b>Tied</)
   const partial=panel([[row('Erie',300,500)],[row('Reno',400,null)]])
   assert.match(partial,/Matchup lead not compared: 1 starter is missing a score or projection/)
   assert.doesNotMatch(partial,/Original lead/)
-  const upcoming=starterChange(player(),{phase:'upcoming'})
-  assert.match(panel([[upcoming],[{...upcoming,original:100}]],'upcoming'),/Original lead: <b>Me by 2\.00</)
 })
 
-test('matchups show final changes and hold upcoming projections still',()=>{
+test('the collapsed row says whether anything changed',()=>{
+  const row=(now,original=1000)=>({city:'A',slot:'Flex',kind:'final',reason:'r',original,now,delta:now==null?null:now-original})
+  const summary=(a,b)=>projectionPanel({names:['Me','You'],sides:[a,b],phase:'final',format:n=>(n/100).toFixed(2)}).match(/<summary>.*?<\/summary>/s)[0]
+  assert.match(summary([row(1000)],[row(1050)]),/No change</)
+  assert.match(summary([row(1500)],[row(1000)]),/▲ \+5\.00.*You: /s)
+  assert.match(summary([row(1500),row(500)],[row(1000)]),/Starters moved/)
+  assert.match(summary([row(null)],[row(null)]),/Nothing to compare/)
+  assert.doesNotMatch(summary([row(1500)],[row(1000)]),/Original/)
+})
+
+test('matchups show final changes and hide upcoming weeks',()=>{
   const rows=projectionChanges(0,4), team=teamChange(rows)
   assert.equal(rows.length,7)
   if(!team.left.length) assert.deepEqual([team.original,team.now],[total(0,4,'projected'),total(0,4)])
@@ -113,10 +121,7 @@ test('matchups show final changes and hold upcoming projections still',()=>{
   assert.match(main.innerHTML,/<details class="changes"/)
   assert.match(main.innerHTML,/→ <span class="nowrap">Final/)
   main.onclick({target:{closest:()=>({dataset:{week:'1'}})}})
-  const panel=main.innerHTML.match(/<details class="changes".*?<\/details>/s)[0]
-  assert.match(panel,/No changes yet/)
-  assert.match(panel,/reports begin on Jan 31/)
-  assert.doesNotMatch(panel,/[▲▼]/)
+  assert.doesNotMatch(main.innerHTML,/class="changes"|Projection changes/)
   leave()
 })
 
