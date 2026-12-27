@@ -142,8 +142,10 @@ final class GlobeRenderer {
 
     func draw(to layer: CAMetalLayer, look: Look, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
-        guard let output = layer.nextDrawable(), let cmd = commands.makeCommandBuffer()
-        else { slots.signal(); return }
+        sample?.drawableRequest = CACurrentMediaTime()
+        guard let output = layer.nextDrawable() else { slots.signal(); return }
+        sample?.drawableReady = CACurrentMediaTime()
+        guard let cmd = commands.makeCommandBuffer() else { slots.signal(); return }
         let w = output.texture.width, h = output.texture.height
         resize(w,h)
         guard let hdr else { slots.signal(); return }
@@ -222,6 +224,7 @@ final class GlobeRenderer {
             if let sample { DispatchQueue.main.async { sample.gpuMS = milliseconds } }
             feedback?(milliseconds)
         }
+        sample?.encoded = CACurrentMediaTime()
         cmd.commit()
         sample?.submitted = CACurrentMediaTime()
     }

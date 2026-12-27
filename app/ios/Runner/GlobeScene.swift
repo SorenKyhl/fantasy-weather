@@ -227,11 +227,14 @@ final class GlobeScene {
         DispatchQueue.main.asyncAfter(deadline: .now()+0.55) {
             let payload = run.result(system: UIDevice.current.systemVersion,
                                      effects: effects, device: environment, powerSaving: powerSaving)
+            // Read presentation and GPU values on main after the same drain.
+            let rows = run.csv
             let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             DispatchQueue.global(qos: .utility).async {
                 do {
                     let file = cache.appendingPathComponent("globe-benchmark.json")
                     let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted,.sortedKeys])
+                    try rows.write(to: cache.appendingPathComponent("globe-frames.csv"), atomically: true, encoding: .utf8)
                     try data.write(to: file, options: .atomic)
                     print("Earth measurement saved")
                 } catch {
@@ -261,7 +264,10 @@ final class GlobeScene {
                 print("Earth ready")
             }
         case "measure":
-            beginProbe(manual: false, reply: reply)
+            beginProbe(manual: (call.arguments as? String) == "touch", reply: reply)
+        case "cancelMeasure":
+            cancelProbe()
+            reply(nil)
         case "effects":
             if let keys = call.arguments as? [String] {
                 look.flags = Look.allowed.intersection(keys)

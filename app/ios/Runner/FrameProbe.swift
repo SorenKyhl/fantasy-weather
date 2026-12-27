@@ -12,6 +12,7 @@ final class FrameSample {
     let input: Double?
     var displayCallback: Double?
     var deadline: Double?
+    var drawableRequest, drawableReady, encoded: Double?
     var submitted: Double?
     var gpuMS: Double?
     var presented: Double?
@@ -39,6 +40,25 @@ struct FrameSummary {
         ]
     }
 
+    // Signed offsets from the start of the sample window. Empty cells denote
+    // missing observations. The CSV contains no touch coordinates or IDs.
+    static func csv(_ frames: [FrameSample], start: Double) -> String {
+        func offset(_ time: Double?) -> String {
+            guard let time, time.isFinite else { return "" }
+            return String(Int(((time-start)*1_000_000).rounded()))
+        }
+        var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us"]
+        lines.reserveCapacity(frames.count+1)
+        for f in frames {
+            let gpu = f.gpuMS.map { String(Int(($0*1000).rounded())) } ?? ""
+            lines.append([f.phase, String(f.target), offset(f.displayCallback), offset(f.input),
+                          offset(f.tick), offset(f.drawableRequest), offset(f.drawableReady),
+                          offset(f.encoded), offset(f.submitted), offset(f.deadline),
+                          offset(f.presented.flatMap { $0 > 0 ? $0 : nil }), gpu].joined(separator: ","))
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     /// Intervals between consistently sampled points. A frame that fails to
     /// obtain a drawable still counts as a missed submission.
     static func report(_ frames: [FrameSample]) -> [String: Any] {
@@ -64,6 +84,12 @@ struct FrameSummary {
             guard let input = f.input, let end = f.submitted else { return nil }
             return (end-input)*1000
         }
+        func elapsed(_ start: KeyPath<FrameSample,Double?>, _ end: KeyPath<FrameSample,Double?>) -> [String: Any] {
+            stats(sent.compactMap { frame -> Double? in
+                guard let a = frame[keyPath: start], let b = frame[keyPath: end], b >= a else { return nil }
+                return (b-a)*1000
+            })
+        }
         let times = sent.compactMap(\.presented).filter { $0 > 0 }.sorted()
         let screen = zip(times,times.dropFirst()).map { ($1-$0)*1000 }
         let total = intervals.reduce(0,+)
@@ -77,6 +103,10 @@ struct FrameSummary {
             "submittedAfterTarget": slack.filter { $0<0 }.count,
             "positiveCommitHeadroomMS": stats(slack),
             "drawIntervalMS": stats(intervals), "cpuToCommitMS": stats(cpu), "gpuMS": stats(gpu),
+            "drawableWaitMS": elapsed(\.drawableRequest, \.drawableReady),
+            "encodingMS": elapsed(\.drawableReady, \.encoded),
+            "commitMS": elapsed(\.encoded, \.submitted),
+            "inputToDisplayMS": elapsed(\.input, \.presented),
             "inputToCommitMS": stats(touch), "presentationIntervalMS": stats(screen),
             "intervalsOver1_5Frames": late.count, "longIntervals": lateTimes, "gpuOverBudget": over,
         ]
@@ -173,6 +203,8 @@ final class FrameProbe {
             camera.fly(to: initial,at: now,duration: 2.6)
         }
     }
+
+    var csv: String { FrameSummary.csv(samples, start: start) }
 
     func result(system: String, effects: [String], device: String, powerSaving: Bool) -> [String: Any] {
         let sections = Dictionary(grouping: samples, by: \.phase)

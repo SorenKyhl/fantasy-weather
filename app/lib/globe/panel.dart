@@ -250,23 +250,31 @@ class _Effects extends StatelessWidget {
                 ),
             ],
           ),
-        if (section == Section.camera && !reduced)
-          CupertinoButton(
-            onPressed: () => measureFrames(context, globe),
-            padding: EdgeInsets.zero,
-            child: Row(
-              children: [
-                const Icon(CupertinoIcons.speedometer, size: 20, color: mint),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    'Measure frame times',
-                    style: label(15, color: mint),
+        if (section == Section.camera)
+          for (final manual in [if (!reduced) false, true])
+            CupertinoButton(
+              onPressed: () => measureFrames(context, globe, manual),
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 48),
+              child: Row(
+                children: [
+                  Icon(
+                    manual
+                        ? CupertinoIcons.hand_draw
+                        : CupertinoIcons.speedometer,
+                    size: 20,
+                    color: mint,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      manual ? 'Measure my gestures' : 'Measure frame times',
+                      style: label(15, color: mint),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
         for (final effect in section.effects)
           _Switch(effect, globe, reduced: reduced && effect.moves),
         const SizedBox(height: 12),
@@ -288,8 +296,12 @@ class _Effects extends StatelessWidget {
   }
 }
 
-Future<void> measureFrames(BuildContext context, GlobeController globe) async {
-  final report = await globe.measure();
+Future<void> measureFrames(
+  BuildContext context,
+  GlobeController globe,
+  bool manual,
+) async {
+  final report = await globe.measure(manual: manual);
   if (report == null || !context.mounted) return;
   final totals = report['totals'] as Map;
   final presented = (totals['presentFPS'] as num) > 0;
@@ -298,6 +310,8 @@ Future<void> measureFrames(BuildContext context, GlobeController globe) async {
   final frame =
       totals[presented ? 'presentationIntervalMS' : 'drawIntervalMS'] as Map;
   final gpu = totals['gpuMS'] as Map;
+  final input =
+      totals[presented ? 'inputToDisplayMS' : 'inputToCommitMS'] as Map;
   await showCupertinoDialog<void>(
     context: context,
     builder: (context) => CupertinoAlertDialog(
@@ -308,6 +322,9 @@ Future<void> measureFrames(BuildContext context, GlobeController globe) async {
           '${totals['submitted']} frames in ${report['durationSeconds']} seconds',
           'Interval p50 / p95  ${frame['p50']} / ${frame['p95']} ms',
           if (gpu['p95'] != null) 'GPU p95  ${gpu['p95']} ms',
+          if (manual && input['p95'] != null)
+            'Move to ${presented ? 'display' : 'commit'} p95  ${input['p95']} ms',
+          if (manual && input['p95'] == null) 'No movement samples',
           '${totals['intervalsOver1_5Frames']} long draw intervals',
         ].join('\n'),
       ),

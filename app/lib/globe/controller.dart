@@ -30,6 +30,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _windSample;
   bool clean = false;
   bool measuring = false;
+  bool manualMeasure = false;
   ControlPanel panel = ControlPanel.hidden;
 
   void show(ControlPanel next) {
@@ -39,16 +40,25 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
 
   void closePanel() => show(ControlPanel.hidden);
 
-  Future<Map<String, dynamic>?> measure() async {
+  Future<Map<String, dynamic>?> measure({bool manual = false}) async {
     if (measuring) return null;
+    manualMeasure = manual;
     measuring = true;
     closePanel();
     try {
-      return await _channel?.invokeMapMethod<String, dynamic>('measure');
+      return await _channel?.invokeMapMethod<String, dynamic>(
+        'measure',
+        manual ? 'touch' : 'route',
+      );
     } finally {
       measuring = false;
+      manualMeasure = false;
       if (!_disposed) notifyListeners();
     }
+  }
+
+  void cancelMeasurement() {
+    unawaited(_channel?.invokeMethod<void>('cancelMeasure'));
   }
 
   void hideControls() {

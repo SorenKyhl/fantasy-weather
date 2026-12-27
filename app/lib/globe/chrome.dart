@@ -48,15 +48,43 @@ class _GlobeChromeState extends State<GlobeChrome> {
       children: [
         if (!visible && !globe.measuring) _HeroControls(globe),
         if (globe.measuring)
-          IgnorePointer(
-            child: SafeArea(
-              child: Align(
-                alignment: const Alignment(0, 0.9),
-                child: Text(
-                  'Measuring frames · Tap to cancel',
-                  style: label(14),
-                ),
-              ),
+          SafeArea(
+            child: Align(
+              alignment: const Alignment(0, 0.9),
+              child: globe.manualMeasure
+                  ? DecoratedBox(
+                      decoration: const ShapeDecoration(
+                        color: navy,
+                        shape: StadiumBorder(),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 16),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Pan and pinch for 16 s',
+                                style: label(14),
+                              ),
+                            ),
+                            RoundButton(
+                              'Cancel measurement',
+                              CupertinoIcons.xmark,
+                              globe.cancelMeasurement,
+                              filled: false,
+                              size: 16,
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : IgnorePointer(
+                      child: Text(
+                        'Measuring frames · Tap to cancel',
+                        style: label(14),
+                      ),
+                    ),
             ),
           ),
         Align(

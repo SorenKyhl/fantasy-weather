@@ -38,6 +38,7 @@ fi
 wait_for "Earth measurement saved"
 container=$(xcrun simctl get_app_container "$sim" "$app" data)
 cp "$container/Library/Caches/globe-benchmark.json" "$run/metrics.json"
+cp "$container/Library/Caches/globe-frames.csv" "$run/frames.csv"
 echo "Results saved in $run/metrics.json"
 plutil -extract totals json -o - "$run/metrics.json"
 printf '\n'

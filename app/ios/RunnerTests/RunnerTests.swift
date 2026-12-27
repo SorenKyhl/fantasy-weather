@@ -160,6 +160,26 @@ struct RunnerTests {
         #expect((stats["presentationIntervalMS"] as? [String: Any])?["count"] as? Int == 0)
     }
 
+    @Test func frameMilestonesReportOnlyKnownMeasurements() {
+        let frame = FrameSample(tick: 10.001, phase: "touch", target: 60, input: 10.0)
+        frame.drawableRequest = 10.0011
+        frame.drawableReady = 10.0014
+        frame.encoded = 10.0018
+        frame.submitted = 10.002
+        frame.presented = 10.016
+        frame.gpuMS = 3.4
+        let stats = FrameSummary.report([frame])
+        for (key, value) in [("drawableWaitMS",0.3), ("encodingMS",0.4), ("commitMS",0.2),
+                             ("inputToCommitMS",2.0), ("inputToDisplayMS",16.0)] {
+            #expect((stats[key] as? [String: Any])?["p50"] as? Double == value)
+        }
+        let row = FrameSummary.csv([frame], start: 10).split(separator: "\n").last
+        #expect(row == "touch,60,,0,1000,1100,1400,1800,2000,,16000,3400")
+        frame.presented = nil
+        let missing = FrameSummary.report([frame])
+        #expect((missing["inputToDisplayMS"] as? [String: Any])?["count"] as? Int == 0)
+    }
+
     @Test func frameRateHysteresis() {
         var policy = FramePacing()
         policy.observe(milliseconds: 8)
