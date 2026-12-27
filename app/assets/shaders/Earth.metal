@@ -114,6 +114,11 @@ Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2
     float end = (edge>0.f) ? b-sqrt(edge) : b+chord;
     float lengthKm = (end-start)*R;
     Air air = { float3(0), float3(1) };
+    // At 100 km the tangent to the solar shadow falls 0.178 R behind
+    // the terminator plane. Leave a margin for LUT interpolation. If both
+    // ends of this chord are deeper, every sample has zero direct sun.
+    bool dark = dot(origin,sun)+max(start*cosine,end*cosine) < -0.19f;
+    float2 shadowMass = 0.f;
     // More intervals through the double thickness above the limb. Bias
     // ground rays towards low altitudes so that aerosols survive at nadir.
     int steps = edge>0.f ? 6 : 14;
@@ -126,6 +131,10 @@ Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2
         float height = max(0.f,(r-1.f)*R);
         float mu = dot(pos,sun)/r;
         float2 rho = density(height)*components;
+        if (dark) {
+            shadowMass += ds*rho;
+            continue;
+        }
         float3 incoming = solarBeam(lut,mu,height);
         float3 extinction = betaR*rho.x + extinctionM*rho.y;
         float3 integral = exp(-ds*extinction);
@@ -133,6 +142,9 @@ Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2
         air.light += air.transmission * incoming * source * (1.f-integral) / max(extinction,0.0000001f);
         air.transmission *= integral;
     }
+    // Accumulated optical thickness gives the same attenuation as the
+    // product of per-step transmissions when there is no in-scattering.
+    if (dark) air.transmission = exp(-shadowMass.x*betaR-shadowMass.y*extinctionM);
     air.light *= float3(2.30f,3.10f,3.85f);
     return air;
 }
@@ -173,16 +185,17 @@ float2 cloudUV(float3 n, float drift) {
 // GOES contains no-data pixels. Fade well before it, into the global mosaic.
 float cloudField(texture2d<float> world, texture2d<float> regional, sampler earth,
                  float2 uv, float2 dx, float2 dy, float enabled) {
-    float base = world.sample(earth,uv,gradient2d(dx,dy)).r;
-    if (enabled<0.5f) return base;
+    if (enabled<0.5f) return world.sample(earth,uv,gradient2d(dx,dy)).r;
     float2 point = (uv*float2(360.f,180.f)-float2(45.f,40.f))/float2(78.f,39.f);
     float horizontal = smoothstep(0.01f,0.13f,point.x)*(1.f-smoothstep(0.76f,0.88f,point.x));
     float vertical = smoothstep(0.024f,0.104f,point.y)*(1.f-smoothstep(0.76f,0.92f,point.y));
     float weight = horizontal*vertical;
-    if (weight <= 0.f) return base;
+    // Trace the global and regional decks together only in the blend zone.
+    if (weight <= 0.f) return world.sample(earth,uv,gradient2d(dx,dy)).r;
     float2 scale = float2(360.f/78.f,180.f/39.f);
     float detail = regional.sample(earth,point,gradient2d(dx*scale,dy*scale)).r;
-    return mix(base,detail,weight);
+    if (weight >= 1.f) return detail;
+    return mix(world.sample(earth,uv,gradient2d(dx,dy)).r,detail,weight);
 }
 
 // Enable tile-local depth only for geometry drawn with the planet. Both
@@ -334,41 +347,10 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float2 ct = cloudUV(top,drift);
         float2 cx = seamless(dfdx(ct)), cy = seamless(dfdy(ct));
         float field = cloudField(cover,regional,earth,ct,cx,cy,f.sun.w);
-        // Two overlapping scales travel on the upper shell. The first
-        // column of each transform is integral for a seamless date line.
-        float2x2 streaks = float2x2(float2(13,10),float2(-3,17));
-        float fine = variation.sample(repeatNoise,streaks*ct,
-            gradient2d(streaks*cx,streaks*cy)).r-0.5f;
-        float2x2 cells = float2x2(float2(77,-44),float2(22,38));
-        auto cellGrad = gradient2d(cells*cx,cells*cy);
-        float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
-        float granularity = 0.61f*fine + 0.97f*ridge;
         float lowH = 0.00072f*f.geometry.z;
         float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
         float lowDeck = cloudField(cover,regional,earth,cloudUV(lowN,drift*0.70f),cx,cy,f.sun.w);
         float column = mix(lowDeck,field,0.27f+0.61f*field);
-        float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
-        float alpha = smoothstep(0.030f,1.015f,broken)*0.97f;
-        float topDay = dot(top,sun);
-        float3 tangent = sun-top*topDay;
-        float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);
-        // Approximate local self-shadowing over 3 km in the sun direction,
-        // in addition to the IR slope over the broader cloud front.
-        float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
-        float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
-        float loft = clamp((field-crest)*1.10f+(ridge-lee)*0.37f,-0.43f,0.46f)*f.geometry.w;
-        float extinction = clamp(0.63f + 0.14f*field + 0.51f*loft +
-                                 0.33f*granularity + 0.23f*ridge,0.22f,1.25f);
-        // The last direct sunlight at 4–13 km reaches only 2–4 degrees
-        // beyond the surface terminator. The curved LUT handles occlusion.
-        float softSky = smoothstep(-0.101f,0.080f,topDay);
-        float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
-        float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.064f,0.096f,0.156f)*softSky;
-        cloudLight += beam * max(0.f,0.086f+0.85f*saturate(topDay)+0.32f*loft);
-        float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
-        cloudLight += float3(0.17f,0.090f,0.030f)*crestSun*
-                      (0.11f*field*f.geometry.w + max(loft,0.f));
-        cloudLight *= extinction;
         if (mu>0.f && f.clouds.y>0.5f) {
             float path = sqrt(mu*mu+height*(2.f+height))-mu;
             float3 projected = normalize(n+sun*path);
@@ -376,12 +358,48 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
             float shadow = cloudField(cover,regional,earth,st,dx*1.65f,dy*1.65f,f.sun.w);
             color *= (1.f - shadow*0.86f*smoothstep(0.f,0.15f,mu));
         }
-        color = mix(color, cloudLight, alpha);
-        emission *= 1.f-alpha;
-        cloudOpacity = alpha;
-        // Effective optical surface between terrain and the high IR deck.
-        // Broken cloud lets more of the base show through than dense cloud.
-        if (withGeometry) cloudDepth = alpha * mix(lowH,height,field);
+        // At most |granularity| = (0.61 + 0.97)/2. Below 0.012 even
+        // its largest possible contribution cannot reach the 0.030 opacity
+        // threshold. Keep projected shadows and radar in the clear gaps.
+        if (column > 0.012f) {
+            // Two overlapping scales travel on the upper shell. The first
+            // column of each transform is integral for a seamless date line.
+            float2x2 streaks = float2x2(float2(13,10),float2(-3,17));
+            float fine = variation.sample(repeatNoise,streaks*ct,
+                gradient2d(streaks*cx,streaks*cy)).r-0.5f;
+            float2x2 cells = float2x2(float2(77,-44),float2(22,38));
+            auto cellGrad = gradient2d(cells*cx,cells*cy);
+            float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
+            float granularity = 0.61f*fine + 0.97f*ridge;
+            float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
+            float alpha = smoothstep(0.030f,1.015f,broken)*0.97f;
+            float topDay = dot(top,sun);
+            float3 tangent = sun-top*topDay;
+            float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);
+            // Approximate local self-shadowing over 3 km in the sun direction,
+            // in addition to the IR slope over the broader cloud front.
+            float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
+            float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
+            float loft = clamp((field-crest)*1.10f+(ridge-lee)*0.37f,-0.43f,0.46f)*f.geometry.w;
+            float extinction = clamp(0.63f + 0.14f*field + 0.51f*loft +
+                                     0.33f*granularity + 0.23f*ridge,0.22f,1.25f);
+            // The last direct sunlight at 4–13 km reaches only 2–4 degrees
+            // beyond the surface terminator. The curved LUT handles occlusion.
+            float softSky = smoothstep(-0.101f,0.080f,topDay);
+            float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
+            float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.064f,0.096f,0.156f)*softSky;
+            cloudLight += beam * max(0.f,0.086f+0.85f*saturate(topDay)+0.32f*loft);
+            float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
+            cloudLight += float3(0.17f,0.090f,0.030f)*crestSun*
+                          (0.11f*field*f.geometry.w + max(loft,0.f));
+            cloudLight *= extinction;
+            color = mix(color, cloudLight, alpha);
+            emission *= 1.f-alpha;
+            cloudOpacity = alpha;
+            // Effective optical surface between terrain and the high IR deck.
+            // Broken cloud lets more of the base show through than dense cloud.
+            if (withGeometry) cloudDepth = alpha * mix(lowH,height,field);
+        }
         litPoint = top;
     }
     // Reproject from geographic CRS:84 to the emitting column. Filtering
