@@ -172,6 +172,20 @@ That gives about 173 MiB at startup after the maps load and 206 MiB with all six
 
 ## Image stability under small rotations
 
+The [lighting revision](captures/simulator-stability-look.json) repeats the three views below and adds Pacific cloud ridges and the sharpened Southwest. Two stationary captures plus nine positions sharing the second capture give **50 renders**. All five stationary pairs matched pixel for pixel below the 160 rows occupied by the simulator cutout. Of 67,875,150 local luma comparisons, one exceeded 16 codes, a single peak in the Americas view. At that pixel the sequence was 54.7, 77.7, 99.3, 80.9, 56.7, 38.3, 25.9, 20.7, 20.0.
+
+| View | Center step | Samples | Excursion p99.9 / max |
+| --- | ---: | ---: | ---: |
+| Americas at dusk, 1× | 0.18 px | 7,149,968 | 1.72 / 18.35 |
+| Italy at night, 5.7× | 0.23 px | 14,883,400 | 1.57 / 11.65 |
+| Pacific glint, 2.3× | 0.22 px | 16,538,284 | 2.00 / 10.92 |
+| North Pacific clouds, 6.33× | 0.13 px | 14,618,954 | 1.93 / 9.07 |
+| Southwest terrain, 6.28× | 0.14 px | 14,684,544 | 1.00 / 15.92 |
+
+The first pass used a fixed 1.8-second delay. That could catch two views at different phases of the tile fade and produced 167 excursions above 16 near the Pacific islands. The [capture tool](../tool/capture-simulator.sh) now waits for the simulator GPU to complete a draw with all requested pages at full weight. The timing change applies only to fixed simulator captures. It does not hold back frames during direct interaction. The counts above measure settled frames and steady camera steps.
+
+### Original three views
+
 For each view I captured the same position twice, then moved east in eight small steps. All 30 renders use fixed UTC, cloud drift time and weather, with the full HDR and bloom passes. The two stationary frames in each set were **pixel-identical** below the first 160 rows. Those rows contain the simulator's Dynamic Island mask, which varied between launches.
 
 | View | Motion at center per step | Samples | Local brightness change p99.9 / max |

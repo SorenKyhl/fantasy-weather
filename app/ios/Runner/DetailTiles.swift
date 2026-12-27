@@ -24,6 +24,9 @@ final class DetailTiles {
     private var lastZoom: CFTimeInterval = 0
     private var coolDown: CFTimeInterval = 0
     private let fallback: MTLTexture
+    #if targetEnvironment(simulator)
+    private(set) var captureSettled = false
+    #endif
 
     init(store: TextureStore, fallback: MTLTexture, display: DisplayLoop) {
         self.display = display
@@ -125,6 +128,12 @@ final class DetailTiles {
         for key in requested.prefix(Self.capacity) {
             if let tile = resident[key] { weights[key] = ramp(0,0.34,Float(now-tile.readyTime)) }
         }
+        #if targetEnvironment(simulator)
+        // Check the actual bindings for this frame. No outstanding page can
+        // replace a placeholder or change its blend on the next draw.
+        captureSettled = !pending && now >= coolDown &&
+            requested.prefix(Self.capacity).allSatisfy { weights[$0] == 1 }
+        #endif
         for i in 0..<Self.capacity {
             if i < requested.count, let tile = resident[requested[i]], let weight = weights[tile.key] {
                 pages[i] = V4(Float(tile.key%12),Float(tile.key/12),weight,0)

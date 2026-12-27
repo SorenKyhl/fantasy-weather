@@ -46,6 +46,9 @@ final class GlobeRenderer {
     private let slots = DispatchSemaphore(value: 2)
     private let gpuWindow = GPUWindow()
     var gpuLoad: ((Double,Int) -> Void)?
+    #if targetEnvironment(simulator)
+    private var announcedCapture = false
+    #endif
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
     init(device: MTLDevice, assets: Assets, display: DisplayLoop) throws {
@@ -283,7 +286,14 @@ final class GlobeRenderer {
             frame.post.x = 0
             pass(output.texture, finish, [hdr, hdr])
         }
-        #if !targetEnvironment(simulator)
+        #if targetEnvironment(simulator)
+        if look.mode == "capture", !announcedCapture, tiles.captureSettled {
+            announcedCapture = true
+            cmd.addCompletedHandler { buffer in
+                if buffer.status == .completed { print("Earth capture settled") }
+            }
+        }
+        #else
         if let sample {
             output.addPresentedHandler { drawable in
                 let time = drawable.presentedTime
