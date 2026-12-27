@@ -13,7 +13,7 @@ enum Effect {
   cities('City markers'),
   night('City lights'),
   terrain('Terrain relief'),
-  detail('High-resolution land'),
+  detail('Surface detail'),
   water('Ocean glint'),
   fresnel('Water Fresnel', parent: water),
   atmosphere('Atmosphere'),

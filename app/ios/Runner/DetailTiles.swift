@@ -73,9 +73,14 @@ final class DetailTiles {
         decode.async { [weak self, store, display] in
             let tile: MTLTexture? = autoreleasepool {
                 guard let data = try? store.assets.load("tiles/\(key).jpg"),
-                      let image = try? Pixels(data: data, format: .rgba8Unorm_srgb, expected: (1040,1040))
+                      let gray = try? store.assets.load("tiles/n\(key).jpg"),
+                      var image = try? Pixels(data: data, format: .rgba8Unorm_srgb, expected: (1040,1040)),
+                      let night = try? Pixels(data: gray, format: .r8Unorm, expected: (1040,1040))
                 else { return nil }
-                return try? store.upload(image, label: "Land \(key)")
+                // Keep reflectance in sRGB and use the otherwise empty linear
+                // alpha channel for VIIRS energy. No second sample or GPU page.
+                Self.packNight(night, into: &image)
+                return try? store.upload(image, label: "Surface \(key)")
             }
             display.post {
                 guard let self else { return }
@@ -96,13 +101,34 @@ final class DetailTiles {
         }
     }
 
+    static func packNight(_ night: Pixels, into day: inout Pixels) {
+        precondition(night.bytes.count*4 == day.bytes.count)
+        day.bytes.withUnsafeMutableBufferPointer { dst in
+            night.bytes.withUnsafeBufferPointer { src in
+                for i in src.indices { dst[i*4+3] = src[i] }
+            }
+        }
+    }
+
+    // West, east, north, south. Use a missing neighbor's base map until
+    // its high-resolution page has faded in. Longitude wraps at the date line.
+    static func edgeWeights(_ key: Int, weights: [Int: Float]) -> V4 {
+        let left = key%12 == 0 ? key+11 : key-1
+        let right = key%12 == 11 ? key-11 : key+1
+        return V4(weights[left] ?? 0, weights[right] ?? 0, weights[key-12] ?? 0, weights[key+12] ?? 0)
+    }
+
     func encode(_ encoder: MTLRenderCommandEncoder) {
         let now = CACurrentMediaTime()
-        var pages = [V4](repeating: V4(-1,-1,0,0), count: Self.capacity)
+        var pages = [V4](repeating: V4(-1,-1,0,0), count: Self.capacity*2)
+        var weights = [Int: Float]()
+        for key in requested.prefix(Self.capacity) {
+            if let tile = resident[key] { weights[key] = ramp(0,0.34,Float(now-tile.readyTime)) }
+        }
         for i in 0..<Self.capacity {
-            if i < requested.count, let tile = resident[requested[i]] {
-                let weight = ramp(0,0.34,Float(now-tile.readyTime))
+            if i < requested.count, let tile = resident[requested[i]], let weight = weights[tile.key] {
                 pages[i] = V4(Float(tile.key%12),Float(tile.key/12),weight,0)
+                pages[Self.capacity+i] = Self.edgeWeights(tile.key, weights: weights)
                 encoder.setFragmentTexture(tile.map, index: 8+i)
             } else {
                 encoder.setFragmentTexture(fallback, index: 8+i)

@@ -6,8 +6,8 @@ struct Frame {
     float4 screen;       // drawable pixels, focal length, elapsed seconds
     float4 eye;
     float4 forward;
-    float4 right;
-    float4 up;
+    float4 right;        // w = horizontal tile coordinate of focus
+    float4 up;           // w = vertical tile coordinate of focus
     float4 sun;          // solar direction, regional cloud detail
     float4 surface;      // relief, water BRDF, lights, air
     float4 clouds;       // cover, shadows, drift, zoom
@@ -204,6 +204,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     auto grad = gradient2d(dx,dy);
     constexpr sampler repeatNoise(filter::linear,mip_filter::linear,address::repeat);
     float3 base = day.sample(earth,uv,grad).rgb;
+    float2 sharpLight = float2(0);
     if (f.clouds.w > 1.10f && tiles[0].z+tiles[1].z+tiles[2].z+tiles[3].z+
         tiles[4].z+tiles[5].z>0.f) {
         float2 grid = float2(12.f,6.f);
@@ -215,9 +216,17 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float2 scale = grid*(1024.f/1040.f);
         for (int i=0; i<6; ++i) {
             if (all(tiles[i].xy==index)) {
-                float3 sharp = pages[i].sample(earth,px,gradient2d(dx*scale,dy*scale)).rgb;
-                float weight = tiles[i].z*smoothstep(1.1f,2.25f,f.clouds.w);
-                base = mix(base,sharp,weight);
+                float4 sharp = pages[i].sample(earth,px,gradient2d(dx*scale,dy*scale));
+                float2 xy = fract(coord);
+                float4 border = float4(xy.x,1.f-xy.x,xy.y,1.f-xy.y);
+                float4 edges = mix(tiles[6+i],float4(1.f),smoothstep(0.f,0.055f,border));
+                float nearEdge = min(min(edges.x,edges.y),min(edges.z,edges.w));
+                float2 offset = abs(coord-float2(f.right.w,f.up.w));
+                offset.x = min(offset.x,12.f-offset.x);
+                float focus = 1.f-smoothstep(0.61f,1.05f,length(offset));
+                float weight = min(tiles[i].z,nearEdge)*focus*smoothstep(1.1f,2.25f,f.clouds.w);
+                base = mix(base,sharp.rgb,weight);
+                sharpLight = float2(sharp.a,weight);
             }
         }
     }
@@ -260,7 +269,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     // Street lights emerge on the night side over about eight degrees.
     float dusk = 1.f - smoothstep(-0.145f,-0.005f,mu);
     if (f.surface.z > 0.5f && dusk > 0.f) {
-        float energy = night.sample(earth,uv,grad).r;
+        float energy = mix(night.sample(earth,uv,grad).r,sharpLight.x,sharpLight.y);
         float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy);
         color += 1.54f * tungsten * energy * dusk;
         emission += energy*dusk*2.35f;

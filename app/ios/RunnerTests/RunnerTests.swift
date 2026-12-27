@@ -89,6 +89,18 @@ struct RunnerTests {
         #expect(DetailTiles.keys(near: V2(0.03,2.4)).contains(35))
         #expect(DetailTiles.keys(near: V2(11.97,2.4)).contains(24))
         #expect(DetailTiles.keys(near: V2(10.6,0.1)).allSatisfy { (0..<72).contains($0) })
+        let weights: [Int: Float] = [24: 1, 35: 0.5, 36: 0.75, 12: 0.25]
+        #expect(DetailTiles.edgeWeights(24,weights: weights) == V4(0.5,0,0.25,0.75))
+        #expect(DetailTiles.edgeWeights(35,weights: weights) == V4(0,1,0,0))
+    }
+
+    @Test func packingPreservesColor() {
+        var lights = Pixels(grayWidth: 2, height: 1)
+        lights.bytes = [0, 241]
+        var rgba = Pixels(grayWidth: 8, height: 1)
+        rgba.bytes = [192,28,255,255, 75,0,32,255]
+        DetailTiles.packNight(lights, into: &rgba)
+        #expect(rgba.bytes == [192,28,255,0, 75,0,32,241])
     }
 
     @Test func weatherSeam() {

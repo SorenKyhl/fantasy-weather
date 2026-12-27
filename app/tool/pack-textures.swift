@@ -96,6 +96,8 @@ func baseMaps() {
 func tiles() {
     let size = 1024, skirt = 8, edge = size + 2 * skirt
     let map = Raster("day.jpg", width: size * 12)
+    let lights = Raster("night.jpg", width: size * 12, mono: true)
+    var radiance = [UInt8](repeating: 0, count: edge * edge)
     var tile = [UInt8](repeating: 0, count: edge * edge * 4)
     var ids = [Int]()
     for j in 0..<6 {
@@ -106,6 +108,7 @@ func tiles() {
                 for x in 0..<edge {
                     let offset = 4*(row + (i*size+x-skirt + map.width)%map.width)
                     let k = 4*(y*edge+x)
+                    radiance[k/4] = lights.bytes[offset/4]
                     for channel in 0...2 { tile[k+channel] = map.bytes[offset+channel] }
                     if tile[k] > 8 || tile[k+1] > 12 { detail += 1 }
                 }
@@ -113,7 +116,10 @@ func tiles() {
             if detail < 900 { continue }
             let id = j*12+i
             ids.append(id)
-            autoreleasepool { jpeg(tile, "tiles/\(id).jpg", edge, edge, 0.78, false) }
+            autoreleasepool {
+                jpeg(tile, "tiles/\(id).jpg", edge, edge, 0.78, false)
+                jpeg(radiance, "tiles/n\(id).jpg", edge, edge, 0.77, true)
+            }
         }
     }
     print("Packed \(ids.count) local tiles")
