@@ -26,6 +26,20 @@ The fixed route orbits, pinches, pans at the horizon, flies to Europe and return
 
 An [initial connected drag](captures/first-connected-touch.json) had eight long intervals on the main thread. The [independent display loop](captures/independent-touch.json) removed them in the subsequent test. The [first wind trial](captures/first-wind-run.json) had a 64.238 ms gap during pinch and three late submissions. It preceded the split drawable, encoding and commit timers, so its exact cause is unknown. [Two](captures/repeat-wind-run.json) [repeats](captures/repeat-wind-2.json) and the instrumented wind run above each submitted 960 frames without a missed deadline. Keep testing the first zoom from a cold launch on device.
 
+## Image stability under small rotations
+
+For each view I captured the same position twice, then moved east in eight small steps. All 30 renders use fixed UTC, cloud drift time and weather, with the full HDR and bloom passes. The two stationary frames in each set were **pixel-identical** below the first 160 rows. Those rows contain the simulator's Dynamic Island mask, which varied between launches.
+
+| View | Motion at center per step | Samples | Local brightness change p99.9 / max |
+| --- | ---: | ---: | ---: |
+| Americas at dusk, 1× | 0.18 px | 7,121,751 | 1.21 / 12.07 |
+| Italy at night, 5.7× | 0.23 px | 14,483,553 | 2.28 / 19.89 |
+| Pacific glint, 2.3× | 0.22 px | 16,538,627 | 1.00 / 8.21 |
+
+At each pixel, track the luma of three consecutive positions on a 0–255 scale. A monotonic change scores zero. For a local peak or trough, measure the smaller difference from its neighbors. Use pixels brighter than 5 in the middle view. Six samples exceeded 16, all in the night view. Their traces each showed one trough as a dark gap between lights passed the pixel. This test isolates the renderer from video compression. It cannot detect every motion artifact, especially during changing weather, page loading or abrupt changes of speed.
+
+[Detailed results](captures/simulator-stability.json) list the latitude, longitude, zoom, step in degrees and UTC for each pass. Reproduce on the booted simulator with `tool/measure-stability.py "$SIM"` from `app/` in a Python environment with NumPy and Pillow. It analyzes the original PNGs from the capture helper.
+
 ## Repeat on a simulator
 
 Run from `app/`. Supply the ID of a specific booted iPhone 18 Pro simulator with this build installed. The scripts do not boot, erase or shut down devices. To reproduce the touch sequence, the optional driver needs an existing local fb-idb companion connected to that simulator and a Python environment containing its client. Without the optional third argument, exercise the globe by hand.
