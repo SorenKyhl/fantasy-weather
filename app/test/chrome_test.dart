@@ -4,9 +4,20 @@ import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/effect.dart';
 import 'package:fantasy_weather/globe/panel.dart';
 import 'package:fantasy_weather/weather/source.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    // Check line wrapping and safe-area fit with the bundled typefaces.
+    for (final family in ['Inter', 'Nunito']) {
+      final loader = FontLoader(family)
+        ..addFont(rootBundle.load('assets/fonts/$family.ttf'));
+      await loader.load();
+    }
+  });
+
   test('older regional maps never override newer global data', () {
     final globe = GlobeController();
     expect(globe.goesAvailable, isTrue);
@@ -103,6 +114,43 @@ void main() {
     await tester.pump();
     expect(find.text('Outside US view'), findsOneWidget);
   });
+
+  testWidgets(
+    'lightning reports density and distinguishes simulated flash times',
+    (tester) async {
+      final globe = await mount(tester, const Size(390, 844));
+      globe.toggle(Effect.clouds, false);
+      globe.toggle(Effect.radar, false);
+      for (final (source, expected) in [
+        (SourceState.current, 'Latest strike density'),
+        (SourceState.saved, 'Saved strike density'),
+        (SourceState.sample, 'Sample strike density'),
+      ]) {
+        globe.observations[WeatherLayer.lightning] = Observation(
+          WeatherLayer.lightning,
+          DateTime.utc(2026),
+          source,
+        );
+        globe.closePanel();
+        await tester.pumpAndSettle();
+        expect(find.text(expected), findsOneWidget);
+        expect(find.textContaining('Live'), findsNothing);
+      }
+      await tester.tap(find.byIcon(CupertinoIcons.layers));
+      await tester.pumpAndSettle();
+      final explanation = find.textContaining(
+        'NOAA’s 15-minute strike density',
+      );
+      expect(explanation, findsOneWidget);
+      expect(
+        tester.widget<Text>(explanation).data,
+        contains('Flash times are simulated.'),
+      );
+      await tester.tap(explanation);
+      await tester.pumpAndSettle();
+      expect(globe.effects.contains(Effect.lightning), isFalse);
+    },
+  );
 
   testWidgets(
     'all five sources fit above the home indicator on iPhone 18 Pro',

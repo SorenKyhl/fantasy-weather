@@ -33,7 +33,7 @@ For hardware use `"$FLUTTER" --suppress-analytics run --release -d "$DEVICE"` wi
 - **Day, Dusk and Night** move the camera around the real UTC sun. Tap the crossed eye for an unobstructed view, then tap to restore controls. The globe also responds to drags with the sheet open.
 - **Reduce Motion** suppresses idle rotation, inertia, animated flights, drifting clouds, flashing and moving wind. The roster remains available as a list.
 
-The live footer favors US radar near its footprint and switches to cloud or wind time as you turn away. Check the weather sheet for each layer's UTC timestamp. Global infrared can lag several hours. High-resolution GOES improves coverage around the contiguous US. Radar shows reflectivity. Flash positions come from 15-minute strike density and their timing is illustrative. Wind is a GFS forecast, off by default. Samples, saved data and recent observations are distinguished per layer. These visuals are for play and do not determine scores or warnings.
+The live footer favors US radar near its footprint and switches to cloud or wind time as you turn away. Check the weather sheet for each layer's UTC timestamp. Global infrared can lag several hours. High-resolution GOES improves coverage around the contiguous US. Radar shows reflectivity. Flash locations come from NOAA’s 15-minute strike density map. Flash times are simulated. Wind is a GFS forecast, off by default. Samples, saved data and recent observations are distinguished per layer. These visuals are for play and do not determine scores or warnings.
 
 ## Development notes
 

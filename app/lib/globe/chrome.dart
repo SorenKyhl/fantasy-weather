@@ -220,12 +220,18 @@ class _WeatherStatus extends StatelessWidget {
     final state = switch (observation?.source) {
       SourceState.current => switch (feed) {
         Effect.wind => 'Forecast',
-        Effect.clouds => 'Latest',
+        Effect.clouds || Effect.lightning => 'Latest',
         _ => 'Live',
       },
       SourceState.saved => 'Saved',
       SourceState.sample => 'Sample',
       null => '',
+    };
+    final description = switch (feed) {
+      null => 'Weather off',
+      Effect.radar => outside ? 'US radar' : '$state US radar',
+      Effect.lightning => '$state strike density',
+      _ => '$state ${feed.label.toLowerCase()}',
     };
     return Align(
       alignment: Alignment.centerLeft,
@@ -253,11 +259,7 @@ class _WeatherStatus extends StatelessWidget {
                 const SizedBox(width: 7),
                 Flexible(
                   child: Text(
-                    feed == null
-                        ? 'Weather off'
-                        : outside
-                        ? 'US radar'
-                        : '$state ${feed == Effect.radar ? 'US radar' : feed.label.toLowerCase()}',
+                    description,
                     style: label(15),
                     overflow: TextOverflow.ellipsis,
                   ),

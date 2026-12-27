@@ -162,11 +162,13 @@ class _ControlSheetState extends State<ControlSheet> {
                     ? _Cities(globe)
                     : LayoutBuilder(
                         builder: (context, box) {
-                          // Keep all five weather sources visible on a Pro phone.
-                          // Shorter screens retain a comfortable scrolling row.
+                          // Leave two lines for the lightning explanation.
+                          // Shorter screens and larger fonts can scroll.
+                          final inset = section == Section.weather ? 45 : 9;
                           final row =
-                              ((box.maxHeight - 9) / WeatherLayer.values.length)
-                                  .clamp(52.0, 62.0);
+                              ((box.maxHeight - inset) /
+                                      WeatherLayer.values.length)
+                                  .clamp(48.0, 62.0);
                           return _Effects(section, globe, row);
                         },
                       ),
@@ -294,7 +296,7 @@ class _Effects extends StatelessWidget {
         const SizedBox(height: 12),
         Text(
           switch (section) {
-            Section.weather => 'NOAA global infrared, US radar and 15-minute lightning density. US satellite blends finer, more recent GOES cloud detail into the global image. Flash timing is illustrative. Surface wind follows the GFS 10 m forecast at an accelerated speed. Times are in UTC. For play only.',
+            Section.weather => 'NOAA global infrared and US radar. US satellite blends finer, more recent GOES cloud detail into the global image. Surface wind follows the GFS 10 m forecast at an accelerated speed. Times are in UTC. For play only.',
             Section.earth => 'City bars compare the draft with local normals. The white tick marks normal. Tap a column for its numbers, or the buildings for a skyline view. Day, dusk and night move the camera with the real UTC sun. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.',
             Section.camera => 'Drag to spin, pinch to zoom or double-tap to fly. Hide controls with the crossed eye. Tap the globe to bring them back.',
           },
@@ -393,6 +395,9 @@ class _Switch extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: active ? () => globe.toggle(effect, !value) : null,
         child: Container(
+          padding: effect == Effect.lightning
+              ? const EdgeInsets.symmetric(vertical: 7)
+              : null,
           constraints: BoxConstraints(
             minHeight: detail == null ? 51 : feedHeight,
           ),
@@ -425,6 +430,18 @@ class _Switch extends StatelessWidget {
                             number: true,
                             color: secondary,
                           ),
+                        ),
+                      ),
+                    if (effect == Effect.lightning)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'NOAA’s 15-minute strike density map sets flash locations. Flash times are simulated.',
+                          style: label(
+                            12,
+                            color: secondary,
+                            weight: 500,
+                          ).copyWith(height: 1.24),
                         ),
                       ),
                   ],
