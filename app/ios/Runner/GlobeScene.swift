@@ -89,7 +89,7 @@ final class GlobeScene {
         return cities.enumerated().compactMap { id, city in
             // The 3D base replaces a duplicate screen-space dot. Keep
             // markers for cities with no measurement for this period.
-            guard !visibleBars.contains(where: { $0.id == id }) else { return nil }
+            guard !bars.represents(id), !visibleBars.contains(where: { $0.id == id }) else { return nil }
             guard let center = p.project(city.target.normal) else { return nil }
             return Marker(center: center,id: id,selected: selected == id)
         }

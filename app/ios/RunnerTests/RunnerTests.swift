@@ -364,6 +364,22 @@ struct RunnerTests {
         #expect(policy.rate(maximum: 120,interacting: false) <= 30)
     }
 
+    @Test func skylineHasRoomForNormalProMotionVariation() {
+        var policy = FramePacing()
+        for _ in 0..<40 {
+            for ms in [7.092,7.249,7.099,7.389,7.190,7.401,7.527,6.937] {
+                policy.observe(milliseconds: ms)
+                #expect(policy.boost)
+            }
+        }
+        for _ in 0..<4 { policy.observe(milliseconds: 8.1) }
+        #expect(!policy.boost)
+        var overloaded = FramePacing()
+        overloaded.observe(milliseconds: 6)
+        overloaded.observe(milliseconds: 13)
+        #expect(!overloaded.boost)
+    }
+
     @Test func motionCanReenterProMotionAfterIdle() {
         var policy = FramePacing()
         policy.observe(milliseconds: 13, requestedHz: 60)
@@ -474,7 +490,13 @@ struct CityBarTests {
         #expect(frame(1.2).count == 3)
         value.set(true,metric: .rain,period: .season,cities: cities,at: 1.3)
         #expect(frame(1.3).count == 3)
-        #expect(frame(1.435).isEmpty)
+        #expect(value.represents(0) && !value.represents(2))
+        #expect(frame(1.435).map(\.id) == [1,2])
+        for tick in 0..<70 {
+            let items = frame(1.3+Double(tick)/120)
+            #expect(!items.isEmpty)
+            #expect(Set(items.map(\.id)).count == items.count)
+        }
         #expect(frame(2.4).map(\.id) == [0,1])
         value.set(false,metric: .rain,period: .season,cities: cities,at: 2.5)
         #expect(frame(2.8).isEmpty)

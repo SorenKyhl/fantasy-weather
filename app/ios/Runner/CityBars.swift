@@ -123,10 +123,12 @@ struct CityBars {
     }
     private var rows: [String: Any] = [:]
     private var towers: [Tower] = []
-    private var outgoing: [Tower] = []
+    private var outgoing: [(tower: Tower, height: Float)] = []
     private var start = -Double.infinity
-    private var oldStart = -Double.infinity
     private var transition = 0.0
+    private var lastDeparture = -Double.infinity
+    private static let retract = 0.135
+    private static let stagger = 0.026
     private(set) var metric: BarMetric = .rain
     private(set) var period: BarPeriod = .week
     private(set) var enabled = false
@@ -142,10 +144,14 @@ struct CityBars {
     mutating func set(_ visible: Bool, metric next: BarMetric, period span: BarPeriod,
                       cities: [CityPoint], at now: Double, immediate: Bool = false) {
         guard visible != enabled || next != metric || span != period else { return }
-        outgoing = immediate ? [] : towers
-        oldStart = start
+        // Snapshot the current heights. A second change during growth
+        // retracts from the actual displayed height of each column.
+        var current: [(Tower, Float)] = []
+        if !immediate { visit(at: now, reduced: false) { current.append(($0,$1)) } }
+        outgoing = current
         transition = now
-        start = immediate ? -Double.infinity : now + (outgoing.isEmpty ? 0 : 0.135)
+        start = immediate ? -Double.infinity : now + (outgoing.isEmpty ? 0 : Self.retract)
+        lastDeparture = start + Self.stagger*Double(current.map { $0.0.id }.max() ?? 0)
         enabled = visible
         metric = next
         period = span
@@ -174,24 +180,40 @@ struct CityBars {
         return Float(1-exp(-1.1*u)*(cos(u)+1.1*sin(u)))
     }
 
+    // Reserve a city's base through its zero-height frame. Otherwise the
+    // ordinary teal marker flashes between retraction and spring growth.
+    func represents(_ id: Int) -> Bool { towers.contains { $0.id == id } }
+
+    private func visit(at time: Double, reduced: Bool, _ block: (Tower, Float) -> Void) {
+        if !reduced, time < lastDeparture {
+            for (item, height) in outgoing {
+                let age = time-transition-Double(item.id)*Self.stagger
+                if age < Self.retract {
+                    block(item, height*(1-ramp(0,Float(Self.retract),Float(age))))
+                }
+            }
+        }
+        for item in towers {
+            let age = time-start-Double(item.id)*Self.stagger
+            if reduced || age > 0 { block(item, reduced ? 1 : Self.rise(age)) }
+        }
+    }
+
     func drawables(_ projection: Projection, zoom: Float, selected: Int?,
                    time: Double, reduced: Bool) -> [CityBar] {
-        let leaving = !reduced && time < start && !outgoing.isEmpty
-        let items = leaving ? outgoing : towers
-        guard !items.isEmpty else { return [] }
+        guard enabled || time < lastDeparture else { return [] }
         let size = 0.144 / pow(zoom,0.61)
         let halfWidth = 0.0176 / pow(zoom,0.66)
-        let collapse = leaving ? 1-ramp(0,0.135,Float(time-transition)) : 1
-        let age = leaving ? transition-oldStart : time-start
-        return items.enumerated().compactMap { order, item in
+        var result: [CityBar] = []
+        result.reserveCapacity(max(towers.count,outgoing.count))
+        visit(at: time, reduced: reduced) { item, growth in
             let n = item.axis
             // Suppress entire towers on the far side, even where a tall tip
             // could otherwise peek around the geometric limb.
             let cosView = dot(n,normalize(projection.eye-n))
-            guard cosView > 0 else { return nil }
-            let growth = reduced ? 1 : collapse*Self.rise(age-Double(order)*0.026)
+            guard cosView > 0 else { return }
             let visibility = ramp(0,0.068,cosView)*growth
-            guard visibility > 0.002 else { return nil }
+            guard visibility > 0.002 else { return }
             let highlighted = item.id == selected
             let w = halfWidth * (highlighted ? 1.14 : 1) * ramp(0,0.18,visibility)
             let h = size * visibility
@@ -200,8 +222,9 @@ struct CityBars {
                 axisHeight: V4(n, h*item.value.actual), eastWidth: V4(item.east, w),
                 pigmentGlow: V4(tint, item.value.glow*min(visibility,1)),
                 reference: V4(h*item.value.normal, highlighted ? 1 : 0, min(visibility,1), 0))
-            return CityBar(id: item.id, model: model)
+            result.append(CityBar(id: item.id, model: model))
         }
+        return result
     }
 }
 

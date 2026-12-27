@@ -33,13 +33,44 @@ async def wait_for(path, message, timeout=22):
     raise TimeoutError(f"Missing {message!r} in {path}")
 
 
-async def tour(client):
+async def tour(client, bars=False):
     start = time.monotonic()
 
     async def at(t, action, *args):
         await asyncio.sleep(max(0, start+t-time.monotonic()))
         print(f"{time.monotonic()-start:5.2f}  {action.__name__}", flush=True)
         await action(*args)
+
+    if bars:
+        # Start with the ordinary opt-in path. Verify the switch is active
+        # before leaving the sheet. The later taps target real column caps.
+        await at(.70, client.tap, 359, 92)
+        await at(1.48, client.tap, 201, 543)
+        await asyncio.sleep(.68)
+        for _ in range(3):
+            info = await client.accessibility_info(None, AccessibilityInfoOptions())
+            row = next(item for item in json.loads(info.json)
+                       if str(item.get("AXLabel")).startswith("City bars"))
+            if row["AXValue"] == "1":
+                break
+            frame = row["frame"]
+            await client.tap(110, round(frame["y"] + frame["height"] / 2))
+            await asyncio.sleep(.55)
+        else:
+            raise RuntimeError("City bars did not turn on")
+        await at(3.45, client.tap, 368, 486)
+        await at(4.85, client.tap, 229, 261)  # Buffalo
+        await at(6.20, client.tap, 126, 730)  # snow, scoring week
+        await at(8.00, client.tap, 350, 730)  # season to date
+        await at(9.75, client.tap, 201, 730)  # temperature departure
+        await at(11.45, client.tap, 284, 730)  # weekly departure
+        await at(13.15, client.tap, 53, 730)  # rain
+        await at(14.60, client.tap, 303, 92)  # skyline
+        await at(17.00, client.tap, 248, 331)  # New Orleans
+        await at(18.60, client.tap, 350, 730)  # season total
+        await at(20.35, client.tap, 359, 794)
+        await asyncio.sleep(2.25)
+        return
 
     # Select Buffalo and fly into the Great Lakes. Pinch up to the horizon.
     await at(1.35, client.tap, 183, 359)
@@ -74,7 +105,7 @@ async def tour(client):
     await asyncio.sleep(2.25)
 
 
-async def main(sim):
+async def main(sim, bars=False):
     socket = Path(os.environ["IDB_SOCKET"]).resolve(strict=True)
     if not socket.is_socket():
         raise ValueError("IDB_SOCKET must name a local socket")
@@ -115,17 +146,22 @@ async def main(sim):
             (folder/"recorder.pid").write_text(str(recorder.pid))
             try:
                 await wait_for(recorder_log, "Recording started", 12)
-                await tour(client)
+                await tour(client, bars)
             finally:
                 if recorder.poll() is None:
                     recorder.send_signal(signal.SIGINT)
                 recorder.wait(timeout=30)
         if not (folder/"tour.mov").is_file():
             raise FileNotFoundError(recorder_log)
+        if bars:
+            messages = log.read_text(errors="replace")
+            for city in ("Buffalo", "New Orleans"):
+                if f"Selected {city}" not in messages:
+                    raise RuntimeError(f"Column not selected for {city}")
         print(folder/"tour.mov")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: record-simulator.py SIMULATOR_UDID")
-    asyncio.run(main(str(UUID(sys.argv[1])).upper()))
+    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["bars"]):
+        sys.exit("Usage: record-simulator.py SIMULATOR_UDID [bars]")
+    asyncio.run(main(str(UUID(sys.argv[1])).upper(), bars=len(sys.argv) == 3))

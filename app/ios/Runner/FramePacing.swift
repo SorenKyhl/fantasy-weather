@@ -36,7 +36,10 @@ struct FramePacing {
         warming = 0
         let value = recentGPU.map { $0*0.7 + milliseconds*0.3 } ?? milliseconds
         recentGPU = value
-        if value > 7.0 { boost = false }
+        // A steady 7.1–7.3 ms still presented on time at 120 Hz in the
+        // skyline run. Reserve 9% of the refresh for variation. Keep the
+        // separate thermal, low-power and immediate overrun protections.
+        if value > 1000.0/120*0.91 || milliseconds > 12 { boost = false }
         if value < 5.3 { boost = true }
     }
 
