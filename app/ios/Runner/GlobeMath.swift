@@ -129,7 +129,7 @@ struct Look {
         "fresnel", "parallax", "crests", "goes", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
     ]
 
-    static let allowed = defaults.union(["wind"])
+    static let allowed = defaults.union(["wind", "cityBars"])
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -144,6 +144,8 @@ struct Look {
         }
         flags.formUnion(Self.allowed.intersection(keys("GLOBE_ENABLE")))
         flags.subtract(keys("GLOBE_DISABLE"))
+        if mode == "bars" { flags.insert("cityBars") }
+        if flags.contains("cityBars"), coords.count != 3 { pose = CityBars.orbit }
     }
 
     func on(_ id: String, since: Int = 1) -> Bool { stage >= since && flags.contains(id) }

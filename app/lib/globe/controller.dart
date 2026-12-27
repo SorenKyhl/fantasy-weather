@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../weather/repository.dart';
 import '../weather/source.dart';
 import '../weather/wind.dart';
+import 'bar_sample.dart';
 import 'city.dart';
 import 'effect.dart';
 
@@ -27,7 +28,43 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   String mode = '';
   bool nearRadar = true;
   String displayName = '';
-  final effects = Effect.values.toSet()..remove(Effect.wind);
+  final effects = Effect.values.toSet()
+    ..removeAll([Effect.wind, Effect.cityBars]);
+  BarSample? bars;
+  BarMetric metric = BarMetric.rain;
+  BarPeriod period = BarPeriod.week;
+  bool get showingBars => effects.contains(Effect.cityBars);
+  BarReading? get reading =>
+      city == null ? null : bars?.reading(city!.name, metric, period);
+
+  void setBars({BarMetric? metric, BarPeriod? period}) {
+    if ((metric ?? this.metric) == this.metric &&
+        (period ?? this.period) == this.period) {
+      return;
+    }
+    this.metric = metric ?? this.metric;
+    this.period = period ?? this.period;
+    unawaited(
+      _channel?.invokeMethod<void>('bars', {
+        'metric': this.metric.name,
+        'period': this.period.name,
+      }),
+    );
+    notifyListeners();
+  }
+
+  void _barState(Map<dynamic, dynamic>? state) {
+    metric = BarMetric.values.firstWhere(
+      (x) => x.name == state?['metric'],
+      orElse: () => metric,
+    );
+    period = BarPeriod.values.firstWhere(
+      (x) => x.name == state?['period'],
+      orElse: () => period,
+    );
+  }
+
+  Future<void> skyline() async => _channel?.invokeMethod<void>('skyline');
   Future<void>? _windSample;
   bool clean = false;
   bool measuring = false;
@@ -108,7 +145,9 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> home() async => _channel?.invokeMethod<void>('home');
   Future<void> focus(int index) async {
     _destination = index;
-    if (!effects.contains(Effect.cities)) toggle(Effect.cities, true);
+    if (!showingBars && !effects.contains(Effect.cities)) {
+      toggle(Effect.cities, true);
+    }
     closePanel();
     await _channel?.invokeMethod<void>('focus', index);
   }
@@ -123,6 +162,10 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     final channel = MethodChannel('earth/$id');
     _channel = channel;
     channel.setMethodCallHandler((call) async {
+      if (call.method == 'bars') {
+        _barState(call.arguments as Map);
+        if (!_disposed) notifyListeners();
+      }
       if (call.method == 'nearRadar') {
         nearRadar = call.arguments as bool;
         if (!_disposed) notifyListeners();
@@ -144,9 +187,18 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       }
     });
     try {
+      bars = await BarSample.load();
+    } catch (_) {
+      // Missing league data must never prevent the live Earth from starting.
+      bars = null;
+    }
+    if (_disposed) return;
+    try {
       final configuration = await channel.invokeMapMethod<String, dynamic>(
         'attach',
+        bars?.cities,
       );
+      _barState(configuration);
       mode = configuration?['mode'] as String? ?? '';
       nearRadar = configuration?['nearRadar'] as bool? ?? true;
       displayName = configuration?['name'] as String? ?? '';

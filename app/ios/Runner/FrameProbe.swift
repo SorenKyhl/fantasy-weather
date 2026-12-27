@@ -17,6 +17,7 @@ final class FrameSample {
     var gpuMS: Double?
     var presented: Double?
     var motion: MotionRecord?
+    var bars: BarSample?
 
     init(tick: Double, phase: String, target: Int, input: Double?) {
         self.tick = tick
@@ -49,7 +50,9 @@ struct FrameSummary {
             return String(Int(((time-start)*1_000_000).rounded()))
         }
         let capturesMotion = frames.contains { $0.motion != nil }
-        let suffix = capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : ""
+        let capturesBars = frames.contains { $0.bars != nil }
+        let suffix = (capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : "")
+            + (capturesBars ? ",metric,period,instances,on_screen" : "")
         var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
@@ -58,7 +61,8 @@ struct FrameSummary {
                           offset(f.tick), offset(f.drawableRequest), offset(f.drawableReady),
                           offset(f.encoded), offset(f.submitted), offset(f.deadline),
                           offset(f.presented.flatMap { $0 > 0 ? $0 : nil }), gpu]
-            lines.append((cells + (f.motion?.fields ?? [])).joined(separator: ","))
+            let barFields = capturesBars ? (f.bars?.fields ?? ["","","",""]) : []
+            lines.append((cells + (f.motion?.fields ?? []) + barFields).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -224,10 +228,12 @@ final class FrameProbe {
     func result(system: String, effects: [String], device: String, powerSaving: Bool,
                 clock: String, mode: String) -> [String: Any] {
         let sections = Dictionary(grouping: samples, by: \.phase)
+        let route = study ? "scripted-pinch-limits-coast-retarget" : (manual ? "touch" :
+            (mode == "bars" ? "city-bars-orbit-skyline-season-return" : "orbit-pinch-horizon-flight-return"))
         return [
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
             "displayLink": clock, "launchMode": mode,
-            "route": study ? "scripted-pinch-limits-coast-retarget" : (manual ? "touch" : "orbit-pinch-horizon-flight-return"),
+            "route": route,
             "durationSeconds": Self.duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
             "thermal": thermal.sorted(), "lowPower": powerSaving, "effects": effects.sorted(),
             "motionEvents": inputCount, "totals": FrameSummary.report(samples),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../weather/source.dart';
+import 'bar_controls.dart';
 import 'controller.dart';
 import 'controls.dart';
 import 'effect.dart';
@@ -151,29 +152,43 @@ class _HeroControls extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (globe.showingBars) ...[
+                  RoundButton(
+                    'Skyline view',
+                    CupertinoIcons.building_2_fill,
+                    globe.skyline,
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 RoundButton('Layers', CupertinoIcons.layers, layers),
               ],
             ),
-            Row(
+            Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: globe.selected == null
-                      ? _WeatherStatus(globe, layers)
-                      : _Selection(globe),
-                ),
-                const SizedBox(width: 8),
-                RoundButton(
-                  'Drafted cities',
-                  CupertinoIcons.map_pin_ellipse,
-                  () => globe.show(ControlPanel.cities),
-                  size: 23,
-                ),
-                const SizedBox(width: 10),
-                RoundButton(
-                  'Reset view',
-                  CupertinoIcons.globe,
-                  globe.home,
-                  size: 22,
+                if (globe.showingBars) BarControls(globe),
+                Row(
+                  children: [
+                    Expanded(
+                      child: globe.selected == null
+                          ? _WeatherStatus(globe, layers)
+                          : _Selection(globe),
+                    ),
+                    const SizedBox(width: 8),
+                    RoundButton(
+                      'Drafted cities',
+                      CupertinoIcons.map_pin_ellipse,
+                      () => globe.show(ControlPanel.cities),
+                      size: 23,
+                    ),
+                    const SizedBox(width: 10),
+                    RoundButton(
+                      'Reset view',
+                      CupertinoIcons.globe,
+                      globe.home,
+                      size: 22,
+                    ),
+                  ],
                 ),
               ],
             ),

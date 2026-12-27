@@ -12,6 +12,7 @@ enum Effect {
   crests('Sunlit cloud edges', parent: clouds),
   drift('Cloud drift', parent: clouds),
   cities('City markers'),
+  cityBars('City bars'),
   night('City lights'),
   terrain('Terrain relief'),
   detail('Surface detail'),
@@ -28,7 +29,7 @@ enum Effect {
   vignette('Vignette'),
   tilt('Horizon tilt'),
   rotation('Idle rotation'),
-  inertia('Pan momentum'),
+  inertia('Camera momentum'),
   elastic('Elastic zoom limits'),
   flight('Fly to a point'),
   haptics('Haptics');

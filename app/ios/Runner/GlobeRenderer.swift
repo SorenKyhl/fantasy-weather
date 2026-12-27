@@ -11,7 +11,7 @@ private struct FrameUniforms {
             look.on(key, since: stage) ? 1 : 0
         }
         screen = V4(p.size.x, p.size.y, p.focal, seconds)
-        eye = V4(p.eye, 0)
+        eye = V4(p.eye, enabled("cityBars")*min(0.17,0.22*min(p.size.x,p.size.y)/p.size.y))
         forward = V4(p.forward, 0)
         right = V4(p.right, 6+pose.longitude*(6/Float.pi))
         up = V4(p.up, 3-pose.latitude*(6/Float.pi))
@@ -31,6 +31,9 @@ final class GlobeRenderer {
     let store: TextureStore
     private let commands: MTLCommandQueue
     private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
+    private let globeDepth, windDepth, solid, reference: MTLRenderPipelineState
+    private let recordDepth, testDepth, readDepth: MTLDepthStencilState
+    private var sceneDepth: MTLTexture?
     private let sampler: MTLSamplerState
     private let day, relief, depth, night, sunlight: MTLTexture
     let tiles: DetailTiles
@@ -50,15 +53,19 @@ final class GlobeRenderer {
         else { throw EarthError.gpu("queue") }
         commands = queue
         store = TextureStore(device: device, queue: uploads, assets: assets)
-        let code = try assets.load("shaders/Earth.metal")
-        let library = try device.makeLibrary(source: String(decoding: code, as: UTF8.self), options: nil)
-        func pipeline(_ fragment: String, _ format: MTLPixelFormat, vertex: String = "fullscreen") throws -> MTLRenderPipelineState {
+        let source = try ["Earth", "CityBars"].map {
+            String(decoding: try assets.load("shaders/\($0).metal"), as: UTF8.self)
+        }.joined(separator: "\n")
+        let library = try device.makeLibrary(source: source, options: nil)
+        func pipeline(_ fragment: String, _ format: MTLPixelFormat, vertex: String = "fullscreen",
+                      geometry: Bool = false) throws -> MTLRenderPipelineState {
             let spec = MTLRenderPipelineDescriptor()
             spec.label = fragment
             spec.vertexFunction = library.makeFunction(name: vertex)
-            if vertex != "fullscreen", let blend = spec.colorAttachments[0] {
+            if geometry { spec.depthAttachmentPixelFormat = .depth32Float }
+            if vertex != "fullscreen", fragment != "barSolid", let blend = spec.colorAttachments[0] {
                 blend.isBlendingEnabled = true
-                if vertex == "windVertex" {
+                if vertex == "windVertex" || fragment == "barReference" {
                     // Preserve the planet's emission mask for the bloom pass.
                     blend.writeMask = [.red, .green, .blue]
                 }
@@ -67,11 +74,33 @@ final class GlobeRenderer {
                 blend.sourceAlphaBlendFactor = .one
                 blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
-            spec.fragmentFunction = library.makeFunction(name: fragment)
+            if fragment == "planet" {
+                let options = MTLFunctionConstantValues()
+                var enabled = geometry
+                options.setConstantValue(&enabled, type: .bool, index: 0)
+                spec.fragmentFunction = try library.makeFunction(name: fragment, constantValues: options)
+            } else {
+                spec.fragmentFunction = library.makeFunction(name: fragment)
+            }
             spec.colorAttachments[0].pixelFormat = format
             return try device.makeRenderPipelineState(descriptor: spec)
         }
         planet = try pipeline("planet", .rgba16Float)
+        globeDepth = try pipeline("planet", .rgba16Float, geometry: true)
+        windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
+        solid = try pipeline("barSolid", .rgba16Float, vertex: "barVertex", geometry: true)
+        reference = try pipeline("barReference", .rgba16Float, vertex: "barVertex", geometry: true)
+        func depthState(_ compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
+            let spec = MTLDepthStencilDescriptor()
+            spec.depthCompareFunction = compare
+            spec.isDepthWriteEnabled = write
+            guard let state = device.makeDepthStencilState(descriptor: spec)
+            else { throw EarthError.gpu("depth") }
+            return state
+        }
+        recordDepth = try depthState(.always, write: true)
+        testDepth = try depthState(.lessEqual, write: true)
+        readDepth = try depthState(.lessEqual, write: false)
         finish = try pipeline("finish", Self.outputFormat)
         flow = try pipeline("windFragment", .rgba16Float, vertex: "windVertex")
         marker = try pipeline("cityFragment", Self.outputFormat, vertex: "cityVertex")
@@ -126,6 +155,7 @@ final class GlobeRenderer {
 
     private func resize(_ width: Int, _ height: Int) {
         guard hdr?.width != width || hdr?.height != height else { return }
+        sceneDepth = nil
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
             width: width, height: height, mipmapped: false)
         desc.storageMode = .private
@@ -140,8 +170,24 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
+    private func depthTarget(_ width: Int, _ height: Int) -> MTLTexture? {
+        if let sceneDepth { return sceneDepth }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float,
+                                                         width: width, height: height, mipmapped: false)
+        #if targetEnvironment(simulator)
+        d.storageMode = .private
+        #else
+        d.storageMode = .memoryless
+        #endif
+        d.usage = .renderTarget
+        sceneDepth = store.device.makeTexture(descriptor: d)
+        sceneDepth?.label = "Earth, clouds and city columns"
+        return sceneDepth
+    }
+
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
-              camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], sample: FrameSample?) {
+              camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
+              sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
         guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return }
@@ -157,31 +203,59 @@ final class GlobeRenderer {
 
         tiles.update(pose: pose, enabled: look.on("detail"))
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
+        let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
         func pass(_ target: MTLTexture, _ pipeline: MTLRenderPipelineState,
                   _ textures: [MTLTexture]) {
             let d = MTLRenderPassDescriptor()
+            let earth = pipeline === planet
+            let geometry = earth && zBuffer != nil
+            if geometry {
+                d.depthAttachment.texture = zBuffer
+                // Every pixel gets a depth from the full-screen triangle.
+                d.depthAttachment.loadAction = .dontCare
+                d.depthAttachment.storeAction = .dontCare
+            }
             d.colorAttachments[0].texture = target
             d.colorAttachments[0].loadAction = .dontCare
             d.colorAttachments[0].storeAction = .store
             guard let encoder = cmd.makeRenderCommandEncoder(descriptor: d) else { return }
             encoder.label = pipeline.label
-            encoder.setRenderPipelineState(pipeline)
+            encoder.setRenderPipelineState(geometry ? globeDepth : pipeline)
+            if geometry { encoder.setDepthStencilState(recordDepth) }
             encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
             encoder.setFragmentSamplerState(sampler, index: 0)
             encoder.setFragmentTextures(textures, range: 0..<textures.count)
-            if pipeline === planet {
+            if earth {
                 tiles.encode(encoder)
                 encoder.setFragmentTexture(regional, index: 14)
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-            if pipeline === planet && look.on("wind", since: 5), let wind {
-                encoder.setRenderPipelineState(flow)
+            if earth && look.on("wind", since: 5), let wind {
+                if geometry { encoder.setDepthStencilState(nil) }
+                encoder.setRenderPipelineState(geometry ? windDepth : flow)
                 encoder.setVertexTexture(wind, index: 0)
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
                 // The shader fades the new seeds in as their footprint grows.
                 let seeds = Int(min(42000, 6400 * pose.zoom + 512))
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: seeds)
+            }
+            if geometry {
+                let instances = bars.prefix(64).map(\.model)
+                let length = instances.count * MemoryLayout<BarInstance>.stride
+                encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+                encoder.setVertexBytes(instances, length: length, index: 1)
+                encoder.setFragmentBytes(instances, length: length, index: 2)
+                encoder.setRenderPipelineState(solid)
+                encoder.setDepthStencilState(testDepth)
+                // Eight walls and eight triangles on the roof.
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 72,
+                                       instanceCount: instances.count)
+                encoder.setRenderPipelineState(reference)
+                encoder.setDepthStencilState(readDepth)
+                // Four hollow sides, a normal tick and the ground contact.
+                encoder.drawPrimitives(type: .triangle, vertexStart: 72, vertexCount: 36,
+                                       instanceCount: instances.count)
             }
             if pipeline === finish && !markers.isEmpty {
                 let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y

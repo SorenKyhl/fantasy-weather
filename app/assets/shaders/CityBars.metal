@@ -1,0 +1,178 @@
+// Appended to Earth.metal when the scene library is compiled. One array
+// element per visible city. Dimensions are in the same world as the clouds.
+struct Tower {
+    float4 axisHeight;
+    float4 eastWidth;
+    float4 pigmentGlow;
+    float4 reference;
+};
+
+struct BarVertex {
+    float4 pos [[position]];
+    float3 world;
+    float3 normal [[flat]];
+    float3 local;
+    uint id [[flat]];
+    uint part [[flat]];
+};
+
+// Counterclockwise chamfered square. The wide and narrow faces have
+// different normals, so rotating the globe moves a highlight around each cap.
+constant float2 outline[8] = {
+    float2(1,-0.78f),float2(1,0.78f),float2(0.78f,1),float2(-0.78f,1),
+    float2(-1,0.78f),float2(-1,-0.78f),float2(-0.78f,-1),float2(0.78f,-1)
+};
+constant uint corners[6] = {0,1,2,2,1,3};
+constant uint wall = 0, roof = 1, cage = 2, tick = 3, groundRing = 4;
+
+float2 rotatePlan(float2 p) {
+    return float2(0.9063078f*p.x-0.4226183f*p.y,0.4226183f*p.x+0.9063078f*p.y);
+}
+
+vertex BarVertex barVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
+                           constant Frame &f [[buffer(0)]], constant Tower *cities [[buffer(1)]]) {
+    Tower bar = cities[iid];
+    float3 axis = bar.axisHeight.xyz;
+    float3 east = bar.eastWidth.xyz;
+    float3 north = cross(axis,east);
+    float r = bar.eastWidth.w;
+    float3 normal = axis;
+    float height = bar.axisHeight.w;
+    uint part;
+    float2 p;
+    if (vid < 48) {
+        uint side = vid/6, index = corners[vid%6];
+        float2 a = outline[side], b = outline[(side+1)&7];
+        float2 dir = rotatePlan(normalize(float2(b.y-a.y,a.x-b.x)));
+        normal = east*dir.x+north*dir.y;
+        p = (index&1) ? b : a;
+        height *= float(index>>1);
+        part = wall;
+    } else if (vid < 72) {
+        uint tri = (vid-48)/3;
+        p = (vid%3 == 0) ? float2(0) : outline[(tri+vid%3-1)&7];
+        part = roof;
+    } else if (vid < 96) {
+        uint side = (vid-72)/6, index = corners[vid%6];
+        float2 a = sign(outline[side*2]), b = sign(outline[side*2+1]);
+        p = (index&1) ? b : a;
+        height = bar.reference.x*float(index>>1);
+        r *= 1.09f;
+        part = cage;
+    } else {
+        uint index = corners[vid%6];
+        p = float2(index&1,index>>1)*2.f-1.f;
+        part = vid < 102 ? tick : groundRing;
+        height = part == tick ? bar.reference.x : 0.00018f;
+        r *= part == tick ? 1.39f : 2.55f;
+    }
+    float2 xy = rotatePlan(p)*r;
+    float3 world = axis*(1.f+height) + east*xy.x + north*xy.y;
+    float3 ray = world - f.eye.xyz;
+    float z = dot(ray,f.forward.xyz);
+    float2 clip = float2(dot(ray,f.right.xyz),dot(ray,f.up.xyz))*2.f*f.screen.z/f.screen.xy;
+    clip += (f.geometry.xy/f.screen.xy-0.5f)*float2(2,-2)*z;
+
+    BarVertex v;
+    v.pos = float4(clip,z-clipNear,z);
+    v.world = world;
+    v.normal = normal;
+    v.local = float3(p,height);
+    v.id = iid;
+    v.part = part;
+    return v;
+}
+
+// HDR target alpha is the emission mask read by extractBloom.
+fragment half4 barSolid(BarVertex v [[stage_in]], constant Frame &f [[buffer(0)]],
+                        constant Tower *cities [[buffer(2)]]) {
+    Tower b = cities[v.id];
+    // Preserve the separation of the blue and cyan pigments in the
+    // shoulder of the filmic response. Leave the brightest channel alone.
+    float3 pigment = b.pigmentGlow.xyz;
+    float3 tint = pigment * mix(0.66f,1.0f,smoothstep(0.33f,0.94f,pigment));
+    float glow = b.pigmentGlow.w;
+    float3 axis = b.axisHeight.xyz;
+    float3 view = normalize(f.eye.xyz-v.world);
+    float3 sun = f.sun.xyz;
+    float day = smoothstep(-0.12f,0.11f,dot(sun,axis));
+    float sunlit = saturate(dot(v.normal,sun))*day;
+    float gloss = pow(saturate(dot(v.normal,normalize(sun+view))),44.f)*day;
+    float rim = pow(1.f-saturate(dot(view,v.normal)),3.f);
+    float t = saturate(v.local.z/b.axisHeight.w);
+    float x = min(abs(v.local.x),abs(v.local.y));
+    float facet = smoothstep(0.776f,0.780f,x);
+    float lid = v.part == roof ? 1.f : 0.f;
+    float band = (1.f-lid)*(1.f-smoothstep(0.085f,0.24f,
+        (b.axisHeight.w-v.local.z)/b.eastWidth.w));
+    // Keep the night face saturated. Grazing sunlight picks out the bevel,
+    // with a brighter inlaid band just below the glass cap.
+    float light = (0.15f+0.22f*day+0.61f*sunlit+0.13f*rim)*(0.45f+0.65f*t);
+    float3 body = tint*light + float3(0.004f,0.009f,0.018f)*(1.f-t);
+    body += tint*(0.18f*facet+0.17f*t*t) + 0.33f*gloss;
+    // Closely spaced reveals on the facade are visible at the horizon.
+    // Attenuate both with projected footprint before they can shimmer.
+    float panel = v.local.z/(0.55f*b.eastWidth.w);
+    float aa = max(0.01f,0.58f*fwidth(panel));
+    float reveal = 1.f-smoothstep(0.075f-aa,0.075f+aa,abs(fract(panel)-0.5f));
+    float grooves = smoothstep(2.6f,4.4f,f.clouds.w)*(1.f-smoothstep(0.09f,0.38f,aa));
+    body *= 1.f-(1.f-facet)*grooves*reveal*0.24f;
+    body += (1.f-facet)*tint*0.095f*smoothstep(0.61f,0.77f,x);
+    float3 capColor = mix(tint,float3(1.f),0.12f+0.08f*sunlit);
+    capColor *= 0.64f+0.32f*sunlit+glow*2.65f;
+    float cap = max(lid,band);
+    float3 color = mix(body,capColor,cap);
+    float under = (1.f-lid)*(1.f-smoothstep(0.10f,0.32f,
+        abs((b.axisHeight.w-v.local.z)/b.eastWidth.w-0.29f)));
+    color *= 1.f-0.37f*under;
+    color += glow*tint*(0.34f*pow(t,8.f));
+    return half4(half3(color),half(glow*(cap+0.24f*pow(t,12.f))));
+}
+
+float contour(float distance, float halfWidth, float aa) {
+    return 1.f-smoothstep(halfWidth-aa,halfWidth+aa,abs(distance));
+}
+
+// Premultiplied, depth-tested reference cage and soft contact. Only RGB
+// is blended. The post pass still sees the solid caps' original emission.
+fragment half4 barReference(BarVertex v [[stage_in]], constant Tower *cities [[buffer(2)]]) {
+    Tower b = cities[v.id];
+    float3 tint = b.pigmentGlow.xyz;
+    float selected = b.reference.y;
+    float2 xy = abs(v.local.xy);
+    float alpha;
+    float3 color;
+    if (v.part == groundRing) {
+        float r = length(xy);
+        float aa = max(0.006f,0.6f*fwidth(r));
+        float halo = contour(r,0.046f,aa); // center is covered by the column
+        float edge = contour(r-0.68f,0.035f+0.012f*selected,aa);
+        alpha = max(0.58f*(1.f-smoothstep(0.38f,1.f,r)),edge*0.92f);
+        color = mix(float3(0.001f,0.003f,0.008f),tint*(0.82f+0.55f*selected),max(edge,halo));
+    } else {
+        float top = b.reference.x;
+        float z = (top-v.local.z)/b.eastWidth.w;
+        float zAA = max(0.006f,0.7f*fwidth(z));
+        float border;
+        if (v.part == tick) {
+            // Floating inset ring, readable even directly over the station.
+            float r = max(xy.x,xy.y);
+            border = contour(r-0.80f,0.067f,max(0.008f,fwidth(r)*0.64f));
+            alpha = border*0.96f;
+        } else {
+            float dist = 1.f-min(xy.x,xy.y);
+            float rail = contour(dist,0.104f,max(0.008f,fwidth(dist)*0.58f));
+            border = contour(z,0.21f,zAA);
+            float empty = smoothstep(0.f,0.065f,(v.local.z-b.axisHeight.w)/b.eastWidth.w);
+            alpha = max(0.89f*border,empty*(0.040f+0.32f*rail));
+            float shade = contour(z-0.26f,0.19f,zAA);
+            alpha = max(alpha,shade*0.54f);
+            border *= 1.f-0.18f*shade;
+        }
+        float3 line = mix(float3(0.96f,1.10f,1.30f),float3(0.3f,1.15f,1.f),selected*0.45f);
+        color = mix(v.part == cage && z < 0.51f ? float3(0.002f,0.008f,0.027f)
+                                                : mix(tint,line,0.38f),line,border);
+    }
+    alpha *= b.reference.z;
+    return half4(half3(color*alpha),half(alpha));
+}

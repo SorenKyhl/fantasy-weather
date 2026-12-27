@@ -13,6 +13,8 @@ final class GlobeScene {
     var emit: ((String, Any?) -> Void)?
     var haptic: ((CGFloat?) -> Void)?
     private let cities: [CityPoint]
+    private var bars = CityBars()
+    private var visibleBars: [CityBar] = []
     private var selected: Int?
     private var focused = false
     private var nearRadar: Bool
@@ -65,6 +67,8 @@ final class GlobeScene {
     private var configuration: [String: Any] {
         ["mode": look.mode,
          "nearRadar": nearRadar,
+         "metric": bars.metric.rawValue,
+         "period": bars.period.rawValue,
          "name": Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
          "effects": Array(look.flags)]
     }
@@ -83,6 +87,9 @@ final class GlobeScene {
         guard look.on("cities") && look.mode != "capture" && !look.clean else { return [] }
         let p = camera.projection
         return cities.enumerated().compactMap { id, city in
+            // The 3D base replaces a duplicate screen-space dot. Keep
+            // markers for cities with no measurement for this period.
+            guard !visibleBars.contains(where: { $0.id == id }) else { return nil }
             guard let center = p.project(city.target.normal) else { return nil }
             return Marker(center: center,id: id,selected: selected == id)
         }
@@ -181,6 +188,10 @@ final class GlobeScene {
     }
 
     private func chooseMarker(at point: V2) {
+        if let bar = CityBar.pick(point, in: visibleBars, projection: camera.projection) {
+            select(bar)
+            return
+        }
         let nearest = markers().min {
             simd_distance_squared($0.center,point) < simd_distance_squared($1.center,point)
         }
@@ -190,6 +201,15 @@ final class GlobeScene {
             select(nil)
         }
     }
+
+    private func setBars(_ metric: BarMetric, _ period: BarPeriod) {
+        let now = CACurrentMediaTime()
+        bars.set(look.on("cityBars"), metric: metric, period: period, cities: cities, at: now,
+                 immediate: reducedMotion || look.frame != nil || look.mode == "capture")
+        lastActive = now
+    }
+
+    private var home: Pose { bars.enabled ? CityBars.orbit : look.pose }
 
     func suspend() {
         active = false
@@ -257,6 +277,27 @@ final class GlobeScene {
         }
     }
 
+    // Keep the roster in frame throughout this ProMotion study. Include
+    // every metric, both periods, the growth animation and tilted views.
+    private func barStudy(_ run: FrameProbe, at time: Double) {
+        let cue: (String, Pose, Float, BarMetric, BarPeriod)
+        switch time-run.start {
+        case ..<2.5: cue = ("draft", Pose(6,-100), 2.0, .rain, .week)
+        case ..<5.5: cue = ("approach", CityBars.skyline, 2.75, .rain, .week)
+        case ..<7.6: cue = ("snow", Pose(37,-82,6.0), 1.8, .snow, .week)
+        case ..<9.8: cue = ("season", Pose(35,-92,5.4), 1.95, .snow, .season)
+        case ..<12.4: cue = ("temperature", Pose(32,-99,4.9), 2.2, .temperature, .season)
+        case ..<14.5: cue = ("totals", Pose(20,-104,1.9), 1.95, .rain, .season)
+        default: cue = ("return", CityBars.orbit, 1.35, .rain, .week)
+        }
+        guard run.enter(cue.0) else { return }
+        camera.fly(to: cue.1, at: time, duration: cue.2)
+        if bars.metric != cue.3 || bars.period != cue.4 {
+            setBars(cue.3,cue.4)
+            emit?("bars", ["metric": cue.3.rawValue, "period": cue.4.rawValue])
+        }
+    }
+
     private func cancelProbe() {
         probe = nil
         report?(nil)
@@ -311,7 +352,12 @@ final class GlobeScene {
         case "attach":
             if let startupError { reply(startupError) }
             else {
-                if ["benchmark","liveRoute","gestures","motion"].contains(look.mode) {
+                let env = ProcessInfo.processInfo.environment
+                bars.load(call.arguments as? [String: Any] ?? [:],
+                          metric: BarMetric(rawValue: env["GLOBE_METRIC"] ?? "") ?? .rain,
+                          period: BarPeriod(rawValue: env["GLOBE_PERIOD"] ?? "") ?? .week)
+                setBars(bars.metric,bars.period)
+                if ["benchmark","liveRoute","gestures","motion","bars"].contains(look.mode) {
                     beginProbe(manual: look.mode == "gestures", study: look.mode == "motion")
                 }
                 reply(configuration)
@@ -325,9 +371,26 @@ final class GlobeScene {
         case "effects":
             if let keys = call.arguments as? [String] {
                 look.flags = Look.allowed.intersection(keys)
-                if !look.on("cities") { select(nil) }
+                if !look.on("cities") && !look.on("cityBars") { select(nil) }
                 configureCamera()
+                if bars.enabled != look.on("cityBars") {
+                    setBars(bars.metric,bars.period)
+                    if bars.enabled && selected == nil && camera.pose.zoom < 1.4 {
+                        camera.fly(to: CityBars.orbit, at: CACurrentMediaTime(), duration: 1.0)
+                    }
+                }
             }
+            reply(nil)
+        case "bars":
+            if let data = call.arguments as? [String: String],
+               let metric = BarMetric(rawValue: data["metric"] ?? ""),
+               let period = BarPeriod(rawValue: data["period"] ?? "") {
+                setBars(metric,period)
+            }
+            reply(nil)
+        case "skyline":
+            select(nil)
+            camera.fly(to: CityBars.skyline, at: CACurrentMediaTime(), duration: 1.7)
             reply(nil)
         case "clean":
             look.clean = true
@@ -356,13 +419,15 @@ final class GlobeScene {
             reply(nil)
         case "home":
             select(nil)
-            camera.fly(to: look.pose, at: CACurrentMediaTime())
+            camera.fly(to: home, at: CACurrentMediaTime())
             reply(nil)
         case "focus":
             if let id = call.arguments as? Int, cities.indices.contains(id) {
                 select(id)
                 focused = true
-                camera.fly(to: cities[id].target, at: CACurrentMediaTime())
+                var target = cities[id].target
+                if bars.enabled { target.zoom = 5.8 }
+                camera.fly(to: target, at: CACurrentMediaTime())
             }
             reply(nil)
         case "map":
@@ -423,7 +488,9 @@ final class GlobeScene {
         if let probe, now >= probe.start+FrameProbe.duration {
             finishProbe(probe, effects: Array(active.flags))
         }
-        if let probe, probe.study {
+        if let probe, look.mode == "bars", !probe.manual, !probe.study {
+            if now >= probe.start { barStudy(probe, at: animationTime) }
+        } else if let probe, probe.study {
             if now >= probe.start { replay(probe, at: animationTime) }
         } else {
             probe?.step(camera: &camera, at: now)
@@ -447,9 +514,15 @@ final class GlobeScene {
                                          feedback: limitTap, event: probe.handoff)
             probe.handoff = nil
         }
+        let p = camera.projection
+        visibleBars = bars.drawables(p, zoom: camera.pose.zoom, selected: selected,
+                                     time: animationTime, reduced: reducedMotion)
+        if look.on("cityBars"), let sample {
+            sample.bars = BarSample(metric: bars.metric, period: bars.period, items: visibleBars, view: p)
+        }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
                       look: active, camera: camera, now: look.fixedUTC ?? Date(),
-                      seconds: seconds, markers: markers(), sample: sample)
+                      seconds: seconds, markers: markers(), bars: visibleBars, sample: sample)
     }
 
 }

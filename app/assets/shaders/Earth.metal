@@ -4,7 +4,7 @@ using namespace metal;
 // Swift FrameUniforms uses one 16-byte vector per line, in this order.
 struct Frame {
     float4 screen;       // drawable pixels, focal length, elapsed seconds
-    float4 eye;
+    float4 eye;          // w = extra footer height for comparison controls
     float4 forward;
     float4 right;        // w = horizontal tile coordinate of focus
     float4 up;           // w = vertical tile coordinate of focus
@@ -174,7 +174,17 @@ float cloudField(texture2d<float> world, texture2d<float> regional, sampler eart
     return mix(base,detail,weight);
 }
 
-fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
+// Enable tile-local depth only for geometry drawn with the planet. Both
+// paths use the same perspective mapping with a 0.03 Earth-radius near plane.
+constant bool withGeometry [[function_constant(0)]];
+constant float clipNear = 0.03f;
+
+struct PlanetOutput {
+    half4 radiance [[color(0)]];
+    float depth [[depth(any), function_constant(withGeometry)]];
+};
+
+fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
                       texture2d<float> day [[texture(0)]],
                       texture2d<float> relief [[texture(1)]],
                       texture2d<float> depth [[texture(2)]],
@@ -193,7 +203,12 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     float b = -dot(origin,ray);
     float edge = 1.f - dot(origin,origin) + b*b;
     float footprint = max(fwidth(edge), 0.000001f);
-    if (edge < -max(footprint, 0.032f*f.surface.w) || b < 0.f) return half4(0,0,0,-1);
+    PlanetOutput result;
+    if (withGeometry) result.depth = 1.f;
+    if (edge < -max(footprint, 0.032f*f.surface.w) || b < 0.f) {
+        result.radiance = half4(0,0,0,-1);
+        return result;
+    }
 
     float3 n = normalize(origin + ray*(b-sqrt(max(edge,0.f))));
     float3 v = -ray;
@@ -275,6 +290,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         emission += energy*dusk*2.35f;
     }
     float cloudOpacity = 0.f;
+    float cloudDepth = 0.f;
     float3 litPoint = n;
     if (f.clouds.x > 0.5f && edge > -0.0062f) {
         float drift = f.clouds.z*sin(f.screen.w*0.013f)*0.0017f;
@@ -321,6 +337,9 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         color = mix(color, cloudLight, alpha);
         emission *= 1.f-alpha;
         cloudOpacity = alpha;
+        // Effective optical surface between terrain and the high IR deck.
+        // Broken cloud lets more of the base show through than dense cloud.
+        if (withGeometry) cloudDepth = alpha * mix(lowH,height,field);
         litPoint = top;
     }
     // Reproject from geographic CRS:84 to the emitting column. Filtering
@@ -381,7 +400,13 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     } else {
         color *= saturate(edge/footprint+0.5f);
     }
-    return half4(half3(color),half(emission));
+    if (withGeometry) {
+        float hit = edge + cloudDepth*(2.f+cloudDepth);
+        float z = (b-sqrt(max(hit,0.f)))*dot(ray,f.forward.xyz);
+        if (hit >= 0.f) result.depth = 1.f-clipNear/max(z,clipNear);
+    }
+    result.radiance = half4(half3(color),half(emission));
+    return result;
 }
 
 constexpr sampler screenSampler(filter::linear, address::clamp_to_edge);
@@ -463,7 +488,7 @@ fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     float3 result = f.post.w>0.5f ? aces(color*1.35f) : saturate(color);
     // Keep white controls legible against bright clouds in close views. The
     // treatment disappears in the unobstructed look-development view.
-    float region = min(uv.y, 1.f-uv.y);
+    float region = min(uv.y, 1.f-uv.y-f.eye.w);
     float contrast = 1.f-smoothstep(0.116f,0.24f,region);
     result *= 1.f-0.95f*f.optics.w*contrast;
     return half4(half3(result),1.h);

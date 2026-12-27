@@ -388,3 +388,97 @@ struct RunnerTests {
         #expect(!policy.boost)
     }
 }
+
+struct CityBarTests {
+    private let size = V2(393,852)
+    private let cities = [
+        CityPoint(["name":"Buffalo","latitude":42.9489,"longitude":-78.7367])!,
+        CityPoint(["name":"New Orleans","latitude":29.9975,"longitude":-90.2778])!,
+        CityPoint(["name":"Miami","latitude":25.7881,"longitude":-80.3169])!,
+    ]
+
+    private func layer() -> CityBars {
+        var layer = CityBars()
+        layer.load([
+            "Buffalo":["rain":["week":["actual":1.21,"normal":0.66],
+                               "season":["actual":3.21,"normal":2.71]]],
+            "New Orleans":["rain":["week":["actual":2.67,"normal":0.63],
+                                  "season":["actual":7.21,"normal":2.01]]],
+            "Miami":["rain":["week":["actual":0.04,"normal":0.11],"season":NSNull()]]
+        ], metric: .rain, period: .week)
+        return layer
+    }
+
+    @Test func relativeHeightIsBoundedAndHasAnUnambiguousNormal() throws {
+        var previous: Float = -1
+        for ratio: Float in [0,0.01,0.3,0.7,1,1.1,1.5,2,4,100] {
+            let reading = try #require(BarComparison(metric: .rain,observed: ratio,baseline: 1))
+            #expect(reading.actual > previous)
+            #expect(reading.actual > 0 && reading.actual <= 2.061)
+            if ratio == 1 { #expect(abs(reading.actual-reading.normal)<0.00001) }
+            if ratio < 1 { #expect(reading.actual<reading.normal && reading.glow == 0) }
+            if ratio > 1 { #expect(reading.actual>reading.normal) }
+            if ratio > 2 { #expect(reading.glow == 1) }
+            previous = reading.actual
+        }
+        let zero = try #require(BarComparison(metric: .snow,observed: 0,baseline: 0))
+        let unusual = try #require(BarComparison(metric: .snow,observed: 5,baseline: 0))
+        #expect(zero.normal == zero.actual && zero.glow == 0)
+        #expect(unusual.actual > unusual.normal && unusual.glow > 0)
+        #expect(BarComparison(metric: .rain,observed: -.infinity,baseline: 0) == nil)
+        #expect(BarComparison(metric: .snow,observed: -1,baseline: 0) == nil)
+        let cold = try #require(BarComparison(metric: .temperature,observed: 51.8,baseline: 55.26))
+        let warm = try #require(BarComparison(metric: .temperature,observed: 41.2,baseline: 29.54))
+        #expect(cold.actual < cold.normal && warm.actual > warm.normal)
+        #expect(cold.glow == 0 && warm.glow == 1)
+    }
+
+    @Test func geometryAndPickingShareTheCamera() throws {
+        var value = layer()
+        #expect(!Look.defaults.contains("cityBars"))
+        #expect(!value.enabled)
+        #expect(MemoryLayout<BarInstance>.stride == 64)
+        value.set(true,metric: .rain,period: .week,cities: cities,at: 0)
+        for pose in [CityBars.orbit,CityBars.skyline] {
+            let p = Projection(pose: pose,size: size,tilt: true)
+            let bars = value.drawables(p,zoom: pose.zoom,selected: 1,time: 1.5,reduced: false)
+            for (id, city) in cities.prefix(2).enumerated() {
+                let item = try #require(bars.first(where: { $0.id == id }))
+                let n = city.target.normal
+                #expect(simd_distance(item.model.axis,n) < 0.00001)
+                #expect(simd_distance(normalize(item.model.tip-n),n) < 0.00001)
+                #expect(abs(dot(n,item.model.east)) < 0.00001)
+                let cap = try #require(p.project(item.model.tip))
+                #expect(cap.x > 8 && cap.x < size.x-8)
+                #expect(CityBar.pick(cap,in: bars,projection: p) == id)
+                let middle = try #require(p.project(n*(1+item.model.height*0.55)))
+                #expect(CityBar.pick(middle,in: bars,projection: p) == id)
+            }
+            #expect(CityBar.pick(V2(3,8),in: bars,projection: p) == nil)
+        }
+        let hidden = Projection(pose: Pose(-30,90),size: size,tilt: true)
+        #expect(value.drawables(hidden,zoom: 1,selected: nil,time: 1,reduced: false).isEmpty)
+    }
+
+    @Test func growthStaggersWithoutLosingAnObservationOrFillingGaps() {
+        let p = Projection(pose: CityBars.orbit,size: size,tilt: true)
+        var value = layer()
+        func frame(_ time: Double, reduced: Bool = false) -> [CityBar] {
+            value.drawables(p,zoom: 1,selected: nil,time: time,reduced: reduced)
+        }
+        #expect(frame(0).isEmpty)
+        value.set(true,metric: .rain,period: .week,cities: cities,at: 0)
+        #expect(frame(0.02).count == 1)
+        #expect(frame(0.045).count == 2)
+        #expect(frame(0.045,reduced: true).count == 3)
+        #expect(frame(1.2).count == 3)
+        value.set(true,metric: .rain,period: .season,cities: cities,at: 1.3)
+        #expect(frame(1.3).count == 3)
+        #expect(frame(1.435).isEmpty)
+        #expect(frame(2.4).map(\.id) == [0,1])
+        value.set(false,metric: .rain,period: .season,cities: cities,at: 2.5)
+        #expect(frame(2.8).isEmpty)
+        #expect(CityBars.rise(0) == 0 && CityBars.rise(1.1) == 1)
+        #expect(CityBars.rise(0.26) > 1 && CityBars.rise(0.26) < 1.04)
+    }
+}

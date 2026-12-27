@@ -19,6 +19,7 @@ enum Section {
     Effect.drift,
   ]),
   earth('Earth', [
+    Effect.cityBars,
     Effect.cities,
     Effect.night,
     Effect.terrain,
@@ -294,7 +295,7 @@ class _Effects extends StatelessWidget {
         Text(
           switch (section) {
             Section.weather => 'NOAA global infrared, US radar and 15-minute lightning density. US satellite blends finer, more recent GOES cloud detail into the global image. Flash timing is illustrative. Surface wind follows the GFS 10 m forecast at an accelerated speed. Times are in UTC. For play only.',
-            Section.earth => 'Day, dusk and night move the camera. Sunlight follows the real date and time. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.',
+            Section.earth => 'City bars compare the draft with local normals. The white tick marks normal. Tap a column for its numbers, or the buildings for a skyline view. Day, dusk and night move the camera with the real UTC sun. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.',
             Section.camera => 'Drag to spin, pinch to zoom or double-tap to fly. Hide controls with the crossed eye. Tap the globe to bring them back.',
           },
           style: label(
@@ -369,12 +370,17 @@ class _Switch extends StatelessWidget {
   Widget build(BuildContext context) {
     final active =
         !reduced &&
+        (effect != Effect.cityBars || globe.bars != null) &&
         (effect.parent == null || globe.effects.contains(effect.parent)) &&
         (effect != Effect.goes || globe.goesAvailable);
     final value = active && globe.effects.contains(effect);
     final frame = globe.observations[effect.layer];
     final detail = reduced
         ? 'Reduce Motion is on'
+        : effect == Effect.cityBars
+        ? (globe.bars == null
+              ? 'Draft data unavailable'
+              : 'Rain, snow and temperature vs normal')
         : effect == Effect.goes && !globe.goesAvailable
         ? 'Using newer global clouds'
         : effect == Effect.wind && !value
