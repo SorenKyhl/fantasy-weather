@@ -48,6 +48,8 @@ At 20:15 UTC the simulator loaded the four sources independently. The [live laye
 
 At 20:29 UTC the simulator [enabled wind](captures/wind-forecast.jpg) on demand. NOAA returned the 18 UTC forecast and the two wind components matched the independent grid check. Infrared, GOES, radar and lightning maps in the same session carried times of 19:00, 20:23, 20:25:38 and 20:15 UTC respectively.
 
+The signed release build on the iPhone 15 Pro also loaded all four default layers at 21:09 UTC. The renderer confirmed each upload. The app's cache recorded the global cloud observation at 20:00, regional GOES at 21:03, MRMS at 21:05:56 and lightning density at 20:45 UTC. [Device timings](performance.md#initial-hardware-tests) include the live update window.
+
 The four image samples came from timestamped GetMap requests. The program uses the published WMS defaults and stores the observation time. The GFS sample is the original filtered pair of packed wind fields. Public WMS history is short, so the compressed samples keep comparisons reproducible offline.
 
 ### Type

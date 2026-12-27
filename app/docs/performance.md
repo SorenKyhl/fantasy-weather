@@ -1,10 +1,25 @@
 # Frame measurements
 
+## Physical iPhone 15 Pro
+
+27 December 2026. Development-signed Flutter release build, iOS 27.2.1, 1179 × 2556. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Low Power Mode was off and the phone reported nominal thermal state throughout both 16-second samples. The first launch produced no report. Both observed repeats below completed after a 1.5-second warm-up.
+
+### Initial hardware tests
+
+| Run and frame samples | Presented | Display p50 / p95 / max | GPU p50 / p95 | Callback to display p50 |
+| --- | ---: | ---: | ---: | ---: |
+| [Camera route](captures/iphone-initial-camera.json) · [CSV](captures/iphone-initial-camera.csv) | 960 at 59.988 fps | 16.67 / 16.67 / 33.34 ms | 13.33 / 14.93 ms | 33.22 ms |
+| [Live data](captures/iphone-initial-live.json) · [CSV](captures/iphone-initial-live.csv) | 960 at 59.988 fps | 16.67 / 16.67 / 33.34 ms | 11.17 / 11.40 ms | 33.23 ms |
+
+The camera route used the same dated maps as the simulator. All 960 submissions beat the display link's CPU deadline. All 540 presentations across orbit, pinch and horizon pan stayed at a regular cadence. Two flight intervals reached 25.005 ms and one return interval reached 33.34 ms, followed or preceded by shorter intervals. The second window exercised the live map loads with the camera still. It recorded zero finger movements, one 25 ms gap and one 33 ms gap. Neither window measures physical finger latency or haptic feel.
+
+The initial GPU times exceed an 8.33 ms frame period. The governor requested 60 Hz throughout each sample. A typical frame took two refresh intervals from callback to presentation, including GPU and composition. This explains why checking submission times alone misses a latency cost. The device clock ran about 53 seconds ahead of the host. Saved JSON timestamps come from the phone and all durations use monotonic clocks.
+
 ## iPhone 18 Pro simulator
 
 27 December 2026, 20:46–20:47 UTC. iOS 27.2, Flutter 3.50.4 debug, Xcode 27.3, M3 Ultra host. Native Metal at the simulator's full 1206 × 2622 drawable size. Low Power Mode was off. The reported thermal state stayed nominal. Each trace ran for 16 seconds after 1.5 seconds of warm-up. Screen recording was off during measurement.
 
-**The simulator submitted 960 frames at 60 Hz on each of the three runs.** It has no usable per-drawable presentation timestamp. These numbers describe the simulator and host, including the host GPU. Actual display cadence, touch-to-display latency, haptic feel, sustained heat and ProMotion remain open on the iPhone.
+**The simulator submitted 960 frames at 60 Hz on each of the three runs.** It has no usable per-drawable presentation timestamp. These numbers describe the simulator and host, including the host GPU. Use hardware traces for actual display cadence.
 
 | Run with report and samples | Display callback p50 / p95 | Start of draw p50 / p95 | CPU through commit p95 | GPU p95 | Skipped / committed late |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -74,4 +89,4 @@ Use an unlocked, trusted development device with Developer Mode enabled and a de
 2. Before another run, copy the JSON and CSV with `tool/measure-device.sh "$DEVICE" read`. The app replaces the previous pair in its own Library/Caches each time. The script creates a separate local directory per copy.
 3. Choose **Measure my gestures** and pan, pinch and double-tap for 16 seconds. Read the files again. Also check the two light haptic events by selecting a marker and crossing each zoom limit.
 4. For controlled repeats on an already installed app, `tool/measure-device.sh "$DEVICE" benchmark` runs the fixed route with local maps. `tool/measure-device.sh "$DEVICE" gestures` launches with normal live data and times manual movement. These commands relaunch only the globe. The `read` mode leaves it running.
-5. Check displayed intervals against 16.67 ms at 60 Hz or 8.33 ms at 120 Hz. Compare the first run and a warm repeat after sustained interaction. Record requested rates, actual presentation count, thermal states and any changes in Low Power Mode. The simulator cannot establish these limits. The device-copy path still needs its first hardware check.
+5. Check displayed intervals against 16.67 ms at 60 Hz or 8.33 ms at 120 Hz. Compare the first run and a warm repeat after sustained interaction. Record requested rates, actual presentation count, thermal states and any changes in Low Power Mode. The simulator cannot establish these limits. The readback script was verified over Wi-Fi on the iPhone 15 Pro.
