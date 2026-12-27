@@ -138,6 +138,7 @@ final class FrameProbe {
     private var samples = [FrameSample]()
     private var thermal = Set<String>()
     private var sizes = Set<String>()
+    private var warmup = [[String: Int]]()
     private var lastInput: Double?
     private var inputCount = 0
 
@@ -152,6 +153,12 @@ final class FrameProbe {
     func enter(_ name: String) -> Bool {
         defer { phase = name }
         return phase != name
+    }
+
+    func recordWarmup(_ cost: Double, hz: Int, at time: Double) {
+        guard time < start else { return }
+        warmup.append(["hz": hz, "gpuUS": Int((cost*1000).rounded()),
+                       "beforeStartMS": Int(((start-time)*1000).rounded())])
     }
 
     func changed(at time: Double) {
@@ -235,6 +242,7 @@ final class FrameProbe {
             "displayLink": clock, "launchMode": mode,
             "route": route,
             "durationSeconds": Self.duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
+            "warmupGPUWindows": warmup,
             "thermal": thermal.sorted(), "lowPower": powerSaving, "effects": effects.sorted(),
             "motionEvents": inputCount, "totals": FrameSummary.report(samples),
             "limitFeedbackRequests": samples.filter { $0.motion?.feedback == true }.count,

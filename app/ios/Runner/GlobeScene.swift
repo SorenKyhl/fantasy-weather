@@ -48,7 +48,11 @@ final class GlobeScene {
             started = CACurrentMediaTime()
             lastActive = started
             engine.gpuLoad = { [weak self, display] ms, frequency in
-                display.post { self?.pacing.observe(milliseconds: ms, requestedHz: frequency) }
+                display.post {
+                    guard let self, frequency == display.rate else { return }
+                    self.pacing.observe(milliseconds: ms, requestedHz: frequency)
+                    self.probe?.recordWarmup(ms, hz: frequency, at: CACurrentMediaTime())
+                }
             }
             display.pause(!active || !visible)
         } catch {

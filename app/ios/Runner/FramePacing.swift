@@ -8,6 +8,7 @@ final class GPUWindow {
     private var rate = 0
     private var count = 0
     private var total = 0.0
+    private var rampFrames = 0
 
     func add(_ milliseconds: Double, hz: Int) -> Double? {
         guard milliseconds > 0 && milliseconds.isFinite else { return nil }
@@ -17,11 +18,15 @@ final class GPUWindow {
             rate = hz
             count = 0
             total = 0
+            rampFrames = hz == 120 ? 24 : 0
         }
         guard hz >= 60 else { return nil }
-        // Severe load must reach the governor immediately, even if the
-        // preceding frames were inexpensive or the window just started.
-        if milliseconds > 12 {
+        // During the initial clock ramp, report whole windows so a cold
+        // first drawable cannot cancel the trial. A sustained 12 ms window
+        // still backs off. After ramp-up a single 12 ms frame is sufficient.
+        if rampFrames > 0 {
+            rampFrames -= 1
+        } else if hz == 120 && milliseconds > 12 {
             total = 0
             count = 0
             return milliseconds

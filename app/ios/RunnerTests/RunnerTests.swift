@@ -388,10 +388,23 @@ struct RunnerTests {
         for _ in 0..<30 { #expect(window.add(18, hz: 30) == nil) }
         for _ in 0..<7 { #expect(window.add(6.0, hz: 120) == nil) }
         #expect(window.add(6.0, hz: 120) == 6.0)
+        for _ in 0..<2 {
+            for _ in 0..<7 { #expect(window.add(6.0, hz: 120) == nil) }
+            #expect(window.add(6.0, hz: 120) == 6.0)
+        }
         #expect(window.add(12.5, hz: 120) == 12.5)
         #expect(window.add(.nan, hz: 120) == nil)
         for _ in 0..<7 { #expect(window.add(5.0, hz: 60) == nil) }
         #expect(window.add(5.0, hz: 60) == 5.0)
+    }
+
+    @Test func coldDrawableIsMeasuredWithinTheRamp() {
+        let window = GPUWindow()
+        #expect(window.add(18, hz: 120) == nil)
+        for _ in 0..<6 { #expect(window.add(6, hz: 120) == nil) }
+        #expect(window.add(6, hz: 120) == 7.5)
+        for _ in 0..<7 { #expect(window.add(14, hz: 120) == nil) }
+        #expect(window.add(14, hz: 120) == 14)
     }
 
     @Test func briefMetricChangesPreserveCadenceButSustainedLoadBacksOff() {

@@ -49,6 +49,10 @@ With that governor, the [next test](captures/iphone-bars-transition.json) ([CSV]
 
 The governor used to inspect only every eighth GPU duration. Starting one frame earlier could put a different set of brief spikes into the estimate. In the first run's 120 Hz portion, shifting the sample offset between 0 and 7 moved the peak smoothed estimate from 7.17 to 7.69 ms, enough to cross the threshold. The [updated measurement](../ios/Runner/FramePacing.swift) averages every frame in each eight-frame window, resetting on a rate change. The smoothing weight for each window is 0.2. Replaying those same durations at all eight offsets produced peaks from 7.19 to 7.29 ms. The governor still drops to 60 Hz on a single frame over 12 ms, a full window over 8.33 ms after warm-up or sustained load above 7.58 ms.
 
+Two launch tests of `6b56caf` revealed a second issue. In the [first](captures/iphone-bars-cold.json) ([CSV](captures/iphone-bars-cold.csv)) and [repeat](captures/iphone-bars-cold-repeat.json) ([CSV](captures/iphone-bars-cold-repeat.csv)) the app already requested 60 Hz by the first measured frame. All 959 and 960 frames presented at 59.988 fps. The reports show nominal thermal state and Low Power Mode off. They do not include the preceding warm-up costs.
+
+During the initial clock ramp, a lone slow frame could bypass the averaging window. The updated code measures the first 24 frames in complete groups of eight. It still backs off when a whole group reaches 12 ms on average. After that ramp the single-frame safeguard applies as well. Results from the previous refresh rate cannot lower a new request. The JSON now includes `warmupGPUWindows` with the rate, cost and time before the measured route to make startup decisions visible.
+
 The [initial simulator route](captures/simulator-bars.json) ([CSV](captures/simulator-bars.csv)) recorded 960 of 960 submissions at 60.000 fps, with at least one station in frame throughout. Median, p95 and maximum draw spacing were 16.667, 17.215 and 18.134 ms. Host GPU p95 was 0.277 ms. Only physical device measurements can establish presentation cadence.
 
 ### Wind and City bars together
