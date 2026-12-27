@@ -1,3 +1,5 @@
 // Shared by Runner and its tests in Debug, Profile and Release.
-// Replace the placeholder here only when the owner confirms the identifier.
-APP_BUNDLE_ID = org.example.fantasyWeather
+APP_DISPLAY_NAME = Fantasy Snowfall
+APP_BUNDLE_ID = com.mcmackmedia.fantasysnowfall
+DEVELOPMENT_TEAM = 7JTEG44RSW
+CODE_SIGN_STYLE = Automatic
