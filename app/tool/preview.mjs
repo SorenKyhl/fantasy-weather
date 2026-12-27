@@ -1,0 +1,75 @@
+// Local review of the actual iOS app. Only the named captures below and the
+// static page are served. No directory listing, repository files or API proxy.
+import {createServer} from 'node:http'
+import {createReadStream, statSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+import {resolve} from 'node:path'
+
+const captures = [
+  'globe.mp4', 'live-home.jpg', 'live-buffalo.jpg', 'live-focus.jpg',
+  'live-zoom.jpg', 'live-observations.jpg', 'live-shadow.jpg', 'live-dusk.jpg',
+  'live-clean.jpg', 'live-viewpoints.jpg', 'first-light.jpg', 'europe.jpg', 'last-light.jpg',
+  'storm.jpg', 'pacific.jpg',
+  'wind-a.jpg', 'wind-b.jpg', 'lightning-off.jpg', 'lightning.jpg',
+  ...['01-surface', '02-lights', '03-atmosphere', '04-clouds', '05-overlays', '06-post']
+    .flatMap(id => ['a', 'b'].map(version => 'layers/' + id + '-' + version + '.jpg')),
+]
+const files = new Map(captures.map(name => [
+  '/' + name, new URL('../docs/captures/' + name, import.meta.url)
+]))
+files.set('/', new URL('./preview.html', import.meta.url))
+
+// Mobile Safari probes video range support before fetching playback chunks.
+function rangeFor(header, length) {
+  const result = /^bytes=(\d*)-(\d*)$/.exec(header)
+  if (!result || (!result[1] && !result[2])) return null
+  const start = result[1] ? Number(result[1]) : Math.max(0, length - Number(result[2]))
+  const end = !result[1] || !result[2] ? length-1 : Math.min(length-1, Number(result[2]))
+  if (start >= length || start > end) return null
+  return {start, end}
+}
+
+export function viewer() {
+  return createServer((req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('Cache-Control', 'no-cache')
+    res.setHeader('Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; frame-ancestors 'none'")
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return res.writeHead(405, {Allow: 'GET, HEAD'}).end()
+    }
+    const name = req.url.split('?')[0]
+    const file = files.get(name)
+    const stat = file && statSync(file, {throwIfNoEntry: false})
+    if (!stat?.isFile()) return res.writeHead(404).end()
+    const type = name === '/' ? 'text/html; charset=utf-8'
+      : name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg'
+    const size = stat.size
+    const request = req.headers.range
+    const range = request ? rangeFor(request, size) : {start: 0, end: size-1}
+    if (!range) return res.writeHead(416, {'Content-Range': 'bytes */' + size}).end()
+    res.setHeader('Content-Type', type)
+    res.setHeader('Accept-Ranges', 'bytes')
+    res.setHeader('Content-Length', range.end - range.start + 1)
+    if (request) {
+      res.statusCode = 206
+      res.setHeader('Content-Range', 'bytes ' + range.start + '-' + range.end + '/' + size)
+    }
+    if (req.method === 'HEAD') return res.end()
+    const stream = createReadStream(file, range)
+    stream.on('error', () => res.destroy())
+    res.on('close', () => stream.destroy())
+    stream.pipe(res)
+  })
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 4317)
+  if (!Number.isInteger(port) || port < 1024 || port === 3000 || port > 65535) {
+    throw new Error('Choose a free preview port other than 3000')
+  }
+  viewer().listen(port, process.env.HOST || '0.0.0.0', () => {
+    console.log('Serving iOS captures on port', port, 'with PID', process.pid)
+  })
+}

@@ -4,6 +4,8 @@ iPhone 18 Pro simulator, 1206 × 2622 pixels. Select an image to inspect the ori
 
 ## Live simulator pass
 
+[Watch the continuous simulator recording](globe.mp4) · 28 seconds · silent H.264 · 804 × 1748. The tour selects Buffalo, flies to the storm, tests the upper zoom limit, drags, zooms out, crosses to Europe, double-taps into the night lights and enables GFS wind. The [touch script](../../tool/record-simulator.py) sends the gestures to iOS. A separate run captured the frame timings. Video cadence depends on the screen recorder.
+
 The 20:45 UTC session on 27 December 2026 used the real clock and downloaded maps. The [weather controls](live-observations.jpg) show global infrared at 19:00, GOES at 20:33, US radar at 20:42 and lightning density at 20:30 UTC. The footer prioritizes the nearest useful active feed, switching from US radar to global clouds or wind outside the US view. A [camera preset](live-viewpoints.jpg) changes the viewing direction while the sun keeps moving with UTC.
 
 | Opening | Buffalo selected | Fly to city |

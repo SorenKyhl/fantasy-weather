@@ -1,0 +1,36 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {viewer} from './preview.mjs'
+
+test('only the review, stills and seekable video are available', async t => {
+  const server = viewer().listen(0, '127.0.0.1')
+  t.after(() => server.close())
+  await once(server, 'listening')
+  const get = (path, options) =>
+    fetch('http://127.0.0.1:' + server.address().port + path, options)
+  const page = await get('/')
+  assert.equal(page.status, 200)
+  const html = await page.text()
+  const links = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
+  assert.ok(links.size >= 25)
+  for (const url of links) {
+    const media = await get(url, {method:'HEAD'})
+    assert.equal(media.status, 200, url)
+    assert.ok(Number(media.headers.get('Content-Length')) > 1000)
+    assert.equal(media.headers.get('Content-Type'), url.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4')
+  }
+  for (const path of ['/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig']) {
+    assert.equal((await get(path)).status, 404)
+  }
+  assert.equal((await get('/', {method:'POST'})).status, 405)
+  for (const query of ['bytes=0-1', 'bytes=-2', 'bytes=10-11']) {
+    const video = await get('/globe.mp4', {headers: {Range: query}})
+    assert.equal(video.status, 206)
+    assert.equal((await video.arrayBuffer()).byteLength, 2)
+    assert.match(video.headers.get('Content-Range'), /^bytes \d+-\d+\/\d+$/)
+  }
+  for (const query of ['bytes=-0','bytes=3-1','bytes=999999999-','bytes=1-2,3-4']) {
+    assert.equal((await get('/globe.mp4', {headers: {Range: query}})).status, 416)
+  }
+})

@@ -2,22 +2,22 @@
 
 ## iPhone 18 Pro simulator
 
-27 December 2026, 20:34 UTC. iOS 27.2, Flutter 3.50.4 debug, Xcode 27.3, M3 Ultra host. Native Metal at the simulator's full 1206 × 2622 drawable size. Low Power Mode was off. The reported thermal state stayed nominal. Each trace ran for 16 seconds after 1.5 seconds of warm-up. Screen recording was off during measurement.
+27 December 2026, 20:46–20:47 UTC. iOS 27.2, Flutter 3.50.4 debug, Xcode 27.3, M3 Ultra host. Native Metal at the simulator's full 1206 × 2622 drawable size. Low Power Mode was off. The reported thermal state stayed nominal. Each trace ran for 16 seconds after 1.5 seconds of warm-up. Screen recording was off during measurement.
 
 **The simulator submitted 960 frames at 60 Hz on each of the three runs.** It has no usable per-drawable presentation timestamp. These numbers describe the simulator and host, including the host GPU. Actual display cadence, touch-to-display latency, haptic feel, sustained heat and ProMotion remain open on the iPhone.
 
 | Run with report and samples | Display callback p50 / p95 | Start of draw p50 / p95 | CPU through commit p95 | GPU p95 | Skipped / committed late |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Camera route](captures/simulator-benchmark.json) · [CSV](captures/simulator-benchmark.csv) | 16.667 / 16.732 ms | 16.667 / 16.729 ms | 0.393 ms | 0.273 ms | 0 / 0 |
-| [Live touch](captures/simulator-touch.json) · [CSV](captures/simulator-touch.csv) | 16.667 / 16.800 ms | 16.669 / 20.321 ms | 0.391 ms | 0.274 ms | 0 / 0 |
-| [Route with wind](captures/simulator-wind.json) · [CSV](captures/simulator-wind.csv) | 16.667 / 16.750 ms | 16.666 / 16.752 ms | 0.386 ms | 0.281 ms | 0 / 0 |
+| [Camera route](captures/simulator-benchmark.json) · [CSV](captures/simulator-benchmark.csv) | 16.666 / 16.752 ms | 16.666 / 16.753 ms | 0.388 ms | 0.283 ms | 0 / 0 |
+| [Live touch](captures/simulator-touch.json) · [CSV](captures/simulator-touch.csv) | 16.667 / 16.740 ms | 16.669 / 19.744 ms | 0.410 ms | 0.304 ms | 0 / 0 |
+| [Route with wind](captures/simulator-wind.json) · [CSV](captures/simulator-wind.csv) | 16.667 / 16.799 ms | 16.668 / 16.801 ms | 0.393 ms | 0.305 ms | 0 / 0 |
 
 The fixed route orbits, pinches, pans at the horizon, flies to Europe and returns. Both route runs use the same UTC and the dated maps shipped in the app. The wind run adds the optional GFS pass. The live run includes NOAA refreshes and 164 movement events delivered through UIKit. It selects Buffalo, flies in, pinches to the upper limit, pans both ways, zooms out, double-taps, resets and throws the globe eastward.
 
 ### Reading the traces
 
-- For the live trace, the latest native move reached Metal submission in **0.375 ms median, 9.510 ms p95, 10.398 ms max**. All 164 movement samples were submitted before the corresponding target, with at least 8.775 ms of submission headroom across the run. This starts at receipt by the native view. It excludes digitizer delay, iOS dispatch before receipt and display scanout.
-- The display callback starts an opportunity to draw. During a drag the render loop can [wait briefly for that refresh's movement](rendering-route.md#comparing-input-timing). The CPU draw intervals accordingly have a wider spread. The longest gap between draw starts in the touch run was 23.478 ms. No run in the table had an interval longer than 1.5 requested frame periods.
+- For the live trace, the latest native move reached Metal submission in **0.437 ms median, 9.457 ms p95, 16.484 ms max**. All 164 movement samples were submitted before the corresponding target, with at least 8.806 ms of submission headroom across the run. This starts at receipt by the native view. It excludes digitizer delay, iOS dispatch before receipt and display scanout.
+- The display callback starts an opportunity to draw. During a drag the render loop can [wait briefly for that refresh's movement](rendering-route.md#comparing-input-timing). The CPU draw intervals accordingly have a wider spread. The longest gap between draw starts in the touch run was 23.516 ms. No run in the table had an interval longer than 1.5 requested frame periods.
 - The GPU times are Metal command-buffer timestamps. They exclude Flutter's UI and display composition. The renderer stores intermediate HDR color in RGBA16F, extracts and blurs bloom at quarter width and height, keeps at most two frames in flight and caps detail residency at six tiles. Wind draws only when enabled.
 - Each CSV row is one draw attempt. Times ending in `_us` are signed microseconds from the start of the measurement, except `gpu_us` which is a duration. The timeline covers callback, latest native movement receipt, draw, drawable request, acquisition, encoding, commit, target and presentation. A blank value means unavailable. No touch coordinates, identifiers or account data are recorded.
 - The JSON includes measurements per phase, percentiles, worst intervals, count of failed submissions, GPU overages, moving input and presentation where available. Counts of long draw intervals and late commits describe different failure modes. The saved [manual measurement](captures/measured-gestures.jpg) shows a separate run of the on-screen tool.

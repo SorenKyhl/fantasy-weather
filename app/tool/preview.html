@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#05080e">
+<title>Fantasy Snowfall · iOS captures</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #05080e; color: #f8fbff; font: 16px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif }
+main, footer { width: min(100% - 36px, 960px); margin: auto }
+a { color: #58e6d3; text-underline-offset: 4px }
+a:focus-visible { outline: 3px solid #58e6d3; outline-offset: 3px }
+h1,h2,h3 { text-wrap: balance; line-height: 1.12; letter-spacing: -.035em }
+h1 { margin: 6px 0 12px; font-size: clamp(1.85rem, 5vw, 3.35rem) }
+h2 { margin: 0 0 8px; font-size: clamp(1.6rem, 4vw, 2.5rem) }
+h3 { margin: 24px 0 12px; font-size: 1.06rem }
+p { margin: 0; max-width: 58ch; color: #bac6d9 }
+header { display: grid; gap: 20px; justify-items: center; align-items:center; padding: max(24px, env(safe-area-inset-top)) 0 30px }
+.intro { text-align: center }
+.intro p { font-size: .94rem }
+.eyebrow { font-size: .72rem; font-weight: 680; text-transform: uppercase; letter-spacing: .12em; color: #58e6d3 }
+video { background: black; width: min(100%, 33svh, 356px); aspect-ratio: 402/874; border-radius: 24px; display: block; box-shadow: 0 0 0 1px #222b39 }
+nav { display:flex; gap:8px 18px; flex-wrap:wrap; justify-content:center; font-size: .93rem }
+nav a,footer a { display:inline-flex; align-items:center; min-height:44px; font-weight:650 }
+section,footer { border-top: 1px solid #26303f; padding-block: 34px }
+.grid,.pair,.pairs { display:grid; gap:18px 12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.grid { margin-top:20px }
+.pairs { grid-template-columns: 1fr; gap: 0 30px }
+figure { margin:0 }
+figure a,.pair a { display:block; text-decoration:none; font-weight:600; font-size:.9rem; color:#d9e3ef }
+img { border-radius:14px; display:block; width:100%; object-fit:cover; margin-bottom:6px; background:black; border:1px solid #202938 }
+#live img { aspect-ratio: 402/874 }
+#orbit img,.pair img { aspect-ratio: 1 }
+#orbit img[src="/pacific.jpg"] { object-position: 50% 94% }
+.pair a { font-size:.85rem; color:#bac6d9 }
+footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom)) }
+@media (max-width:699px) and (max-height:700px) {
+ header { gap: 8px; padding-top: max(12px, env(safe-area-inset-top)) }
+ .intro p { display: none }
+ h1 { margin-bottom: 0 }
+}
+@media (min-width:700px) {
+ header { grid-template-columns:1fr 1fr; padding-block:50px }
+ .intro { text-align:left; grid-column:2; grid-row:1 }
+ .intro p { font-size:1.1rem; max-width:32ch }
+ header video { grid-column:1; grid-row:1; width:min(86%, 39svh, 356px) }
+ nav { justify-content:start; margin-top:22px }
+ .grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px 18px }
+ .pairs { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+</style>
+<main id="top">
+  <header>
+    <div class="intro">
+      <div class="eyebrow">iPhone 18 Pro simulator</div>
+      <h1>Fantasy Snowfall</h1>
+      <p>Watch the flight into Buffalo, cross the Atlantic at dusk and follow the wind.</p>
+      <nav aria-label="Review"><a href="/globe.mp4">Open video</a><a href="#live">Stills</a><a href="#layers">Compare layers</a></nav>
+    </div>
+    <video src="/globe.mp4" poster="/live-home.jpg" aria-label="Silent simulator recording of the globe, gestures and weather controls" controls playsinline muted preload="metadata"></video>
+  </header>
+
+  <section id="live">
+    <h2>Live weather</h2>
+    <p>Captured on 27 December 2026. Tap any still to see the original.</p>
+    <div class="grid">
+      <figure><a href="/live-home.jpg"><img loading="lazy" src="/live-home.jpg" alt="The eight draft markers on Earth">Opening view</a></figure>
+      <figure><a href="/live-buffalo.jpg"><img loading="lazy" src="/live-buffalo.jpg" alt="Buffalo marker with a selection ring">City selection</a></figure>
+      <figure><a href="/live-focus.jpg"><img loading="lazy" src="/live-focus.jpg" alt="View of the storm from above Buffalo">Fly to Buffalo</a></figure>
+      <figure><a href="/live-zoom.jpg"><img loading="lazy" src="/live-zoom.jpg" alt="Clouds stretching toward the curved horizon">Horizon tilt</a></figure>
+      <figure><a href="/live-observations.jpg"><img loading="lazy" src="/live-observations.jpg" alt="Weather switches and UTC data timestamps">Weather controls</a></figure>
+      <figure><a href="/live-viewpoints.jpg"><img loading="lazy" src="/live-viewpoints.jpg" alt="Day, dusk and night camera controls">Camera presets</a></figure>
+      <figure><a href="/live-dusk.jpg"><img loading="lazy" src="/live-dusk.jpg" alt="Americas and Europe on opposite sides of the terminator">Atlantic dusk</a></figure>
+      <figure><a href="/live-shadow.jpg"><img loading="lazy" src="/live-shadow.jpg" alt="Lights across Europe, Africa and Asia">Night side</a></figure>
+      <figure><a href="/live-clean.jpg"><img loading="lazy" src="/live-clean.jpg" alt="The unobstructed globe at dusk">No controls</a></figure>
+    </div>
+  </section>
+  <section id="orbit">
+    <h2>Light studies</h2>
+    <p>These use fixed lighting times and saved weather so each look can be repeated.</p>
+    <div class="grid">
+      <figure><a href="/layers/06-post-b.jpg"><img loading="lazy" src="/layers/06-post-b.jpg" alt="Sunlight fades to city lights across the US">Twilight</a></figure>
+      <figure><a href="/europe.jpg"><img loading="lazy" src="/europe.jpg" alt="Amber city lights across Europe">Europe</a></figure>
+      <figure><a href="/pacific.jpg"><img loading="lazy" src="/pacific.jpg" alt="Broad reflection in the eastern Pacific">Sun glint</a></figure>
+      <figure><a href="/first-light.jpg"><img loading="lazy" src="/first-light.jpg" alt="East Asia viewed obliquely">First light</a></figure>
+      <figure><a href="/last-light.jpg"><img loading="lazy" src="/last-light.jpg" alt="Warm light across California">California</a></figure>
+      <figure><a href="/storm.jpg"><img loading="lazy" src="/storm.jpg" alt="Radar echoes embedded in a storm">Radar detail</a></figure>
+    </div>
+  </section>
+  <section id="layers">
+    <h2>Compare layers</h2>
+    <p>Each pair holds the camera and time still. The effect is enabled on the right.</p>
+    <div class="pairs">
+      <article><h3>Relief and water</h3><div class="pair"><a href="/layers/01-surface-a.jpg"><img loading="lazy" src="/layers/01-surface-a.jpg" alt="Surface without relief or water reflection">Off</a><a href="/layers/01-surface-b.jpg"><img loading="lazy" src="/layers/01-surface-b.jpg" alt="Surface with relief and reflected light">On</a></div></article>
+      <article><h3>City lights</h3><div class="pair"><a href="/layers/02-lights-a.jpg"><img loading="lazy" src="/layers/02-lights-a.jpg" alt="The dark side without lights">Off</a><a href="/layers/02-lights-b.jpg"><img loading="lazy" src="/layers/02-lights-b.jpg" alt="Networks of city lights">On</a></div></article>
+      <article><h3>Atmosphere</h3><div class="pair"><a href="/layers/03-atmosphere-a.jpg"><img loading="lazy" src="/layers/03-atmosphere-a.jpg" alt="Earth without air">Off</a><a href="/layers/03-atmosphere-b.jpg"><img loading="lazy" src="/layers/03-atmosphere-b.jpg" alt="Blue atmospheric glow">On</a></div></article>
+      <article><h3>Clouds</h3><div class="pair"><a href="/layers/04-clouds-a.jpg"><img loading="lazy" src="/layers/04-clouds-a.jpg" alt="Clear air">Off</a><a href="/layers/04-clouds-b.jpg"><img loading="lazy" src="/layers/04-clouds-b.jpg" alt="Sunlit cloud tops">On</a></div></article>
+      <article><h3>Weather overlays</h3><div class="pair"><a href="/layers/05-overlays-a.jpg"><img loading="lazy" src="/layers/05-overlays-a.jpg" alt="Clouds alone">Off</a><a href="/layers/05-overlays-b.jpg"><img loading="lazy" src="/layers/05-overlays-b.jpg" alt="US radar and a lightning flash">On</a></div></article>
+      <article><h3>Bloom, stars and vignette</h3><div class="pair"><a href="/layers/06-post-a.jpg"><img loading="lazy" src="/layers/06-post-a.jpg" alt="Direct render">Off</a><a href="/layers/06-post-b.jpg"><img loading="lazy" src="/layers/06-post-b.jpg" alt="Finished scene">On</a></div></article>
+      <article><h3>Lightning near the Bahamas</h3><div class="pair"><a href="/lightning-off.jpg"><img loading="lazy" src="/lightning-off.jpg" alt="Dark clouds near Florida">Off</a><a href="/lightning.jpg"><img loading="lazy" src="/lightning.jpg" alt="Nearby cloud lit up by a flash">On</a></div></article>
+      <article><h3>Surface wind</h3><div class="pair"><a href="/wind-a.jpg"><img loading="lazy" src="/wind-a.jpg" alt="Clouds over the Atlantic">Off</a><a href="/wind-b.jpg"><img loading="lazy" src="/wind-b.jpg" alt="Short streamlines reveal wind circulation">On</a></div></article>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>Imagery and data from NASA Earth Observatory, NOAA and GEBCO_08. Flash locations follow lightning density. The timing is illustrative. Wind traces follow an accelerated GFS forecast. For play only.</p>
+  <a href="#top">Back to the recording</a>
+</footer>
+</html>

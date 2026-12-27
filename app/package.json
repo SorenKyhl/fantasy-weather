@@ -1,0 +1,9 @@
+{
+  "name": "globe-captures",
+  "private": true,
+  "description": "Local viewer for iOS simulator captures",
+  "scripts": {
+    "start": "node tool/preview.mjs",
+    "test": "node --test tool/preview.test.mjs"
+  }
+}

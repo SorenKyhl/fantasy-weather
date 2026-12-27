@@ -1,3 +1,58 @@
-# Fantasy Weather · iOS globe
+# Fantasy Snowfall
 
-A Flutter iOS look study. See the [rendering decision](docs/rendering-route.md) and [photographic references](docs/reference/). This target is independent of the web demo.
+A Flutter iOS study of a weather globe for an eight-city fantasy draft. Tap Buffalo, follow the storm toward the Gulf, then turn across the Atlantic to the night side.
+
+[Watch the 28-second simulator tour](docs/captures/globe.mp4) · [Compare all six layers](docs/captures/README.md#six-layers) · [See the photo targets](docs/captures/README.md#photographic-comparisons)
+
+| Live US radar | Buffalo | Night |
+| --- | --- | --- |
+| [![Opening view](docs/captures/live-home.jpg)](docs/captures/live-home.jpg) | [![Buffalo storm](docs/captures/live-focus.jpg)](docs/captures/live-focus.jpg) | [![Cities from orbit](docs/captures/live-shadow.jpg)](docs/captures/live-shadow.jpg) |
+
+## Run on iOS
+
+Use Flutter 3.50.4 and an iOS simulator or development device with Metal. The simulator captures used Xcode 27.3 and iOS 27.2. Commands below start in `app/`. Choose the specific target from the device list.
+
+```sh
+FLUTTER="$HOME/fvm/versions/3.50.4/bin/flutter"
+"$FLUTTER" --suppress-analytics pub get
+"$FLUTTER" --suppress-analytics devices
+"$FLUTTER" --suppress-analytics run -d "$SIM"
+```
+
+For hardware use `"$FLUTTER" --suppress-analytics run --release -d "$DEVICE"` with an unlocked, trusted development iPhone. The single [identity configuration](ios/Flutter/Identity.xcconfig) supplies the display name, app ID, team and automatic signing settings across the build configurations. Xcode manages [development profiles](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile/) with automatic signing. The display name on screen comes from the installed bundle. No service account or API key is required.
+
+## Explore
+
+- **Drag** to rotate. Release to coast or touch again to stop. Pinch to zoom about the midpoint. Close views lean toward the horizon. The zoom limits soften and give a light tap.
+- **Double-tap** the ground to fly toward it. At high zoom the next double-tap pulls back. Use the bottom-right globe to return home.
+- **Tap a teal marker** to select it, then the city name to fly in. The pin button lists all eight drafted cities, including those on the far side. The roster uses the city names and states in the web reference. Its weekly observation file provides the station coordinates missing from the names list. These are hard-coded samples. No web code runs in the app.
+- **Open Layers** at the top right, or tap the observation time. Weather has clouds, radar, lightning, regional satellite detail and optional surface wind. Earth has the surface, sky, illumination and city controls. Camera has post-processing, motion, feedback and frame tests. Scroll each section for the remaining switches. There are 30 switches in total. The settings reset on launch.
+- **Day, Dusk and Night** move the camera around the real UTC sun. Tap the crossed eye for an unobstructed view, then tap to restore controls. The globe also responds to drags with the sheet open.
+- **Reduce Motion** suppresses idle rotation, inertia, animated flights, drifting clouds, flashing and moving wind. The roster remains available as a list.
+
+The live footer favors US radar near its footprint and switches to cloud or wind time as you turn away. Check the weather sheet for each layer's UTC timestamp. Global infrared can lag several hours. High-resolution GOES improves coverage around the contiguous US. Radar shows reflectivity. Flash positions come from 15-minute strike density and their timing is illustrative. Wind is a GFS forecast, off by default. Samples, saved data and recent observations are distinguished per layer. These visuals are for play and do not determine scores or warnings.
+
+## Development notes
+
+- [Rendering decision and spike](docs/rendering-route.md) · [Data rights, cadence and outage behavior](docs/data-sources.md) · [Measured frame times and device procedure](docs/performance.md)
+- [Flutter](lib/globe/) owns the draft, settings and weather status. [The repository](lib/weather/) fetches fixed NOAA regions without sending user information, selections or camera coordinates. Swift and [Metal](assets/shaders/Earth.metal) own the display clock, haptics, projection, direct touch, streamed texture pages and shading. The channel carries discrete commands and new weather buffers. No scene data crosses it every frame.
+- A future authenticated league can supply the roster where [sampleDraft](lib/globe/city.dart) enters [GlobeScreen](lib/main.dart). Keep Google sign-in, league storage and scoring behind Flutter services, separate from the public weather client. This prototype has no Firebase project, cloud backend, sign-in or scoring implementation.
+- The app ships the compressed base maps, a six-slot detail cache fed by local tiles, fonts and five weather samples. No asset build is needed to run it. To regenerate the surface on macOS, run `tool/fetch-sources.sh` followed by `tool/build-textures.sh`. Large originals stay under the ignored `.cache/sources/`. [Credit and sample dates](docs/data-sources.md) are recorded separately.
+- [Simulator media](docs/captures/) and [visual references](docs/reference/) are development material. Only the assets declared in [pubspec.yaml](pubspec.yaml) enter the Flutter bundle.
+
+## Check the build
+
+```sh
+"$FLUTTER" --suppress-analytics analyze --no-pub
+"$FLUTTER" --suppress-analytics test --no-pub
+xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug \
+  -destination "platform=iOS Simulator,id=$SIM" -parallel-testing-enabled NO \
+  -derivedDataPath "$PWD/build/ios/tests" CODE_SIGNING_ALLOWED=NO test
+tool/measure-simulator.sh "$SIM" benchmark
+```
+
+The [simulator scripts](tool/) expect an installed build. `tool/capture-simulator.sh "$SIM" 6 '24,-81,1' '2026-12-27T22:36:00Z' 3.19` captures a repeatable still. Stages 1–6 add the surface, lights, air, clouds, weather and post in order. The helper uses the bundled observations. Set `SIMCTL_CHILD_GLOBE_DISABLE=radar,lightning` or `SIMCTL_CHILD_GLOBE_ENABLE=wind` for individual effects. A normal launch resumes the current clock and live feeds.
+
+To recreate the motion study, run `IDB_SOCKET=/path/to/companion.sock tool/record-simulator.py "$SIM"` using a Python environment with fb-idb and an existing local companion for the same portrait simulator. This writes the original QuickTime file and recorder PID to an ignored folder. It uses real UI gestures on the 402 × 874 point screen.
+
+For a phone review of the saved recording and stills, run `HOST=0.0.0.0 PORT=4317 npm start` from this folder on a trusted network. Open the Mac's LAN address and that port over the same Wi-Fi. The small Node viewer serves a fixed list of captured media with video seeking. It has no dependencies. `npm test` here checks the viewer, including its file allowlist and byte-range handling. The interactive globe runs in the iOS app.
