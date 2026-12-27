@@ -16,6 +16,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   assets:
+    - assets/draft/city-bars.json
     - assets/earth/
     - assets/tiles/
     - assets/weather/

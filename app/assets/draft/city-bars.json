@@ -1,0 +1,290 @@
+{
+  "seasonStart": "2026-11-30",
+  "weekStart": "2026-12-21",
+  "week": 4,
+  "asOf": "2026-12-27",
+  "baseline": {
+    "fromSeason": 2007,
+    "toSeason": 2018,
+    "windowWeeks": 2,
+    "minWeeks": 20
+  },
+  "cities": {
+    "Buffalo": {
+      "rain": {
+        "week": {
+          "actual": 1.21,
+          "normal": 0.66,
+          "days": 6
+        },
+        "season": {
+          "actual": 3.21,
+          "normal": 2.71,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 7.3,
+          "normal": 3.2,
+          "days": 6
+        },
+        "season": {
+          "actual": 7.5,
+          "normal": 10,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 41.2,
+          "normal": 29.54,
+          "days": 6
+        },
+        "season": {
+          "actual": 41.0704,
+          "normal": 31.9952,
+          "days": 27
+        }
+      }
+    },
+    "Seattle": {
+      "rain": {
+        "week": {
+          "actual": 1.48,
+          "normal": 1.31,
+          "days": 6
+        },
+        "season": {
+          "actual": 6.47,
+          "normal": 4.65,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 0,
+          "normal": 0,
+          "days": 6
+        },
+        "season": {
+          "actual": 5,
+          "normal": 0,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 40.8,
+          "normal": 40.47,
+          "days": 6
+        },
+        "season": {
+          "actual": 44.1963,
+          "normal": 40.8589,
+          "days": 27
+        }
+      }
+    },
+    "Phoenix": {
+      "rain": {
+        "week": {
+          "actual": 0,
+          "normal": 0.01,
+          "days": 6
+        },
+        "season": {
+          "actual": 0.55,
+          "normal": 0.04,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": null,
+        "season": null
+      },
+      "temperature": {
+        "week": {
+          "actual": 51.8,
+          "normal": 55.26,
+          "days": 6
+        },
+        "season": {
+          "actual": 57.3481,
+          "normal": 56.7819,
+          "days": 27
+        }
+      }
+    },
+    "San Antonio": {
+      "rain": {
+        "week": {
+          "actual": 0.16,
+          "normal": 0.22,
+          "days": 7
+        },
+        "season": {
+          "actual": 0.19,
+          "normal": 0.72,
+          "days": 28
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 0,
+          "normal": 0,
+          "days": 6
+        },
+        "season": {
+          "actual": 0,
+          "normal": 0,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 53.2,
+          "normal": 53.09,
+          "days": 7
+        },
+        "season": {
+          "actual": 55.85,
+          "normal": 54.52,
+          "days": 28
+        }
+      }
+    },
+    "Miami": {
+      "rain": {
+        "week": {
+          "actual": 0.04,
+          "normal": 0.11,
+          "days": 6
+        },
+        "season": null
+      },
+      "snow": {
+        "week": null,
+        "season": null
+      },
+      "temperature": {
+        "week": {
+          "actual": 70.9,
+          "normal": 71.27,
+          "days": 6
+        },
+        "season": {
+          "actual": 74.5815,
+          "normal": 72.2215,
+          "days": 27
+        }
+      }
+    },
+    "Denver": {
+      "rain": {
+        "week": {
+          "actual": 0,
+          "normal": 0.07,
+          "days": 7
+        },
+        "season": {
+          "actual": 0.95,
+          "normal": 0.19,
+          "days": 28
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 0,
+          "normal": 0.7,
+          "days": 6
+        },
+        "season": {
+          "actual": 0.9,
+          "normal": 2.2,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 30.6,
+          "normal": 28.57,
+          "days": 7
+        },
+        "season": {
+          "actual": 34.625,
+          "normal": 30.41,
+          "days": 28
+        }
+      }
+    },
+    "Chicago": {
+      "rain": {
+        "week": {
+          "actual": 0.38,
+          "normal": 0.47,
+          "days": 6
+        },
+        "season": {
+          "actual": 1.64,
+          "normal": 1.89,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 0,
+          "normal": 0.7,
+          "days": 6
+        },
+        "season": {
+          "actual": 0.5,
+          "normal": 2.4,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 36.7,
+          "normal": 27.03,
+          "days": 6
+        },
+        "season": {
+          "actual": 38.3333,
+          "normal": 29.5293,
+          "days": 27
+        }
+      }
+    },
+    "New Orleans": {
+      "rain": {
+        "week": {
+          "actual": 2.67,
+          "normal": 0.63,
+          "days": 6
+        },
+        "season": {
+          "actual": 7.21,
+          "normal": 2.01,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": null,
+        "season": null
+      },
+      "temperature": {
+        "week": {
+          "actual": 53.8,
+          "normal": 56.09,
+          "days": 6
+        },
+        "season": {
+          "actual": 57.1963,
+          "normal": 57.2515,
+          "days": 27
+        }
+      }
+    }
+  }
+}

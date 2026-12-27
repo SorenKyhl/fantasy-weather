@@ -4,6 +4,7 @@
   "description": "Local viewer for iOS simulator captures",
   "scripts": {
     "start": "node tool/preview.mjs",
-    "test": "node --test tool/preview.test.mjs"
+    "build:bars": "node tool/build-city-bars.mjs",
+    "test": "node --test tool/preview.test.mjs tool/city-bars.test.mjs"
   }
 }
