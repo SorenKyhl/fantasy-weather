@@ -1,6 +1,6 @@
 # What the Earth should look like
 
-Collected before building the scene. Judge the disc at phone size first. Then compare the edge and a city region at 1:1. The first eight files are NASA imagery. The last two are small review references from existing visualizations, included here for critique only. Nothing in this folder is a texture or goes into the product.
+Collected before building the scene. Judge the disc at phone size first. Then compare the edge and a city region at 1:1. The eight local images are from NASA. The two app references link to their original sites. Nothing in this folder is a texture or goes into the product.
 
 | Target | What to check |
 | --- | --- |

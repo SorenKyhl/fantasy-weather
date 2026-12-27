@@ -52,8 +52,8 @@ The first eight targets are from NASA. The final two show how weather reads in e
 | [![NASA twilight](../reference/06-iss-twilight.jpg)](../reference/06-iss-twilight.jpg) | [![California at dusk](last-light.jpg)](last-light.jpg) | **06 · Terminator.** The last direct light warms the ridges and high cloud. The distant mountains lose contrast through the atmosphere. |
 | [![ISS limb](../reference/07-iss-limb.jpg)](../reference/07-iss-limb.jpg) | [![Polar horizon](polar-sunrise.jpg)](polar-sunrise.jpg) | **07 · Limb.** Warm light below a thin layer of blue against black space. In this June lighting study, the fixed August land map and December weather are deliberately unchanged. |
 | [![EPIC](../reference/08-epic.jpg)](../reference/08-epic.jpg) | [![Earth at dusk](layers/06-post-b.jpg)](layers/06-post-b.jpg) | **08 · Disc edge.** Pale haze lowers contrast near the sunlit edge. The night edge stays dark. |
-| [![Living Earth](../reference/09-living-earth.jpg)](../reference/09-living-earth.jpg) | [![US radar](storm.jpg)](storm.jpg) | **09 · Precipitation.** Radar follows the cloud structure. Muted cyan leaves the surrounding storm visible. This is reflectivity, with no rain or snow classification. |
-| [![earth](../reference/10-earth.jpg)](../reference/10-earth.jpg) | [![GFS winds](wind-b.jpg)](wind-b.jpg) | **10 · Flow.** Short wind trails recede into the horizon. The optional layer trades some photographic clarity for visible circulation. |
+| [Living Earth](https://www.livingearthapp.com/) | [![US radar](storm.jpg)](storm.jpg) | **09 · Precipitation.** Radar follows the cloud structure. Muted cyan leaves the surrounding storm visible. This is reflectivity, with no rain or snow classification. |
+| [earth](https://earth.nullschool.net/) | [![GFS winds](wind-b.jpg)](wind-b.jpg) | **10 · Flow.** Short wind trails recede into the horizon. The optional layer trades some photographic clarity for visible circulation. |
 
 ## Six layers
 
