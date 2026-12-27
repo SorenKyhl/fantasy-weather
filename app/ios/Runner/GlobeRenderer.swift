@@ -26,7 +26,7 @@ final class GlobeRenderer {
     private let commands: MTLCommandQueue
     private let planet, finish: MTLRenderPipelineState
     private let sampler: MTLSamplerState
-    private let day, relief, depth, night: MTLTexture
+    private let day, relief, depth, night, sunlight: MTLTexture
     private var hdr: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
@@ -48,6 +48,7 @@ final class GlobeRenderer {
         }
         planet = try pipeline("planet", .rgba16Float)
         finish = try pipeline("finish", Self.outputFormat)
+        sunlight = try Self.makeSunlightTable(library: library, queue: uploads)
         let spec = MTLSamplerDescriptor()
         spec.sAddressMode = .repeat
         spec.tAddressMode = .clampToEdge
@@ -62,6 +63,28 @@ final class GlobeRenderer {
         relief = try store.load("relief", .rgba8Unorm)
         depth = try store.load("depth", .r8Unorm)
         night = try store.load("night", .r8Unorm)
+    }
+
+    private static func makeSunlightTable(library: MTLLibrary, queue: MTLCommandQueue) throws -> MTLTexture {
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
+            width: 384, height: 96, mipmapped: false)
+        desc.storageMode = .private
+        desc.usage = [.shaderRead, .shaderWrite]
+        guard let table = queue.device.makeTexture(descriptor: desc),
+              let fn = library.makeFunction(name: "sunlight"),
+              let cmd = queue.makeCommandBuffer(), let encoder = cmd.makeComputeCommandEncoder()
+        else { throw EarthError.gpu("sunlight") }
+        table.label = "Sun transmittance"
+        let compute = try queue.device.makeComputePipelineState(function: fn)
+        encoder.setComputePipelineState(compute)
+        encoder.setTexture(table, index: 0)
+        encoder.dispatchThreadgroups(.init(width: 48, height: 12, depth: 1),
+                                     threadsPerThreadgroup: .init(width: 8, height: 8, depth: 1))
+        encoder.endEncoding()
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        if let error = cmd.error { throw error }
+        return table
     }
 
     private func resize(_ width: Int, _ height: Int) {
@@ -99,7 +122,7 @@ final class GlobeRenderer {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
-        pass(hdr, planet, [day, relief, depth, night])
+        pass(hdr, planet, [day, relief, depth, night, sunlight])
         pass(output.texture, finish, [hdr])
         cmd.present(output)
         cmd.addCompletedHandler { [slots] buffer in
