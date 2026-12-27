@@ -248,6 +248,23 @@ class _Effects extends StatelessWidget {
                 ),
             ],
           ),
+        if (section == Section.camera && !reduced)
+          CupertinoButton(
+            onPressed: () => measureFrames(context, globe),
+            padding: EdgeInsets.zero,
+            child: Row(
+              children: [
+                const Icon(CupertinoIcons.speedometer, size: 20, color: mint),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Measure frame times',
+                    style: label(15, color: mint),
+                  ),
+                ),
+              ],
+            ),
+          ),
         for (final effect in section.effects)
           _Switch(effect, globe, reduced: reduced && effect.moves),
         const SizedBox(height: 12),
@@ -267,6 +284,39 @@ class _Effects extends StatelessWidget {
       ],
     );
   }
+}
+
+Future<void> measureFrames(BuildContext context, GlobeController globe) async {
+  final report = await globe.measure();
+  if (report == null || !context.mounted) return;
+  final totals = report['totals'] as Map;
+  final presented = (totals['presentFPS'] as num) > 0;
+  final fps = (totals[presented ? 'presentFPS' : 'submitFPS'] as num)
+      .toStringAsFixed(1);
+  final frame =
+      totals[presented ? 'presentationIntervalMS' : 'drawIntervalMS'] as Map;
+  final gpu = totals['gpuMS'] as Map;
+  await showCupertinoDialog<void>(
+    context: context,
+    builder: (context) => CupertinoAlertDialog(
+      title: Text('$fps fps · ${presented ? 'display' : 'submission'}'),
+      content: Text(
+        [
+          report['environment'],
+          '${totals['submitted']} frames in ${report['durationSeconds']} seconds',
+          'Interval p50 / p95  ${frame['p50']} / ${frame['p95']} ms',
+          if (gpu['p95'] != null) 'GPU p95  ${gpu['p95']} ms',
+          '${totals['intervalsOver1_5Frames']} long draw intervals',
+        ].join('\n'),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Done'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Switch extends StatelessWidget {

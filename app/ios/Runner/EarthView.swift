@@ -25,6 +25,11 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
     private var renderer: GlobeRenderer?
     private var look = Look()
     private var started = CACurrentMediaTime()
+    private var lastActive = CACurrentMediaTime()
+    private var active = true
+    private var pacing = FramePacing()
+    private var probe: FrameProbe?
+    private var report: FlutterResult?
     private var whenReady: FlutterResult?
     private var startupError: FlutterError?
     private let assetWorker = DispatchQueue(label: "weather.images", qos: .utility)
@@ -49,6 +54,11 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         metal.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(memoryWarning),
             name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(suspend), name: UIScene.willDeactivateNotification, object: nil)
+        center.addObserver(self, selector: #selector(resume), name: UIScene.didActivateNotification, object: nil)
+        center.addObserver(self, selector: #selector(powerChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         guard let device else { failure("Metal is unavailable"); return }
         let path = FlutterDartProject.lookupKey(forAsset: "assets")
         let assets = Assets(root: Bundle.main.bundleURL.appendingPathComponent(path))
@@ -59,7 +69,12 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
                     guard let self else { return }
                     self.renderer = engine
                     self.started = CACurrentMediaTime()
-                    self.metal.isPaused = false
+                    self.lastActive = self.started
+                    engine.gpuLoad = { [weak self] ms in self?.pacing.observe(milliseconds: ms) }
+                    self.metal.isPaused = !self.active
+                    if ["benchmark","gestures"].contains(self.look.mode) {
+                        self.beginProbe(manual: self.look.mode == "gestures")
+                    }
                     self.whenReady?(self.configuration)
                     self.whenReady = nil
                     print("Earth ready")
@@ -84,7 +99,7 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         camera.flights = look.on("flight")
         camera.elasticity = look.on("elastic")
         camera.rotation = look.on("rotation") && selected == nil && look.mode != "capture"
-            && look.frame == nil && camera.targetOffset == .zero
+            && look.frame == nil && camera.targetOffset == .zero && probe == nil
     }
 
     private func markers() -> [Marker] {
@@ -108,6 +123,12 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
     }
 
     private func input(_ sample: TouchSample, _ phase: UITouch.Phase) {
+        let received = CACurrentMediaTime()
+        lastActive = received
+        if phase == .began {
+            if probe?.manual == false { cancelProbe() }
+            refreshRate(interacting: true)
+        }
         updateSize()
         if phase == .cancelled {
             camera.end(at: sample.time, cancelled: true)
@@ -152,6 +173,7 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
             lastTap = nil
         }
         if old.count == sample.count, phase == .moved {
+            probe?.changed(at: received)
             if focused {
                 focused = false
                 channel.invokeMethod("explore", arguments: nil)
@@ -176,6 +198,79 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         }
     }
 
+    @objc private func suspend() {
+        active = false
+        metal.isPaused = true
+        cancelProbe()
+        camera.end(at: CACurrentMediaTime(), cancelled: true)
+        previousTouch = nil
+        lastTap = nil
+        tapOrigin = nil
+    }
+
+    @objc private func resume() {
+        active = true
+        lastActive = CACurrentMediaTime()
+        pacing.updatePower()
+        metal.isPaused = renderer == nil
+    }
+
+    @objc private func powerChanged() {
+        DispatchQueue.main.async { [weak self] in self?.pacing.updatePower() }
+    }
+
+    private func refreshRate(interacting: Bool) {
+        let maximum = metal.window?.windowScene?.screen.maximumFramesPerSecond ?? 60
+        let rate = pacing.rate(maximum: maximum, interacting: interacting)
+        if rate != metal.preferredFramesPerSecond { metal.preferredFramesPerSecond = rate }
+    }
+
+    private func beginProbe(manual: Bool, reply: FlutterResult? = nil) {
+        let now = CACurrentMediaTime()
+        cancelProbe()
+        report = reply
+        select(nil, feedback: false)
+        if !manual { camera.fly(to: look.pose, at: now, duration: 0.72) }
+        probe = FrameProbe(now: now, home: look.pose, manual: manual)
+        print("Earth measurement started")
+    }
+
+    private func cancelProbe() {
+        probe = nil
+        report?(nil)
+        report = nil
+    }
+
+    private func finishProbe(_ run: FrameProbe, effects: [String]) {
+        probe = nil
+        let result = report
+        report = nil
+        #if targetEnvironment(simulator)
+        let environment = "iOS Simulator"
+        #else
+        let environment = "iOS device"
+        #endif
+        // Drain the final command buffers and presentation callbacks before
+        // reading them. Timing has already stopped.
+        let powerSaving = pacing.lowPower
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.55) {
+            let payload = run.result(system: UIDevice.current.systemVersion,
+                                     effects: effects, device: environment, powerSaving: powerSaving)
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            DispatchQueue.global(qos: .utility).async {
+                do {
+                    let file = cache.appendingPathComponent("globe-benchmark.json")
+                    let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted,.sortedKeys])
+                    try data.write(to: file, options: .atomic)
+                    print("Earth measurement saved")
+                } catch {
+                    print("Earth measurement could not be saved")
+                }
+                DispatchQueue.main.async { result?(payload) }
+            }
+        }
+    }
+
     @objc private func memoryWarning() { renderer?.tiles.releaseForMemoryPressure() }
 
     func view() -> UIView { metal }
@@ -193,6 +288,8 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
             if let startupError { reply(startupError) }
             else if renderer != nil { reply(configuration) }
             else { whenReady = reply }
+        case "measure":
+            beginProbe(manual: false, reply: reply)
         case "effects":
             if let keys = call.arguments as? [String] {
                 look.flags = Look.defaults.intersection(keys)
@@ -275,16 +372,25 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
 
     func draw(in view: MTKView) {
         guard view.window != nil, let renderer else { return }
-        let seconds = look.frame ?? Float(CACurrentMediaTime()-started)
+        let now = CACurrentMediaTime()
+        let seconds = look.frame ?? Float(now-started)
         updateSize()
-        camera.step(at: CACurrentMediaTime())
         var active = look
         if camera.reducedMotion {
             active.flags.remove("drift")
             active.flags.remove("lightning")
         }
+        if let probe, now >= probe.start+FrameProbe.duration {
+            finishProbe(probe, effects: Array(active.flags))
+        }
+        probe?.step(camera: &camera, at: now)
+        camera.step(at: now)
+        if camera.moving || probe != nil { lastActive = now }
+        refreshRate(interacting: now-lastActive < 2.5)
+        let sample = probe?.frame(at: now, target: view.preferredFramesPerSecond,
+                                  drawable: view.drawableSize, state: pacing.thermalName)
         renderer.draw(in: view, look: active, camera: camera, now: look.fixedUTC ?? Date(),
-                      seconds: seconds, markers: markers())
+                      seconds: seconds, markers: markers(), sample: sample)
     }
 
     deinit {

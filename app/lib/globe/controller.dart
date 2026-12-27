@@ -26,6 +26,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   String displayName = '';
   final effects = Effect.values.toSet();
   bool clean = false;
+  bool measuring = false;
   ControlPanel panel = ControlPanel.hidden;
 
   void show(ControlPanel next) {
@@ -34,6 +35,18 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void closePanel() => show(ControlPanel.hidden);
+
+  Future<Map<String, dynamic>?> measure() async {
+    if (measuring) return null;
+    measuring = true;
+    closePanel();
+    try {
+      return await _channel?.invokeMapMethod<String, dynamic>('measure');
+    } finally {
+      measuring = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   void hideControls() {
     clean = true;
@@ -111,7 +124,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       if (_disposed) return;
       ready = true;
       notifyListeners();
-      if (mode == 'capture' || mode == 'offline') return;
+      if (mode == 'capture' || mode == 'offline' || mode == 'benchmark') return;
       _repository = WeatherRepository(
         directory: Directory('${Directory.systemTemp.path}/earth-maps-v1'),
         upload: (layer, bytes) async {

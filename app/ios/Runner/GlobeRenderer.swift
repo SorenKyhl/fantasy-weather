@@ -40,6 +40,8 @@ final class GlobeRenderer {
     var lightning: [V3]
     private var hdr, glow, scratch: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
+    private var frameIndex = 0
+    var gpuLoad: ((Double) -> Void)?
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
     init(device: MTLDevice, assets: Assets) throws {
@@ -131,7 +133,7 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
-    func draw(in view: MTKView, look: Look, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker]) {
+    func draw(in view: MTKView, look: Look, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         guard let output = view.currentDrawable, let cmd = commands.makeCommandBuffer()
         else { slots.signal(); return }
@@ -181,11 +183,29 @@ final class GlobeRenderer {
             frame.post.x = 0
             pass(output.texture, finish, [hdr, hdr])
         }
+        #if !targetEnvironment(simulator)
+        if let sample {
+            output.addPresentedHandler { drawable in
+                let time = drawable.presentedTime
+                DispatchQueue.main.async { sample.presented = time }
+            }
+        }
+        #endif
         cmd.present(output)
+        frameIndex &+= 1
+        let feedback = frameIndex.isMultiple(of: 8) ? gpuLoad : nil
         cmd.addCompletedHandler { [slots] buffer in
-            if let error = buffer.error { print("Earth frame failed: \(error)") }
             slots.signal()
+            if let error = buffer.error { print("Earth frame failed: \(error)"); return }
+            guard sample != nil || feedback != nil else { return }
+            let milliseconds = (buffer.gpuEndTime-buffer.gpuStartTime)*1000
+            guard milliseconds > 0 else { return }
+            DispatchQueue.main.async {
+                sample?.gpuMS = milliseconds
+                feedback?(milliseconds)
+            }
         }
         cmd.commit()
+        sample?.submitted = CACurrentMediaTime()
     }
 }

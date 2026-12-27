@@ -1,0 +1,43 @@
+#!/bin/bash
+# The caller chooses a booted simulator with this app installed. Never
+# address "booted" implicitly on a shared Mac.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ ! ${1:-} =~ ^[0-9A-Fa-f-]{36}$ ]]; then
+  echo "Usage: $0 SIMULATOR_UDID [benchmark|gestures] [gesture-driver]" >&2
+  exit 2
+fi
+sim="$1"
+mode=${2:-benchmark}
+case $mode in
+  benchmark) export SIMCTL_CHILD_GLOBE_UTC=2026-12-27T22:36:00Z ;;
+  gestures) export SIMCTL_CHILD_GLOBE_UTC="" ;;
+  *) echo "Expected benchmark or gestures" >&2; exit 2 ;;
+esac
+mkdir -p .cache
+run=$(mktemp -d "$PWD/.cache/frames.XXXXXXXX")
+app=$(awk '/^APP_BUNDLE_ID/ {print $3}' ios/Flutter/Identity.xcconfig)
+export SIMCTL_CHILD_NSUnbufferedIO=YES SIMCTL_CHILD_GLOBE_MODE="$mode"
+xcrun simctl launch --terminate-running-process --stdout="$run/out" --stderr="$run/err" "$sim" "$app"
+wait_for() {
+  for _ in {1..320}; do
+    if grep -q "$1" "$run/out" 2>/dev/null; then return; fi
+    sleep 0.1
+  done
+  echo "Missing $1. See $run" >&2
+  exit 1
+}
+wait_for "Earth measurement started"
+if [[ $mode == gestures ]]; then
+  echo "Exercise the camera for 16 seconds after a 1.5 second warm-up."
+  if [[ $# == 3 ]]; then
+    sleep 1.45
+    "$3"
+  fi
+fi
+wait_for "Earth measurement saved"
+container=$(xcrun simctl get_app_container "$sim" "$app" data)
+cp "$container/Library/Caches/globe-benchmark.json" "$run/metrics.json"
+echo "Results saved in $run/metrics.json"
+plutil -extract totals json -o - "$run/metrics.json"
+printf '\n'

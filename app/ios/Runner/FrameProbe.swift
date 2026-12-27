@@ -1,0 +1,176 @@
+import Foundation
+import QuartzCore
+import simd
+
+/// Mutable only on the main queue. Metal completion callbacks marshal two
+/// numbers here. There is no per-frame allocation of samples outside a run.
+final class FrameSample {
+    let tick: Double
+    let phase: String
+    let target: Int
+    let input: Double?
+    var submitted: Double?
+    var gpuMS: Double?
+    var presented: Double?
+
+    init(tick: Double, phase: String, target: Int, input: Double?) {
+        self.tick = tick
+        self.phase = phase
+        self.target = target
+        self.input = input
+    }
+}
+
+struct FrameSummary {
+    static func round3(_ value: Double) -> Double { (value * 1000).rounded()/1000 }
+
+    static func stats(_ series: [Double]) -> [String: Any] {
+        let s = series.filter { $0.isFinite && $0 >= 0 }.sorted()
+        guard let peak = s.last else { return ["count": 0] }
+        func percentile(_ fraction: Double) -> Double {
+            round3(s[max(0,Int(ceil(Double(s.count)*fraction))-1)])
+        }
+        return [
+            "count": s.count, "p50": percentile(0.50), "p95": percentile(0.95),
+            "p99": percentile(0.99), "max": round3(peak), "mean": round3(s.reduce(0,+)/Double(s.count)),
+        ]
+    }
+
+    /// Intervals between consistently sampled points. A frame that fails to
+    /// obtain a drawable still counts as a missed submission.
+    static func report(_ frames: [FrameSample]) -> [String: Any] {
+        let sent = frames.filter { $0.submitted != nil }
+        let targets = Array(Set(frames.map(\.target))).sorted()
+        let intervals = zip(sent,sent.dropFirst()).map { ($1.tick-$0.tick)*1000 }
+        let late = zip(intervals,sent).filter { $0.0 > 1500/Double($0.1.target) }
+        let lateTimes = late.prefix(32).map { item -> [String: Any] in
+            ["atSecond": round3(item.1.tick - (frames.first?.tick ?? 0)),
+             "durationMS": round3(item.0), "duringMove": item.1.input != nil,
+             "phase": item.1.phase]
+        }
+        let gpu = sent.compactMap(\.gpuMS)
+        let over = sent.filter { ($0.gpuMS ?? 0) > 1000/Double($0.target) }.count
+        let cpu = sent.compactMap { f in f.submitted.map { ($0-f.tick)*1000 } }
+        let touch = sent.compactMap { f -> Double? in
+            guard let input = f.input, let end = f.submitted else { return nil }
+            return (end-input)*1000
+        }
+        let times = sent.compactMap(\.presented).filter { $0 > 0 }.sorted()
+        let screen = zip(times,times.dropFirst()).map { ($1-$0)*1000 }
+        let total = intervals.reduce(0,+)
+        let displayed = screen.reduce(0,+)
+        return [
+            "drawCallbacks": frames.count, "submitted": sent.count, "skipped": frames.count-sent.count,
+            "requestedHz": targets,
+            "submitFPS": total > 0 ? round3(1000*Double(intervals.count)/total) : 0,
+            "presentFPS": displayed > 0 ? round3(1000*Double(screen.count)/displayed) : 0,
+            "drawIntervalMS": stats(intervals), "cpuToCommitMS": stats(cpu), "gpuMS": stats(gpu),
+            "inputToCommitMS": stats(touch), "presentationIntervalMS": stats(screen),
+            "intervalsOver1_5Frames": late.count, "longIntervals": lateTimes, "gpuOverBudget": over,
+        ]
+    }
+}
+
+/// Repeat the same camera transitions with the normal hit test, inertia,
+/// texture streamer, bloom and display link. All times are monotonic seconds.
+final class FrameProbe {
+    static let duration = 16.0
+    let start: Double
+    let manual: Bool
+    private let initial: Pose
+    private var phase = ""
+    private var previousAmount: Float = 0
+    private var samples = [FrameSample]()
+    private var thermal = Set<String>()
+    private var sizes = Set<String>()
+    private var lastInput: Double?
+    private var inputCount = 0
+
+    init(now: Double, home: Pose, manual: Bool) {
+        start = now + 1.5
+        self.manual = manual
+        initial = home
+        samples.reserveCapacity(2000)
+    }
+
+    func changed(at time: Double) {
+        if time >= start {
+            inputCount += 1
+            lastInput = time
+        }
+    }
+
+    func frame(at time: Double, target: Int, drawable: CGSize, state: String) -> FrameSample? {
+        guard time >= start else { return nil }
+        let sample = FrameSample(tick: time, phase: phase, target: target, input: lastInput)
+        samples.append(sample)
+        lastInput = nil
+        if samples.count % 30 == 1 {
+            thermal.insert(state)
+            sizes.insert("\(Int(drawable.width))×\(Int(drawable.height))")
+        }
+        return sample
+    }
+
+    func step(camera: inout GlobeCamera, at now: Double) {
+        let t = Float(now-start)
+        guard t >= 0 else { return }
+        if manual { phase = "touch"; return }
+        let center = camera.size*0.5
+        let w = min(camera.size.x,camera.size.y)
+        func delta(_ value: Float) -> Float {
+            defer { previousAmount = value }
+            return value-previousAmount
+        }
+        if t < 3 {
+            if phase != "orbit" {
+                phase = "orbit"
+                camera.begin(at: now)
+            }
+            let offset = delta(0.25*sin(t * (2 * Float.pi/3)))*w
+            camera.pan(from: center,to: center+V2(offset,0),at: now,throwing: true)
+        } else if t < 6 {
+            if phase != "pinch" {
+                phase = "pinch"
+                previousAmount = 0
+                camera.end(at: now)
+                camera.begin(at: now)
+            }
+            let change = delta(log(6.0)*ramp(3,5.85,t))
+            _ = camera.pinch(ratio: exp(change), around: center+V2(0,-0.11*w), at: now)
+        } else if t < 9 {
+            if phase != "horizon" {
+                phase = "horizon"
+                camera.end(at: now)
+                camera.begin(at: now)
+                previousAmount = 0
+            }
+            if t < 8.36 {
+                let dx = delta(0.45*sin((t-6)*2.4))*w
+                camera.pan(from: center,to: center+V2(dx,0),at: now,throwing: true)
+            } else if camera.held {
+                camera.end(at: now)
+            }
+        } else if t < 13 {
+            if phase != "flight" {
+                phase = "flight"
+                camera.fly(to: Pose(42,15,1.36),at: now,duration: 3.25)
+            }
+        } else if phase != "return" {
+            phase = "return"
+            camera.fly(to: initial,at: now,duration: 2.6)
+        }
+    }
+
+    func result(system: String, effects: [String], device: String, powerSaving: Bool) -> [String: Any] {
+        let sections = Dictionary(grouping: samples, by: \.phase)
+        return [
+            "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
+            "route": manual ? "touch" : "orbit-pinch-horizon-flight-return",
+            "durationSeconds": Self.duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
+            "thermal": thermal.sorted(), "lowPower": powerSaving, "effects": effects.sorted(),
+            "motionEvents": inputCount, "totals": FrameSummary.report(samples),
+            "phases": sections.mapValues(FrameSummary.report),
+        ]
+    }
+}

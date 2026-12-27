@@ -46,7 +46,19 @@ class _GlobeChromeState extends State<GlobeChrome> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (!visible) _HeroControls(globe),
+        if (!visible && !globe.measuring) _HeroControls(globe),
+        if (globe.measuring)
+          IgnorePointer(
+            child: SafeArea(
+              child: Align(
+                alignment: const Alignment(0, 0.9),
+                child: Text(
+                  'Measuring frames · Tap to cancel',
+                  style: label(14),
+                ),
+              ),
+            ),
+          ),
         Align(
           alignment: Alignment.bottomRight,
           child: AnimatedSlide(

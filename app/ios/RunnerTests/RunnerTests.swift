@@ -104,4 +104,59 @@ struct RunnerTests {
         #expect(WeatherMaps.intensity(0x0CAF11) < WeatherMaps.intensity(0xF4CA17))
         #expect(WeatherMaps.flash([],seconds: 4) == .zero)
     }
+
+    @Test func offsetCameraAndPickerAgree() {
+        var camera = GlobeCamera(pose: Pose(41,170,3.7),at: 0)
+        camera.targetOffset = V2(0,-0.21)
+        for i in 0...60 { camera.step(at: Double(i)/60) }
+        let p = camera.projection
+        let position = p.project(camera.pose.normal)!
+        #expect(abs(position.y-camera.size.y*0.29) < 0.1)
+        #expect(distance(p.hit(position)!, camera.pose.normal) < 0.0001)
+    }
+
+    @Test func reducedMotionAndFlags() {
+        var camera = GlobeCamera(pose: Pose(12,5),at: 0)
+        camera.reducedMotion = true
+        camera.elasticity = false
+        let destination = Pose(18,-40,2)
+        camera.fly(to: destination, at: 0)
+        #expect(camera.pose.normal == destination.normal)
+        camera.step(at: 4)
+        camera.step(at: 9)
+        #expect(camera.pose.normal == destination.normal)
+        camera.begin(at: 10)
+        _ = camera.pinch(ratio: 20, around: V2(201,437), at: 10.1)
+        #expect(camera.pose.zoom <= GlobeCamera.maxZoom)
+        camera.end(at: 10.2)
+        #expect(camera.velocity == .zero)
+    }
+
+    @Test func framePercentilesAndMissingSamples() {
+        let frames = (0...3).map { i in
+            FrameSample(tick: Double(i)/60, phase: "orbit", target: 60, input: nil)
+        }
+        for i in [0,1,3] {
+            frames[i].submitted = frames[i].tick+0.0004
+            frames[i].gpuMS = 3
+        }
+        let stats = FrameSummary.report(frames)
+        #expect(stats["skipped"] as? Int == 1)
+        #expect(stats["intervalsOver1_5Frames"] as? Int == 1)
+        #expect(stats["submitFPS"] as? Double == 40)
+        #expect((stats["gpuMS"] as? [String: Any])?["p95"] as? Double == 3)
+        #expect((stats["presentationIntervalMS"] as? [String: Any])?["count"] as? Int == 0)
+    }
+
+    @Test func frameRateHysteresis() {
+        var policy = FramePacing()
+        policy.observe(milliseconds: 8)
+        #expect(!policy.boost)
+        for _ in 0..<20 { policy.observe(milliseconds: 6) }
+        #expect(!policy.boost)
+        for _ in 0..<20 { policy.observe(milliseconds: 4) }
+        #expect(policy.boost)
+        #expect(policy.rate(maximum: 60,interacting: true) <= 60)
+        #expect(policy.rate(maximum: 120,interacting: false) <= 30)
+    }
 }
