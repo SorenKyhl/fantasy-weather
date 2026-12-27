@@ -13,7 +13,10 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal(page.status, 200)
   const html = await page.text()
   const links = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
-  assert.ok(links.size >= 25)
+  assert.ok(links.size >= 40)
+  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4','/iphone-motion.svg']) {
+    assert.ok(links.has(url),url)
+  }
   for (const url of links) {
     const media = await get(url, {method:'HEAD'})
     assert.equal(media.status, 200, url)
@@ -25,11 +28,13 @@ test('only the review, stills and seekable video are available', async t => {
     assert.equal((await get(path)).status, 404)
   }
   assert.equal((await get('/', {method:'POST'})).status, 405)
-  for (const query of ['bytes=0-1', 'bytes=-2', 'bytes=10-11']) {
-    const video = await get('/globe.mp4', {headers: {Range: query}})
-    assert.equal(video.status, 206)
-    assert.equal((await video.arrayBuffer()).byteLength, 2)
-    assert.match(video.headers.get('Content-Range'), /^bytes \d+-\d+\/\d+$/)
+  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4']) {
+    for (const query of ['bytes=0-1', 'bytes=-2', 'bytes=10-11']) {
+      const video = await get(url, {headers: {Range: query}})
+      assert.equal(video.status, 206)
+      assert.equal((await video.arrayBuffer()).byteLength, 2)
+      assert.match(video.headers.get('Content-Range'), /^bytes \d+-\d+\/\d+$/)
+    }
   }
   for (const query of ['bytes=-0','bytes=3-1','bytes=999999999-','bytes=1-2,3-4']) {
     assert.equal((await get('/globe.mp4', {headers: {Range: query}})).status, 416)

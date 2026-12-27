@@ -54,6 +54,10 @@ The phone refreshed MRMS to 21:12:09 without relaunching. After the [final live 
 
 The four image samples came from timestamped GetMap requests. The program uses the published WMS defaults and stores the observation time. The GFS sample is the original filtered pair of packed wind fields. Public WMS history is short, so the compressed samples keep comparisons reproducible offline.
 
+### Draft comparisons
+
+[City bars](city-bars.md#which-observations) uses the local scoring archive and reports already in the repository. The generator loads [the scoring calendar and merged weather history](../../public/scoring/replay.js), then calculates a small table of observed amounts, normals and reporting days for the eight stations. It makes no network requests. The draft period stays fixed until the app is rebuilt with newer reports. Missing or ineligible comparisons have no column. The live satellite and radar services cannot change these numbers.
+
 ### Type
 
 The Flutter controls embed [Nunito](https://github.com/google/fonts/tree/main/ofl/nunito) and [Inter](https://github.com/google/fonts/tree/main/ofl/inter) variable fonts. Both use the SIL Open Font License 1.1. The app includes the unmodified font binaries, their license texts and copyright statements in [assets/fonts](../assets/fonts/).

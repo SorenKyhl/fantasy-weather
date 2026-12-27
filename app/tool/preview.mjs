@@ -6,13 +6,16 @@ import {fileURLToPath} from 'node:url'
 import {resolve} from 'node:path'
 
 const captures = [
+  'bars.mp4', 'bars-controls.jpg', 'bars-orbit.jpg', 'bars-overview.jpg',
+  'bars-skyline.jpg', 'bars-night.jpg', 'bars-night-orbit.jpg',
+  'bars-snow.jpg', 'bars-season.jpg', 'bars-temperature.jpg',
   'motion.mp4', 'iphone-motion.svg',
   'globe.mp4', 'live-home.jpg', 'live-buffalo.jpg', 'live-focus.jpg',
   'live-zoom.jpg', 'live-observations.jpg', 'live-shadow.jpg', 'live-dusk.jpg',
   'live-clean.jpg', 'live-viewpoints.jpg', 'first-light.jpg', 'europe.jpg', 'last-light.jpg',
   'storm.jpg', 'pacific.jpg',
   'wind-a.jpg', 'wind-b.jpg', 'lightning-off.jpg', 'lightning.jpg',
-  ...['01-surface', '02-lights', '03-atmosphere', '04-clouds', '05-overlays', '06-post']
+  ...['01-surface', '02-lights', '03-atmosphere', '04-clouds', '05-overlays', '06-post', '07-city-bars']
     .flatMap(id => ['a', 'b'].map(version => 'layers/' + id + '-' + version + '.jpg')),
 ]
 const files = new Map(captures.map(name => [

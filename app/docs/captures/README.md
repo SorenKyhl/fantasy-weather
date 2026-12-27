@@ -2,6 +2,24 @@
 
 iPhone 18 Pro simulator, 1206 × 2622 pixels. Select an image to inspect the original. The camera, sun and data are held constant **within each pair**. Each comparison is an actual rendered frame. No compositing or color grading was applied to the screenshots.
 
+## City bars
+
+[Watch the City bars recording](bars.mp4) · 22.65 seconds · silent H.264 · 804 × 1748. The [touch script](../../tool/record-simulator.py) opens the [switch](bars-controls.jpg), selects Buffalo, compares the week and season, flies toward the Gulf and selects New Orleans. The [design notes](../city-bars.md) explain the white line and the distinction between zero and missing reports.
+
+| Orbit | Tilted skyline | Night |
+| --- | --- | --- |
+| [![Week rain](bars-orbit.jpg)](bars-orbit.jpg) | [![New Orleans selected](bars-skyline.jpg)](bars-skyline.jpg) | [![Night over the Gulf](bars-night.jpg)](bars-night.jpg) |
+| **Buffalo this week** | **Buffalo this season** | **Temperature** |
+| [![Snow above normal](bars-snow.jpg)](bars-snow.jpg) | [![Snow below normal](bars-season.jpg)](bars-season.jpg) | [![Phoenix temperature departure](bars-temperature.jpg)](bars-temperature.jpg) |
+
+The [five-city skyline](bars-overview.jpg), recording and daytime stills use live maps and UTC on December 27. The two night studies use saved observations and a fixed sun at 01:46 UTC for the skyline and 03:40 UTC for [season rain from orbit](bars-night-orbit.jpg). The numerical comparisons always use the same bundled draft.
+
+| Off | On |
+| --- | --- |
+| [![Gulf Coast](layers/07-city-bars-a.jpg)](layers/07-city-bars-a.jpg) | [![Gulf Coast with rain columns](layers/07-city-bars-b.jpg)](layers/07-city-bars-b.jpg) |
+
+The [comparison script](../../tool/compare-layers.sh) adds this pair after the six lighting and weather stages. Both frames use 29° N, 92.6° W, 4.97× and 22:15 UTC on December 27, 2026. In a separate check looking toward 27° S, 98° E, all stations were on the far side. The RGB frames with and without columns matched pixel for pixel.
+
 ## Camera motion
 
 [Watch the limit test](motion.mp4) · [Zoom and velocity on the iPhone](iphone-motion.svg) · [Verification and frame logs](../camera-motion.md). The 16-second simulator study goes past both bounds, releases a moving pinch, changes flight destination and catches the camera during a flight. The older tour below predates the updated camera.

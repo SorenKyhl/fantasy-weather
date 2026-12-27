@@ -12,9 +12,10 @@ mkdir -p .cache
 out=$(mktemp -d "$PWD/.cache/comparisons.XXXXXXXX")
 echo "$out"
 capture() {
-  local name=$1 stage=$2 pose=$3 time=$4 elapsed=$5 disable=${6:-}
+  local name=$1 stage=$2 pose=$3 time=$4 elapsed=$5 disable=${6:-} enable=${7:-}
   local frame
-  frame=$(SIMCTL_CHILD_GLOBE_ENABLE="" SIMCTL_CHILD_GLOBE_DISABLE="$disable" \
+  frame=$(SIMCTL_CHILD_GLOBE_ENABLE="$enable" SIMCTL_CHILD_GLOBE_DISABLE="$disable" \
+    SIMCTL_CHILD_GLOBE_METRIC=rain SIMCTL_CHILD_GLOBE_PERIOD=week \
     tool/capture-simulator.sh "$sim" "$stage" "$pose" "2026-12-27T${time}Z" "$elapsed" | tail -1)
   sips -s format jpeg -s formatOptions 91 "$frame" --out "$out/$name.jpg" >/dev/null
   echo "$name"
@@ -32,3 +33,6 @@ cp "$out/04-clouds-b.jpg" "$out/05-overlays-a.jpg"
 capture 05-overlays-b 5 "${dusk[@]}"
 cp "$out/05-overlays-b.jpg" "$out/06-post-a.jpg"
 capture 06-post-b 6 "${dusk[@]}"
+skyline=(29,-92.6,4.97 22:15:00 1)
+capture 07-city-bars-a 6 "${skyline[@]}" cityBars
+capture 07-city-bars-b 6 "${skyline[@]}" "" cityBars

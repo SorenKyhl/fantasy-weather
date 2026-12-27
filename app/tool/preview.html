@@ -18,11 +18,11 @@ h3 { margin: 24px 0 12px; font-size: 1.06rem }
 p { margin: 0; max-width: 58ch; color: #bac6d9 }
 header { display: grid; gap: 20px; justify-items: center; align-items:center; padding: max(24px, env(safe-area-inset-top)) 0 30px }
 .intro { text-align: center }
-.intro p { font-size: .94rem }
+.intro p { font-size: .94rem; text-wrap: pretty }
 .eyebrow { font-size: .72rem; font-weight: 680; text-transform: uppercase; letter-spacing: .12em; color: #58e6d3 }
 video { background: black; width: min(100%, 33svh, 356px); aspect-ratio: 402/874; border-radius: 24px; display: block; box-shadow: 0 0 0 1px #222b39 }
-nav { display:flex; gap:8px 18px; flex-wrap:wrap; justify-content:center; font-size: .93rem }
-nav a,footer a { display:inline-flex; align-items:center; min-height:44px; font-weight:650 }
+nav { display:flex; gap:4px clamp(6px, 3vw, 18px); flex-wrap:wrap; justify-content:center; font-size: .93rem }
+nav a,footer a { display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; font-weight:650 }
 section,footer { border-top: 1px solid #26303f; padding-block: 34px }
 .grid,.pair,.pairs { display:grid; gap:18px 12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
 .grid { margin-top:20px }
@@ -30,7 +30,10 @@ section,footer { border-top: 1px solid #26303f; padding-block: 34px }
 figure { margin:0 }
 figure a,.pair a { display:block; text-decoration:none; font-weight:600; font-size:.9rem; color:#d9e3ef }
 img { border-radius:14px; display:block; width:100%; object-fit:cover; margin-bottom:6px; background:black; border:1px solid #202938 }
-#live img { aspect-ratio: 402/874 }
+#live img, #bars img { aspect-ratio: 402/874 }
+#tour { display:grid; gap:24px; justify-items:center; align-items:center }
+#tour p { margin-block:16px; max-width:34ch }
+strong { color: #f8fbff }
 #motion .grid { grid-template-columns:repeat(auto-fit, minmax(min(100%, 305px), 1fr)); justify-items:center }
 #motion img { max-width:385px; aspect-ratio:760/1640 }
 #motion video { width:min(100%, 38svh, 356px) }
@@ -38,13 +41,18 @@ img { border-radius:14px; display:block; width:100%; object-fit:cover; margin-bo
 #orbit img[src="/pacific.jpg"] { object-position: 50% 94% }
 .pair a { font-size:.85rem; color:#bac6d9 }
 footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom)) }
+@media (max-width:699px) {
+ header { gap: 12px; padding-top: max(18px, env(safe-area-inset-top)) }
+ header video { width: min(100%, 33svh, calc(46svh - 96px), 356px) }
+}
 @media (max-width:699px) and (max-height:700px) {
  header { gap: 8px; padding-top: max(12px, env(safe-area-inset-top)) }
+ header video { width: min(100%, 33svh, 356px) }
  .intro p { display: none }
  h1 { margin-bottom: 0 }
 }
 @media (min-width:700px) {
- header { grid-template-columns:1fr 1fr; padding-block:50px }
+ header, #tour { grid-template-columns:1fr 1fr; padding-block:50px }
  .intro { text-align:left; grid-column:2; grid-row:1 }
  .intro p { font-size:1.1rem; max-width:32ch }
  header video { grid-column:1; grid-row:1; width:min(86%, 39svh, 356px) }
@@ -56,14 +64,29 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 <main id="top">
   <header>
     <div class="intro">
-      <div class="eyebrow">iPhone 18 Pro simulator</div>
+      <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
-      <p>Watch the flight into Buffalo, cross the Atlantic at dusk and follow the wind.</p>
-      <nav aria-label="Review"><a href="/globe.mp4">Open video</a><a href="#motion">Pinch test</a><a href="#live">Stills</a><a href="#layers">Compare layers</a></nav>
+      <p>In the app, open <strong>Layers → Earth → City&nbsp;bars</strong>. Tap a column for details or the buildings for the skyline.</p>
+      <nav aria-label="Review"><a href="/bars.mp4">Video</a><a href="#bars">Stills</a><a href="#motion">Pinch</a><a href="#tour">Globe</a><a href="#layers" aria-label="Compare layers">A/B</a></nav>
     </div>
-    <video src="/globe.mp4" poster="/live-home.jpg" aria-label="Silent simulator recording of the globe, gestures and weather controls" controls playsinline muted preload="metadata"></video>
+    <video src="/bars.mp4" poster="/bars-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
 
+  <section id="bars">
+    <h2>Above or below normal?</h2>
+    <p>The white line is each city’s normal. Buffalo’s 7.3 inches of snow beat its usual 3.2 inches for the week. Across the season, Buffalo is still 2.5 inches behind. The draft uses reports through December 27, 2026.</p>
+    <div class="grid">
+      <figure><a href="/bars-orbit.jpg"><img loading="lazy" src="/bars-orbit.jpg" alt="Eight blue weekly rain columns over North America">Rain from orbit</a></figure>
+      <figure><a href="/bars-skyline.jpg"><img loading="lazy" src="/bars-skyline.jpg" alt="New Orleans selected in teal by the Gulf Coast">New Orleans · 2.67 in</a></figure>
+      <figure><a href="/bars-night.jpg"><img loading="lazy" src="/bars-night.jpg" alt="Blue pillars and gold city lights in a fixed night study">Skyline at night</a></figure>
+      <figure><a href="/bars-snow.jpg"><img loading="lazy" src="/bars-snow.jpg" alt="The top of Buffalo’s column clears the white line">Buffalo · this week</a></figure>
+      <figure><a href="/bars-season.jpg"><img loading="lazy" src="/bars-season.jpg" alt="Buffalo’s season snow column sits below the white line">Buffalo · season</a></figure>
+      <figure><a href="/bars-temperature.jpg"><img loading="lazy" src="/bars-temperature.jpg" alt="Temperature departure with cooler Phoenix selected">Phoenix · 3.5°F cooler</a></figure>
+      <figure><a href="/bars-controls.jpg"><img loading="lazy" src="/bars-controls.jpg" alt="City bars switch under Earth">Turn on City bars</a></figure>
+      <figure><a href="/bars-overview.jpg"><img loading="lazy" src="/bars-overview.jpg" alt="Five cities seen from the Gulf Coast">Five-city skyline</a></figure>
+      <figure><a href="/bars-night-orbit.jpg"><img loading="lazy" src="/bars-night-orbit.jpg" alt="Season rain in a fixed night study. Miami has only a marker.">Season at night</a></figure>
+    </div>
+  </section>
   <section id="motion">
     <h2>Pinch and release</h2>
     <p>Watch the simulator pass both zoom limits. The chart shows the same scripted gestures on an iPhone 15 Pro at 120 Hz. The dots mark lift-off.</p>
@@ -71,6 +94,14 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <video src="/motion.mp4" poster="/live-home.jpg" aria-label="Pinch, coast, spring return and camera flight on the simulator" controls playsinline muted preload="metadata"></video>
       <figure><a href="/iphone-motion.svg"><img loading="lazy" src="/iphone-motion.svg" alt="Three graphs show continuous zoom speed at release">Open the iPhone measurements</a></figure>
     </div>
+  </section>
+  <section id="tour">
+    <div>
+      <h2>Live globe tour</h2>
+      <p>The original 28-second tour follows a storm over Buffalo, crosses the Atlantic at dusk and turns on surface wind.</p>
+      <a href="/globe.mp4">Open the globe recording</a>
+    </div>
+    <video src="/globe.mp4" poster="/live-home.jpg" aria-label="Silent simulator recording of the globe, gestures and weather controls" controls playsinline muted preload="metadata"></video>
   </section>
   <section id="live">
     <h2>Live weather</h2>
@@ -103,6 +134,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     <h2>Compare layers</h2>
     <p>Each pair holds the camera and time still. The effect is enabled on the right.</p>
     <div class="pairs">
+      <article><h3>City bars</h3><div class="pair"><a href="/layers/07-city-bars-a.jpg"><img loading="lazy" src="/layers/07-city-bars-a.jpg" alt="Tilted view of the Gulf Coast at dusk">Off</a><a href="/layers/07-city-bars-b.jpg"><img loading="lazy" src="/layers/07-city-bars-b.jpg" alt="Same view with weekly rain above the clouds">On</a></div></article>
       <article><h3>Relief and water</h3><div class="pair"><a href="/layers/01-surface-a.jpg"><img loading="lazy" src="/layers/01-surface-a.jpg" alt="Surface without relief or water reflection">Off</a><a href="/layers/01-surface-b.jpg"><img loading="lazy" src="/layers/01-surface-b.jpg" alt="Surface with relief and reflected light">On</a></div></article>
       <article><h3>City lights</h3><div class="pair"><a href="/layers/02-lights-a.jpg"><img loading="lazy" src="/layers/02-lights-a.jpg" alt="The dark side without lights">Off</a><a href="/layers/02-lights-b.jpg"><img loading="lazy" src="/layers/02-lights-b.jpg" alt="Networks of city lights">On</a></div></article>
       <article><h3>Atmosphere</h3><div class="pair"><a href="/layers/03-atmosphere-a.jpg"><img loading="lazy" src="/layers/03-atmosphere-a.jpg" alt="Earth without air">Off</a><a href="/layers/03-atmosphere-b.jpg"><img loading="lazy" src="/layers/03-atmosphere-b.jpg" alt="Blue atmospheric glow">On</a></div></article>

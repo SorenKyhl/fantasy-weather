@@ -37,6 +37,25 @@ With the Metal display link and the same full-size drawable, the [camera test](c
 
 The [live camera test](captures/iphone-metal-live.json) ([CSV](captures/iphone-metal-live.csv)) used current maps and UTC. It stayed at 59.99 fps throughout. All 960 frames were presented, with 16.671 ms maximum spacing. The [rendering decision](rendering-route.md#which-display-clock) explains the simulator difference and the subsequent change to test for ProMotion again after idle.
 
+## City bars
+
+The [16-second test](../ios/Runner/GlobeScene.swift) moves from all eight stations to a tilted skyline, switches to snow, changes periods, shows temperature departure, returns to season rain and flies back to the draft. The [layer](city-bars.md) uses the bundled scoring snapshot and live weather imagery. Wind stays off. The path tests the actual Metal scene and emits metric changes to Flutter. Use the [touch recording](captures/bars.mp4) to see the same controls operated through UIKit.
+
+The [first run](captures/iphone-bars-rotation.json) ([CSV](captures/iphone-bars-rotation.csv)) changed orientation during the approach. Of 1,215 submitted frames, 1,211 had presentation times and two shared a timestamp. The longest gap was 33.34 ms. The [portrait repeat](captures/iphone-bars-baseline.json) ([CSV](captures/iphone-bars-baseline.csv)) presented all 1,307 frames at 81.608 fps overall. It maintained 119.975 fps through the approach, then the 7 ms governor lowered the request to 60 Hz. GPU time at the approach's 95th percentile was 7.105 ms with a peak of 7.282 ms.
+
+Build `34b714d` increased the sustained cutoff to 7.58 ms, retaining a 9% reserve at 120 Hz, thermal and Low Power Mode limits. It also staggered retraction to avoid a momentary gap between columns as the comparison changes.
+
+The [simulator route](captures/simulator-bars.json) ([CSV](captures/simulator-bars.csv)) recorded 960 of 960 submissions at 60.000 fps, with at least one station in frame throughout. Median, p95 and maximum draw spacing were 16.667, 17.215 and 18.134 ms. Host GPU p95 was 0.277 ms. Only physical device measurements can establish presentation cadence.
+
+Run the following from `app/` on a specific unlocked phone. The measurement command prints the path to a new `metrics.json`. The checker reads the neighboring CSV and recalculates rates and intervals for each phase. Its optional `--require-120` check requires distinct presentations for every frame, columns throughout the route, no missed commit deadlines and no presentation interval exceeding 1.5 refresh periods.
+
+```sh
+tool/measure-device.sh "$DEVICE" bars
+python3 tool/check-bars.py --require-120 /path/to/metrics.json
+tool/measure-simulator.sh "$SIM" bars
+python3 tool/check-bars.py docs/captures/simulator-bars.json
+```
+
 ## iPhone 18 Pro simulator
 
 27 December 2026, 21:18–21:20 UTC. iOS 27.2, Flutter 3.50.4 debug, Xcode 27.3, M3 Ultra host. Native Metal at the simulator's full 1206 × 2622 drawable size. Low Power Mode was off. The reported thermal state stayed nominal. Each trace ran for 16 seconds after 1.5 seconds of warm-up. Screen recording was off during measurement.
