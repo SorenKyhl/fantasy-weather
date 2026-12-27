@@ -2,6 +2,8 @@
 
 iPhone 18 Pro simulator, 1206 × 2622 pixels. Select an image to inspect the original. The camera, sun and data are held constant **within each pair**. Each comparison is an actual rendered frame. No compositing or color grading was applied to the screenshots.
 
+[NASA comparisons](#photographic-comparisons) · [Lighting and detail before and after](look/) · [Original layer sequence](#six-layers)
+
 ## City bars
 
 [Watch the City bars recording](bars.mp4) · 22.65 seconds · silent H.264 · 804 × 1748. The [touch script](../../tool/record-simulator.py) opens the [switch](bars-controls.jpg), selects Buffalo, compares the week and season, flies toward the Gulf and selects New Orleans. The [design notes](../city-bars.md) explain the white line and the distinction between zero and missing reports.

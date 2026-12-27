@@ -265,7 +265,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float3 albedo = mix(land,ocean,sea);
     float3 solar = mix(float3(1.13f,0.56f,0.26f),float3(1.f,0.99f,0.96f),smoothstep(-0.02f,0.25f,mu));
     if (f.surface.w>0.5f) solar = solarBeam(airLUT,mu,0.f)*1.12f;
-    float lit = smoothstep(-0.12f,0.07f,mu);
+    float lit = smoothstep(-0.052f,0.042f,mu);
     float diffuse = max(0.f,dot(normal,sun)) * smoothstep(-0.03f,0.06f,mu);
     float3 color = albedo*(solar*(diffuse+0.06f*lit)+float3(0.005f,0.009f,0.024f));
     float emission = 0.f;
@@ -281,8 +281,8 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         emission = smoothstep(0.12f,0.74f,glint.r);
         color += glint;
     }
-    // Street lights emerge on the night side over about eight degrees.
-    float dusk = 1.f - smoothstep(-0.145f,-0.005f,mu);
+    // Ramp up after geometric sunset, reaching full strength at civil dusk.
+    float dusk = 1.f - smoothstep(-0.105f,-0.008f,mu);
     if (f.surface.z > 0.5f && dusk > 0.f) {
         float energy = mix(night.sample(earth,uv,grad).r,sharpLight.x,sharpLight.y);
         float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy);
@@ -321,11 +321,15 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float ridge = variation.sample(repeatNoise,ct*fineScale*3.1f,
             gradient2d(cx*fineScale*3.1f,cy*fineScale*3.1f)).r-0.5f;
         float extinction = 0.77f + 0.14f*field + 0.45f*loft + 0.36f*granularity + 0.25f*ridge;
-        float softSky = smoothstep(-0.125f,0.07f,topDay);
+        // The last direct sunlight at 4–13 km reaches only 2–4 degrees
+        // beyond the surface terminator. The curved LUT handles occlusion.
+        float softSky = smoothstep(-0.082f,0.060f,topDay);
         float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
-        float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.055f,0.092f,0.165f)*softSky;
-        cloudLight += beam * (0.105f+0.91f*saturate(topDay)+0.36f*loft);
-        cloudLight += f.geometry.w*float3(0.38f,0.095f,0.016f) * exp(-240.f*topDay*topDay) * (0.3f+max(loft,0.f));
+        float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.064f,0.096f,0.156f)*softSky;
+        cloudLight += beam * max(0.f,0.083f+0.94f*saturate(topDay)+0.32f*loft);
+        float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
+        cloudLight += float3(0.24f,0.116f,0.022f)*crestSun*
+                      (0.11f*field*f.geometry.w + max(loft,0.f));
         cloudLight *= extinction;
         if (mu>0.f && f.clouds.y>0.5f) {
             float path = sqrt(mu*mu+height*(2.f+height))-mu;
@@ -378,21 +382,24 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         Air air = scatter(ray,sun,origin,b,edge,airLUT,f.optics.xy);
         float viewCos = saturate(dot(n,v));
         float limb = 1.f - smoothstep(0.f,0.34f,viewCos);
-        float haze = mix(0.38f,1.10f,limb);
+        float haze = mix(0.43f,1.18f,limb);
         if (edge>0.f && f.optics.z<0.5f) {
             air.light = 0.f;
             air.transmission = 1.f;
         }
-        float dayEdge = smoothstep(-0.22f,0.21f,mu);
-        float twilight = exp(-78.f*(mu+0.015f)*(mu+0.015f));
-        float3 ambient = float3(0.002f,0.004f,0.009f) + albedo*0.044f*twilight;
+        float dayEdge = smoothstep(-0.080f,0.093f,mu);
+        float twilight = exp(-480.f*(mu+0.038f)*(mu+0.038f));
+        float3 ambient = float3(0.002f,0.004f,0.009f) + albedo*0.024f*twilight;
         color = (color+ambient)*air.transmission;
         color *= saturate(edge/footprint+0.5f);
         float3 scatterLight = air.light*haze;
-        // Warm low-angle multiple scattering and a faint dark-side airglow.
-        float3 duskLight = twilight * float3(0.029f,0.010f,0.004f);
-        color += scatterLight + (1.f-air.transmission) *
-             (float3(0.004f,0.009f,0.025f) + duskLight*7.f);
+        // Let the solar spectrum come from the optical path. Keep the
+        // multiple-scattering approximation near the horizon, 4.4° FWHM.
+        float depthWeight = 1.f-air.transmission.g;
+        float3 duskLight = twilight*depthWeight*(0.14f+0.86f*depthWeight)
+                           *float3(0.185f,0.077f,0.021f);
+        color += scatterLight + duskLight +
+                 (1.f-air.transmission)*float3(0.005f,0.009f,0.021f);
         // Compress the angular thickness of this high-altitude fringe as the
         // camera moves closer. It compensates for subpixel air at orbital scale.
         float upper = exp(-abs(edge)*89.f)*smoothstep(-0.032f,-0.016f,edge);
