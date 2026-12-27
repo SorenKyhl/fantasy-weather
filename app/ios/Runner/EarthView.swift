@@ -21,6 +21,8 @@ final class EarthView: NSObject, FlutterPlatformView {
     private let impact = UIImpactFeedbackGenerator(style: .light)
     private let display = DisplayLoop()
     private let scene: GlobeScene
+    private var previousIdlePolicy: Bool?
+    private var studyCover: UILabel?
 
     init(frame: CGRect, identifier: Int64, messenger: FlutterBinaryMessenger, args: Any?) {
         let cities = (args as? [[String: Any]] ?? []).compactMap(CityPoint.init)
@@ -38,6 +40,9 @@ final class EarthView: NSObject, FlutterPlatformView {
 
         scene.emit = { [weak self] event, arguments in
             DispatchQueue.main.async { self?.channel.invokeMethod(event, arguments: arguments) }
+        }
+        scene.diagnostic = { [weak self] mode in
+            DispatchQueue.main.async { self?.setDiagnostic(mode) }
         }
         scene.haptic = { [weak self] strength in
             DispatchQueue.main.async {
@@ -79,6 +84,32 @@ final class EarthView: NSObject, FlutterPlatformView {
         center.addObserver(self, selector: #selector(motionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
     }
 
+    // Test launches only. Never expose alternating layers as flashes, and
+    // restore the idle policy on completion, touch cancellation or suspension.
+    private func setDiagnostic(_ mode: String?) {
+        if mode == "sustained" {
+            previousIdlePolicy = UIApplication.shared.isIdleTimerDisabled
+            UIApplication.shared.isIdleTimerDisabled = true
+        } else if let previousIdlePolicy {
+            UIApplication.shared.isIdleTimerDisabled = previousIdlePolicy
+            self.previousIdlePolicy = nil
+        }
+        if mode == "costs" {
+            let cover = UILabel(frame: metal.bounds)
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            cover.backgroundColor = UIColor(red: 0.02, green: 0.05, blue: 0.09, alpha: 1)
+            cover.textColor = .white
+            cover.textAlignment = .center
+            cover.text = "Measuring GPU time · 16 s"
+            metal.addSubview(cover)
+            studyCover = cover
+        } else if let cover = studyCover {
+            studyCover = nil
+            // Leave time for any queued diagnostic frames to present.
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.3) { cover.removeFromSuperview() }
+        }
+    }
+
     @objc private func motionChanged() {
         let reduced = UIAccessibility.isReduceMotionEnabled
         display.post { [scene] in scene.reducedMotion = reduced }
@@ -92,6 +123,7 @@ final class EarthView: NSObject, FlutterPlatformView {
     func view() -> UIView { metal }
 
     deinit {
+        if let previousIdlePolicy { UIApplication.shared.isIdleTimerDisabled = previousIdlePolicy }
         channel.setMethodCallHandler(nil)
         display.stop()
     }

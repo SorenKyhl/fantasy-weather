@@ -18,6 +18,7 @@ final class FrameSample {
     var presented: Double?
     var motion: MotionRecord?
     var bars: BarSample?
+    var conditions: FrameConditions?
 
     init(tick: Double, phase: String, target: Int, input: Double?) {
         self.tick = tick
@@ -25,6 +26,17 @@ final class FrameSample {
         self.target = target
         self.input = input
     }
+}
+
+/// Only long and diagnostic runs add these columns. "hz" is the request
+/// sent to the display link, never a rate inferred from actual intervals.
+struct FrameConditions {
+    let thermal: String
+    let lowPower: Bool
+    let boost: Bool
+    let omit: String
+
+    var fields: [String] { [thermal, lowPower ? "1" : "0", boost ? "1" : "0", omit] }
 }
 
 struct FrameSummary {
@@ -51,8 +63,10 @@ struct FrameSummary {
         }
         let capturesMotion = frames.contains { $0.motion != nil }
         let capturesBars = frames.contains { $0.bars != nil }
+        let conditions = frames.contains { $0.conditions != nil }
         let suffix = (capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : "")
             + (capturesBars ? ",metric,period,instances,on_screen" : "")
+            + (conditions ? ",thermal,low_power,gpu_boost,omit" : "")
         var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
@@ -62,7 +76,8 @@ struct FrameSummary {
                           offset(f.encoded), offset(f.submitted), offset(f.deadline),
                           offset(f.presented.flatMap { $0 > 0 ? $0 : nil }), gpu]
             let barFields = capturesBars ? (f.bars?.fields ?? ["","","",""]) : []
-            lines.append((cells + (f.motion?.fields ?? []) + barFields).joined(separator: ","))
+            let details = conditions ? (f.conditions?.fields ?? ["","","",""]) : []
+            lines.append((cells + (f.motion?.fields ?? []) + barFields + details).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -127,7 +142,10 @@ struct FrameSummary {
 /// Repeat the same camera transitions with the normal hit test, inertia,
 /// texture streamer, bloom and display link. All times are monotonic seconds.
 final class FrameProbe {
-    static let duration = 16.0
+    static let cycle = 16.0
+    let mode: String
+    let duration: Double
+    let initialThermal: String
     let start: Double
     let manual: Bool
     let study: Bool
@@ -142,12 +160,33 @@ final class FrameProbe {
     private var lastInput: Double?
     private var inputCount = 0
 
-    init(now: Double, home: Pose, manual: Bool, study: Bool = false) {
+    init(now: Double, home: Pose, manual: Bool, study: Bool = false,
+         mode: String = "", thermal: String = "unknown") {
         start = now + 1.5
         self.manual = manual
         self.study = study
+        self.mode = mode
+        initialThermal = thermal
+        duration = mode == "sustained" ? 300 : Self.cycle
         initial = home
-        samples.reserveCapacity(2000)
+        samples.reserveCapacity(Int(duration*120)+80)
+    }
+
+    func routeTime(at time: Double) -> Double {
+        let t = max(0, time-start)
+        return mode == "sustained" ? t.truncatingRemainder(dividingBy: Self.cycle) : t
+    }
+
+    // Paired diagnostic only. Bracket each change with two intact renders
+    // at adjacent camera positions. The control omits nothing and estimates
+    // measurement noise. Rotate order to vary the alignment with GPU windows.
+    private static let omissions = ["clouds", "atmosphere", "bloom", "cityBars", "water",
+                                     "night", "detail", "radar", "shadows", "terrain", "control"]
+    static func omission(index: Int) -> String {
+        guard index % 2 == 1 else { return "" }
+        let count = omissions.count
+        let pair = index/2
+        return omissions[(pair + pair/count) % count]
     }
 
     func enter(_ name: String) -> Bool {
@@ -168,13 +207,18 @@ final class FrameProbe {
         }
     }
 
-    func frame(at time: Double, target: Int, drawable: CGSize, state: String) -> FrameSample? {
+    func frame(at time: Double, target: Int, drawable: CGSize, pacing: FramePacing) -> FrameSample? {
         guard time >= start else { return nil }
         let sample = FrameSample(tick: time, phase: phase, target: target, input: lastInput)
+        let state = pacing.thermalName
+        if mode == "sustained" || mode == "costs" {
+            sample.conditions = FrameConditions(thermal: state, lowPower: pacing.lowPower, boost: pacing.boost,
+                omit: mode == "costs" ? Self.omission(index: samples.count) : "")
+        }
         samples.append(sample)
         lastInput = nil
+        thermal.insert(state)
         if samples.count % 30 == 1 {
-            thermal.insert(state)
             sizes.insert("\(Int(drawable.width))×\(Int(drawable.height))")
         }
         return sample
@@ -252,21 +296,27 @@ final class FrameProbe {
 
     func result(system: String, effects: [String], device: String, powerSaving: Bool,
                 clock: String, mode: String) -> [String: Any] {
-        let sections = Dictionary(grouping: samples, by: \.phase)
+        // Grouping repeated phases across many loops would count the
+        // off-phase gaps as missed frames. Use contiguous minutes instead.
+        let sustained = mode == "sustained"
+        let sections = Dictionary(grouping: samples) { frame in
+            sustained ? String(1+Int((frame.tick-start)/60)) : frame.phase
+        }
         let hardware = Self.hardwareModel
         let route = study ? "scripted-pinch-limits-coast-retarget" : (manual ? "touch" :
-            (mode == "bars" ? "city-bars-orbit-skyline-season-return" : "orbit-pinch-horizon-flight-return"))
+            (Look.barRoutes.contains(mode) ? "city-bars-orbit-skyline-season-return" : "orbit-pinch-horizon-flight-return"))
         return [
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
             "hardwareModel": hardware, "deviceModel": Self.modelName(for: hardware),
             "displayLink": clock, "launchMode": mode,
             "route": route,
-            "durationSeconds": Self.duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
+            "durationSeconds": duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
+            "thermalBeforeWarmup": initialThermal,
             "warmupGPUWindows": warmup,
             "thermal": thermal.sorted(), "lowPower": powerSaving, "effects": effects.sorted(),
             "motionEvents": inputCount, "totals": FrameSummary.report(samples),
             "limitFeedbackRequests": samples.filter { $0.motion?.feedback == true }.count,
-            "phases": sections.mapValues(FrameSummary.report),
+            (sustained ? "minutes" : "phases"): sections.mapValues(FrameSummary.report),
         ]
     }
 }

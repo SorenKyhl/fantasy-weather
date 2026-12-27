@@ -334,6 +334,43 @@ struct RunnerTests {
         #expect(FrameProbe.modelName(for: "iPhone99,9") == "iPhone99,9")
     }
 
+    @Test func sustainedRouteIncludesThePartialFinalLoopWithoutChangingEffects() throws {
+        let run = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "sustained", thermal: "nominal")
+        #expect(run.duration == 300)
+        #expect(run.routeTime(at: run.start+15.5) == 15.5)
+        #expect(run.routeTime(at: run.start+16) == 0)
+        #expect(run.routeTime(at: run.start+299.5) == 11.5)
+        let pacing = FramePacing()
+        for second in [0,59,60,120,180,240,299] {
+            let row = try #require(run.frame(at: run.start+Double(second), target: 120,
+                                             drawable: .zero, pacing: pacing))
+            #expect(row.conditions?.omit == "")
+            #expect(row.conditions?.thermal == pacing.thermalName)
+        }
+        let report = run.result(system: "", effects: [], device: "", powerSaving: false, clock: "", mode: run.mode)
+        let minutes = try #require(report["minutes"] as? [String: [String: Any]])
+        #expect(minutes.count == 5)
+        #expect(minutes["1"]?["drawCallbacks"] as? Int == 2)
+        #expect(minutes["2"]?["drawCallbacks"] as? Int == 1)
+        #expect(report["thermalBeforeWarmup"] as? String == "nominal")
+        #expect(run.csv.contains("thermal,low_power,gpu_boost,omit"))
+        let short = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "bars")
+        #expect(short.duration == 16)
+        #expect(short.routeTime(at: short.start+16) == 16)
+    }
+
+    @Test func layerCostSamplesAreBracketedAndBalanced() {
+        let omissions = (0..<242).map { FrameProbe.omission(index: $0) }
+        let cases = Look.defaults.union(["cityBars", "control"])
+        for (i, value) in omissions.enumerated() {
+            #expect(value.isEmpty == (i % 2 == 0))
+            if !value.isEmpty { #expect(cases.contains(value)) }
+        }
+        let counts = Dictionary(grouping: omissions.filter { !$0.isEmpty }, by: { $0 })
+        #expect(counts.count == 11)
+        #expect(counts.values.allSatisfy { $0.count == 11 })
+    }
+
     @Test func frameMilestonesReportOnlyKnownMeasurements() {
         let frame = FrameSample(tick: 10.001, phase: "touch", target: 60, input: 10.0)
         frame.displayCallback = 10.0005

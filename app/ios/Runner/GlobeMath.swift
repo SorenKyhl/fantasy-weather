@@ -130,6 +130,7 @@ struct Look {
     ]
 
     static let allowed = defaults.union(["wind", "cityBars"])
+    static let barRoutes: Set<String> = ["bars", "sustained", "costs"]
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -144,7 +145,7 @@ struct Look {
         }
         flags.formUnion(Self.allowed.intersection(keys("GLOBE_ENABLE")))
         flags.subtract(keys("GLOBE_DISABLE"))
-        if mode == "bars" { flags.insert("cityBars") }
+        if Self.barRoutes.contains(mode) { flags.insert("cityBars") }
         if flags.contains("cityBars"), coords.count != 3 { pose = CityBars.orbit }
     }
 

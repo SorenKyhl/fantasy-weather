@@ -2,6 +2,7 @@
 """Cross-check a City bars report against its accompanying raw frame log."""
 import argparse
 import csv
+import gzip
 import json
 from collections import defaultdict
 from html import escape
@@ -18,7 +19,8 @@ def check(path, require_120=False):
     report = json.loads(path.read_text())
     on_device = report['environment'] == 'iOS device'
     data = path.with_name('frames.csv') if path.name == 'metrics.json' else path.with_suffix('.csv')
-    with data.open() as file:
+    trace = data.open() if data.exists() else gzip.open(data.with_suffix('.csv.gz'), 'rt')
+    with trace as file:
         rows = list(csv.DictReader(file))
     require('cityBars' in report['effects'], 'The flag was disabled')
     totals = report['totals']
@@ -35,7 +37,8 @@ def check(path, require_120=False):
         require(0 <= int(r['on_screen']) <= int(r['instances']) <= 8, 'Geometry counters')
         phases[r['phase']].append(r)
     require(max(int(r['on_screen']) for r in rows) == 8, 'The whole draft was never in view')
-    if report['launchMode'] == 'bars':
+    mode = report['launchMode']
+    if mode in ('bars', 'sustained', 'costs'):
         require(set(phases) == {'draft','approach','snow','season','temperature','totals','return'},
                 'An incomplete study')
         require({r['metric'] for r in rows} == {'rain','snow','temperature'}, 'Missing metric')
@@ -43,6 +46,16 @@ def check(path, require_120=False):
         for section in phases.values():
             require(sum(int(r['on_screen']) > 0 for r in section) >= len(section)*.90,
                     'Less than 90% visible in '+section[0]['phase'])
+    if mode == 'sustained':
+        require(report['durationSeconds'] == 300, 'Expected a five-minute run')
+        require(all(not row['omit'] for row in rows), 'A diagnostic omission was recorded')
+        require(int(rows[0]['draw_us']) < 100_000 and int(rows[-1]['draw_us']) > 299_900_000,
+                'Incomplete time span')
+        phases.clear()
+        for row in rows:
+            phases[str(1+int(row['draw_us'])//60_000_000)].append(row)
+        require(list(phases) == list('12345'), 'Missing minute')
+        require(sorted({r['thermal'] for r in rows}) == report['thermal'], 'Thermal state differs')
     # FrameSummary.submitFPS uses the draw starts of successful submissions.
     # The simulator has no reliable presentation timestamps.
     time = 'presented_us' if on_device else 'draw_us'
@@ -59,7 +72,7 @@ def check(path, require_120=False):
             duplicates = gaps.count(0)
         shown = sum(int(r['on_screen']) > 0 for r in measured)
         fps = 1000000*(len(stamps)-1)/(stamps[-1]-stamps[0])
-        source = totals if label == 'total' else report['phases'][label]
+        source = totals if label == 'total' else report['minutes' if mode == 'sustained' else 'phases'][label]
         require(abs(source['presentFPS' if on_device else 'submitFPS'] - fps) < .001, 'FPS differs')
         intervals = source['presentationIntervalMS' if on_device else 'drawIntervalMS']
         require(len(gaps) == intervals['count'], 'Interval count differs')
@@ -74,7 +87,7 @@ def check(path, require_120=False):
           'duplicate timestamps',duplicates,
           'GPU over budget',totals['gpuOverBudget'])
     if require_120:
-        require(on_device and report['launchMode'] == 'bars', 'Use the City bars device route')
+        require(on_device and mode in ('bars','sustained'), 'Use the City bars device route')
         require(totals['requestedHz'] == [120] and 119 <= totals['presentFPS'] <= 121,
                 'Did not sustain 120 Hz')
         require(totals['presented'] == len(rows) and not duplicates and totals['submittedAfterTarget'] == 0,
@@ -150,8 +163,19 @@ if __name__ == '__main__':
     parser.add_argument('--require-120', action='store_true',
                         help='fail if the device did not present at 120 Hz throughout')
     parser.add_argument('--plot', type=Path, help='compare three portrait iPhone runs in an SVG')
+    parser.add_argument('--timeline', type=Path, help='plot a five-minute device measurement')
     parser.add_argument('reports', nargs='+', type=Path)
     args = parser.parse_args()
     reports = [check(filename, args.require_120) for filename in args.reports]
+    if args.timeline:
+        require(len(reports) == 1 and reports[0][0]['launchMode'] == 'sustained',
+                'Supply one sustained measurement')
+    for report, rows in reports:
+        if report['launchMode'] == 'sustained':
+            from bar_study import timeline
+            timeline(report, rows, args.timeline)
+        elif report['launchMode'] == 'costs':
+            from bar_study import layer_costs
+            layer_costs(rows)
     if args.plot:
         compare(reports, args.plot)

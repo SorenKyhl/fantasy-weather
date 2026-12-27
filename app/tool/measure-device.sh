@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${2:-benchmark}
-if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|bars|gestures|read)$ ]]; then
-  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|bars|gestures|read]" >&2
+if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|bars|sustained|costs|gestures|read)$ ]]; then
+  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|bars|sustained|costs|gestures|read]" >&2
   exit 2
 fi
 device=$1
@@ -46,9 +46,14 @@ PY
   if [[ $mode == gestures ]]; then
     echo "Move the globe once it appears. The sample lasts 16 seconds after warm-up."
   fi
-  # Leave the phone alone during the 16-second test and its warm-up.
+  # Leave the phone alone during the test and its warm-up.
   # The JSON is published last, after the presentation callbacks and CSV.
-  sleep 19
+  if [[ $mode == sustained ]]; then
+    echo "Looping the City bars route for 5 minutes. Keep the app in front and untouched."
+    sleep 303
+  else
+    sleep 19
+  fi
   for _ in {1..12}; do
     current=$(report_time)
     if [[ -n $current && $current != "$previous" ]]; then break; fi

@@ -12,6 +12,7 @@ final class GlobeScene {
     var reducedMotion = false
     var emit: ((String, Any?) -> Void)?
     var haptic: ((CGFloat?) -> Void)?
+    var diagnostic: ((String?) -> Void)?
     private let cities: [CityPoint]
     private var bars = CityBars()
     private var visibleBars: [CityBar] = []
@@ -245,13 +246,17 @@ final class GlobeScene {
         display.rate = pacing.rate(maximum: maximumHz, interacting: interacting)
     }
 
-    private func beginProbe(manual: Bool, study: Bool = false, reply: FlutterResult? = nil) {
+    private func beginProbe(manual: Bool, study: Bool = false, mode: String = "",
+                            reply: FlutterResult? = nil) {
         let now = CACurrentMediaTime()
         cancelProbe()
         report = reply
         select(nil, feedback: false)
         if !manual { camera.fly(to: look.pose, at: now, duration: 0.72) }
-        probe = FrameProbe(now: now, home: look.pose, manual: manual, study: study)
+        pacing.updatePower()
+        probe = FrameProbe(now: now, home: look.pose, manual: manual, study: study,
+                           mode: mode, thermal: pacing.thermalName)
+        if mode == "sustained" || mode == "costs" { diagnostic?(mode) }
         print("Earth measurement started")
     }
 
@@ -285,7 +290,7 @@ final class GlobeScene {
     // every metric, both periods, the growth animation and tilted views.
     private func barStudy(_ run: FrameProbe, at time: Double) {
         let cue: (String, Pose, Float, BarMetric, BarPeriod)
-        switch time-run.start {
+        switch run.routeTime(at: time) {
         case ..<2.5: cue = ("draft", Pose(6,-100), 2.0, .rain, .week)
         case ..<5.5: cue = ("approach", CityBars.skyline, 2.75, .rain, .week)
         case ..<7.6: cue = ("snow", Pose(37,-82,6.0), 1.8, .snow, .week)
@@ -303,12 +308,14 @@ final class GlobeScene {
     }
 
     private func cancelProbe() {
+        if probe != nil { diagnostic?(nil) }
         probe = nil
         report?(nil)
         report = nil
     }
 
     private func finishProbe(_ run: FrameProbe, effects: [String]) {
+        diagnostic?(nil)
         probe = nil
         let result = report
         report = nil
@@ -361,8 +368,9 @@ final class GlobeScene {
                           metric: BarMetric(rawValue: env["GLOBE_METRIC"] ?? "") ?? .rain,
                           period: BarPeriod(rawValue: env["GLOBE_PERIOD"] ?? "") ?? .week)
                 setBars(bars.metric,bars.period)
-                if ["benchmark","liveRoute","gestures","motion","bars"].contains(look.mode) {
-                    beginProbe(manual: look.mode == "gestures", study: look.mode == "motion")
+                if ["benchmark","liveRoute","gestures","motion"].contains(look.mode)
+                    || Look.barRoutes.contains(look.mode) {
+                    beginProbe(manual: look.mode == "gestures", study: look.mode == "motion", mode: look.mode)
                 }
                 reply(configuration)
                 print("Earth ready on \(display.source)")
@@ -489,10 +497,10 @@ final class GlobeScene {
             active.flags.remove("lightning")
             active.flags.remove("wind")
         }
-        if let probe, now >= probe.start+FrameProbe.duration {
+        if let probe, now >= probe.start+probe.duration {
             finishProbe(probe, effects: Array(active.flags))
         }
-        if let probe, look.mode == "bars", !probe.manual, !probe.study {
+        if let probe, Look.barRoutes.contains(probe.mode) {
             if now >= probe.start { barStudy(probe, at: animationTime) }
         } else if let probe, probe.study {
             if now >= probe.start { replay(probe, at: animationTime) }
@@ -509,8 +517,7 @@ final class GlobeScene {
         }
         if camera.moving || probe != nil { lastActive = now }
         refreshRate(interacting: now-lastActive < 2.5)
-        let sample = probe?.frame(at: now, target: display.rate,
-                                  drawable: drawable, state: pacing.thermalName)
+        let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
         if let sample, let probe, probe.manual || probe.study {
@@ -524,9 +531,15 @@ final class GlobeScene {
         if look.on("cityBars"), let sample {
             sample.bars = BarSample(metric: bars.metric, period: bars.period, items: visibleBars, view: p)
         }
+        // A separate, masked diagnostic varies a single effect. Never
+        // change an effect or the roster during a sustained measurement.
+        if let omit = sample?.conditions?.omit, !omit.isEmpty {
+            active.flags.remove(omit)
+        }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
                       look: active, camera: camera, now: look.fixedUTC ?? Date(),
-                      seconds: seconds, markers: markers(), bars: visibleBars, sample: sample)
+                      seconds: seconds, markers: markers(),
+                      bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars, sample: sample)
     }
 
 }
