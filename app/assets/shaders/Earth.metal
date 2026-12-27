@@ -334,12 +334,12 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
                                  0.33f*granularity + 0.23f*ridge,0.22f,1.25f);
         // The last direct sunlight at 4–13 km reaches only 2–4 degrees
         // beyond the surface terminator. The curved LUT handles occlusion.
-        float softSky = smoothstep(-0.082f,0.060f,topDay);
+        float softSky = smoothstep(-0.101f,0.080f,topDay);
         float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
         float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.064f,0.096f,0.156f)*softSky;
         cloudLight += beam * max(0.f,0.086f+0.85f*saturate(topDay)+0.32f*loft);
         float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
-        cloudLight += float3(0.24f,0.116f,0.022f)*crestSun*
+        cloudLight += float3(0.17f,0.090f,0.030f)*crestSun*
                       (0.11f*field*f.geometry.w + max(loft,0.f));
         cloudLight *= extinction;
         if (mu>0.f && f.clouds.y>0.5f) {
@@ -398,17 +398,18 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
             air.light = 0.f;
             air.transmission = 1.f;
         }
-        float dayEdge = smoothstep(-0.080f,0.093f,mu);
-        float twilight = exp(-480.f*(mu+0.038f)*(mu+0.038f));
-        float3 ambient = float3(0.002f,0.004f,0.009f) + albedo*0.024f*twilight;
+        float dayEdge = smoothstep(-0.124f,0.156f,mu);
+        float3 ambient = float3(0.002f,0.004f,0.009f) + albedo*0.006f*dayEdge;
         color = (color+ambient)*air.transmission;
         color *= saturate(edge/footprint+0.5f);
         float3 scatterLight = air.light*haze;
-        // Let the solar spectrum come from the optical path. Keep the
-        // multiple-scattering approximation near the horizon, 4.4° FWHM.
+        // Forward scattering is visible looking along the grazing solar
+        // path. Across the disc use the integrated air column alone.
+        float forwardSun = smoothstep(0.29f,0.96f,dot(ray,sun));
+        float twilight = exp(-480.f*(mu+0.038f)*(mu+0.038f));
         float depthWeight = 1.f-air.transmission.g;
-        float3 duskLight = twilight*depthWeight*(0.14f+0.86f*depthWeight)
-                           *float3(0.185f,0.077f,0.021f);
+        float3 duskLight = twilight*forwardSun*depthWeight*depthWeight
+                           *float3(0.132f,0.067f,0.024f);
         color += scatterLight + duskLight +
                  (1.f-air.transmission)*float3(0.005f,0.009f,0.021f);
         // Compress the angular thickness of this high-altitude fringe as the

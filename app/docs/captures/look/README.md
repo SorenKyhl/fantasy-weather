@@ -1,8 +1,8 @@
 # Lighting and detail
 
-Each row compares two consecutive shader treatments on the iPhone 18 Pro simulator. The camera pose, UTC illumination, weather, motion time and layer switches stay fixed within a row. Select a frame to inspect its full 1206 × 2622 pixels. These are JPEGs of the ungraded simulator output. Later changes accumulate in the [eight NASA comparisons](../compare/contact-sheet.jpg).
+Each row compares two shader treatments on the iPhone 18 Pro simulator. The camera pose, UTC illumination, weather, motion time and layer switches stay fixed within a row. Select a frame to inspect its full 1206 × 2622 pixels. These are JPEGs of the ungraded simulator output. Later changes accumulate in the [eight NASA comparisons](../compare/contact-sheet.jpg).
 
-The [capture script](../../../tool/capture-look.sh) lists every pose and switch. From `app/` run `tool/capture-look.sh "$SIM" 06-twilight` for one view or omit the name to make the entire set in an ignored directory. It captures whichever build is installed. The left side of each row uses the preceding build.
+The [capture script](../../../tool/capture-look.sh) lists every pose and switch. From `app/` run `tool/capture-look.sh "$SIM" 06-twilight` for one view or omit the name to make the entire set in an ignored directory. It captures whichever build is installed.
 
 ## 06 · Twilight
 
@@ -12,6 +12,15 @@ In [ISS twilight](../../reference/06-iss-twilight.jpg) and the [orbital sunset](
 | --- | --- | --- |
 | Equinox, 1.05× | [![Before Equinox, 1.05×](06-twilight-a.jpg)](06-twilight-a.jpg) | [![After Equinox, 1.05×](06-twilight-b.jpg)](06-twilight-b.jpg) |
 | Pacific dawn, 6.35× | [![Before Pacific dawn, 6.35×](06-cloudtops-a.jpg)](06-cloudtops-a.jpg) | [![After Pacific dawn, 6.35×](06-cloudtops-b.jpg)](06-cloudtops-b.jpg) |
+
+The first two rows compare the original treatment to the revised twilight after the cloud changes. The first narrow band had a colored stripe and two orange marks on the Pacific limb. The next two pairs isolate that correction with the cloud shader held fixed. Warm forward scattering now follows the view toward the sun. A broad, monotonic skylight gradient replaces the warm surface stripe. The sun still colors elevated cloud edges.
+
+| View | Before | After |
+| --- | --- | --- |
+| Clear Pacific, 1.05× | [![Stripe and ticks](06-falloff-a.jpg)](06-falloff-a.jpg) | [![Continuous transition](06-falloff-b.jpg)](06-falloff-b.jpg) |
+| Cloudy Pacific, 6.35× | [![Orange limb at sunrise](06-close-a.jpg)](06-close-a.jpg) | [![Light on cloud crests](06-close-b.jpg)](06-close-b.jpg) |
+
+Run `python3 tool/check-twilight.py "$SIM"` with Pillow and NumPy. This measures raw simulator PNGs with clouds, glint, city lights and weather overlays off. In a 54-row transect across the Pacific from night into day, the [initial red channel](06-falloff-a.json) fell by 7.0, 7.0 and 13.7 levels after a local peak at 1.05×, 2.70× and 6.35×. The [new red channel](06-falloff-b.json) had zero reversal in each test. The maximum red excess over green in the two limb crops dropped from 48 levels to 1 on the 8-bit scale.
 
 ## 07 · Cloud detail
 
