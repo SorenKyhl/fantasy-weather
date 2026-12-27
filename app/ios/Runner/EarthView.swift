@@ -45,7 +45,7 @@ final class EarthView: NSObject, FlutterPlatformView {
                 else { self?.impact.prepare() }
             }
         }
-        display.start { [weak scene] in scene?.draw() }
+        display.start(layer: layer) { [weak scene] in scene?.draw() }
         let path = FlutterDartProject.lookupKey(forAsset: "assets")
         let assets = Assets(root: Bundle.main.bundleURL.appendingPathComponent(path))
         let reduced = UIAccessibility.isReduceMotionEnabled

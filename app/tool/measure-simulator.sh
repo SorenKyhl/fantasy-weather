@@ -32,7 +32,7 @@ if [[ $mode == gestures ]]; then
   echo "Exercise the camera for 16 seconds after a 1.5 second warm-up."
   if [[ $# == 3 ]]; then
     sleep 1.45
-    "$3"
+    IDB_TARGET="$sim" "$3"
   fi
 fi
 wait_for "Earth measurement saved"

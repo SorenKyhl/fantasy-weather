@@ -101,6 +101,9 @@ struct FrameSummary {
             "presentFPS": displayed > 0 ? round3(1000*Double(screen.count)/displayed) : 0,
             "displayCallbackIntervalMS": stats(tickIntervals),
             "submittedAfterTarget": slack.filter { $0<0 }.count,
+            "presented": times.count,
+            "presentationIntervalsOver25MS": screen.filter { $0 > 25 }.count,
+            "callbackToDisplayMS": elapsed(\.displayCallback, \.presented),
             "positiveCommitHeadroomMS": stats(slack),
             "drawIntervalMS": stats(intervals), "cpuToCommitMS": stats(cpu), "gpuMS": stats(gpu),
             "drawableWaitMS": elapsed(\.drawableRequest, \.drawableReady),
@@ -206,10 +209,12 @@ final class FrameProbe {
 
     var csv: String { FrameSummary.csv(samples, start: start) }
 
-    func result(system: String, effects: [String], device: String, powerSaving: Bool) -> [String: Any] {
+    func result(system: String, effects: [String], device: String, powerSaving: Bool,
+                clock: String, mode: String) -> [String: Any] {
         let sections = Dictionary(grouping: samples, by: \.phase)
         return [
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
+            "displayLink": clock, "launchMode": mode,
             "route": manual ? "touch" : "orbit-pinch-horizon-flight-return",
             "durationSeconds": Self.duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
             "thermal": thermal.sorted(), "lowPower": powerSaving, "effects": effects.sorted(),

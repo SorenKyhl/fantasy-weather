@@ -172,6 +172,7 @@ struct RunnerTests {
 
     @Test func frameMilestonesReportOnlyKnownMeasurements() {
         let frame = FrameSample(tick: 10.001, phase: "touch", target: 60, input: 10.0)
+        frame.displayCallback = 10.0005
         frame.drawableRequest = 10.0011
         frame.drawableReady = 10.0014
         frame.encoded = 10.0018
@@ -180,14 +181,16 @@ struct RunnerTests {
         frame.gpuMS = 3.4
         let stats = FrameSummary.report([frame])
         for (key, value) in [("drawableWaitMS",0.3), ("encodingMS",0.4), ("commitMS",0.2),
-                             ("inputToCommitMS",2.0), ("inputToDisplayMS",16.0)] {
+                             ("inputToCommitMS",2.0), ("inputToDisplayMS",16.0), ("callbackToDisplayMS",15.5)] {
             #expect((stats[key] as? [String: Any])?["p50"] as? Double == value)
         }
         let row = FrameSummary.csv([frame], start: 10).split(separator: "\n").last
-        #expect(row == "touch,60,,0,1000,1100,1400,1800,2000,,16000,3400")
+        #expect(row == "touch,60,500,0,1000,1100,1400,1800,2000,,16000,3400")
+        #expect(stats["presented"] as? Int == 1)
         frame.presented = nil
         let missing = FrameSummary.report([frame])
         #expect((missing["inputToDisplayMS"] as? [String: Any])?["count"] as? Int == 0)
+        #expect(missing["presented"] as? Int == 0)
     }
 
     @Test func frameRateHysteresis() {
@@ -200,5 +203,29 @@ struct RunnerTests {
         #expect(policy.boost)
         #expect(policy.rate(maximum: 60,interacting: true) <= 60)
         #expect(policy.rate(maximum: 120,interacting: false) <= 30)
+    }
+
+    @Test func motionCanReenterProMotionAfterIdle() {
+        var policy = FramePacing()
+        policy.observe(milliseconds: 13, requestedHz: 60)
+        #expect(!policy.boost)
+        policy.beginMotion(at: 10, zoom: 5)
+        #expect(!policy.boost)
+        policy.beginMotion(at: 11, zoom: 1)
+        guard policy.heat == .nominal && !policy.lowPower else {
+            #expect(policy.rate(maximum: 120, interacting: true) <= 60)
+            return
+        }
+        policy.observe(milliseconds: 18, requestedHz: 30)
+        for _ in 0..<3 { policy.observe(milliseconds: 9) }
+        #expect(policy.rate(maximum: 120, interacting: true) == 120)
+        policy.observe(milliseconds: 8)
+        #expect(!policy.boost)
+        policy.beginMotion(at: 14, zoom: 1)
+        #expect(!policy.boost)
+        policy.beginMotion(at: 18, zoom: 1)
+        #expect(policy.boost)
+        policy.observe(milliseconds: 14)
+        #expect(!policy.boost)
     }
 }

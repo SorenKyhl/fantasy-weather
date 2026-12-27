@@ -4,6 +4,8 @@ A Flutter iOS study of a weather globe for an eight-city fantasy draft. Tap Buff
 
 [Watch the 28-second simulator tour](docs/captures/globe.mp4) · [Compare all six layers](docs/captures/README.md#six-layers) · [See the photo targets](docs/captures/README.md#photographic-comparisons)
 
+The [iPhone 15 Pro measurements](docs/performance.md#final-device-results) reached 119.98 fps during a 16-second camera tour with live weather. With optional wind particles, the phone moved from 120 Hz to 60 Hz during zoom. All three tests ran at full resolution.
+
 | Live US radar | Buffalo | Night |
 | --- | --- | --- |
 | [![Opening view](docs/captures/live-home.jpg)](docs/captures/live-home.jpg) | [![Buffalo storm](docs/captures/live-focus.jpg)](docs/captures/live-focus.jpg) | [![Cities from orbit](docs/captures/live-shadow.jpg)](docs/captures/live-shadow.jpg) |

@@ -42,7 +42,7 @@ final class GlobeRenderer {
     private var hdr, glow, scratch: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
     private var frameIndex = 0
-    var gpuLoad: ((Double) -> Void)?
+    var gpuLoad: ((Double,Int) -> Void)?
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
     init(device: MTLDevice, assets: Assets, display: DisplayLoop) throws {
@@ -140,10 +140,11 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
-    func draw(to layer: CAMetalLayer, look: Look, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], sample: FrameSample?) {
+    func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
+              camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
-        guard let output = layer.nextDrawable() else { slots.signal(); return }
+        guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return }
         sample?.drawableReady = CACurrentMediaTime()
         guard let cmd = commands.makeCommandBuffer() else { slots.signal(); return }
         let w = output.texture.width, h = output.texture.height
@@ -222,7 +223,7 @@ final class GlobeRenderer {
             let milliseconds = (buffer.gpuEndTime-buffer.gpuStartTime)*1000
             guard milliseconds > 0 else { return }
             if let sample { DispatchQueue.main.async { sample.gpuMS = milliseconds } }
-            feedback?(milliseconds)
+            feedback?(milliseconds,rate)
         }
         sample?.encoded = CACurrentMediaTime()
         cmd.commit()

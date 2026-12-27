@@ -50,6 +50,8 @@ At 20:29 UTC the simulator [enabled wind](captures/wind-forecast.jpg) on demand.
 
 The signed release build on the iPhone 15 Pro also loaded all four default layers at 21:09 UTC. The renderer confirmed each upload. The app's cache recorded the global cloud observation at 20:00, regional GOES at 21:03, MRMS at 21:05:56 and lightning density at 20:45 UTC. [Device timings](performance.md#initial-hardware-tests) include the live update window.
 
+The phone refreshed MRMS to 21:12:09 without relaunching. After the [final live route](captures/iphone-live.json), its cache held the 21:17:54 radar map and the 21:13 GOES image. The hourly global IR and 15-minute lightning products retained their earlier times.
+
 The four image samples came from timestamped GetMap requests. The program uses the published WMS defaults and stores the observation time. The GFS sample is the original filtered pair of packed wind fields. Public WMS history is short, so the compressed samples keep comparisons reproducible offline.
 
 ### Type

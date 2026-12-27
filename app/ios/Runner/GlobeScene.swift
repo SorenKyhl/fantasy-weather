@@ -24,6 +24,7 @@ final class GlobeScene {
     private var lastActive = CACurrentMediaTime()
     private var active = true
     private var pacing = FramePacing()
+    private var wasInteracting = false
     private var probe: FrameProbe?
     private var report: FlutterResult?
     private var startupError: FlutterError?
@@ -44,8 +45,8 @@ final class GlobeScene {
             renderer = engine
             started = CACurrentMediaTime()
             lastActive = started
-            engine.gpuLoad = { [weak self, display] ms in
-                display.post { self?.pacing.observe(milliseconds: ms) }
+            engine.gpuLoad = { [weak self, display] ms, frequency in
+                display.post { self?.pacing.observe(milliseconds: ms, requestedHz: frequency) }
             }
             display.pause(!active || !visible)
         } catch {
@@ -176,6 +177,7 @@ final class GlobeScene {
 
     func suspend() {
         active = false
+        wasInteracting = false
         display.pause(true)
         cancelProbe()
         camera.end(at: CACurrentMediaTime(), cancelled: true)
@@ -196,6 +198,10 @@ final class GlobeScene {
     }
 
     private func refreshRate(interacting: Bool) {
+        if interacting && !wasInteracting && maximumHz >= 120 {
+            pacing.beginMotion(at: CACurrentMediaTime(), zoom: camera.pose.zoom)
+        }
+        wasInteracting = interacting
         display.rate = pacing.rate(maximum: maximumHz, interacting: interacting)
     }
 
@@ -227,9 +233,12 @@ final class GlobeScene {
         // Drain the final command buffers and presentation callbacks before
         // reading them. Timing has already stopped.
         let powerSaving = pacing.lowPower
+        let clock = display.source
+        let mode = look.mode
         DispatchQueue.main.asyncAfter(deadline: .now()+0.55) {
             let payload = run.result(system: UIDevice.current.systemVersion,
-                                     effects: effects, device: environment, powerSaving: powerSaving)
+                                     effects: effects, device: environment, powerSaving: powerSaving,
+                                     clock: clock, mode: mode)
             // Read presentation and GPU values on main after the same drain.
             let rows = run.csv
             let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -260,11 +269,11 @@ final class GlobeScene {
         case "attach":
             if let startupError { reply(startupError) }
             else {
-                if ["benchmark","gestures"].contains(look.mode) {
+                if ["benchmark","liveRoute","gestures"].contains(look.mode) {
                     beginProbe(manual: look.mode == "gestures")
                 }
                 reply(configuration)
-                print("Earth ready")
+                print("Earth ready on \(display.source)")
             }
         case "measure":
             beginProbe(manual: (call.arguments as? String) == "touch", reply: reply)
@@ -360,7 +369,7 @@ final class GlobeScene {
         let now = CACurrentMediaTime()
         // Motion and lighting follow the scheduled presentation time, even
         // when a drag has changed the instant at which this frame is encoded.
-        let animationTime = max(now,display.target)
+        let animationTime = max(now,display.presentation)
         let seconds = look.frame ?? Float(animationTime-started)
         configureCamera()
         var active = look
@@ -385,7 +394,8 @@ final class GlobeScene {
                                   drawable: drawable, state: pacing.thermalName)
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
-        renderer.draw(to: layer, look: active, camera: camera, now: look.fixedUTC ?? Date(),
+        renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
+                      look: active, camera: camera, now: look.fixedUTC ?? Date(),
                       seconds: seconds, markers: markers(), sample: sample)
     }
 

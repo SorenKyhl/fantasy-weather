@@ -22,7 +22,7 @@ The Xcode installation has the SDK and Metal runtime but `xcrun -sdk iphoneos me
 
 The first full renderer used MTKView's main-queue callback. The scripted camera test was steady, but [a connected touch trace](captures/first-connected-touch.json) took 951 samples over 16 seconds with eight intervals above 25 ms. Switching to a main-run-loop CADisplayLink in common modes still gave nine. A simultaneous independent display link received all 960 callbacks while the UI thread serviced 950. Command buffer costs were small through these gaps.
 
-The final surface uses a UIView backed by CAMetalLayer. UIKit sends touch values, bounds, accessibility changes and scene lifecycle events to a dedicated [CADisplayLink](https://developer.apple.com/documentation/quartzcore/cadisplaylink) run loop. That loop owns camera state, selection, projection and drawing. Image decoding stays on separate workers. Completed maps and detail pages are published between draws. Flutter channel replies and haptics stay on main. The view shuts down its own loop on disposal.
+The final surface uses a UIView backed by CAMetalLayer. UIKit sends touch values, bounds, accessibility changes and scene lifecycle events to a dedicated display run loop. That loop owns camera state, selection, projection and drawing. Image decoding stays on separate workers. Completed maps and detail pages are published between draws. Flutter channel replies and haptics stay on main. The view shuts down its own loop on disposal.
 
 ### Comparing input timing
 
@@ -40,3 +40,16 @@ One 16-second trace on an iPhone 18 Pro simulator with live layers, an M3 Ultra 
 Use the bounded strategy. When the display tick wins the race with UIKit during a drag, the next touch can submit that tick immediately. A fallback timer caps the wait at 36% of the period and reserves 60% of the frame for rendering. When movement is already available or there are no fingers down, drawing starts at the tick. This trades more variation in the CPU start time for fresher input. Camera animation follows the intended presentation time. The performance report separates display callback timing, actual draw starts, command cost, submission deadline and GPU work.
 
 The renderer requests 60 Hz for active motion and tries 120 Hz on capable hardware in nominal thermal conditions, with GPU-cost hysteresis. Ambient rotation requests 30 Hz. Low Power Mode suppresses the 120 Hz request. Serious or critical heat lowers active rendering to 30 Hz and idle rendering to 15 Hz. Inactive scenes stop drawing. The [first hardware traces](performance.md#initial-hardware-tests) used 60 Hz once the governor had GPU timings.
+
+### Which display clock
+
+The physical iPhone exposed three longer presentation intervals during flights even when the original loop submitted every frame on time. I kept the same render passes, maps, camera path and drawable resolution, then changed how the loop obtains its drawable.
+
+| Target | CADisplayLink | CAMetalDisplayLink |
+| --- | --- | --- |
+| iPhone 18 Pro simulator | [960 submissions](captures/simulator-display-clock.json), 60.00 fps | [728 submissions](captures/simulator-metal-clock.json), 45.49 fps |
+| iPhone 15 Pro | [960 presentations](captures/iphone-initial-camera.json), 59.99 fps, worst 33.34 ms | [1,238 presentations](captures/iphone-metal-camera.json), 77.38 fps across 120 and 60 Hz phases, worst 16.67 ms |
+
+Use [CAMetalDisplayLink](https://developer.apple.com/documentation/metal/achieving-smooth-frame-rates-with-a-metal-display-link) on physical iOS 17+ and [CADisplayLink](https://developer.apple.com/documentation/quartzcore/cadisplaylink) on the simulator and older systems. The Metal callback provides the drawable, a [submission deadline](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink/update/targettimestamp) and the target presentation time. Camera motion uses the presentation time. The one-frame [latency preference](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink/preferredframelatency) is a request. The observed callback-to-display delay was longer. Both paths use the same camera, motion latch and Metal renderer.
+
+The phone's GPU cost at orbit varied with cadence. For the same view, command buffers at 60 Hz could take 11 ms where 120 Hz buffers took under 7 ms. A slow ambient sample could therefore lock the app at 60 Hz after the first close-up. The governor now ignores idle samples and retries ProMotion on renewed motion at orbit, at most once per six seconds. It gives the GPU up to three samples to settle and immediately backs off under severe load. Sustained cost above 7 ms lowers the request to 60 Hz. Cost below 5.3 ms allows it to rise again. The app keeps full resolution throughout. To compare the clocks again use `GLOBE_CLOCK=display` or `GLOBE_CLOCK=metal` with the device script. On a simulator prefix the key with `SIMCTL_CHILD_`.

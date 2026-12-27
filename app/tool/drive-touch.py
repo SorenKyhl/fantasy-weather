@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 import time
+from uuid import UUID
 
 from idb.common.types import DomainSocketAddress
 from idb.grpc.client import Client
@@ -22,6 +23,12 @@ async def main():
     address = DomainSocketAddress(str(socket))
     logger = logging.getLogger("gestures")
     async with Client.build(address, logger, exchange_metadata=False) as client:
+        target = await client.describe()
+        if UUID(target.udid) != UUID(os.environ["IDB_TARGET"]):
+            raise ValueError("Companion belongs to a different simulator")
+        size = target.screen_dimensions
+        if not size or (size.width_points, size.height_points) != (402, 874):
+            raise ValueError("The gesture test requires a 402 × 874 point portrait view")
         start = time.monotonic()
 
         async def at(second, gesture, *args):

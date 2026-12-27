@@ -2,7 +2,21 @@
 
 ## Physical iPhone 15 Pro
 
-27 December 2026. Development-signed Flutter release build, iOS 27.2.1, 1179 × 2556. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Low Power Mode was off and the phone reported nominal thermal state throughout both 16-second samples. The first launch produced no report. Both observed repeats below completed after a 1.5-second warm-up.
+The installed build held **119.98 fps with live weather** for a 16-second orbit, pinch, horizon pan, flight to Europe and return. It presented every submitted frame. The optional wind layer brought the camera down to a steady 60 Hz as it zoomed in.
+
+27 December 2026. Development-signed Flutter release build, iOS 27.2.1, full 1179 × 2556 drawable. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off and the phone reported nominal thermal state throughout. These are short runs. Sustained gameplay in heat or while charging can produce different results.
+
+### Final device results
+
+| Run with report and samples | Presented | Mean fps | Display p50 / p95 / max | GPU p50 / p95 | CPU through commit p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Saved maps](captures/iphone-camera.json) · [CSV](captures/iphone-camera.csv) | 1,920 | 119.975 | 8.335 / 8.335 / 8.335 ms | 6.565 / 6.920 ms | 0.450 ms |
+| [With wind](captures/iphone-wind.json) · [CSV](captures/iphone-wind.csv) | 1,244 | 77.671 | 16.670 / 16.670 / 16.670 ms | 6.806 / 13.587 ms | 0.518 ms |
+| [Live weather](captures/iphone-live.json) · [CSV](captures/iphone-live.csv) | 1,919 | 119.975 | 8.335 / 8.335 / 8.335 ms | 6.510 / 6.935 ms | 0.442 ms |
+
+All 5,083 frames were submitted and presented. The three traces contain zero missed submissions, zero late commits and zero GPU durations over the requested frame budget. The live run spans 1,918 successive intervals of 8.335 ms between its first and last displays. The first sample's position within the measurement window accounts for a one-frame difference in count. The wind run spans 566 intervals of 8.335 ms and 677 of 16.67 ms. Its mean describes the switch between two refresh rates.
+
+**Responsiveness.** Median display callback to presentation was 24.884 ms with the saved maps, 24.879 ms with live weather and 32.813 ms with wind. Several frames can be in the display pipeline at once. The automatic route feeds camera motions directly. Finger-to-display latency and haptic feel need a hands-on check. The [simulator gesture trace](#reading-the-traces) isolates time from UIKit movement receipt to submission. To measure a person's input on the phone, use **Layers → Camera → Measure my gestures**.
 
 ### Initial hardware tests
 
@@ -11,28 +25,34 @@
 | [Camera route](captures/iphone-initial-camera.json) · [CSV](captures/iphone-initial-camera.csv) | 960 at 59.988 fps | 16.67 / 16.67 / 33.34 ms | 13.33 / 14.93 ms | 33.22 ms |
 | [Live data](captures/iphone-initial-live.json) · [CSV](captures/iphone-initial-live.csv) | 960 at 59.988 fps | 16.67 / 16.67 / 33.34 ms | 11.17 / 11.40 ms | 33.23 ms |
 
-The camera route used the same dated maps as the simulator. All 960 submissions beat the display link's CPU deadline. All 540 presentations across orbit, pinch and horizon pan stayed at a regular cadence. Two flight intervals reached 25.005 ms and one return interval reached 33.34 ms, followed or preceded by shorter intervals. The second window exercised the live map loads with the camera still. It recorded zero finger movements, one 25 ms gap and one 33 ms gap. Neither window measures physical finger latency or haptic feel.
+The very first launch produced no report. The next camera route used the same dated maps as the simulator. All 960 submissions beat the display link's CPU deadline. All 540 presentations across orbit, pinch and horizon pan stayed at a regular cadence. Two flight intervals reached 25.005 ms and one return interval reached 33.34 ms, followed or preceded by shorter intervals. The second window exercised the live map loads with the camera still. It recorded zero finger movements, one 25 ms gap and one 33 ms gap.
 
 The initial GPU times exceed an 8.33 ms frame period. The governor requested 60 Hz throughout each sample. A typical frame took two refresh intervals from callback to presentation, including GPU and composition. This explains why checking submission times alone misses a latency cost. The device clock ran about 53 seconds ahead of the host. Saved JSON timestamps come from the phone and all durations use monotonic clocks.
 
+### Display link comparison
+
+With the Metal display link and the same full-size drawable, the [camera test](captures/iphone-metal-camera.json) ([CSV](captures/iphone-metal-camera.csv)) presented 1,238 frames. It held 119.98 fps throughout the opening orbit, then switched to 59.99 fps during the pinch. Of the 1,237 measured intervals, 556 were 8.335 ms and 681 were 16.67 ms. The longest was 16.671 ms. Median callback-to-display time measured 24.91 ms at 120 Hz and 32.95 ms at 60 Hz.
+
+The [live camera test](captures/iphone-metal-live.json) ([CSV](captures/iphone-metal-live.csv)) used current maps and UTC. It stayed at 59.99 fps throughout. All 960 frames were presented, with 16.671 ms maximum spacing. The [rendering decision](rendering-route.md#which-display-clock) explains the simulator difference and the subsequent change to test for ProMotion again after idle.
+
 ## iPhone 18 Pro simulator
 
-27 December 2026, 20:46–20:47 UTC. iOS 27.2, Flutter 3.50.4 debug, Xcode 27.3, M3 Ultra host. Native Metal at the simulator's full 1206 × 2622 drawable size. Low Power Mode was off. The reported thermal state stayed nominal. Each trace ran for 16 seconds after 1.5 seconds of warm-up. Screen recording was off during measurement.
+27 December 2026, 21:18–21:20 UTC. iOS 27.2, Flutter 3.50.4 debug, Xcode 27.3, M3 Ultra host. Native Metal at the simulator's full 1206 × 2622 drawable size. Low Power Mode was off. The reported thermal state stayed nominal. Each trace ran for 16 seconds after 1.5 seconds of warm-up. Screen recording was off during measurement.
 
 **The simulator submitted 960 frames at 60 Hz on each of the three runs.** It has no usable per-drawable presentation timestamp. These numbers describe the simulator and host, including the host GPU. Use hardware traces for actual display cadence.
 
 | Run with report and samples | Display callback p50 / p95 | Start of draw p50 / p95 | CPU through commit p95 | GPU p95 | Skipped / committed late |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Camera route](captures/simulator-benchmark.json) · [CSV](captures/simulator-benchmark.csv) | 16.666 / 16.752 ms | 16.666 / 16.753 ms | 0.388 ms | 0.283 ms | 0 / 0 |
-| [Live touch](captures/simulator-touch.json) · [CSV](captures/simulator-touch.csv) | 16.667 / 16.740 ms | 16.669 / 19.744 ms | 0.410 ms | 0.304 ms | 0 / 0 |
-| [Route with wind](captures/simulator-wind.json) · [CSV](captures/simulator-wind.csv) | 16.667 / 16.799 ms | 16.668 / 16.801 ms | 0.393 ms | 0.305 ms | 0 / 0 |
+| [Camera route](captures/simulator-benchmark.json) · [CSV](captures/simulator-benchmark.csv) | 16.666 / 16.824 ms | 16.667 / 16.826 ms | 0.590 ms | 0.325 ms | 0 / 0 |
+| [Live touch](captures/simulator-touch.json) · [CSV](captures/simulator-touch.csv) | 16.667 / 16.828 ms | 16.672 / 21.062 ms | 0.480 ms | 0.336 ms | 0 / 0 |
+| [Route with wind](captures/simulator-wind.json) · [CSV](captures/simulator-wind.csv) | 16.667 / 16.839 ms | 16.666 / 16.838 ms | 0.529 ms | 0.344 ms | 0 / 0 |
 
 The fixed route orbits, pinches, pans at the horizon, flies to Europe and returns. Both route runs use the same UTC and the dated maps shipped in the app. The wind run adds the optional GFS pass. The live run includes NOAA refreshes and 164 movement events delivered through UIKit. It selects Buffalo, flies in, pinches to the upper limit, pans both ways, zooms out, double-taps, resets and throws the globe eastward.
 
 ### Reading the traces
 
-- For the live trace, the latest native move reached Metal submission in **0.437 ms median, 9.457 ms p95, 16.484 ms max**. All 164 movement samples were submitted before the corresponding target, with at least 8.806 ms of submission headroom across the run. This starts at receipt by the native view. It excludes digitizer delay, iOS dispatch before receipt and display scanout.
-- The display callback starts an opportunity to draw. During a drag the render loop can [wait briefly for that refresh's movement](rendering-route.md#comparing-input-timing). The CPU draw intervals accordingly have a wider spread. The longest gap between draw starts in the touch run was 23.516 ms. No run in the table had an interval longer than 1.5 requested frame periods.
+- For the live trace, the latest native move reached Metal submission in **0.422 ms median, 9.269 ms p95, 10.567 ms max**. All 164 movement samples were submitted before the corresponding target, with at least 7.896 ms of submission headroom across the run. This starts at receipt by the native view. It excludes digitizer delay, iOS dispatch before receipt and display scanout.
+- The display callback starts an opportunity to draw. During a drag the render loop can [wait briefly for that refresh's movement](rendering-route.md#comparing-input-timing). The CPU draw intervals accordingly have a wider spread. The longest gap between draw starts in the touch run was 24.242 ms. No run in the table had an interval longer than 1.5 requested frame periods.
 - The GPU times are Metal command-buffer timestamps. They exclude Flutter's UI and display composition. The renderer stores intermediate HDR color in RGBA16F, extracts and blurs bloom at quarter width and height, keeps at most two frames in flight and caps detail residency at six tiles. Wind draws only when enabled.
 - Each CSV row is one draw attempt. Times ending in `_us` are signed microseconds from the start of the measurement, except `gpu_us` which is a duration. The timeline covers callback, latest native movement receipt, draw, drawable request, acquisition, encoding, commit, target and presentation. A blank value means unavailable. No touch coordinates, identifiers or account data are recorded.
 - The JSON includes measurements per phase, percentiles, worst intervals, count of failed submissions, GPU overages, moving input and presentation where available. Counts of long draw intervals and late commits describe different failure modes. The saved [manual measurement](captures/measured-gestures.jpg) shows a separate run of the on-screen tool.
@@ -88,5 +108,5 @@ Use an unlocked, trusted development device with Developer Mode enabled and a de
 1. Open **Layers → Camera → Measure frame times**. Let the route finish. Tapping Earth cancels. The display result takes priority when the hardware supplies it.
 2. Before another run, copy the JSON and CSV with `tool/measure-device.sh "$DEVICE" read`. The app replaces the previous pair in its own Library/Caches each time. The script creates a separate local directory per copy.
 3. Choose **Measure my gestures** and pan, pinch and double-tap for 16 seconds. Read the files again. Also check the two light haptic events by selecting a marker and crossing each zoom limit.
-4. For controlled repeats on an already installed app, `tool/measure-device.sh "$DEVICE" benchmark` runs the fixed route with local maps. `tool/measure-device.sh "$DEVICE" gestures` launches with normal live data and times manual movement. These commands relaunch only the globe. The `read` mode leaves it running.
+4. For controlled repeats on an already installed app, `tool/measure-device.sh "$DEVICE" benchmark` runs the fixed route with local maps. `tool/measure-device.sh "$DEVICE" gestures` launches with normal live data and times manual movement. `tool/measure-device.sh "$DEVICE" liveRoute` exercises the camera automatically with live sources and leaves the current globe open. These commands relaunch only the globe. The `read` mode leaves it running.
 5. Check displayed intervals against 16.67 ms at 60 Hz or 8.33 ms at 120 Hz. Compare the first run and a warm repeat after sustained interaction. Record requested rates, actual presentation count, thermal states and any changes in Low Power Mode. The simulator cannot establish these limits. The readback script was verified over Wi-Fi on the iPhone 15 Pro.

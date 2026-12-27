@@ -4,27 +4,63 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${2:-benchmark}
-if [[ -z ${1:-} || ! $mode =~ ^(benchmark|gestures|read)$ ]]; then
-  echo "Usage: $0 DEVICE_ID [benchmark|gestures|read]" >&2
+if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|gestures|read)$ ]]; then
+  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|gestures|read]" >&2
   exit 2
 fi
 device=$1
 app=$(awk '/^APP_BUNDLE_ID/ {print $3}' ios/Flutter/Identity.xcconfig)
 mkdir -p .cache
 run=$(mktemp -d "$PWD/.cache/phone.XXXXXXXX")
-start=$(date -u +%s)
 
+# Compare two phone-side times. The phone and the host had a 53-second
+# clock difference in testing, longer than an entire measurement window.
+report_time() {
+  xcrun devicectl device info files --device "$device" --domain-type appDataContainer \
+    --domain-identifier "$app" --subdirectory Library/Caches --no-recurse \
+    --search globe-benchmark.json --timeout 20 --quiet --json-output - |
+    python3 -c '
+import json, sys
+files = json.load(sys.stdin)["result"]["files"]
+print(next((f["metadata"]["lastModDate"] for f in files
+            if f["name"].endswith("globe-benchmark.json")), ""))
+'
+}
+
+previous=$(report_time)
 if [[ $mode != read ]]; then
-  export DEVICECTL_CHILD_GLOBE_MODE="$mode"
-  if [[ $mode == benchmark ]]; then
-    export DEVICECTL_CHILD_GLOBE_UTC=2026-12-27T22:36:00Z
-  fi
-  xcrun devicectl device process launch --device "$device" --terminate-existing "$app"
+  options=$(python3 - "$mode" <<'PY'
+import json, os, sys
+mode = sys.argv[1]
+env = {"GLOBE_MODE": mode}
+if mode == "benchmark":
+    env["GLOBE_UTC"] = "2026-12-27T22:36:00Z"
+for key in ["GLOBE_ENABLE", "GLOBE_DISABLE", "GLOBE_CLOCK"]:
+    if os.getenv(key):
+        env[key] = os.environ[key]
+print(json.dumps(env))
+PY
+)
+  xcrun devicectl device process launch --device "$device" --terminate-existing \
+    --environment-variables "$options" "$app"
   if [[ $mode == gestures ]]; then
     echo "Move the globe once it appears. The sample lasts 16 seconds after warm-up."
   fi
-  # Leave the device alone during the entire sample and callback drain.
-  sleep 24
+  # Leave the phone alone during the 16-second test and its warm-up.
+  # The JSON is published last, after the presentation callbacks and CSV.
+  sleep 19
+  for _ in {1..12}; do
+    current=$(report_time)
+    if [[ -n $current && $current != "$previous" ]]; then break; fi
+    sleep 1
+  done
+  if [[ -z $current || $current == "$previous" ]]; then
+    echo "No new measurement. Keep the app visible and leave the automatic route untouched." >&2
+    exit 1
+  fi
+elif [[ -z $previous ]]; then
+  echo "No completed frame test on this device. Use Layers → Camera to record one." >&2
+  exit 1
 fi
 
 copy_result() {
@@ -34,19 +70,26 @@ copy_result() {
 copy_result globe-benchmark.json metrics.json
 copy_result globe-frames.csv frames.csv
 
-python3 - "$run/metrics.json" "$mode" "$start" <<'PY'
-import datetime
+python3 - "$run/metrics.json" "$mode" <<'PY'
+import csv
 import json
+from pathlib import Path
 import sys
 
-path, mode, start = sys.argv[1:]
+path, mode = sys.argv[1:]
 with open(path, encoding="utf-8") as report:
     data = json.load(report)
 if data["environment"] != "iOS device":
     raise SystemExit("Device measurement expected")
+with Path(path).with_name("frames.csv").open(encoding="utf-8") as raw:
+    rows = list(csv.DictReader(raw))
+if (len(rows) != data["totals"]["drawCallbacks"]
+        or sum(bool(r["submitted_us"]) for r in rows) != data["totals"]["submitted"]
+        or sum(bool(r["presented_us"]) for r in rows) != data["totals"].get("presented", len(rows))):
+    raise SystemExit("Incomplete trace. Copy both files again with read.")
 if mode != "read":
-    stamp = datetime.datetime.fromisoformat(data["dateUTC"].replace("Z", "+00:00"))
-    if stamp.timestamp() < int(start) or (data["route"] == "touch") != (mode == "gestures"):
+    if (data.get("launchMode", mode) != mode
+            or (data["route"] == "touch") != (mode == "gestures")):
         raise SystemExit("Stale or unexpected run. Let the test finish, then use read.")
 print(path)
 print(json.dumps(data["totals"], indent=2))

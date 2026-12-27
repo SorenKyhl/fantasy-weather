@@ -1,6 +1,27 @@
 import Foundation
 import QuartzCore
 
+private protocol ClockSource: AnyObject {
+    var isPaused: Bool { get set }
+    func request(_ fps: Int)
+    func invalidate()
+}
+
+extension CADisplayLink: ClockSource {
+    fileprivate func request(_ fps: Int) {
+        preferredFramesPerSecond = fps
+    }
+}
+
+@available(iOS 17.0, *)
+extension CAMetalDisplayLink: ClockSource {
+    fileprivate func request(_ fps: Int) {
+        let frequency = Float(fps)
+        preferredFrameRateRange = CAFrameRateRange(minimum: min(60,frequency),
+                                                     maximum: frequency, preferred: frequency)
+    }
+}
+
 /// Keep display ticks independent of UIKit event dispatch. Every camera
 /// operation, drawable submission and texture swap runs on this run loop.
 final class DisplayLoop: NSObject {
@@ -8,7 +29,7 @@ final class DisplayLoop: NSObject {
     private var runLoop: CFRunLoop?
     private var waiting = [() -> Void]()
     private var closed = false
-    private var link: CADisplayLink?
+    private var link: ClockSource?
     private var draw: (() -> Void)?
     private var wakeup: Timer?
     private var fingerDown = false
@@ -16,15 +37,41 @@ final class DisplayLoop: NSObject {
     private var pending = false
     private(set) var callback = 0.0
     private(set) var target = 0.0
+    private(set) var presentation = 0.0
+    private(set) var drawable: CAMetalDrawable?
+    private(set) var source = "CADisplayLink"
 
-    func start(draw: @escaping () -> Void) {
+    private func makeClock(_ layer: CAMetalLayer) -> ClockSource {
+        // Hardware paces Metal drawables directly. The simulator paced
+        // CADisplayLink more evenly in the same 16-second camera test.
+        #if targetEnvironment(simulator)
+        let preferred = "display"
+        #else
+        let preferred = "metal"
+        #endif
+        let selected = ProcessInfo.processInfo.environment["GLOBE_CLOCK"] ?? preferred
+        if #available(iOS 17.0, *), selected == "metal" {
+            let display = CAMetalDisplayLink(metalLayer: layer)
+            display.isPaused = true
+            display.preferredFrameLatency = 1
+            display.delegate = self
+            display.request(rate)
+            display.add(to: .current, forMode: .common)
+            source = "CAMetalDisplayLink"
+            return display
+        }
+        let display = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        display.request(rate)
+        display.isPaused = true
+        display.add(to: .current, forMode: .common)
+        return display
+    }
+
+    func start(layer: CAMetalLayer, draw: @escaping () -> Void) {
         let thread = Thread { [self] in
             self.draw = draw
-            let display = CADisplayLink(target: self, selector: #selector(frame))
+            let display = makeClock(layer)
             link = display
-            display.preferredFramesPerSecond = 60
-            display.isPaused = true
-            display.add(to: .current, forMode: .common)
             // A paused link can temporarily remove the last run loop source.
             let wake = Timer(fire: .distantFuture, interval: 3600, repeats: true) { [weak self] _ in
                 guard let self, self.link?.isPaused == false else { return }
@@ -42,6 +89,7 @@ final class DisplayLoop: NSObject {
             display.invalidate()
             wake.invalidate()
             wakeup = nil
+            drawable = nil
             link = nil
             self.draw = nil
             gate.lock()
@@ -81,15 +129,15 @@ final class DisplayLoop: NSObject {
     }
 
     // Called only on this thread.
-    var rate: Int {
-        get { link?.preferredFramesPerSecond ?? 60 }
-        set { if rate != newValue { link?.preferredFramesPerSecond = newValue } }
+    var rate = 60 {
+        didSet { if oldValue != rate { link?.request(rate) } }
     }
 
     func pause(_ paused: Bool) {
         link?.isPaused = paused
         if paused {
             fingerDown = false
+            drawable = nil
             pending = false
             receivedMotion = false
             wakeup?.fireDate = .distantFuture
@@ -110,16 +158,21 @@ final class DisplayLoop: NSObject {
         receivedMotion = false
         wakeup?.fireDate = .distantFuture
         autoreleasepool { draw?() }
+        drawable = nil
     }
 
-    @objc private func frame() {
-        guard let link else { return }
+    @objc private func frame(_ display: CADisplayLink) {
+        schedule(deadline: display.targetTimestamp, presentation: display.targetTimestamp, output: nil)
+    }
+
+    fileprivate func schedule(deadline: Double, presentation: Double, output: CAMetalDrawable?) {
         callback = CACurrentMediaTime()
-        target = link.targetTimestamp
+        target = deadline
+        self.presentation = presentation
+        drawable = output
         if fingerDown && !receivedMotion {
-            let headroom = target - callback
             let period = 1 / Double(max(rate,1))
-            let wait = min(0.36*period,headroom - 0.60*period)
+            let wait = min(0.36*period, deadline-callback-0.0015, presentation-callback-0.60*period)
             if wait > 0.0002 {
                 pending = true
                 wakeup?.fireDate = Date(timeIntervalSinceNow: wait)
@@ -127,5 +180,13 @@ final class DisplayLoop: NSObject {
             }
         }
         render()
+    }
+}
+
+@available(iOS 17.0, *)
+extension DisplayLoop: CAMetalDisplayLinkDelegate {
+    func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+        schedule(deadline: update.targetTimestamp, presentation: update.targetPresentationTimestamp,
+                 output: update.drawable)
     }
 }
