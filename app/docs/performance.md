@@ -26,6 +26,22 @@ The fixed route orbits, pinches, pans at the horizon, flies to Europe and return
 
 An [initial connected drag](captures/first-connected-touch.json) had eight long intervals on the main thread. The [independent display loop](captures/independent-touch.json) removed them in the subsequent test. The [first wind trial](captures/first-wind-run.json) had a 64.238 ms gap during pinch and three late submissions. It preceded the split drawable, encoding and commit timers, so its exact cause is unknown. [Two](captures/repeat-wind-run.json) [repeats](captures/repeat-wind-2.json) and the instrumented wind run above each submitted 960 frames without a missed deadline. Keep testing the first zoom from a cold launch on device.
 
+## Rendering cost
+
+The [renderer](../ios/Runner/GlobeRenderer.swift) draws one opaque full-screen triangle for the Earth and one for the final tone mapping pass. At home, the disc occupies about 32% of this portrait screen. Pixels outside the atmosphere return before reading the surface textures or integrating the air. The two cloud heights, shadows, night emission and weather share the Earth pass. With bloom on, three more passes at one quarter width and height bring the total to about **2.19 screen areas** of color writes before markers, optional wind and Flutter composition. This counts target pixels, not texture reads or GPU time.
+
+The compressed assets occupy about 19 MiB. The following are calculated uncompressed texture sizes at 1206 × 2622, including the mip chains. They exclude the display drawable pool, transient decode and upload buffers, driver alignment, Flutter and the rest of the process.
+
+| Allocation | MiB |
+| --- | ---: |
+| Day, relief, ocean mask, night, cloud variation and solar table | 121.6 |
+| Global IR, US satellite and radar | 24.0 |
+| Linear HDR scene and two bloom targets | 27.1 |
+| Six close-up tiles, including their light channel | 33.0 |
+| Optional surface wind | 0.25 |
+
+That gives about 173 MiB at startup after the maps load and 206 MiB with all six pages plus wind. The [streamer](../ios/Runner/DetailTiles.swift) releases close-up pages after eight seconds back at orbit. A memory warning clears them and pauses detail reads for 15 seconds. Returning to the base map keeps the view usable.
+
 ## Image stability under small rotations
 
 For each view I captured the same position twice, then moved east in eight small steps. All 30 renders use fixed UTC, cloud drift time and weather, with the full HDR and bloom passes. The two stationary frames in each set were **pixel-identical** below the first 160 rows. Those rows contain the simulator's Dynamic Island mask, which varied between launches.
