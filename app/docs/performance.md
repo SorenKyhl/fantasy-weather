@@ -204,6 +204,12 @@ The [lighting revision](captures/simulator-stability-look.json) and `e87dcd6` pr
 
 The first pass used a fixed 1.8-second delay. That could catch two views at different phases of the tile fade and produced 167 excursions above 16 near the Pacific islands. The [capture tool](../tool/capture-simulator.sh) now waits for the simulator GPU to complete a draw with all requested pages at full weight. The timing change applies only to fixed simulator captures. It does not hold back frames during direct interaction. The counts above measure settled frames and steady camera steps.
 
+### Efficient rendering
+
+At 2× the [same five views](captures/simulator-stability-efficient.json) gave identical stationary pairs. None of 67,899,461 local luma comparisons exceeded 16 levels. The largest excursion was 12.405 over the Southwest. The phone display composites the 2× layer into the 3× viewport, which softens fine detail and reduces pixel-to-pixel variation. This test uses settled views, so it does not establish stability during a page swap or a rapidly moving gesture. Reproduce it with `python3 tool/measure-stability.py "$SIM" --efficient`.
+
+The 2× correction keeps stars and bloom closer to their native apparent size. The full-resolution RGB output before and after that correction was identical below the simulator cutout for both [City bars views](captures/README.md#rendering-quality), the [Pacific dawn](captures/look/06-twilight-b.jpg) and the [cloud and night reference poses](captures/README.md#photographic-comparisons) numbered 04 and 03.
+
 ### Original three views
 
 For each view I captured the same position twice, then moved east in eight small steps. All 30 renders use fixed UTC, cloud drift time and weather, with the full HDR and bloom passes. The two stationary frames in each set were **pixel-identical** below the first 160 rows. Those rows contain the simulator's Dynamic Island mask, which varied between launches.
