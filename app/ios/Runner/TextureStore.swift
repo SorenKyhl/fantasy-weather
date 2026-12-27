@@ -27,6 +27,14 @@ struct Pixels {
     let rowBytes: Int
     var bytes: [UInt8]
 
+    init(grayWidth: Int, height: Int) {
+        self.width = grayWidth
+        self.height = height
+        self.rowBytes = grayWidth
+        self.format = .r8Unorm
+        bytes = .init(repeating: 0, count: grayWidth*height)
+    }
+
     init(data: Data, format: MTLPixelFormat, expected: (Int, Int)? = nil) throws {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let metadata = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],

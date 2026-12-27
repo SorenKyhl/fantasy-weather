@@ -67,3 +67,72 @@ struct WeatherMaps {
         }
     }
 }
+
+extension WeatherMaps {
+    // Sampled in 5 dBZ steps from conus_bref_qcd's GetLegendGraphic.
+    // Convert the WMS palette to one approximate intensity before filtering.
+    static let reflectivity: [Int] = [
+        0x918969,0xA4A16B,0xC2C39B,0xC1C5B4,0xA2A8B4,0x7B88AE,0x536AA3,
+        0x5085B7,0x58C1B8,0x30D65B,0x0CAF11,0x0A730C,0x84A004,0xF4CA17,
+        0xF4B217,0xD00808,0xA90808,0xF1B9FD,0xF174FD,0x8200E7,
+    ]
+
+    static func intensity(_ rgb: Int) -> UInt8 {
+        var best = Int.max, index = 0
+        for (i, c) in reflectivity.enumerated() {
+            let r = (rgb >> 16) - (c >> 16)
+            let g = ((rgb >> 8) & 255) - ((c >> 8) & 255)
+            let b = (rgb & 255) - (c & 255)
+            let error = r*r+g*g+b*b
+            if error < best { best = error; index = i }
+        }
+        // Fade the very weak and potentially non-meteorological returns.
+        return UInt8(clamp((Float(index)*5-27) / 47)*255)
+    }
+
+    func radar(_ data: Data) throws -> MTLTexture {
+        let image = try Pixels(data: data, format: .rgba8Unorm, expected: (2048,1024))
+        var gray = Pixels(grayWidth: image.width, height: image.height)
+        var palette = [Int: UInt8]()
+        image.bytes.withUnsafeBufferPointer { p in
+            for i in 0..<(image.width * image.height) where p[4*i+3] > 160 {
+                let key = Int(p[4*i]) << 16 | Int(p[4*i+1]) << 8 | Int(p[4*i+2])
+                if palette[key] == nil { palette[key] = Self.intensity(key) }
+                gray.bytes[i] = palette[key] ?? 0
+            }
+        }
+        return try store.upload(gray, label: "MRMS reflectivity")
+    }
+
+    func lightning(_ data: Data) throws -> [V3] {
+        let image = try Pixels(data: data, format: .rgba8Unorm, expected: (2048,1024))
+        var active = [V3]()
+        image.bytes.withUnsafeBufferPointer { p in
+            for i in 0..<(image.width * image.height) where p[4*i+3] > 192 {
+                let lat = 0.5 - (Float(i/image.width)+0.5)/Float(image.height)
+                let lon = (Float(i%image.width)+0.5)/Float(image.width)-0.5
+                let direction = radial(latitude: .pi*lat, longitude: 2 * .pi*lon)
+                active.append(direction)
+                if p[4*i+1] < 180 { active.append(direction) }
+                if active.count >= 32768 { break }
+            }
+        }
+        return active
+    }
+
+    // Replay one short event at a time at a measured active cell. Its timing
+    // is illustrative. A 15-minute density product cannot timestamp a bolt.
+    static func flash(_ cells: [V3], seconds: Float) -> V4 {
+        guard !cells.isEmpty else { return .zero }
+        let interval: Float = 1.57
+        let tick = Int(floor(max(0, seconds)/interval))
+        let t = seconds - Float(tick)*interval
+        guard t < 0.55 else { return .zero }
+        let pulse = ramp(0,0.038,t)*exp(-t*8.0) + 0.43*exp(-pow((t-0.163)/0.037,2))
+        var seed = UInt32(truncatingIfNeeded: tick) &+ 0x9e3779b9
+        seed = (seed ^ (seed >> 16)) &* 0x21f0aaad
+        seed = (seed ^ (seed >> 15)) &* 0x735a2d97
+        let n = cells[Int(seed)%cells.count]
+        return V4(n,pulse)
+    }
+}

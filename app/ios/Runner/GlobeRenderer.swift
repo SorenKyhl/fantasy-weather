@@ -3,6 +3,7 @@ import simd
 
 private struct FrameUniforms {
     var screen, eye, forward, right, up, sun, surface, clouds, weather, post: V4
+    var flash: V4 = .zero
 
     init(projection p: Projection, pose: Pose, look: Look, now: Date, seconds: Float) {
         func enabled(_ key: String, _ stage: Int = 1) -> Float {
@@ -29,7 +30,8 @@ final class GlobeRenderer {
     private let day, relief, depth, night, sunlight: MTLTexture
     let weatherMaps: WeatherMaps
     private let variation: MTLTexture
-    var cover: MTLTexture
+    var cover, radar: MTLTexture
+    var lightning: [V3]
     private var hdr: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
@@ -69,6 +71,8 @@ final class GlobeRenderer {
         variation = try store.load("variation", .r8Unorm)
         weatherMaps = try WeatherMaps(store: store, library: library)
         cover = try weatherMaps.clouds(assets.load("weather/infrared.jpg"))
+        radar = try weatherMaps.radar(assets.load("weather/radar.png"))
+        lightning = try weatherMaps.lightning(assets.load("weather/lightning.png"))
     }
 
     private static func makeSunlightTable(library: MTLLibrary, queue: MTLCommandQueue) throws -> MTLTexture {
@@ -113,6 +117,7 @@ final class GlobeRenderer {
         let camera = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: look.on("tilt"))
         var frame = FrameUniforms(projection: camera, pose: pose, look: look, now: now, seconds: seconds)
 
+        frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
         func pass(_ target: MTLTexture, _ pipeline: MTLRenderPipelineState,
                   _ textures: [MTLTexture]) {
             let d = MTLRenderPassDescriptor()
@@ -128,7 +133,7 @@ final class GlobeRenderer {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
-        pass(hdr, planet, [day, relief, depth, night, sunlight, cover, variation])
+        pass(hdr, planet, [day, relief, depth, night, sunlight, cover, variation, radar])
         pass(output.texture, finish, [hdr])
         cmd.present(output)
         cmd.addCompletedHandler { [slots] buffer in

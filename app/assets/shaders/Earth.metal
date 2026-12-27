@@ -13,6 +13,7 @@ struct Frame {
     float4 clouds;       // cover, shadows, drift, zoom
     float4 weather;
     float4 post;
+    float4 flash;
 };
 
 vertex float4 fullscreen(uint i [[vertex_id]]) {
@@ -155,6 +156,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
                       texture2d<float> airLUT [[texture(4)]],
                       texture2d<float> cover [[texture(5)]],
                       texture2d<float> variation [[texture(6)]],
+                      texture2d<float> radar [[texture(7)]],
                       sampler earth [[sampler(0)]]) {
     float2 p = (pixel.xy - f.screen.xy*0.5f) / f.screen.z;
     float3 origin = f.eye.xyz;
@@ -207,6 +209,8 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy);
         color += 1.65f * tungsten * energy * dusk;
     }
+    float cloudOpacity = 0.f;
+    float3 litPoint = n;
     if (f.clouds.x > 0.5f && edge > -0.0062f) {
         float drift = f.clouds.z*sin(f.screen.w*0.013f)*0.0017f;
         // The ray intersects a second shell above the ground. Low stratus and
@@ -247,6 +251,33 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
             color *= (1.f - shadow*0.86f*smoothstep(0.f,0.15f,mu));
         }
         color = mix(color, cloudLight, alpha);
+        cloudOpacity = alpha;
+        litPoint = top;
+    }
+    // Reproject from geographic CRS:84 to the emitting column. Filtering
+    // happens on the reflectivity scalar, never on the original map colors.
+    if (f.weather.x > 0.5f) {
+        float2 point = lonLat(litPoint);
+        float2 xy = (point*float2(360,180)-float2(50,35))/float2(70,35);
+        if (all(xy>0.f) && all(xy<1.f)) {
+            constexpr sampler r(filter::linear,mip_filter::linear,address::clamp_to_zero);
+            float intensity = radar.sample(r,xy,gradient2d(dx*5.14f,dy*5.14f)).r;
+            float surround = radar.sample(r,xy,gradient2d(dx*13.f,dy*13.f)).r;
+            float3 tint = mix(float3(0.014f,0.13f,0.68f),float3(0.015f,0.76f,0.73f),
+                              smoothstep(0.12f,0.55f,intensity));
+            tint = mix(tint,float3(1.1f,0.54f,0.09f),smoothstep(0.64f,0.90f,intensity));
+            float inAir = 0.62f+0.38f*cloudOpacity;
+            float strength = smoothstep(0.026f,0.45f,intensity)*inAir;
+            color *= 1.f - 0.70f*strength;
+            color += tint * (0.79f*strength + 0.24f*surround)*(0.52f+0.48f*lit);
+        }
+    }
+    if (f.weather.y>0.5f && f.flash.w>0.f) {
+        float3 delta = litPoint-f.flash.xyz;
+        float r2 = dot(delta,delta);
+        float corona = exp(-r2*1800.f) * (0.12f+1.6f*cloudOpacity);
+        float bolt = exp(-r2*38000.f);
+        color += f.flash.w * float3(0.59f,0.71f,1.f) * (corona + 4.f*bolt);
     }
     if (f.surface.w>0.5f) {
         Air air = scatter(ray,sun,origin,b,edge,airLUT);
