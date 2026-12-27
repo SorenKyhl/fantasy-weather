@@ -28,6 +28,7 @@ final class GlobeRenderer {
     private let planet, finish, extract, blurX, blurY: MTLRenderPipelineState
     private let sampler: MTLSamplerState
     private let day, relief, depth, night, sunlight: MTLTexture
+    let tiles: DetailTiles
     let weatherMaps: WeatherMaps
     private let variation: MTLTexture
     var cover, radar: MTLTexture
@@ -68,6 +69,7 @@ final class GlobeRenderer {
         else { throw EarthError.gpu("sampler") }
         self.sampler = sampler
         day = try store.load("day", .rgba8Unorm_srgb)
+        tiles = DetailTiles(store: store, fallback: day)
         relief = try store.load("relief", .rgba8Unorm)
         depth = try store.load("depth", .r8Unorm)
         night = try store.load("night", .r8Unorm)
@@ -126,6 +128,7 @@ final class GlobeRenderer {
         let camera = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: look.on("tilt"))
         var frame = FrameUniforms(projection: camera, pose: pose, look: look, now: now, seconds: seconds)
 
+        tiles.update(pose: pose, enabled: look.on("detail"))
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
         func pass(_ target: MTLTexture, _ pipeline: MTLRenderPipelineState,
                   _ textures: [MTLTexture]) {
@@ -139,6 +142,7 @@ final class GlobeRenderer {
             encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
             encoder.setFragmentSamplerState(sampler, index: 0)
             encoder.setFragmentTextures(textures, range: 0..<textures.count)
+            if pipeline === planet { tiles.encode(encoder) }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }

@@ -37,6 +37,8 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         metal.framebufferOnly = true
         metal.preferredFramesPerSecond = 60
         metal.delegate = self
+        NotificationCenter.default.addObserver(self, selector: #selector(memoryWarning),
+            name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         guard let device else { failure("Metal is unavailable"); return }
         let path = FlutterDartProject.lookupKey(forAsset: "assets")
         let assets = Assets(root: Bundle.main.bundleURL.appendingPathComponent(path))
@@ -57,6 +59,8 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
             }
         }
     }
+
+    @objc private func memoryWarning() { renderer?.tiles.releaseForMemoryPressure() }
 
     func view() -> UIView { metal }
 

@@ -157,6 +157,8 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
                       texture2d<float> cover [[texture(5)]],
                       texture2d<float> variation [[texture(6)]],
                       texture2d<float> radar [[texture(7)]],
+                      array<texture2d<float>,6> pages [[texture(8)]],
+                      constant float4 *tiles [[buffer(1)]],
                       sampler earth [[sampler(0)]]) {
     float2 p = (pixel.xy - f.screen.xy*0.5f) / f.screen.z;
     float3 origin = f.eye.xyz;
@@ -175,6 +177,23 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     auto grad = gradient2d(dx,dy);
     constexpr sampler repeatNoise(filter::linear,mip_filter::linear,address::repeat);
     float3 base = day.sample(earth,uv,grad).rgb;
+    if (f.clouds.w > 1.10f && tiles[0].z+tiles[1].z+tiles[2].z+tiles[3].z+
+        tiles[4].z+tiles[5].z>0.f) {
+        float2 grid = float2(12.f,6.f);
+        float2 coord = min(uv*grid,grid-0.0001f);
+        float2 index = floor(coord);
+        // JPEG pages have eight duplicate pixels around their 1024px core.
+        // Use derivatives of world UV so tile boundaries do not select a coarse mip.
+        float2 px = (fract(coord)*1024.f+8.f)/1040.f;
+        float2 scale = grid*(1024.f/1040.f);
+        for (int i=0; i<6; ++i) {
+            if (all(tiles[i].xy==index)) {
+                float3 sharp = pages[i].sample(earth,px,gradient2d(dx*scale,dy*scale)).rgb;
+                float weight = tiles[i].z*smoothstep(1.1f,2.25f,f.clouds.w);
+                base = mix(base,sharp,weight);
+            }
+        }
+    }
     float3 packed = relief.sample(earth,uv,grad).rgb;
     float seabed = depth.sample(earth,uv,grad).r;
     // Some of the original monthly mosaic has black water along coasts.

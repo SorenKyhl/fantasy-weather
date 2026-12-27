@@ -1,0 +1,111 @@
+import simd
+import Metal
+import QuartzCore
+
+/// Six slots cost at most ~33 MiB including mips. The base map remains
+/// bound throughout. Disk work is serialized and the next job is always
+/// chosen using the latest camera, even if the user just crossed the globe.
+final class DetailTiles {
+    private struct Tile {
+        let key: Int
+        let map: MTLTexture
+        let readyTime: Double
+    }
+
+    private static let capacity = 6
+    private let store: TextureStore
+    private let decode = DispatchQueue(label: "earth.tiles", qos: .utility)
+    private var resident = [Int: Tile]()
+    private var unavailable = Set<Int>()
+    private var pending = false
+    private var requested = [Int]()
+    private var focus = V2(-1,-1)
+    private var lastZoom: CFTimeInterval = 0
+    private var coolDown: CFTimeInterval = 0
+    private let fallback: MTLTexture
+
+    init(store: TextureStore, fallback: MTLTexture) {
+        self.store = store
+        self.fallback = fallback
+    }
+
+    static func keys(near uv: V2) -> [Int] {
+        var keys = [(Int,Float)]()
+        let x = Int(floor(uv.x)), y = Int(floor(uv.y))
+        for row in (y-1)...(y+1) where (0..<6).contains(row) {
+            for col in (x-1)...(x+1) {
+                let offset = V2(Float(col)+0.5,Float(row)+0.5)-uv
+                keys.append((row*12+(col+12)%12, simd_length_squared(offset)))
+            }
+        }
+        return keys.sorted { $0.1 < $1.1 }.map { $0.0 }
+    }
+
+    func releaseForMemoryPressure() {
+        resident.removeAll()
+        requested.removeAll()
+        focus = V2(-1,-1)
+        coolDown = CACurrentMediaTime()+15
+    }
+
+    func update(pose: Pose, enabled: Bool) {
+        let time = CACurrentMediaTime()
+        guard enabled, pose.zoom > 1.08, time > coolDown else {
+            if !requested.isEmpty {
+                requested.removeAll()
+                focus = V2(-1,-1)
+            }
+            if time-lastZoom > 8, !resident.isEmpty { resident.removeAll() }
+            return
+        }
+        lastZoom = time
+        let position = V2(6+pose.longitude*(6/Float.pi),3-pose.latitude*(6/Float.pi))
+        if simd_length_squared(position-focus) > 0.0036 {
+            focus = position
+            requested = Self.keys(near: position).filter { !unavailable.contains($0) }
+        }
+        guard !pending else { return }
+        let wanted = requested.prefix(Self.capacity)
+        guard let key = wanted.first(where: { resident[$0] == nil }) else { return }
+        pending = true
+        decode.async { [weak self, store] in
+            let tile: MTLTexture? = autoreleasepool {
+                guard let data = try? store.assets.load("tiles/\(key).jpg"),
+                      let image = try? Pixels(data: data, format: .rgba8Unorm_srgb, expected: (1040,1040))
+                else { return nil }
+                return try? store.upload(image, label: "Land \(key)")
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pending = false
+                guard let tile else {
+                    self.unavailable.insert(key)
+                    self.requested.removeAll { $0 == key }
+                    return
+                }
+                let current = self.requested.prefix(Self.capacity)
+                guard current.contains(key) else { return }
+                if self.resident.count >= Self.capacity,
+                   let old = self.resident.keys.first(where: { !current.contains($0) }) {
+                    self.resident[old] = nil
+                }
+                self.resident[key] = Tile(key: key, map: tile, readyTime: CACurrentMediaTime())
+            }
+        }
+    }
+
+    func encode(_ encoder: MTLRenderCommandEncoder) {
+        let now = CACurrentMediaTime()
+        var pages = [V4](repeating: V4(-1,-1,0,0), count: Self.capacity)
+        for i in 0..<Self.capacity {
+            if i < requested.count, let tile = resident[requested[i]] {
+                let weight = ramp(0,0.34,Float(now-tile.readyTime))
+                pages[i] = V4(Float(tile.key%12),Float(tile.key/12),weight,0)
+                encoder.setFragmentTexture(tile.map, index: 8+i)
+            } else {
+                encoder.setFragmentTexture(fallback, index: 8+i)
+            }
+        }
+        encoder.setFragmentBytes(pages, length: pages.count*MemoryLayout<V4>.stride, index: 1)
+    }
+}
