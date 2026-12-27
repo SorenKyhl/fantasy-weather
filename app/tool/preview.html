@@ -48,7 +48,10 @@ strong { color: #f8fbff }
 #motion .result { margin-block:18px 0 }
 #motion .result a { display:inline-block; padding:10px 0; min-height:44px }
 #timing .grid { grid-template-columns:repeat(auto-fit, minmax(min(100%, 310px), 1fr)) }
-#timing img { max-width:440px; aspect-ratio:5/7 }
+#timing .grid img { max-width:440px; aspect-ratio:5/7 }
+#timing .pairs { row-gap:18px }
+#timing .pair img { aspect-ratio:1; object-position:50% 49% }
+#timing .pair:last-child img { object-position:50% 36% }
 #timing p + p { margin-top:12px }
 .pair a { font-size:.85rem; color:#bac6d9 }
 footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom)) }
@@ -164,6 +167,19 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     <p>The iPhone 15 Pro ran the City bars route with all the default weather layers. At 79.35 seconds, iOS reported more heat and the globe switched from 120 to 60 Hz. It displayed every frame.</p>
     <div class="grid">
       <figure><a href="/iphone-bars-sustained.svg"><img loading="lazy" src="/iphone-bars-sustained.svg" alt="Rate drops from 120 to 60 Hz during the second minute as the thermal state changes from nominal to fair">Full resolution · 1179 × 2556</a></figure>
+    </div>
+    <h3>Efficient rendering</h3>
+    <p>On a 3× iPhone, this limits the globe to 2×. It softens fine textures and keeps the layers, controls and city selections in place.</p>
+    <a class="jump" href="/efficient-control.jpg">Find it in Layers → Camera</a>
+    <div class="pairs">
+      <div class="pair">
+        <a href="/quality-homeA.jpg"><img loading="lazy" src="/quality-homeA.jpg" alt="Eight columns at full resolution">Orbit · full</a>
+        <a href="/quality-homeB.jpg"><img loading="lazy" src="/quality-homeB.jpg" alt="Eight columns with efficient rendering">Orbit · efficient</a>
+      </div>
+      <div class="pair">
+        <a href="/quality-gulfA.jpg"><img loading="lazy" src="/quality-gulfA.jpg" alt="Night view of the Gulf at full resolution">Skyline · full</a>
+        <a href="/quality-gulfB.jpg"><img loading="lazy" src="/quality-gulfB.jpg" alt="Night view of the Gulf with efficient rendering">Skyline · efficient</a>
+      </div>
     </div>
   </section>
   <section id="tour">

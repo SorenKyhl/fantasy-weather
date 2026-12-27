@@ -24,6 +24,8 @@ Run `python3 tool/check-twilight.py "$SIM"` with Pillow and NumPy. This measures
 
 A [repeat on the rebuilt app](06-final.json) retained zero red reversal at all three magnifications. The largest adjacent luma step was 0.928 levels. With the clouds, lights and glint back on, the [full Pacific view](06-twilight-b.jpg) shows no orange marks where the terminator crosses the rim.
 
+The final quality controls were checked with the same frames. The native output repeated those numbers. The [2× rendering test](06-efficient.json) also measured zero red reversal at every zoom and a maximum red minus green of zero on the sampled limb. The [check](../../../tool/check-twilight.py) accepts `--efficient` to repeat at 2×.
+
 ## 07 · Cloud detail
 
 [Blue Marble](../../reference/01-blue-marble.jpg) shows broken fronts at orbit. The [ISS deck](../../reference/04-iss-clouds.jpg) has low-contrast interiors with filaments and small bright tops. The upload kernel separates local and broad contrast before mip generation. A gentler shoulder preserves differences within cold fronts. Two filtered scales of a wrapping cellular texture travel with the upper shell. Sampling toward the sun gives the smaller ridges directional shading. Ground shadows, independent shell heights and drift remain active.

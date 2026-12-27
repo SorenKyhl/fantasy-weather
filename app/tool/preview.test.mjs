@@ -15,6 +15,8 @@ test('only the review, stills and seekable video are available', async t => {
   const links = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
   assert.ok(links.size >= 66)
   assert.equal([...links].filter(url => url.startsWith('/look/')).length, 12)
+  assert.equal([...links].filter(url => url.startsWith('/quality-')).length, 4)
+  assert.ok(links.has('/efficient-control.jpg'))
   assert.equal([...links].filter(url => url.startsWith('/compare/')).length, 9)
   for (const url of ['/study-skyline.jpg','/study-home.jpg','/iphone-motion-look-fair.svg',
     '/iphone-bars.svg','/iphone-bars-sustained.svg','/compare/contact-sheet.jpg','/look/06-twilight-b.jpg']) {

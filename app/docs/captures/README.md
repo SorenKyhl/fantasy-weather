@@ -16,6 +16,17 @@ The recording, stills below and all eight NASA comparisons use `8a992ae`. The th
 | --- | --- | --- |
 | [![Drafted cities](study-home.jpg)](study-home.jpg) | [![Eight columns at dusk](study-orbit.jpg)](study-orbit.jpg) | [![Selected column on the Gulf Coast](study-skyline.jpg)](study-skyline.jpg) |
 
+### Rendering quality
+
+Open [Layers → Camera → Efficient rendering](efficient-control.jpg) to cap the Metal globe at two pixels per point. The full setting retains finer coastlines and cloud edges. The simulator composites both at the same display size. These frames share the draft, sun, observations and camera. Flutter controls are hidden here. See [measured frame times](../sustained.md) and [how density changes](../rendering-route.md#rendering-quality).
+
+| View | Full · 3× | Efficient · 2× |
+| --- | --- | --- |
+| Draft at 21:16 UTC | [![Full resolution from orbit](quality-homeA.jpg)](quality-homeA.jpg) | [![Efficient rendering from orbit](quality-homeB.jpg)](quality-homeB.jpg) |
+| Gulf at 23:20 UTC | [![Full resolution over the Gulf](quality-gulfA.jpg)](quality-gulfA.jpg) | [![Efficient rendering over the Gulf](quality-gulfB.jpg)](quality-gulfB.jpg) |
+
+To repeat from `app/`, use `SIMCTL_CHILD_GLOBE_ENABLE=cityBars tool/capture-simulator.sh "$SIM" 6 6,-86.5,1 2026-12-27T21:16:00Z 1`. For the second view use `29,-92.6,4.97 2026-12-27T23:20:00Z 1`. Change `cityBars` to `cityBars,efficient` for the other column.
+
 ### Earlier City bars studies
 
 | Orbit | Tilted skyline | Night |

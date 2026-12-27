@@ -120,6 +120,18 @@ python3 tool/check-bars.py docs/captures/simulator-bars.json
 
 ## iPhone 18 Pro simulator
 
+### Sustained route and quality changes
+
+With Metal API Validation on, the [five-minute simulator run](captures/simulator-bars-sustained.json) submitted [18,000 of 18,000 draws](captures/simulator-bars-sustained.csv.gz). At least one city was in frame on every draw. The draw interval was 16.667 ms at the median, 16.820 ms at p95 and 18.288 ms at worst. Compare the [iPhone test](sustained.md) for actual presentation timing. The simulator does not model the phone's thermal response.
+
+The [quality switch test](captures/simulator-quality-touch.json) tapped Buffalo at 2×, flew to the Gulf, selected New Orleans and returned home to select Buffalo again at 3×. The runner logged both drawable sizes, 804 × 1748 and 1206 × 2622. All [960 draws](captures/simulator-quality-touch.csv) submitted on time. The [touch driver](../tool/drive-touch.py) checks both switch transitions through UIKit accessibility. With an existing fb-idb socket configured, run the following from `app/`.
+
+```sh
+SIMCTL_CHILD_MTL_DEBUG_LAYER=1 tool/measure-simulator.sh "$SIM" sustained
+SIMCTL_CHILD_MTL_DEBUG_LAYER=1 SIMCTL_CHILD_GLOBE_ENABLE=cityBars GLOBE_GESTURES=quality \
+  tool/measure-simulator.sh "$SIM" gestures tool/drive-touch.py
+```
+
 ### Lighting and terrain verification
 
 The 23:12–23:14 UTC runs of `8a992ae` each submitted 960 of 960 frames without a late commit, failed callback or missed submission. The simulator reports submission and draw times only. Its GPU runs on the Mac.
