@@ -3,6 +3,7 @@ import '../weather/source.dart';
 /// Each name is also a key in the native Look configuration.
 enum Effect {
   clouds('Clouds', layer: WeatherLayer.clouds),
+  goes('US satellite', parent: clouds, layer: WeatherLayer.goes),
   radar('US radar', layer: WeatherLayer.radar),
   lightning('Lightning', layer: WeatherLayer.lightning),
   shadows('Cloud shadows', parent: clouds),

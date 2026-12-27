@@ -104,7 +104,7 @@ struct Look {
     static let defaults: Set<String> = [
         "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
         "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "tone", "haptics",
-        "fresnel", "parallax", "crests", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
+        "fresnel", "parallax", "crests", "goes", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
     ]
 
     init() {

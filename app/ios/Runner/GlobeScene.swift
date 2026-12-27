@@ -317,6 +317,9 @@ final class GlobeScene {
                     case "clouds":
                         let cloud = try engine.weatherMaps.clouds(data)
                         apply = { engine.cover = cloud }
+                    case "goes":
+                        let detail = try engine.weatherMaps.clouds(data, regional: true)
+                        apply = { engine.regional = detail }
                     case "radar":
                         let radar = try engine.weatherMaps.radar(data)
                         apply = { engine.radar = radar }

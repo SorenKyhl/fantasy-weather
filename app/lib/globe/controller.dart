@@ -64,12 +64,23 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     } else {
       effects.remove(effect);
     }
+    _applyEffects();
+    notifyListeners();
+  }
+
+  bool get goesAvailable {
+    final regional = observations[WeatherLayer.goes]!;
+    final global = observations[WeatherLayer.clouds]!;
+    return !regional.time.isBefore(global.time);
+  }
+
+  void _applyEffects() {
     unawaited(
       _channel?.invokeMethod<void>('effects', [
-        for (final e in effects) e.name,
+        for (final e in effects)
+          if (e != Effect.goes || goesAvailable) e.name,
       ]),
     );
-    notifyListeners();
   }
 
   void light(String target) {
@@ -153,7 +164,9 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(
         _repository?.refresh(layer, (frame) {
           if (_disposed) return;
+          final hadDetail = goesAvailable;
           observations[layer] = frame;
+          if (hadDetail != goesAvailable) _applyEffects();
           if (kDebugMode) {
             debugPrint(
               'Map ${layer.name} ${frame.source.name} ${frame.time.toIso8601String()}',

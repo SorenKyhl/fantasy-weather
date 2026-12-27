@@ -7,6 +7,21 @@ import 'package:fantasy_weather/weather/source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('older regional maps never override newer global data', () {
+    final globe = GlobeController();
+    expect(globe.goesAvailable, isTrue);
+    final later = globe.observations[WeatherLayer.goes]!.time.add(
+      const Duration(hours: 2),
+    );
+    globe.observations[WeatherLayer.clouds] = Observation(
+      WeatherLayer.clouds,
+      later,
+      SourceState.current,
+    );
+    expect(globe.goesAvailable, isFalse);
+    globe.dispose();
+  });
+
   test('every look control appears once', () {
     expect(
       Section.values.expand((s) => s.effects),

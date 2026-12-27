@@ -11,6 +11,7 @@ enum Section {
     Effect.clouds,
     Effect.radar,
     Effect.lightning,
+    Effect.goes,
     Effect.shadows,
     Effect.parallax,
     Effect.crests,
@@ -270,7 +271,7 @@ class _Effects extends StatelessWidget {
         const SizedBox(height: 12),
         Text(
           switch (section) {
-            Section.weather => 'NOAA infrared, US radar and 15-minute lightning density. Flash timing is illustrative. Times are in UTC. For play only.',
+            Section.weather => 'NOAA global infrared, US radar and 15-minute lightning density. US satellite blends finer, more recent GOES cloud detail into the global image. Flash timing is illustrative. Times are in UTC. For play only.',
             Section.earth => 'Day, dusk and night move the camera. Sunlight follows the real date and time. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.',
             Section.camera => 'Drag to spin, pinch to zoom or double-tap to fly. Hide controls with the crossed eye. Tap the globe to bring them back.',
           },
@@ -330,11 +331,14 @@ class _Switch extends StatelessWidget {
   Widget build(BuildContext context) {
     final active =
         !reduced &&
-        (effect.parent == null || globe.effects.contains(effect.parent));
+        (effect.parent == null || globe.effects.contains(effect.parent)) &&
+        (effect != Effect.goes || globe.goesAvailable);
     final value = active && globe.effects.contains(effect);
     final frame = globe.observations[effect.layer];
     final detail = reduced
         ? 'Reduce Motion is on'
+        : effect == Effect.goes && !globe.goesAvailable
+        ? 'Using newer global clouds'
         : frame == null
         ? null
         : _stamp(frame);

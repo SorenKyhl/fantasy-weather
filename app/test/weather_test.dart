@@ -24,10 +24,11 @@ void main() {
       expect(map.userInfo, isEmpty);
       expect(map.queryParameters['TIME'], '2026-12-27T14:25:00Z');
       expect(map.queryParameters['CRS'], 'CRS:84');
-      expect(
-        map.queryParameters['BBOX'],
-        layer == WeatherLayer.radar ? '-130,20,-60,55' : '-180,-90,180,90',
-      );
+      expect(map.queryParameters['BBOX'], switch (layer) {
+        WeatherLayer.radar => '-130,20,-60,55',
+        WeatherLayer.goes => '-135,11,-57,50',
+        _ => '-180,-90,180,90',
+      });
       expect(layer.latest(metadata(layer, time.toIso8601String())), time);
       expect(
         () => layer.latest(metadata(layer, 'current')),
@@ -39,6 +40,54 @@ void main() {
       );
     }
   });
+
+  test(
+    'satellite layers share metadata but request different observations',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('satellite-test-');
+      addTearDown(() => dir.delete(recursive: true));
+      const world = WeatherLayer.clouds;
+      const us = WeatherLayer.goes;
+      final downloaded = <Uri>[];
+      final stamps = <WeatherLayer, DateTime>{};
+      final now = DateTime.utc(2026, 12, 27, 20, 8);
+      final store = WeatherRepository(
+        directory: dir,
+        clock: () => now,
+        get: (url) async {
+          downloaded.add(url);
+          if (url == world.capabilities) {
+            return utf8.encode("""
+<WMS_Capabilities xmlns="http://www.opengis.net/wms"><Capability><Layer>
+<Layer><Name>${world.layer}</Name><Dimension name="time" default="2026-12-27T18:00:00Z"/></Layer>
+<Layer><Name>${us.layer}</Name><Dimension name="time" default="2026-12-27T20:03:00Z"/></Layer>
+</Layer></Capability></WMS_Capabilities>""");
+          }
+          return Uint8List.fromList([1]);
+        },
+        upload: (layer, bytes) async {},
+      );
+      await Future.wait([
+        for (final layer in [world, us])
+          store.refresh(layer, (observation) {
+            if (observation.source == SourceState.current) {
+              stamps[layer] = observation.time;
+            }
+          }),
+      ]);
+      expect(stamps[us], DateTime.utc(2026, 12, 27, 20, 3));
+      expect(stamps[world], DateTime.utc(2026, 12, 27, 18));
+      expect(
+        downloaded,
+        unorderedEquals([
+          world.capabilities,
+          world.map(stamps[world]!),
+          us.map(stamps[us]!),
+        ]),
+      );
+      store.close();
+    },
+  );
 
   group('weather lifecycle', () {
     const layer = WeatherLayer.radar;

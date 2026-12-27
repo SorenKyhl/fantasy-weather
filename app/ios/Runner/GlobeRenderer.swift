@@ -15,7 +15,7 @@ private struct FrameUniforms {
         forward = V4(p.forward, 0)
         right = V4(p.right, 0)
         up = V4(p.up, 0)
-        sun = V4(sunDirection(at: now), 0)
+        sun = V4(sunDirection(at: now), enabled("goes", 4))
         surface = V4(enabled("terrain"), enabled("water"), enabled("night", 2), enabled("atmosphere", 3))
         clouds = V4(enabled("clouds", 4), enabled("shadows"), enabled("drift"), pose.zoom)
         weather = V4(enabled("radar", 5), enabled("lightning", 5), enabled("fresnel"), enabled("limb"))
@@ -36,7 +36,7 @@ final class GlobeRenderer {
     let tiles: DetailTiles
     let weatherMaps: WeatherMaps
     private let variation: MTLTexture
-    var cover, radar: MTLTexture
+    var cover, regional, radar: MTLTexture
     var lightning: [V3]
     private var hdr, glow, scratch: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
@@ -91,6 +91,7 @@ final class GlobeRenderer {
         variation = try store.load("variation", .r8Unorm)
         weatherMaps = try WeatherMaps(store: store, library: library)
         cover = try weatherMaps.clouds(assets.load("weather/infrared.jpg"))
+        regional = try weatherMaps.clouds(assets.load("weather/goes.jpg"), regional: true)
         radar = try weatherMaps.radar(assets.load("weather/radar.png"))
         lightning = try weatherMaps.lightning(assets.load("weather/lightning.png"))
     }
@@ -158,7 +159,10 @@ final class GlobeRenderer {
             encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
             encoder.setFragmentSamplerState(sampler, index: 0)
             encoder.setFragmentTextures(textures, range: 0..<textures.count)
-            if pipeline === planet { tiles.encode(encoder) }
+            if pipeline === planet {
+                tiles.encode(encoder)
+                encoder.setFragmentTexture(regional, index: 14)
+            }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             if pipeline === finish && !markers.isEmpty {
                 let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y

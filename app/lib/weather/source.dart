@@ -12,7 +12,16 @@ enum WeatherLayer {
     'global_longwave_imagery_mosaic',
     Duration(hours: 1),
     Duration(hours: 6),
-    '2026-12-27T18:00:00Z',
+    '2026-12-27T19:00:00Z',
+  ),
+  goes(
+    'US satellite',
+    'nowcoast.noaa.gov',
+    '/geoserver/observations/satellite/ows',
+    'goes_longwave_imagery',
+    Duration(minutes: 10),
+    Duration(minutes: 45),
+    '2026-12-27T20:03:00Z',
   ),
   radar(
     'US radar',
@@ -21,7 +30,7 @@ enum WeatherLayer {
     'conus_bref_qcd',
     Duration(minutes: 5),
     Duration(minutes: 25),
-    '2026-12-27T19:17:59Z',
+    '2026-12-27T20:09:57Z',
   ),
   lightning(
     'Lightning',
@@ -30,7 +39,7 @@ enum WeatherLayer {
     'ldn_lightning_strike_density',
     Duration(minutes: 15),
     Duration(hours: 1),
-    '2026-12-27T19:15:00Z',
+    '2026-12-27T19:45:00Z',
   );
 
   const WeatherLayer(
@@ -51,7 +60,7 @@ enum WeatherLayer {
       Uri.https(host, path, {...service, 'request': 'GetCapabilities'});
 
   Uri map(DateTime time) {
-    final ir = this == clouds;
+    final ir = this == clouds || this == goes;
     return Uri.https(host, path, {
       ...service,
       'request': 'GetMap',
@@ -62,7 +71,11 @@ enum WeatherLayer {
       if (!ir) 'TRANSPARENT': 'TRUE',
       'WIDTH': ir ? '4096' : '2048',
       'HEIGHT': ir ? '2048' : '1024',
-      'BBOX': this == radar ? '-130,20,-60,55' : '-180,-90,180,90',
+      'BBOX': switch (this) {
+        goes => '-135,11,-57,50',
+        radar => '-130,20,-60,55',
+        _ => '-180,-90,180,90',
+      },
       'TIME': time.toUtc().toIso8601String().replaceFirst('.000Z', 'Z'),
     });
   }

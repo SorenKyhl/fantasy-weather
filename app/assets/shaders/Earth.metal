@@ -8,7 +8,7 @@ struct Frame {
     float4 forward;
     float4 right;
     float4 up;
-    float4 sun;
+    float4 sun;          // solar direction, regional cloud detail
     float4 surface;      // relief, water BRDF, lights, air
     float4 clouds;       // cover, shadows, drift, zoom
     float4 weather;      // radar, lightning, Fresnel, limb
@@ -136,11 +136,13 @@ kernel void cloudOptics(texture2d<float> ir [[texture(0)]],
     float raw = ir.read(tid).r;
     float blur = ir.sample(world,uv,level(2.6f)).r;
     float broad = ir.sample(world,uv,level(5.f)).r;
-    float a = abs(uv.y*2.f-1.f);
+    bool regional = bands[128] > 0.5f;
+    float a = regional ? (50.f-39.f*uv.y)/90.f : abs(uv.y*2.f-1.f);
     float low = base + 0.028f + max(0.f,broad-base-0.1f)*0.18f;
     float detail = (raw-blur)*0.42f + (raw-broad)*0.08f;
     float signal = (raw+detail-low) / max(0.225f,0.44f-a*0.25f);
     float opacity = powr(saturate(signal*0.89f),0.97f) * (1.f-smoothstep(0.723f,0.801f,a));
+    if (regional && raw>0.98f) opacity = 0.f;
     out.write(float4(opacity),tid);
 }
 
@@ -148,6 +150,22 @@ float2 cloudUV(float3 n, float drift) {
     float2 uv = lonLat(n);
     float speed = 0.45f - 0.9f*cos(8.f*n.y);
     return uv - float2(drift*speed,0.f);
+}
+
+// Both IR sources are geographic rasters. The western Atlantic edge of
+// GOES contains no-data pixels. Fade well before it, into the global mosaic.
+float cloudField(texture2d<float> world, texture2d<float> regional, sampler earth,
+                 float2 uv, float2 dx, float2 dy, float enabled) {
+    float base = world.sample(earth,uv,gradient2d(dx,dy)).r;
+    if (enabled<0.5f) return base;
+    float2 point = (uv*float2(360.f,180.f)-float2(45.f,40.f))/float2(78.f,39.f);
+    float horizontal = smoothstep(0.01f,0.13f,point.x)*(1.f-smoothstep(0.76f,0.88f,point.x));
+    float vertical = smoothstep(0.024f,0.104f,point.y)*(1.f-smoothstep(0.76f,0.92f,point.y));
+    float weight = horizontal*vertical;
+    if (weight <= 0.f) return base;
+    float2 scale = float2(360.f/78.f,180.f/39.f);
+    float detail = regional.sample(earth,point,gradient2d(dx*scale,dy*scale)).r;
+    return mix(base,detail,weight);
 }
 
 fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
@@ -160,6 +178,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
                       texture2d<float> variation [[texture(6)]],
                       texture2d<float> radar [[texture(7)]],
                       array<texture2d<float>,6> pages [[texture(8)]],
+                      texture2d<float> regional [[texture(14)]],
                       constant float4 *tiles [[buffer(1)]],
                       sampler earth [[sampler(0)]]) {
     float2 p = (pixel.xy - f.geometry.xy) / f.screen.z;
@@ -244,8 +263,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float3 top = normalize(origin + ray*(b-sqrt(max(0.f,edge+height*(2.f+height)))));
         float2 ct = cloudUV(top,drift);
         float2 cx = seamless(dfdx(ct)), cy = seamless(dfdy(ct));
-        auto cloudGrad = gradient2d(cx,cy);
-        float field = cover.sample(earth,ct,cloudGrad).r;
+        float field = cloudField(cover,regional,earth,ct,cx,cy,f.sun.w);
         float2 fineScale = float2(13.f,6.f);
         float fine = variation.sample(repeatNoise,ct*fineScale,gradient2d(cx*fineScale,cy*fineScale)).r;
         float wisps = variation.sample(repeatNoise,ct.yx*fineScale.yx*2.3f,
@@ -253,13 +271,13 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float granularity = (fine-0.5f) + 0.48f*(wisps-0.5f);
         float lowH = 0.00072f*f.geometry.z;
         float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
-        float lowDeck = cover.sample(earth,cloudUV(lowN,drift*0.70f),cloudGrad).r;
+        float lowDeck = cloudField(cover,regional,earth,cloudUV(lowN,drift*0.70f),cx,cy,f.sun.w);
         float column = mix(lowDeck,field,0.27f+0.61f*field);
         float broken = saturate(column+granularity*min(0.60f,1.9f*column));
         float alpha = smoothstep(0.f,1.05f,broken)*0.96f;
         float topDay = dot(top,sun);
         float3 tangent = sun-top*topDay;
-        float crest = cover.sample(earth,cloudUV(normalize(top+tangent*0.005f),drift),cloudGrad).r;
+        float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.005f),drift),cx,cy,f.sun.w);
         float loft = clamp((field-crest)*1.10f,-0.44f,0.45f)*f.geometry.w;
         float extinction = 0.82f + 0.18f*field + 0.27f*loft + 0.27f*granularity;
         float softSky = smoothstep(-0.125f,0.07f,topDay);
@@ -272,7 +290,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
             float path = sqrt(mu*mu+height*(2.f+height))-mu;
             float3 projected = normalize(n+sun*path);
             float2 st = cloudUV(projected,drift);
-            float shadow = cover.sample(earth,st,gradient2d(dx*1.65f,dy*1.65f)).r;
+            float shadow = cloudField(cover,regional,earth,st,dx*1.65f,dy*1.65f,f.sun.w);
             color *= (1.f - shadow*0.86f*smoothstep(0.f,0.15f,mu));
         }
         color = mix(color, cloudLight, alpha);

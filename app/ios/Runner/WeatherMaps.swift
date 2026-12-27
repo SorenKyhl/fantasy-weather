@@ -12,9 +12,9 @@ struct WeatherMaps {
         cloudKernel = try store.device.makeComputePipelineState(function: function)
     }
 
-    func clouds(_ data: Data) throws -> MTLTexture {
+    func clouds(_ data: Data, regional: Bool = false) throws -> MTLTexture {
         var pixels = try Pixels(data: data, format: .r8Unorm, expected: (4096,2048))
-        Self.repairDateLine(&pixels)
+        if !regional { Self.repairDateLine(&pixels) }
         let thermal = try store.upload(pixels, label: "NOAA longwave")
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm,
             width: pixels.width, height: pixels.height, mipmapped: true)
@@ -23,8 +23,8 @@ struct WeatherMaps {
         guard let cover = store.device.makeTexture(descriptor: desc),
               let cmd = store.queue.makeCommandBuffer(), let encoder = cmd.makeComputeCommandEncoder()
         else { throw EarthError.gpu("cloud opacity") }
-        let baseline = Self.clearSky(pixels)
-        cover.label = "Cloud optical thickness"
+        let baseline = Self.clearSky(pixels) + [regional ? Float(1) : Float(0)]
+        cover.label = regional ? "GOES cloud detail" : "Cloud optical thickness"
         encoder.setComputePipelineState(cloudKernel)
         encoder.setTexture(thermal, index: 0)
         encoder.setTexture(cover, index: 1)

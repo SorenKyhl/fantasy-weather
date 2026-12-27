@@ -53,6 +53,21 @@ class WeatherRepository {
   final _schedule = <WeatherLayer, DateTime>{};
   final _observations = <WeatherLayer, Observation>{};
   bool _closed = false;
+  final _metadata = <Uri, (DateTime, Future<Uint8List>)>{};
+
+  // Both IR layers share one nowCOAST capabilities document. Cache its
+  // in-flight request briefly even when one layer loads disk data first.
+  Future<Uint8List> _capabilities(Uri uri, DateTime now) {
+    final last = _metadata[uri];
+    if (last != null &&
+        !last.$1.isAfter(now) &&
+        now.difference(last.$1) < const Duration(seconds: 45)) {
+      return last.$2;
+    }
+    final future = get(uri);
+    _metadata[uri] = (now, future);
+    return future;
+  }
 
   void close() => _closed = true;
 
@@ -125,7 +140,7 @@ class WeatherRepository {
         // The in-memory limit is still in force.
       }
 
-      final xml = await get(layer.capabilities);
+      final xml = await _capabilities(layer.capabilities, now);
       final time = await _parseTime(layer, xml);
       if (!layer.isFresh(time, now)) throw const FormatException('Stale map');
       if (prior.source != SourceState.sample && !time.isAfter(prior.time)) {

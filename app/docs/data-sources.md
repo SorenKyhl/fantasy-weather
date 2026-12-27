@@ -19,24 +19,34 @@ Each service advertises no fees or access constraints in WMS GetCapabilities. Fo
 | Layer and service | Coverage, mapping and limitations | App refresh / freshness ceiling |
 | --- | --- | --- |
 | [NOAA nowCOAST satellite](https://nowcoast.noaa.gov/geoserver/observations/satellite/ows?service=WMS&version=1.3.0&request=GetCapabilities) · global_longwave_imagery_mosaic | NESDIS global longwave IR mosaic, hourly with advertised latency of 2–3 hours. A 4096 × 2048 JPEG. A warm background per latitude and local thermal contrast estimate cloud thickness. Cold land can resemble cloud, warm low cloud can disappear. Fade toward the edge of coverage around ±73°. The small drift, altitude, shadows and subpixel structure are visual approximations. | 60 min / 6 h |
+| [NOAA nowCOAST GOES](https://nowcoast.noaa.gov/geoserver/observations/satellite/ows?service=WMS&version=1.3.0&request=GetCapabilities) · goes_longwave_imagery | NOAA/NASA GOES-19 East and GOES-18 West ABI band 14, 11.2 µm, approximately 2 km every 5 minutes. One fixed 4096 × 2048 JPEG from 135° W to 57° W and 11° N to 50° N. This blends into the older global layer before the limits of valid coverage. Newer global data supersede older regional maps. | 10 min / 45 min |
 | [NOAA OpenGeo radar](https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.3.0&request=GetCapabilities) · conus_bref_qcd | Quality-controlled MRMS base reflectivity in the contiguous US. The service typically advances every 2 minutes. Request one 2048 × 1024 transparent PNG from 130° W to 60° W, 20° N to 55° N. Recover approximate intensity from the [legend](https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.3.0&request=GetLegendGraphic&format=image%2Fpng&width=500&height=30&layer=conus_bref_qcd), suppress weak returns, then shade blue, cyan and amber in the cloud column. Echo strength does not measure rain totals or phase. | 5 min / 25 min |
 | [NOAA nowCOAST lightning](https://nowcoast.noaa.gov/geoserver/observations/lightning_detection/ows?service=WMS&version=1.3.0&request=GetCapabilities) · ldn_lightning_strike_density | NCEP Ocean Prediction Center 15-minute strike density. The abstract explicitly identifies this NOAA Level 5 derivative as suitable for public distribution. No raw Vaisala network observations are used. Partial coverage, approximately 25° S to 80° N, from 110° E east across the Pacific and Americas to 0°. A 2048 × 1024 transparent PNG. Sample active cells with higher weight for intense returns. The flash timing is illustrative. | 15 min / 1 h |
 
 The [National Ocean Service disclaimer](https://oceanservice.noaa.gov/disclaimer.html) permits copying public information unless marked otherwise. [NWS data and appropriate-use policy](https://www.weather.gov/disclaimer) allows use of public data without charge. The underlying US government weather material is not subject to US copyright. Do not claim ownership, endorsement, affiliation or official status for this rendering. The public [radar service](https://radar.weather.gov/) explicitly provides OGC access. Recheck partner rights and delivery terms before a large rollout.
 
-**Rate limits.** The inspected service metadata and guidance give no fixed requests-per-second entitlement. NWS adjusts abuse thresholds, asks users to follow source update frequencies and to leave at least a minute between retries. The app asks for metadata once per interval above and requests one map only when the default UTC advances or no usable cache exists. That is at most 34 successful-path requests in a steady hour across all three products. On errors the same full interval still applies. Each layer has one request sequence in flight at a time, with persisted check times. A shared cache would be appropriate before production scale.
+**Rate limits.** The inspected service metadata and guidance give no fixed requests-per-second entitlement. NWS adjusts abuse thresholds, asks users to follow source update frequencies and to leave at least a minute between retries. The app asks for metadata once per interval above and requests one map only when the default UTC advances or no usable cache exists. That is at most 46 requests in a steady hour across all four products. The two satellite layers share the same metadata request when checked together, reducing that upper bound by one. On errors the same full interval still applies. Each layer has one request sequence in flight at a time, with persisted check times. A shared cache would be appropriate before production scale.
 
-**Privacy and outages.** Requests are HTTPS GETs with the generic user agent `ImageClient/1.0`. No cookies, redirects, device names, account data, selected cities, coordinates from the camera or project identifiers are sent. Hosts still see the ordinary network source IP. The renderer validates dimensions and decodes on a worker. A failed update keeps the previous frame. A last-known map in the app's temporary directory survives ordinary launches but can be purged. An offline install starts with the three compressed, dated samples in `assets/weather/`. Current, saved and sample states remain separate for each layer.
+**Privacy and outages.** Requests are HTTPS GETs with the generic user agent `ImageClient/1.0`. No cookies, redirects, device names, account data, selected cities, coordinates from the camera or project identifiers are sent. Hosts still see the ordinary network source IP. The renderer validates dimensions and decodes on a worker. A failed update keeps the previous frame. A last-known map in the app's temporary directory survives ordinary launches but can be purged. An offline install starts with the four compressed, dated samples in `assets/weather/`. Current, saved and sample states remain separate for each layer.
 
 ### Verification
 
-| Observation | Bundled sample UTC, 27 Dec 2026 | First installed simulator fetch UTC, 27 Dec 2026 |
+| Observation | Current bundle, 27 Dec 2026 UTC | First simulator pass, 27 Dec 2026 UTC |
 | --- | --- | --- |
-| Infrared | 18:00:00 | 18:00:00 |
-| Radar | 19:17:59 | 19:36:18 |
-| Lightning density | 19:15:00 | 19:15:00 |
+| Global IR | 19:00:00 | 18:00:00 |
+| Regional GOES | 20:03:00 | Added in the second pass |
+| Radar | 20:09:57 | 19:36:18 |
+| Lightning density | 19:45:00 | 19:15:00 |
 
-The first run began at 19:37 UTC. The app successfully replaced all three textures from the network. The source times for the two slower layers had not yet advanced. The sample GetMap requests used explicit TIME values. Public WMS history is short, so the checked-in samples keep offline comparisons reproducible.
+At 19:37 UTC the installed simulator app successfully replaced its three original samples. The first layer comparisons used 18:00:00 global IR, 19:17:59 radar and 19:15:00 lightning. In the second pass, the global IR was already more than an hour older than radar. Introducing GOES narrowed that gap to seven minutes over the contiguous US in the bundled example. The first pass remains reproducible with the assets at commit 5f49fe2.
+
+At 20:15 UTC the simulator loaded the four sources independently. The [live layer panel](captures/four-feeds.jpg) shows GOES at 20:13 and radar at 20:09, within four minutes of each other.
+
+All samples came from timestamped GetMap requests. The program uses only published WMS defaults and stores the actual observation time. Public WMS history is short, so the compressed samples keep comparisons reproducible offline.
+
+### Type
+
+The Flutter controls embed [Nunito](https://github.com/google/fonts/tree/main/ofl/nunito) and [Inter](https://github.com/google/fonts/tree/main/ofl/inter) variable fonts. Both use the SIL Open Font License 1.1. The app includes the unmodified font binaries, their license texts and copyright statements in [assets/fonts](../assets/fonts/).
 
 ### Options left out
 
