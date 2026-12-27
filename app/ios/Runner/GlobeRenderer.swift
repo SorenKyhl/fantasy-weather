@@ -18,21 +18,21 @@ private struct FrameUniforms {
         surface = V4(enabled("terrain"), enabled("water"), enabled("night", 2), enabled("atmosphere", 3))
         clouds = V4(enabled("clouds", 4), enabled("shadows"), enabled("drift"), pose.zoom)
         weather = V4(enabled("radar", 5), enabled("lightning", 5), 0, 0)
-        post = V4(enabled("bloom", 6), enabled("stars", 6), enabled("vignette", 6), 0)
+        post = V4(enabled("bloom", 6), enabled("stars", 6), enabled("vignette", 6), enabled("tone"))
     }
 }
 
 final class GlobeRenderer {
     let store: TextureStore
     private let commands: MTLCommandQueue
-    private let planet, finish: MTLRenderPipelineState
+    private let planet, finish, extract, blurX, blurY: MTLRenderPipelineState
     private let sampler: MTLSamplerState
     private let day, relief, depth, night, sunlight: MTLTexture
     let weatherMaps: WeatherMaps
     private let variation: MTLTexture
     var cover, radar: MTLTexture
     var lightning: [V3]
-    private var hdr: MTLTexture?
+    private var hdr, glow, scratch: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
@@ -53,6 +53,9 @@ final class GlobeRenderer {
         }
         planet = try pipeline("planet", .rgba16Float)
         finish = try pipeline("finish", Self.outputFormat)
+        extract = try pipeline("extractBloom", .rgba16Float)
+        blurX = try pipeline("bloomX", .rgba16Float)
+        blurY = try pipeline("bloomY", .rgba16Float)
         sunlight = try Self.makeSunlightTable(library: library, queue: uploads)
         let spec = MTLSamplerDescriptor()
         spec.sAddressMode = .repeat
@@ -105,6 +108,12 @@ final class GlobeRenderer {
         desc.usage = [.renderTarget, .shaderRead]
         hdr = store.device.makeTexture(descriptor: desc)
         hdr?.label = "Linear Earth"
+        desc.width = (width+3)/4
+        desc.height = (height+3)/4
+        glow = store.device.makeTexture(descriptor: desc)
+        scratch = store.device.makeTexture(descriptor: desc)
+        glow?.label = "Bloom"
+        scratch?.label = "Horizontal blur"
     }
 
     func draw(in view: MTKView, look: Look, pose: Pose, now: Date, seconds: Float) {
@@ -134,7 +143,15 @@ final class GlobeRenderer {
             encoder.endEncoding()
         }
         pass(hdr, planet, [day, relief, depth, night, sunlight, cover, variation, radar])
-        pass(output.texture, finish, [hdr])
+        if frame.post.x > 0, let glow, let scratch {
+            pass(glow, extract, [hdr])
+            pass(scratch, blurX, [glow])
+            pass(glow, blurY, [scratch])
+            pass(output.texture, finish, [hdr, glow])
+        } else {
+            frame.post.x = 0
+            pass(output.texture, finish, [hdr, hdr])
+        }
         cmd.present(output)
         cmd.addCompletedHandler { [slots] buffer in
             if let error = buffer.error { print("Earth frame failed: \(error)") }

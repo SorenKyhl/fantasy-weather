@@ -164,7 +164,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     float b = -dot(origin,ray);
     float edge = 1.f - dot(origin,origin) + b*b;
     float footprint = max(fwidth(edge), 0.000001f);
-    if (edge < -max(footprint, 0.032f*f.surface.w) || b < 0.f) return half4(0,0,0,1);
+    if (edge < -max(footprint, 0.032f*f.surface.w) || b < 0.f) return half4(0,0,0,-1);
 
     float3 n = normalize(origin + ray*(b-sqrt(max(edge,0.f))));
     float3 v = -ray;
@@ -197,10 +197,13 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     float lit = smoothstep(-0.12f,0.07f,mu);
     float diffuse = max(0.f,dot(normal,sun)) * smoothstep(-0.03f,0.06f,mu);
     float3 color = albedo*(solar*(diffuse+0.06f*lit)+float3(0.005f,0.009f,0.024f));
+    float emission = 0.f;
     if (f.surface.y > 0.5f && sea > 0.f) {
         float squall = variation.sample(repeatNoise,uv*float2(3,2),gradient2d(3.f*dx,3.f*dy)).r;
         float alpha = 0.059f + 0.071f*squall + min(0.08f,footprint);
-        color += waterBRDF(n,v,sun,alpha)*solar*sea*lit;
+        float3 glint = waterBRDF(n,v,sun,alpha)*solar*sea*lit;
+        emission = smoothstep(0.12f,0.74f,glint.r);
+        color += glint;
     }
     // Street lights emerge on the night side over about eight degrees.
     float dusk = 1.f - smoothstep(-0.145f,-0.005f,mu);
@@ -208,6 +211,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float energy = night.sample(earth,uv,grad).r;
         float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy);
         color += 1.65f * tungsten * energy * dusk;
+        emission += energy*dusk*2.8f;
     }
     float cloudOpacity = 0.f;
     float3 litPoint = n;
@@ -223,9 +227,9 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float field = cover.sample(earth,ct,cloudGrad).r;
         float2 fineScale = float2(13.f,6.f);
         float fine = variation.sample(repeatNoise,ct*fineScale,gradient2d(cx*fineScale,cy*fineScale)).r;
-        float grain = variation.sample(repeatNoise,ct.yx*fineScale.yx*2.3f,
+        float wisps = variation.sample(repeatNoise,ct.yx*fineScale.yx*2.3f,
             gradient2d(cx.yx*fineScale.yx*2.3f,cy.yx*fineScale.yx*2.3f)).r;
-        float granularity = (fine-0.5f) + 0.48f*(grain-0.5f);
+        float granularity = (fine-0.5f) + 0.48f*(wisps-0.5f);
         float lowH = 0.00072f;
         float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
         float lowDeck = cover.sample(earth,cloudUV(lowN,drift*0.70f),cloudGrad).r;
@@ -251,6 +255,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
             color *= (1.f - shadow*0.86f*smoothstep(0.f,0.15f,mu));
         }
         color = mix(color, cloudLight, alpha);
+        emission *= 1.f-alpha;
         cloudOpacity = alpha;
         litPoint = top;
     }
@@ -263,12 +268,12 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
             constexpr sampler r(filter::linear,mip_filter::linear,address::clamp_to_zero);
             float intensity = radar.sample(r,xy,gradient2d(dx*5.14f,dy*5.14f)).r;
             float surround = radar.sample(r,xy,gradient2d(dx*13.f,dy*13.f)).r;
-            float3 tint = mix(float3(0.014f,0.13f,0.68f),float3(0.015f,0.76f,0.73f),
+            float3 tint = mix(float3(0.013f,0.09f,0.62f),float3(0.015f,0.76f,0.73f),
                               smoothstep(0.12f,0.55f,intensity));
-            tint = mix(tint,float3(1.1f,0.54f,0.09f),smoothstep(0.64f,0.90f,intensity));
+            tint = mix(tint,float3(1.1f,0.54f,0.09f),smoothstep(0.60f,0.86f,intensity));
             float inAir = 0.62f+0.38f*cloudOpacity;
             float strength = smoothstep(0.026f,0.45f,intensity)*inAir;
-            color *= 1.f - 0.70f*strength;
+            color *= 1.f - 0.87f*strength;
             color += tint * (0.79f*strength + 0.24f*surround)*(0.52f+0.48f*lit);
         }
     }
@@ -277,6 +282,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float r2 = dot(delta,delta);
         float corona = exp(-r2*1800.f) * (0.12f+1.6f*cloudOpacity);
         float bolt = exp(-r2*38000.f);
+        emission += f.flash.w*(corona+4.f*bolt);
         color += f.flash.w * float3(0.59f,0.71f,1.f) * (corona + 4.f*bolt);
     }
     if (f.surface.w>0.5f) {
@@ -301,7 +307,64 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     } else {
         color *= saturate(edge/footprint+0.5f);
     }
-    return half4(half3(color),1.h);
+    return half4(half3(color),half(emission));
+}
+
+constexpr sampler screenSampler(filter::linear, address::clamp_to_edge);
+
+float3 bright(texture2d<float> source, float2 uv) {
+    float4 value = source.sample(screenSampler,uv);
+    return value.rgb*saturate(value.a*1.5f);
+}
+
+fragment half4 extractBloom(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
+                            texture2d<float> hdr [[texture(0)]]) {
+    float2 uv = pixel.xy / ceil(f.screen.xy*0.25f);
+    float2 d = 1.f/f.screen.xy;
+    float3 c = bright(hdr,uv+d) + bright(hdr,uv-d) +
+               bright(hdr,uv+float2(d.x,-d.y)) + bright(hdr,uv+float2(-d.x,d.y));
+    return half4(half3(c*0.25f),1.h);
+}
+
+// Separable blur, pairing taps with bilinear filtering at quarter resolution.
+half4 blur(texture2d<half> image, float2 pixel, float2 axis) {
+    float2 wh = float2(image.get_width(),image.get_height());
+    float2 uv = pixel/wh, d = axis/wh;
+    half4 c = image.sample(screenSampler,uv) * 0.227027h;
+    c += (image.sample(screenSampler,uv+1.384615f*d) +
+          image.sample(screenSampler,uv-1.384615f*d)) * 0.316216h;
+    c += (image.sample(screenSampler,uv+3.230769f*d) +
+          image.sample(screenSampler,uv-3.230769f*d)) * 0.070270h;
+    return c;
+}
+
+fragment half4 bloomX(float4 p [[position]], texture2d<half> t [[texture(0)]]) {
+    return blur(t,p.xy,float2(1,0));
+}
+
+fragment half4 bloomY(float4 p [[position]], texture2d<half> t [[texture(0)]]) {
+    return blur(t,p.xy,float2(0,1));
+}
+
+float3 randomCell(float2 cell) {
+    uint seed = as_type<uint>(int(cell.x))*198491317u ^ as_type<uint>(int(cell.y))*6542989u ^ 98451239u;
+    seed = (seed ^ seed>>16)*0x7feb352du;
+    seed = (seed ^ seed>>15)*0x846ca68bu;
+    seed ^= seed>>16;
+    return float3(seed & 1023u, (seed>>10)&1023u, (seed>>20)&1023u)/1024.f;
+}
+
+// Analytic, screen-filtered star discs. No time-based twinkle or image noise.
+float3 stars(float2 p, float grid, float luminosity, float width) {
+    float2 cell = p*grid;
+    float3 id = randomCell(floor(cell));
+    if (id.z < 0.81f) return 0.f;
+    float2 d = (fract(cell)-mix(float2(0.11f),float2(0.89f),id.xy))*(width/grid);
+    float energy = (id.z-0.81f)/0.19f;
+    float radius = 0.60f + energy*luminosity*0.86f;
+    float r2 = dot(d,d) / (radius*radius);
+    float3 tint = mix(float3(0.48f,0.69f,1.f),float3(1.f,0.88f,0.72f),id.x*id.x);
+    return tint*luminosity*(0.023f+energy*energy*0.27f)*(exp(-r2)+0.045f*exp(-0.11f*r2));
 }
 
 float3 aces(float3 x) {
@@ -309,8 +372,20 @@ float3 aces(float3 x) {
 }
 
 fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
-                      texture2d<float> hdr [[texture(0)]]) {
-    float3 color = hdr.read(uint2(pixel.xy)).rgb;
+                      texture2d<float> hdr [[texture(0)]],
+                      texture2d<float> bloom [[texture(1)]]) {
+    float2 uv = pixel.xy / f.screen.xy;
+    float4 src = hdr.read(uint2(pixel.xy));
+    float3 color = src.rgb;
+    if (src.a<0.f && f.post.y>0.5f) {
+        float shortSide = min(f.screen.x,f.screen.y);
+        float2 p = (pixel.xy - f.screen.xy*0.5f)/shortSide + f.forward.xy*0.045f;
+        color += stars(p+3.17f,13.f,1.1f,shortSide) + stars(p+7.59f,28.f,0.42f,shortSide);
+    }
+    if (f.post.x>0.5f) color += bloom.sample(screenSampler,uv).rgb*0.58f;
+    float2 q = (uv-0.5f)*2.f;
+    if (f.post.z>0.5f) color *= 1.f - 0.19f*smoothstep(0.35f,2.f,dot(q,q));
     // The drawable performs the final linear -> sRGB conversion.
-    return half4(half3(aces(color*1.35f)),1.h);
+    float3 result = f.post.w>0.5f ? aces(color*1.35f) : saturate(color);
+    return half4(half3(result),1.h);
 }

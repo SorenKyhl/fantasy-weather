@@ -100,7 +100,7 @@ struct Look {
     var frame: Float?
     var flags: Set<String> = [
         "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
-        "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail",
+        "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "tone",
     ]
 
     init() {
