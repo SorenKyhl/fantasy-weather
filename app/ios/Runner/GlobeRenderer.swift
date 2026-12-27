@@ -26,7 +26,7 @@ final class GlobeRenderer {
     private let commands: MTLCommandQueue
     private let planet, finish: MTLRenderPipelineState
     private let sampler: MTLSamplerState
-    private let day, relief, depth: MTLTexture
+    private let day, relief, depth, night: MTLTexture
     private var hdr: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
@@ -61,6 +61,7 @@ final class GlobeRenderer {
         day = try store.load("day", .rgba8Unorm_srgb)
         relief = try store.load("relief", .rgba8Unorm)
         depth = try store.load("depth", .r8Unorm)
+        night = try store.load("night", .r8Unorm)
     }
 
     private func resize(_ width: Int, _ height: Int) {
@@ -98,7 +99,7 @@ final class GlobeRenderer {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
-        pass(hdr, planet, [day, relief, depth])
+        pass(hdr, planet, [day, relief, depth, night])
         pass(output.texture, finish, [hdr])
         cmd.present(output)
         cmd.addCompletedHandler { [slots] buffer in

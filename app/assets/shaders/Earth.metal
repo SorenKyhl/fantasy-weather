@@ -49,6 +49,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
                       texture2d<float> day [[texture(0)]],
                       texture2d<float> relief [[texture(1)]],
                       texture2d<float> depth [[texture(2)]],
+                      texture2d<float> night [[texture(3)]],
                       sampler earth [[sampler(0)]]) {
     float2 p = (pixel.xy - f.screen.xy*0.5f) / f.screen.z;
     float3 origin = f.eye.xyz;
@@ -90,6 +91,13 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     if (f.surface.y > 0.5f && sea > 0.f) {
         float alpha = 0.091f + min(0.08f,footprint);
         color += waterBRDF(n,v,sun,alpha)*solar*sea*lit;
+    }
+    // Street lights emerge on the night side over about eight degrees.
+    float dusk = 1.f - smoothstep(-0.145f,-0.005f,mu);
+    if (f.surface.z > 0.5f && dusk > 0.f) {
+        float energy = night.sample(earth,uv,grad).r;
+        float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy);
+        color += 1.65f * tungsten * energy * dusk;
     }
     color *= saturate(edge/footprint + 0.5f);
     return half4(half3(color),1.h);
