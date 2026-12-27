@@ -164,10 +164,11 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
   </section>
   <section id="timing">
     <h2>Five minutes on iPhone</h2>
-    <p>The iPhone 15 Pro ran the City bars route with all the default weather layers. At 79.35 seconds, iOS reported more heat and the globe switched from 120 to 60 Hz. It displayed every frame.</p>
+    <p>The iPhone 15 Pro ran the City bars route with the default weather layers. At full resolution, it switched from 120 to 60 Hz in <strong>minute two</strong> when iOS reported more heat. It displayed all 23,548 frames.</p>
     <div class="grid">
-      <figure><a href="/iphone-bars-sustained.svg"><img loading="lazy" src="/iphone-bars-sustained.svg" alt="Rate drops from 120 to 60 Hz during the second minute as the thermal state changes from nominal to fair">Full resolution · 1179 × 2556</a></figure>
+      <figure><a href="/iphone-bars-full.svg"><img loading="lazy" src="/iphone-bars-full.svg" alt="Rate drops to 60 Hz at 92.54 seconds when the thermal state changes to fair">Full resolution · 1179 × 2556</a></figure>
     </div>
+    <a class="jump" href="/iphone-bars-sustained.svg">Earlier full-resolution run · 60 Hz at 79.35 s</a>
     <h3>Efficient rendering</h3>
     <p>On a 3× iPhone, this limits the globe to 2×. It softens fine textures and keeps the layers, controls and city selections in place.</p>
     <a class="jump" href="/efficient-control.jpg">Find it in Layers → Camera</a>

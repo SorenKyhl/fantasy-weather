@@ -1,8 +1,28 @@
 # Five minutes with City bars
 
-## Full resolution on ee0cc5e
+## Final build · full resolution
 
-**The request dropped from 120 to 60 Hz in minute two.** The iPhone 15 Pro first reported `fair` at 79.346 s, and the app requested 60 Hz in that same draw. The first sustained change in display spacing began at 79.396 s. The GPU cost guard was still allowing 120 Hz. It switched off at 83.331 s as GPU times at the slower rate increased. The thermal state stayed fair to the end. iOS reports categories, so this test gives no temperature in degrees.
+**The iPhone 15 Pro went from 120 to 60 Hz in minute two, at 92.538 s.** The first 11,102 draws presented at 119.975 fps. When iOS changed from nominal to fair, the app's heat guard requested 60 Hz on the same draw. Actual intervals changed at 92.578 s. The remaining 12,446 draws presented at 59.988 fps. The GPU load guard was still allowing 120 Hz at the switch and changed state at 93.329 s. Low Power Mode stayed off.
+
+The development-signed Flutter release build `b698264` used the 1179 × 2556 drawable on iOS 27.2.1. This is the unmodified default look plus City bars. Wind and Efficient rendering were off. The app had been closed for six minutes and iOS reported nominal before and after the warm-up. The screen stayed in portrait. The phone's weather cache at readback contained [global infrared, GOES, US radar and lightning density](data-sources.md#verification). iOS supplies a thermal category without a temperature in degrees.
+
+| Minute | Thermal | Requested Hz | Presented | Actual fps | Interval p95 / max, ms | GPU p95, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Nominal | 120 | 7,199 | 119.975 | 8.335 / 8.338 | 7.050 |
+| 2 | Nominal → fair | 120 → 60 | 5,551 | 92.519 | 16.670 / 16.670 | 13.041 |
+| 3 | Fair | 60 | 3,600 | 59.988 | 16.670 / 16.670 | 13.658 |
+| 4 | Fair | 60 | 3,599 | 59.988 | 16.670 / 16.674 | 13.654 |
+| 5 | Fair | 60 | 3,599 | 59.988 | 16.670 / 16.670 | 13.638 |
+
+Across 300 seconds the app averaged 78.491 fps. All **23,548 draws** presented once. There were no skipped submissions, late commits or duplicate presentation times. The longest interval measured 16.674 ms. Sixteen individual GPU durations exceeded the requested budget. While requesting 120 Hz, GPU time was 6.365 ms at the median and 7.089 ms at p95. At 60 Hz those values were 9.392 and 13.654 ms. The CPU time through commit was 0.628 ms at p95 overall.
+
+[Device report](captures/iphone-bars-full.json) · [Every draw as a compressed CSV](captures/iphone-bars-full.csv.gz) · [Open the chart](captures/iphone-bars-full.svg)
+
+<img src="captures/iphone-bars-full.svg" width="480" alt="The iPhone reports fair at 92.54 seconds and the request falls to 60 Hz in the second minute.">
+
+## Earlier full-resolution run on ee0cc5e
+
+The earlier build also dropped to 60 Hz during minute two. The iPhone 15 Pro first reported `fair` at 79.346 s, and the app requested 60 Hz in that same draw. The first sustained change in display spacing began at 79.396 s. The GPU cost guard was still allowing 120 Hz. It switched off at 83.331 s as GPU times at the slower rate increased. The thermal state stayed fair to the end.
 
 The phone had been at idle for roughly ten minutes after the previous tests. Thermal state was nominal before warm-up and at the start of measurement. Low Power Mode was off throughout. The development-signed Flutter release build ran at **1179 × 2556** in portrait on iOS 27.2.1, with the default effects, live weather and City bars. Optional wind stayed off. The shader includes all six lighting changes and the [optimized sampling](performance.md#shading-work-per-frame).
 
@@ -51,6 +71,8 @@ tool/measure-device.sh "$DEVICE" costs
 python3 tool/check-bars.py "$COST_RUN/metrics.json"
 python3 tool/test_bar_study.py
 ```
+
+To repeat the [full-resolution result](captures/iphone-bars-full.json) from this branch, run `python3 tool/check-bars.py --timeline .cache/full.svg docs/captures/iphone-bars-full.json`. The checker reads the accompanying compressed CSV directly. Hardware timestamps in JSON come from the phone, whose clock ran about 53 seconds ahead of the Mac. Timing differences use the monotonic display clock. The other tests above are independent launches.
 
 The [five-minute mode](../ios/Runner/FrameProbe.swift) loops the same 16-second City bars route 18 times, then keeps 12 seconds of the next pass. It does not relaunch, pause or reset the GPU load estimator between visits. The globe starts at full draft view, approaches the Gulf, changes to snow, switches from Week to Season, shows temperature departure and season rain, then flies home. Live weather remains enabled. Each test starts after a 1.5-second warm-up. The long test temporarily keeps the display awake until completion, cancellation or suspension.
 

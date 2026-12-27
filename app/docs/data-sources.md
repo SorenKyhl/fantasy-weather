@@ -56,6 +56,8 @@ The signed release build on the iPhone 15 Pro also loaded all four default layer
 
 The phone refreshed MRMS to 21:12:09 without relaunching. After the [final live route](captures/iphone-live.json), its cache held the 21:17:54 radar map and the 21:13 GOES image. The hourly global IR and 15-minute lightning products retained their earlier times.
 
+At the end of the [five-minute device test](sustained.md) on `b698264`, the app's map cache recorded global IR at 22:00, regional GOES at 23:43, MRMS at 23:49:51 and NOAA lightning density at 23:30 UTC on 27 December. These are the observation times on disk at readback. An individual frame can precede the newest map's arrival. Flash times remain simulated.
+
 The four image samples came from timestamped GetMap requests. The program uses the published WMS defaults and stores the observation time. The GFS sample is the original filtered pair of packed wind fields. Public WMS history is short, so the compressed samples keep comparisons reproducible offline.
 
 ### Draft comparisons
