@@ -33,3 +33,14 @@ Satellite observations determine coverage. The subpixel structure is synthesized
 | Americas, 0.90× | [![Before Americas, 0.90×](07-orbit-a.jpg)](07-orbit-a.jpg) | [![After Americas, 0.90×](07-orbit-b.jpg)](07-orbit-b.jpg) |
 | Pacific front, 6.33× | [![Before Pacific front, 6.33×](07-clouds-a.jpg)](07-clouds-a.jpg) | [![After Pacific front, 6.33×](07-clouds-b.jpg)](07-clouds-b.jpg) |
 | Gulf and City bars, 4.97× | [![Before Gulf and City bars, 4.97×](07-gulf-a.jpg)](07-gulf-a.jpg) | [![After Gulf and City bars, 4.97×](07-gulf-b.jpg)](07-gulf-b.jpg) |
+
+## 08 · Ocean reflection
+
+The [ISS photo](../../reference/05-iss-glint.jpg) shows a broad, pale path between cloud banks. An anisotropic Beckmann distribution now carries most of the reflection with a narrower GGX component for fine highlights. The sun, view direction, water Fresnel and the roughness of the wave facets set its shape. The wave pattern is procedural. The sky reflection and underlying ocean are less saturated.
+
+Across the South Pacific image the reflection grew from **327 to 420 pixels** at half height above the local background. The peak fell from 230 to 188 on an 8-bit scale. This measurement uses the 30th percentile of display luma per column over rows 1856–1895, columns 120–1029, with the 5th percentile as background. In a separate clear-water check at 5° N, 125° W, 1.25×, advancing UTC on March 19 from 20:20 to 21:45 moved the center of the bright patch from x = 607 to 467 while the camera stayed fixed.
+
+| View | Before | After |
+| --- | --- | --- |
+| Eastern Pacific, 1.25× | [![Before Eastern Pacific, 1.25×](08-ocean-a.jpg)](08-ocean-a.jpg) | [![After Eastern Pacific, 1.25×](08-ocean-b.jpg)](08-ocean-b.jpg) |
+| South Pacific, 4.35× | [![Before South Pacific, 4.35×](08-glint-a.jpg)](08-glint-a.jpg) | [![After South Pacific, 4.35×](08-glint-b.jpg)](08-glint-b.jpg) |

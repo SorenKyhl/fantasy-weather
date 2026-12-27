@@ -33,25 +33,30 @@ float2 seamless(float2 d) {
 }
 
 float3 waterBRDF(float3 n, float3 v, float3 l, float slope, float fresnel, float3 axis) {
-    // Trowbridge-Reitz distribution, height-correlated Smith masking and
+    // Anisotropic wave slopes, height-correlated Smith masking and
     // Schlick Fresnel for an air-water interface (index of refraction 1.333).
-    float3 h = normalize(l+v);
+    float3 h = (l+v)*rsqrt(max(1.e-10f,dot(l+v,l+v)));
     float nv = max(dot(n,v), 0.001f);
     float nl = saturate(dot(n,l));
     float nh = saturate(dot(n,h));
     // Separate slopes along and across the wave fronts. The long footprint
     // follows the tangent plane, even at grazing incidence.
     float3 side = cross(n,axis);
-    float2 a = float2(1.27f,0.83f)*slope;
+    float2 a = float2(1.82f,0.91f)*slope;
     float2 q = float2(dot(h,axis),dot(h,side))/a;
-    float d = nh*nh + dot(q,q);
-    float D = 1.f / (M_PI_F*a.x*a.y*d*d);
+    // A Beckmann lobe gives the solar reflection a rounded shoulder.
+    // Retain a GGX tail for the more steeply inclined wave facets.
+    float nh2 = max(nh*nh,0.0001f);
+    float r2 = dot(q,q);
+    constexpr float core = 2.25f;
+    float d = nh2 + core*r2;
+    float D = mix(core/(d*d),exp(-r2/nh2)/(nh2*nh2),0.78f)/(M_PI_F*a.x*a.y);
     float2 eye = float2(dot(v,axis),dot(v,side))*a;
     float2 sun = float2(dot(l,axis),dot(l,side))*a;
     float G = 0.5f / max(0.001f, nl*sqrt(nv*nv+dot(eye,eye)) + nv*sqrt(nl*nl+dot(sun,sun)));
     float F = 0.0204f + 0.9796f*fresnel*powr(1.f-saturate(dot(v,h)), 5.f);
     float sky = 0.0204f + 0.9796f*fresnel*powr(saturate(1.f-nv), 5.f);
-    return float3(M_PI_F * D*G*F*nl) + float3(0.038f,0.088f,0.17f)*sky;
+    return float3(M_PI_F * D*G*F*nl) + float3(0.076f,0.132f,0.214f)*sky;
 }
 
 // Optical transport in kilometres. A small LUT stores sunlight through
@@ -265,8 +270,8 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     land = mix(land, float3(dot(land, float3(0.23f,0.68f,0.09f))),0.15f);
     float shelf = smoothstep(0.87f,1.f,seabed);
     float shoal = smoothstep(0.97f,1.f,seabed) * (1.f-smoothstep(0.30f,0.75f,abs(n.y)));
-    float3 ocean = float3(0.002f,0.011f,0.033f) + float3(0.002f,0.01f,0.016f)*seabed;
-    ocean += float3(0.001f,0.012f,0.011f)*shelf + float3(0.001f,0.014f,0.01f)*shoal;
+    float3 ocean = float3(0.008f,0.019f,0.039f) + float3(0.003f,0.011f,0.017f)*seabed;
+    ocean += float3(0.001f,0.016f,0.015f)*shelf + float3(0.001f,0.020f,0.012f)*shoal;
     ocean += min(float3(0.04f,0.14f,0.18f),base)*0.47f;
     float3 albedo = mix(land,ocean,sea);
     float3 solar = mix(float3(1.13f,0.56f,0.26f),float3(1.f,0.99f,0.96f),smoothstep(-0.02f,0.25f,mu));
@@ -275,16 +280,17 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float diffuse = max(0.f,dot(normal,sun)) * smoothstep(-0.03f,0.06f,mu);
     float3 color = albedo*(solar*(diffuse+0.06f*lit)+float3(0.005f,0.009f,0.024f));
     float emission = 0.f;
-    if (f.surface.y > 0.5f && sea > 0.f) {
-        float squall = variation.sample(repeatNoise,uv*float2(3,2),gradient2d(3.f*dx,3.f*dy)).r;
+    if (f.surface.y > 0.5f && sea > 0.f && lit > 0.f) {
+        float2 windScale = float2(3,2);
+        float squall = variation.sample(repeatNoise,uv*windScale,gradient2d(windScale*dx,windScale*dy)).r;
         float2 waveScale = float2(17.f,9.f);
         float wave = variation.sample(repeatNoise,uv*waveScale,gradient2d(dx*waveScale,dy*waveScale)).r;
-        float alpha = 0.056f + 0.048f*squall + 0.044f*wave + min(0.08f,footprint);
-        float angle = 0.98f+0.64f*sin(n.y*7.f)+0.43f*squall;
+        float alpha = 0.108f + 0.042f*squall + 0.022f*wave + min(0.08f,footprint);
+        float angle = 1.12f+0.32f*sin(n.y*6.f)+0.27f*squall;
         float3 axis = east*cos(angle)+north*sin(angle);
         if (abs(n.y)>0.99998f) axis = float3(1.f,0.f,0.f);
         float3 glint = waterBRDF(n,v,sun,alpha,f.weather.z,axis)*solar*sea*lit;
-        emission = smoothstep(0.12f,0.74f,glint.r);
+        emission = 0.66f*smoothstep(0.06f,0.46f,glint.r);
         color += glint;
     }
     // Ramp up after geometric sunset, reaching full strength at civil dusk.

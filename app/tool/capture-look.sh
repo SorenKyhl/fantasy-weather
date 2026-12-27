@@ -25,6 +25,8 @@ capture 07-orbit 23,-92,0.9 2026-04-28T16:49:00Z 0.30 "radar,lightning" ""
 capture 07-gulf 29,-92.6,4.97 2026-12-27T22:15:00Z 1 "" "cityBars"
 capture 06-falloff 3,-113,1.05 2026-09-22T13:26:00Z 0.30 "radar,lightning,clouds,night,stars,water" ""
 capture 06-close -4,-113,6.35 2026-09-22T13:26:00Z .30 "radar,lightning" ""
+capture 08-glint -19,-113,4.35 2026-12-27T19:06:00Z 0.30 "radar,lightning" ""
+capture 08-ocean 5,-85,1.25 2026-03-19T18:20:00Z .30 "radar,lightning" ""
 if [[ -n $view && ! -s "$out/$view.jpg" ]]; then
   echo "No matching view" >&2
   exit 2
