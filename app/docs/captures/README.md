@@ -2,6 +2,10 @@
 
 iPhone 18 Pro simulator, 1206 × 2622 pixels. Select an image to inspect the original. The camera, sun and data are held constant **within each pair**. Each comparison is an actual rendered frame. No compositing or color grading was applied to the screenshots.
 
+## Camera motion
+
+[Watch the limit test](motion.mp4) · [Zoom and velocity on the iPhone](iphone-motion.svg) · [Verification and frame logs](../camera-motion.md). The 16-second simulator study goes past both bounds, releases a moving pinch, changes flight destination and catches the camera during a flight. The older tour below predates the updated camera.
+
 ## Live simulator pass
 
 [Watch the continuous simulator recording](globe.mp4) · 28 seconds · silent H.264 · 804 × 1748. The tour selects Buffalo, flies to the storm, tests the upper zoom limit, drags, zooms out, crosses to Europe, double-taps into the night lights and enables GFS wind. The [touch script](../../tool/record-simulator.py) sends the gestures to iOS. A separate run captured the frame timings. Video cadence depends on the screen recorder.

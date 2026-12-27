@@ -31,6 +31,9 @@ figure { margin:0 }
 figure a,.pair a { display:block; text-decoration:none; font-weight:600; font-size:.9rem; color:#d9e3ef }
 img { border-radius:14px; display:block; width:100%; object-fit:cover; margin-bottom:6px; background:black; border:1px solid #202938 }
 #live img { aspect-ratio: 402/874 }
+#motion .grid { grid-template-columns:repeat(auto-fit, minmax(min(100%, 305px), 1fr)); justify-items:center }
+#motion img { max-width:385px; aspect-ratio:760/1640 }
+#motion video { width:min(100%, 38svh, 356px) }
 #orbit img,.pair img { aspect-ratio: 1 }
 #orbit img[src="/pacific.jpg"] { object-position: 50% 94% }
 .pair a { font-size:.85rem; color:#bac6d9 }
@@ -56,11 +59,19 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Watch the flight into Buffalo, cross the Atlantic at dusk and follow the wind.</p>
-      <nav aria-label="Review"><a href="/globe.mp4">Open video</a><a href="#live">Stills</a><a href="#layers">Compare layers</a></nav>
+      <nav aria-label="Review"><a href="/globe.mp4">Open video</a><a href="#motion">Pinch test</a><a href="#live">Stills</a><a href="#layers">Compare layers</a></nav>
     </div>
     <video src="/globe.mp4" poster="/live-home.jpg" aria-label="Silent simulator recording of the globe, gestures and weather controls" controls playsinline muted preload="metadata"></video>
   </header>
 
+  <section id="motion">
+    <h2>Pinch and release</h2>
+    <p>Watch the simulator pass both zoom limits. The chart shows the same scripted gestures on an iPhone 15 Pro at 120 Hz. The dots mark lift-off.</p>
+    <div class="grid">
+      <video src="/motion.mp4" poster="/live-home.jpg" aria-label="Pinch, coast, spring return and camera flight on the simulator" controls playsinline muted preload="metadata"></video>
+      <figure><a href="/iphone-motion.svg"><img loading="lazy" src="/iphone-motion.svg" alt="Three graphs show continuous zoom speed at release">Open the iPhone measurements</a></figure>
+    </div>
+  </section>
   <section id="live">
     <h2>Live weather</h2>
     <p>Captured on 27 December 2026. Tap any still to see the original.</p>

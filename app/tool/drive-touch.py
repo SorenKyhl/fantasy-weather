@@ -36,6 +36,17 @@ async def main():
             print(f"{time.monotonic() - start:5.2f}  {gesture.__name__}  {args}", flush=True)
             await gesture(*args)
 
+        if os.getenv("GLOBE_GESTURES") == "limits":
+            # Exercise both limits and a mid-flight catch through UIKit.
+            await at(.25, client.pinch, 201, 437, .34, 1.30, 146)
+            await at(3.10, client.pinch, 201, 437, 2.77, 1.18, 56)
+            await at(5.70, client.pinch, 201, 437, 3.9, 1.40, 40)
+            await at(8.95, client.swipe, (292, 445), (95, 445), .73, 2)
+            await at(10.65, client.multi_tap, 174, 432, 2)
+            await at(11.25, client.swipe, (170, 413), (270, 464), .56, 2)
+            await at(13.30, client.tap, 359, 794)
+            return
+
         # 402 x 874 logical points. Select Buffalo and fly to it. Exercise
         # the upper zoom limit, coast in both directions, pinch out, fly,
         # reset to North America and fling across the Atlantic.

@@ -8,6 +8,8 @@ The installed build held **119.98 fps with live weather** for a 16-second orbit,
 
 ### Final device results
 
+The three original display runs below precede the elastic camera update. The [new motion run](camera-motion.md) presented 1,920 frames at 119.975 fps on the same device while testing both zoom limits and velocity handoffs.
+
 | Run with report and samples | Presented | Mean fps | Display p50 / p95 / max | GPU p50 / p95 | CPU through commit p95 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Saved maps](captures/iphone-camera.json) · [CSV](captures/iphone-camera.csv) | 1,920 | 119.975 | 8.335 / 8.335 / 8.335 ms | 6.565 / 6.920 ms | 0.450 ms |

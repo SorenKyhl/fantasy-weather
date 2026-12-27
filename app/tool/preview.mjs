@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {resolve} from 'node:path'
 
 const captures = [
+  'motion.mp4', 'iphone-motion.svg',
   'globe.mp4', 'live-home.jpg', 'live-buffalo.jpg', 'live-focus.jpg',
   'live-zoom.jpg', 'live-observations.jpg', 'live-shadow.jpg', 'live-dusk.jpg',
   'live-clean.jpg', 'live-viewpoints.jpg', 'first-light.jpg', 'europe.jpg', 'last-light.jpg',
@@ -44,7 +45,8 @@ export function viewer() {
     const stat = file && statSync(file, {throwIfNoEntry: false})
     if (!stat?.isFile()) return res.writeHead(404).end()
     const type = name === '/' ? 'text/html; charset=utf-8'
-      : name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg'
+      : name.endsWith('.mp4') ? 'video/mp4'
+      : name.endsWith('.svg') ? 'image/svg+xml' : 'image/jpeg'
     const size = stat.size
     const request = req.headers.range
     const range = request ? rangeFor(request, size) : {start: 0, end: size-1}

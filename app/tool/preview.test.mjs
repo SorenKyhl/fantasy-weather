@@ -18,7 +18,8 @@ test('only the review, stills and seekable video are available', async t => {
     const media = await get(url, {method:'HEAD'})
     assert.equal(media.status, 200, url)
     assert.ok(Number(media.headers.get('Content-Length')) > 1000)
-    assert.equal(media.headers.get('Content-Type'), url.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4')
+    const types = {jpg:'image/jpeg', mp4:'video/mp4', svg:'image/svg+xml'}
+    assert.equal(media.headers.get('Content-Type'), types[url.split('.').pop()])
   }
   for (const path of ['/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig']) {
     assert.equal((await get(path)).status, 404)

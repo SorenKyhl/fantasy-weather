@@ -25,7 +25,7 @@ For hardware use `"$FLUTTER" --suppress-analytics run --release -d "$DEVICE"` wi
 
 ## Explore
 
-- **Drag** to rotate. Release to coast or touch again to stop. Pinch to zoom about the midpoint. Close views lean toward the horizon. The zoom limits soften and give a light tap.
+- **Drag or pinch** to rotate and zoom about the midpoint. Let go to coast, or touch again to catch the motion. Close views lean toward the horizon. Stretch past either zoom limit and release for one light tap and a damped return. [See the camera recording and iPhone measurements](docs/camera-motion.md).
 - **Double-tap** the ground to fly toward it. At high zoom the next double-tap pulls back. Use the bottom-right globe to return home.
 - **Tap a teal marker** to select it, then the city name to fly in. The pin button lists all eight drafted cities, including those on the far side. The roster uses the city names and states in the web reference. Its weekly observation file provides the station coordinates missing from the names list. These are hard-coded samples. No web code runs in the app.
 - **Open Layers** at the top right, or tap the observation time. Weather has clouds, radar, lightning, regional satellite detail and optional surface wind. Earth has the surface, sky, illumination and city controls. Camera has post-processing, motion, feedback and frame tests. Scroll each section for the remaining switches. There are 30 switches in total. The settings reset on launch.
