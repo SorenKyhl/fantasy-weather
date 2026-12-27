@@ -32,17 +32,23 @@ float2 seamless(float2 d) {
     return d - float2(round(d.x), 0.f);
 }
 
-float3 waterBRDF(float3 n, float3 v, float3 l, float slope, float fresnel) {
+float3 waterBRDF(float3 n, float3 v, float3 l, float slope, float fresnel, float3 axis) {
     // Trowbridge-Reitz distribution, height-correlated Smith masking and
     // Schlick Fresnel for an air-water interface (index of refraction 1.333).
     float3 h = normalize(l+v);
     float nv = max(dot(n,v), 0.001f);
     float nl = saturate(dot(n,l));
     float nh = saturate(dot(n,h));
-    float a2 = slope*slope;
-    float d = 1.f + nh*nh*(a2-1.f);
-    float D = a2 / (M_PI_F*d*d);
-    float G = 0.5f / max(0.001f, nl*sqrt(nv*nv*(1.f-a2)+a2) + nv*sqrt(nl*nl*(1.f-a2)+a2));
+    // Separate slopes along and across the wave fronts. The long footprint
+    // follows the tangent plane, even at grazing incidence.
+    float3 side = cross(n,axis);
+    float2 a = float2(1.27f,0.83f)*slope;
+    float2 q = float2(dot(h,axis),dot(h,side))/a;
+    float d = nh*nh + dot(q,q);
+    float D = 1.f / (M_PI_F*a.x*a.y*d*d);
+    float2 eye = float2(dot(v,axis),dot(v,side))*a;
+    float2 sun = float2(dot(l,axis),dot(l,side))*a;
+    float G = 0.5f / max(0.001f, nl*sqrt(nv*nv+dot(eye,eye)) + nv*sqrt(nl*nl+dot(sun,sun)));
     float F = 0.0204f + 0.9796f*fresnel*powr(1.f-saturate(dot(v,h)), 5.f);
     float sky = 0.0204f + 0.9796f*fresnel*powr(saturate(1.f-nv), 5.f);
     return float3(M_PI_F * D*G*F*nl) + float3(0.038f,0.088f,0.17f)*sky;
@@ -222,7 +228,8 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     float sea = max(darkWater, smoothstep(0.12f,0.88f,packed.b));
     float3 east = float3(n.z,0,-n.x) * rsqrt(max(0.000001f,1.f-n.y*n.y));
     float3 north = cross(n,east);
-    float2 slope = (packed.rg-0.5f)*2.f;
+    // Avoid oversized terrain shadows at low solar elevations.
+    float2 slope = (packed.rg-0.5f)*mix(0.43f,1.20f,smoothstep(0.05f,0.57f,mu));
     float3 normal = normalize(n + (slope.x*east+slope.y*north)*f.surface.x*(1.f-sea));
     float3 land = powr(base, float3(0.86f)) * float3(1.19f,1.04f,1.13f);
     land = mix(land, float3(dot(land, float3(0.23f,0.68f,0.09f))),0.15f);
@@ -240,8 +247,13 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     float emission = 0.f;
     if (f.surface.y > 0.5f && sea > 0.f) {
         float squall = variation.sample(repeatNoise,uv*float2(3,2),gradient2d(3.f*dx,3.f*dy)).r;
-        float alpha = 0.059f + 0.071f*squall + min(0.08f,footprint);
-        float3 glint = waterBRDF(n,v,sun,alpha,f.weather.z)*solar*sea*lit;
+        float2 waveScale = float2(17.f,9.f);
+        float wave = variation.sample(repeatNoise,uv*waveScale,gradient2d(dx*waveScale,dy*waveScale)).r;
+        float alpha = 0.056f + 0.048f*squall + 0.044f*wave + min(0.08f,footprint);
+        float angle = 0.98f+0.64f*sin(n.y*7.f)+0.43f*squall;
+        float3 axis = east*cos(angle)+north*sin(angle);
+        if (abs(n.y)>0.99998f) axis = float3(1.f,0.f,0.f);
+        float3 glint = waterBRDF(n,v,sun,alpha,f.weather.z,axis)*solar*sea*lit;
         emission = smoothstep(0.12f,0.74f,glint.r);
         color += glint;
     }
@@ -250,8 +262,8 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     if (f.surface.z > 0.5f && dusk > 0.f) {
         float energy = night.sample(earth,uv,grad).r;
         float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy);
-        color += 1.65f * tungsten * energy * dusk;
-        emission += energy*dusk*2.8f;
+        color += 1.54f * tungsten * energy * dusk;
+        emission += energy*dusk*2.35f;
     }
     float cloudOpacity = 0.f;
     float3 litPoint = n;
@@ -273,13 +285,17 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
         float lowDeck = cloudField(cover,regional,earth,cloudUV(lowN,drift*0.70f),cx,cy,f.sun.w);
         float column = mix(lowDeck,field,0.27f+0.61f*field);
-        float broken = saturate(column+granularity*min(0.60f,1.9f*column));
+        float broken = saturate(column+granularity*min(0.55f,1.55f*column));
         float alpha = smoothstep(0.f,1.05f,broken)*0.96f;
         float topDay = dot(top,sun);
         float3 tangent = sun-top*topDay;
         float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.005f),drift),cx,cy,f.sun.w);
         float loft = clamp((field-crest)*1.10f,-0.44f,0.45f)*f.geometry.w;
-        float extinction = 0.82f + 0.18f*field + 0.27f*loft + 0.27f*granularity;
+        // Lighting variation within high, cold cloud tops, where the IR
+        // estimate tends to saturate. Filter the break-up with the deck.
+        float ridge = variation.sample(repeatNoise,ct*fineScale*3.1f,
+            gradient2d(cx*fineScale*3.1f,cy*fineScale*3.1f)).r-0.5f;
+        float extinction = 0.77f + 0.14f*field + 0.45f*loft + 0.36f*granularity + 0.25f*ridge;
         float softSky = smoothstep(-0.125f,0.07f,topDay);
         float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
         float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.055f,0.092f,0.165f)*softSky;
@@ -307,13 +323,19 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
             constexpr sampler r(filter::linear,mip_filter::linear,address::clamp_to_zero);
             float intensity = radar.sample(r,xy,gradient2d(dx*5.14f,dy*5.14f)).r;
             float surround = radar.sample(r,xy,gradient2d(dx*13.f,dy*13.f)).r;
-            float3 tint = mix(float3(0.013f,0.09f,0.62f),float3(0.015f,0.76f,0.73f),
-                              smoothstep(0.12f,0.55f,intensity));
-            tint = mix(tint,float3(1.1f,0.54f,0.09f),smoothstep(0.60f,0.86f,intensity));
-            float inAir = 0.62f+0.38f*cloudOpacity;
-            float strength = smoothstep(0.026f,0.45f,intensity)*inAir;
-            color *= 1.f - 0.87f*strength;
-            color += tint * (0.79f*strength + 0.24f*surround)*(0.52f+0.48f*lit);
+            // Shade the echo inside the cloud. Keep light and texture from
+            // this column, with softer attenuation at the edges of a return.
+            float signal = 0.80f*intensity + 0.20f*surround;
+            float3 tint = mix(float3(0.016f,0.090f,0.53f),float3(0.008f,0.56f,0.64f),
+                              smoothstep(0.225f,0.65f,signal));
+            tint = mix(tint,float3(1.06f,0.45f,0.055f),smoothstep(0.66f,0.91f,signal));
+            float inAir = 0.67f+0.33f*cloudOpacity;
+            float magnification = smoothstep(1.12f,3.1f,f.clouds.w);
+            float strength = smoothstep(0.032f,mix(0.355f,0.52f,magnification),signal)*inAir;
+            float luminance = dot(color,float3(0.21f,0.72f,0.07f));
+            float scatter = 0.31f + 0.18f*lit + 0.48f*saturate(luminance);
+            float3 returns = tint*scatter*(0.64f+0.70f*signal) + color*0.11f;
+            color = mix(color,returns,strength);
         }
     }
     if (f.weather.y>0.5f && f.flash.w>0.f) {
