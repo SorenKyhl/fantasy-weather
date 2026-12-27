@@ -13,7 +13,13 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal(page.status, 200)
   const html = await page.text()
   const links = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
-  assert.ok(links.size >= 40)
+  assert.ok(links.size >= 66)
+  assert.equal([...links].filter(url => url.startsWith('/look/')).length, 12)
+  assert.equal([...links].filter(url => url.startsWith('/compare/')).length, 9)
+  for (const url of ['/study-skyline.jpg','/study-home.jpg','/iphone-motion-look-fair.svg',
+    '/iphone-bars.svg','/compare/contact-sheet.jpg','/look/06-twilight-b.jpg']) {
+    assert.ok(links.has(url), url)
+  }
   for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4','/iphone-motion.svg']) {
     assert.ok(links.has(url),url)
   }
@@ -24,7 +30,8 @@ test('only the review, stills and seekable video are available', async t => {
     const types = {jpg:'image/jpeg', mp4:'video/mp4', svg:'image/svg+xml'}
     assert.equal(media.headers.get('Content-Type'), types[url.split('.').pop()])
   }
-  for (const path of ['/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig']) {
+  for (const path of ['/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig',
+    '/compare/','/look/','/iphone-bars-look.csv','/look/06-final.json']) {
     assert.equal((await get(path)).status, 404)
   }
   assert.equal((await get('/', {method:'POST'})).status, 405)

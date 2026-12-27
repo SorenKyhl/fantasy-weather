@@ -39,6 +39,14 @@ strong { color: #f8fbff }
 #motion video { width:min(100%, 38svh, 356px) }
 #orbit img,.pair img { aspect-ratio: 1 }
 #orbit img[src="/pacific.jpg"] { object-position: 50% 94% }
+#look img[src*="08-glint"] { object-position: 50% 76% }
+#look img[src*="10-atmosphere"] { object-position: 50% 32% }
+#look img[src*="11-gulf"] { object-position: 50% 42% }
+.jump { display:inline-flex; align-items:center; min-height:44px; margin:6px 0 12px }
+.comparisons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); gap:25px 20px }
+.comparisons img { height:auto; object-fit:contain }
+#motion .result { margin-block:18px 0 }
+#motion .result a { display:inline-block; padding:10px 0; min-height:44px }
 .pair a { font-size:.85rem; color:#bac6d9 }
 footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom)) }
 @media (max-width:699px) {
@@ -67,17 +75,22 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>In the app, open <strong>Layers → Earth → City&nbsp;bars</strong>. Tap a column for details or the buildings for the skyline.</p>
-      <nav aria-label="Review"><a href="/bars.mp4">Video</a><a href="#bars">Stills</a><a href="#motion">Pinch</a><a href="#tour">Globe</a><a href="#layers" aria-label="Compare layers">A/B</a></nav>
+      <nav aria-label="Review"><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#tour">Tour</a></nav>
     </div>
-    <video src="/bars.mp4" poster="/bars-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
+    <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
 
   <section id="bars">
     <h2>Above or below normal?</h2>
     <p>The white line is each city’s normal. Buffalo’s 7.3 inches of snow beat its usual 3.2 inches for the week. Across the season, Buffalo is still 2.5 inches behind. The draft uses reports through December 27, 2026.</p>
+    <a class="jump" href="/bars.mp4">Open the recording</a>
     <div class="grid">
+      <figure><a href="/study-home.jpg"><img loading="lazy" src="/study-home.jpg" alt="Sunset and radar over the eight drafted cities">Live globe</a></figure>
+      <figure><a href="/study-orbit.jpg"><img loading="lazy" src="/study-orbit.jpg" alt="Rain totals across the eight drafted cities at dusk">This week’s rain</a></figure>
+      <figure><a href="/study-skyline.jpg"><img loading="lazy" src="/study-skyline.jpg" alt="New Orleans selected on the Gulf Coast">New Orleans · 2.67 in</a></figure>
+      <figure><a href="/study-weather.jpg"><img loading="lazy" src="/study-weather.jpg" alt="Clouds, radar, lightning density and satellite timestamps">Live feeds</a></figure>
       <figure><a href="/bars-orbit.jpg"><img loading="lazy" src="/bars-orbit.jpg" alt="Eight blue weekly rain columns over North America">Rain from orbit</a></figure>
-      <figure><a href="/bars-skyline.jpg"><img loading="lazy" src="/bars-skyline.jpg" alt="New Orleans selected in teal by the Gulf Coast">New Orleans · 2.67 in</a></figure>
+      <figure><a href="/bars-skyline.jpg"><img loading="lazy" src="/bars-skyline.jpg" alt="New Orleans selected in teal by the Gulf Coast">Daylight skyline</a></figure>
       <figure><a href="/bars-night.jpg"><img loading="lazy" src="/bars-night.jpg" alt="Blue pillars and gold city lights in a fixed night study">Skyline at night</a></figure>
       <figure><a href="/bars-snow.jpg"><img loading="lazy" src="/bars-snow.jpg" alt="The top of Buffalo’s column clears the white line">Buffalo · this week</a></figure>
       <figure><a href="/bars-season.jpg"><img loading="lazy" src="/bars-season.jpg" alt="Buffalo’s season snow column sits below the white line">Buffalo · season</a></figure>
@@ -87,6 +100,51 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <figure><a href="/bars-night-orbit.jpg"><img loading="lazy" src="/bars-night-orbit.jpg" alt="Season rain in a fixed night study. Miami has only a marker.">Season at night</a></figure>
     </div>
   </section>
+  <section id="look">
+    <h2>Lighting and detail</h2>
+    <p>Same camera and sun within each pair. Tap either image for the full frame.</p>
+    <div class="pairs">
+      <article><h3>Pacific sunrise</h3><div class="pair">
+        <a href="/look/06-twilight-a.jpg"><img loading="lazy" src="/look/06-twilight-a.jpg" alt="Pacific sunrise before">First study</a>
+        <a href="/look/06-twilight-b.jpg"><img loading="lazy" src="/look/06-twilight-b.jpg" alt="Pacific sunrise after">Soft falloff</a>
+      </div></article>
+      <article><h3>Cloud ridges</h3><div class="pair">
+        <a href="/look/07-clouds-a.jpg"><img loading="lazy" src="/look/07-clouds-a.jpg" alt="Cloud ridges before">Soft cloud tops</a>
+        <a href="/look/07-clouds-b.jpg"><img loading="lazy" src="/look/07-clouds-b.jpg" alt="Cloud ridges after">Finer structure</a>
+      </div></article>
+      <article><h3>South Pacific</h3><div class="pair">
+        <a href="/look/08-glint-a.jpg"><img loading="lazy" src="/look/08-glint-a.jpg" alt="South Pacific before">Bright core</a>
+        <a href="/look/08-glint-b.jpg"><img loading="lazy" src="/look/08-glint-b.jpg" alt="South Pacific after">Wider reflection</a>
+      </div></article>
+      <article><h3>Southwest</h3><div class="pair">
+        <a href="/look/09-land-a.jpg"><img loading="lazy" src="/look/09-land-a.jpg" alt="Southwest before">Heavy relief</a>
+        <a href="/look/09-land-b.jpg"><img loading="lazy" src="/look/09-land-b.jpg" alt="Southwest after">Finer detail</a>
+      </div></article>
+      <article><h3>After dark</h3><div class="pair">
+        <a href="/look/10-atmosphere-a.jpg"><img loading="lazy" src="/look/10-atmosphere-a.jpg" alt="After dark before">Dark horizon</a>
+        <a href="/look/10-atmosphere-b.jpg"><img loading="lazy" src="/look/10-atmosphere-b.jpg" alt="After dark after">Thin blue limb</a>
+      </div></article>
+      <article><h3>Gulf coast</h3><div class="pair">
+        <a href="/look/11-gulf-a.jpg"><img loading="lazy" src="/look/11-gulf-a.jpg" alt="Gulf coast before">City glow</a>
+        <a href="/look/11-gulf-b.jpg"><img loading="lazy" src="/look/11-gulf-b.jpg" alt="Gulf coast after">Tighter highlights</a>
+      </div></article>
+    </div>
+  </section>
+  <section id="references">
+    <h2>From orbit</h2>
+    <p>NASA on the left, the simulator on the right. The camera and lighting approximate each photograph. Seasons and cloud patterns differ.</p>
+    <a class="jump" href="/compare/contact-sheet.jpg">Open all eight in one image</a>
+    <div class="comparisons">
+      <figure><a href="/compare/01-blue-marble.jpg"><img loading="lazy" src="/compare/01-blue-marble.jpg" alt="NASA and simulator, Blue Marble">Blue Marble</a></figure>
+      <figure><a href="/compare/02-black-marble.jpg"><img loading="lazy" src="/compare/02-black-marble.jpg" alt="NASA and simulator, Black Marble">Black Marble</a></figure>
+      <figure><a href="/compare/03-iss-night.jpg"><img loading="lazy" src="/compare/03-iss-night.jpg" alt="NASA and simulator, City lights">City lights</a></figure>
+      <figure><a href="/compare/04-iss-clouds.jpg"><img loading="lazy" src="/compare/04-iss-clouds.jpg" alt="NASA and simulator, Cloud tops">Cloud tops</a></figure>
+      <figure><a href="/compare/05-iss-glint.jpg"><img loading="lazy" src="/compare/05-iss-glint.jpg" alt="NASA and simulator, Ocean reflection">Ocean reflection</a></figure>
+      <figure><a href="/compare/06-iss-twilight.jpg"><img loading="lazy" src="/compare/06-iss-twilight.jpg" alt="NASA and simulator, Twilight">Twilight</a></figure>
+      <figure><a href="/compare/07-iss-limb.jpg"><img loading="lazy" src="/compare/07-iss-limb.jpg" alt="NASA and simulator, Orbital sunset">Orbital sunset</a></figure>
+      <figure><a href="/compare/08-epic.jpg"><img loading="lazy" src="/compare/08-epic.jpg" alt="NASA and simulator, DSCOVR EPIC">DSCOVR EPIC</a></figure>
+    </div>
+  </section>
   <section id="motion">
     <h2>Pinch and release</h2>
     <p>Watch the simulator pass both zoom limits. The chart shows the same scripted gestures on an iPhone 15 Pro at 120 Hz. The dots mark lift-off.</p>
@@ -94,6 +152,8 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <video src="/motion.mp4" poster="/live-home.jpg" aria-label="Pinch, coast, spring return and camera flight on the simulator" controls playsinline muted preload="metadata"></video>
       <figure><a href="/iphone-motion.svg"><img loading="lazy" src="/iphone-motion.svg" alt="Three graphs show continuous zoom speed at release">Open the iPhone measurements</a></figure>
     </div>
+    <p class="result">On a warm phone, the same route held 60 Hz. The orange curve measures zoom speed before and after each lift.</p>
+    <p class="result"><a href="/iphone-motion-look-fair.svg">60 Hz pinch and release</a> &nbsp; · &nbsp; <a href="/iphone-bars.svg">City bars frame times</a></p>
   </section>
   <section id="tour">
     <div>
@@ -119,7 +179,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     </div>
   </section>
   <section id="orbit">
-    <h2>Light studies</h2>
+    <h2>Early light studies</h2>
     <p>These use fixed lighting times and saved weather so each look can be repeated.</p>
     <div class="grid">
       <figure><a href="/layers/06-post-b.jpg"><img loading="lazy" src="/layers/06-post-b.jpg" alt="Sunlight fades to city lights across the US">Twilight</a></figure>
@@ -131,7 +191,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     </div>
   </section>
   <section id="layers">
-    <h2>Compare layers</h2>
+    <h2>Original layer tests</h2>
     <p>Each pair holds the camera and time still. The effect is enabled on the right.</p>
     <div class="pairs">
       <article><h3>City bars</h3><div class="pair"><a href="/layers/07-city-bars-a.jpg"><img loading="lazy" src="/layers/07-city-bars-a.jpg" alt="Tilted view of the Gulf Coast at dusk">Off</a><a href="/layers/07-city-bars-b.jpg"><img loading="lazy" src="/layers/07-city-bars-b.jpg" alt="Same view with weekly rain above the clouds">On</a></div></article>
