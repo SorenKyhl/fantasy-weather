@@ -2,13 +2,13 @@
 
 A Flutter iOS study of a weather globe for an eight-city fantasy draft. Tap Buffalo, follow the storm toward the Gulf, then turn across the Atlantic to the night side.
 
-[Watch the globe tour](docs/captures/globe.mp4) · [Try City bars](docs/city-bars.md) · [Compare the layers](docs/captures/README.md#six-layers) · [See the photo targets](docs/captures/README.md#photographic-comparisons)
+[Watch the latest recording](docs/captures/bars.mp4) · [Try City bars](docs/city-bars.md) · [See the six lighting changes](docs/captures/look/) · [Compare NASA and the simulator](docs/captures/README.md#photographic-comparisons)
 
 The [iPhone 15 Pro measurements](docs/performance.md#city-bars) held 119.975 fps at full resolution during four 16-second scripted routes, including City bars with optional wind. The [camera report](docs/camera-motion.md) covers pinch velocity and both zoom limits. Sustained thermal performance and human touch latency remain unmeasured.
 
-| Live US radar | Buffalo | Night |
+| Live weather | This week’s rain | New Orleans |
 | --- | --- | --- |
-| [![Opening view](docs/captures/live-home.jpg)](docs/captures/live-home.jpg) | [![Buffalo storm](docs/captures/live-focus.jpg)](docs/captures/live-focus.jpg) | [![Cities from orbit](docs/captures/live-shadow.jpg)](docs/captures/live-shadow.jpg) |
+| [![Opening view with city markers](docs/captures/study-home.jpg)](docs/captures/study-home.jpg) | [![Rain against each city's normal](docs/captures/study-orbit.jpg)](docs/captures/study-orbit.jpg) | [![Selected rain column at the Gulf Coast](docs/captures/study-skyline.jpg)](docs/captures/study-skyline.jpg) |
 
 ## Run on iOS
 

@@ -13,7 +13,7 @@ In [ISS twilight](../../reference/06-iss-twilight.jpg) and the [orbital sunset](
 | Equinox, 1.05× | [![Before Equinox, 1.05×](06-twilight-a.jpg)](06-twilight-a.jpg) | [![After Equinox, 1.05×](06-twilight-b.jpg)](06-twilight-b.jpg) |
 | Pacific dawn, 6.35× | [![Before Pacific dawn, 6.35×](06-cloudtops-a.jpg)](06-cloudtops-a.jpg) | [![After Pacific dawn, 6.35×](06-cloudtops-b.jpg)](06-cloudtops-b.jpg) |
 
-The first two rows compare the original treatment to the revised twilight after the cloud changes. The first narrow band had a colored stripe and two orange marks on the Pacific limb. The next two pairs isolate that correction with the cloud shader held fixed. Warm forward scattering now follows the view toward the sun. A broad, monotonic skylight gradient replaces the warm surface stripe. The sun still colors elevated cloud edges.
+The first two rows compare the original treatment with `8a992ae` after all six changes. The first narrow band had a colored stripe and two orange marks on the Pacific limb. The next two pairs isolate that correction with the cloud shader held fixed. Warm forward scattering now follows the view toward the sun. A broad, monotonic skylight gradient replaces the warm surface stripe. The sun still colors elevated cloud edges.
 
 | View | Before | After |
 | --- | --- | --- |
@@ -21,6 +21,8 @@ The first two rows compare the original treatment to the revised twilight after 
 | Cloudy Pacific, 6.35× | [![Orange limb at sunrise](06-close-a.jpg)](06-close-a.jpg) | [![Light on cloud crests](06-close-b.jpg)](06-close-b.jpg) |
 
 Run `python3 tool/check-twilight.py "$SIM"` with Pillow and NumPy. This measures raw simulator PNGs with clouds, glint, city lights and weather overlays off. In a 54-row transect across the Pacific from night into day, the [initial red channel](06-falloff-a.json) fell by 7.0, 7.0 and 13.7 levels after a local peak at 1.05×, 2.70× and 6.35×. The [new red channel](06-falloff-b.json) had zero reversal in each test. The maximum red excess over green in the two limb crops dropped from 48 levels to 1 on the 8-bit scale.
+
+A [repeat on the rebuilt app](06-final.json) retained zero red reversal at all three magnifications. The largest adjacent luma step was 0.928 levels. With the clouds, lights and glint back on, the [full Pacific view](06-twilight-b.jpg) shows no orange marks where the terminator crosses the rim.
 
 ## 07 · Cloud detail
 

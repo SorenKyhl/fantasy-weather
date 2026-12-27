@@ -6,7 +6,17 @@ iPhone 18 Pro simulator, 1206 × 2622 pixels. Select an image to inspect the ori
 
 ## City bars
 
-[Watch the City bars recording](bars.mp4) · 22.65 seconds · silent H.264 · 804 × 1748. The [touch script](../../tool/record-simulator.py) opens the [switch](bars-controls.jpg), selects Buffalo, compares the week and season, flies toward the Gulf and selects New Orleans. The [design notes](../city-bars.md) explain the white line and the distinction between zero and missing reports.
+[Watch the City bars recording](bars.mp4) · 22.63 seconds · silent H.264 · 804 × 1748 at 60 fps. The [touch script](../../tool/record-simulator.py) opens the [switch](bars-controls.jpg), selects Buffalo, compares the week and season, flies toward the Gulf and selects New Orleans. The [design notes](../city-bars.md) explain the white line and the distinction between zero and missing reports.
+
+### December 27, 23:14 UTC
+
+The recording, stills below and all eight NASA comparisons use `8a992ae`. The three frames below come from the full-size simulator recording. [Weather at launch](study-weather.jpg) shows NOAA infrared at 22:00 UTC, US satellite at 23:08, radar at 23:10 and strike density at 22:45. The flash timing is simulated.
+
+| Opening view | Weekly rain | New Orleans, 2.67 in vs 0.63 in |
+| --- | --- | --- |
+| [![Drafted cities](study-home.jpg)](study-home.jpg) | [![Eight columns at dusk](study-orbit.jpg)](study-orbit.jpg) | [![Selected column on the Gulf Coast](study-skyline.jpg)](study-skyline.jpg) |
+
+### Earlier City bars studies
 
 | Orbit | Tilted skyline | Night |
 | --- | --- | --- |
@@ -14,7 +24,7 @@ iPhone 18 Pro simulator, 1206 × 2622 pixels. Select an image to inspect the ori
 | **Buffalo this week** | **Buffalo this season** | **Temperature** |
 | [![Snow above normal](bars-snow.jpg)](bars-snow.jpg) | [![Snow below normal](bars-season.jpg)](bars-season.jpg) | [![Phoenix temperature departure](bars-temperature.jpg)](bars-temperature.jpg) |
 
-The [five-city skyline](bars-overview.jpg), recording and daytime stills use live maps and UTC on December 27. The two night studies use saved observations and a fixed sun at 01:46 UTC for the skyline and 03:40 UTC for [season rain from orbit](bars-night-orbit.jpg). The numerical comparisons always use the same bundled draft.
+The [five-city skyline](bars-overview.jpg) and daytime stills use live maps and UTC on December 27. The two night studies use saved observations and a fixed sun at 01:46 UTC for the skyline and 03:40 UTC for [season rain from orbit](bars-night-orbit.jpg). The numerical comparisons always use the same bundled draft.
 
 | Off | On |
 | --- | --- |
