@@ -45,6 +45,10 @@ The [first run](captures/iphone-bars-rotation.json) ([CSV](captures/iphone-bars-
 
 Build `34b714d` increased the sustained cutoff to 7.58 ms, retaining a 9% reserve at 120 Hz, thermal and Low Power Mode limits. It also staggered retraction to avoid a momentary gap between columns as the comparison changes.
 
+With that governor, the [next test](captures/iphone-bars-transition.json) ([CSV](captures/iphone-bars-transition.csv)) held 119.975 fps through the temperature comparison but switched to 60 Hz at 12.924 seconds. It averaged 108.409 fps. Two consecutive repeats held 119.975 fps throughout, with [1,920](captures/iphone-bars-repeat.json) ([CSV](captures/iphone-bars-repeat.csv)) and [1,919](captures/iphone-bars-confirm.json) ([CSV](captures/iphone-bars-confirm.csv)) distinct presentation timestamps. All three runs used build `e955bbe` on the same phone.
+
+The governor used to inspect only every eighth GPU duration. Starting one frame earlier could put a different set of brief spikes into the estimate. In the first run's 120 Hz portion, shifting the sample offset between 0 and 7 moved the peak smoothed estimate from 7.17 to 7.69 ms, enough to cross the threshold. The [updated measurement](../ios/Runner/FramePacing.swift) averages every frame in each eight-frame window, resetting on a rate change. The smoothing weight for each window is 0.2. Replaying those same durations at all eight offsets produced peaks from 7.19 to 7.29 ms. The governor still drops to 60 Hz on a single frame over 12 ms, a full window over 8.33 ms after warm-up or sustained load above 7.58 ms.
+
 The [simulator route](captures/simulator-bars.json) ([CSV](captures/simulator-bars.csv)) recorded 960 of 960 submissions at 60.000 fps, with at least one station in frame throughout. Median, p95 and maximum draw spacing were 16.667, 17.215 and 18.134 ms. Host GPU p95 was 0.277 ms. Only physical device measurements can establish presentation cadence.
 
 ### Wind and City bars together

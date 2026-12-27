@@ -44,7 +44,7 @@ final class GlobeRenderer {
     var lightning: [V3]
     private var hdr, glow, scratch: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
-    private var frameIndex = 0
+    private let gpuWindow = GPUWindow()
     var gpuLoad: ((Double,Int) -> Void)?
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
@@ -292,16 +292,15 @@ final class GlobeRenderer {
         }
         #endif
         cmd.present(output)
-        frameIndex &+= 1
-        let feedback = frameIndex.isMultiple(of: 8) ? gpuLoad : nil
-        cmd.addCompletedHandler { [slots] buffer in
+        let feedback = gpuLoad
+        cmd.addCompletedHandler { [slots, gpuWindow] buffer in
             slots.signal()
             if let error = buffer.error { print("Earth frame failed: \(error)"); return }
             guard sample != nil || feedback != nil else { return }
             let milliseconds = (buffer.gpuEndTime-buffer.gpuStartTime)*1000
             guard milliseconds > 0 else { return }
             if let sample { DispatchQueue.main.async { sample.gpuMS = milliseconds } }
-            feedback?(milliseconds,rate)
+            if let cost = gpuWindow.add(milliseconds, hz: rate) { feedback?(cost,rate) }
         }
         sample?.encoded = CACurrentMediaTime()
         cmd.commit()

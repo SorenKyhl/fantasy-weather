@@ -380,6 +380,36 @@ struct RunnerTests {
         #expect(!overloaded.boost)
     }
 
+    @Test func timingWindowCoversAllFramesAndSeparatesRates() {
+        let window = GPUWindow()
+        for _ in 0..<7 { #expect(window.add(7.0, hz: 120) == nil) }
+        #expect(window.add(9.0, hz: 120) == 7.25)
+        #expect(window.add(7.0, hz: 120) == nil)
+        for _ in 0..<30 { #expect(window.add(18, hz: 30) == nil) }
+        for _ in 0..<7 { #expect(window.add(6.0, hz: 120) == nil) }
+        #expect(window.add(6.0, hz: 120) == 6.0)
+        #expect(window.add(12.5, hz: 120) == 12.5)
+        #expect(window.add(.nan, hz: 120) == nil)
+        for _ in 0..<7 { #expect(window.add(5.0, hz: 60) == nil) }
+        #expect(window.add(5.0, hz: 60) == 5.0)
+    }
+
+    @Test func briefMetricChangesPreserveCadenceButSustainedLoadBacksOff() {
+        for spike in 0..<8 {
+            let window = GPUWindow()
+            var policy = FramePacing()
+            for i in 0..<240 {
+                let ms = i % 8 == spike ? 9.0 : 7.12
+                if let mean = window.add(ms, hz: 120) { policy.observe(milliseconds: mean) }
+                #expect(policy.boost)
+            }
+            for _ in 0..<8 {
+                if let mean = window.add(8.5, hz: 120) { policy.observe(milliseconds: mean) }
+            }
+            #expect(!policy.boost)
+        }
+    }
+
     @Test func motionCanReenterProMotionAfterIdle() {
         var policy = FramePacing()
         policy.observe(milliseconds: 13, requestedHz: 60)

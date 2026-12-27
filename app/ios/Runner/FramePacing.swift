@@ -1,5 +1,41 @@
 import Foundation
 
+/// Report the whole eight-frame window. A single sample every eight frames
+/// can repeatedly hit the cost of a texture upload or a Flutter transition.
+/// Metal calls this from its completion handlers, off the display thread.
+final class GPUWindow {
+    private let lock = NSLock()
+    private var rate = 0
+    private var count = 0
+    private var total = 0.0
+
+    func add(_ milliseconds: Double, hz: Int) -> Double? {
+        guard milliseconds > 0 && milliseconds.isFinite else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        if rate != hz {
+            rate = hz
+            count = 0
+            total = 0
+        }
+        guard hz >= 60 else { return nil }
+        // Severe load must reach the governor immediately, even if the
+        // preceding frames were inexpensive or the window just started.
+        if milliseconds > 12 {
+            total = 0
+            count = 0
+            return milliseconds
+        }
+        total += milliseconds
+        count += 1
+        guard count == 8 else { return nil }
+        let mean = total/8
+        total = 0
+        count = 0
+        return mean
+    }
+}
+
 /// Leave headroom for composition. Slow ambient motion costs half as many
 /// frames as a one-finger drag. Use hysteresis to avoid hunting between rates.
 struct FramePacing {
@@ -34,13 +70,16 @@ struct FramePacing {
             return
         }
         warming = 0
-        let value = recentGPU.map { $0*0.7 + milliseconds*0.3 } ?? milliseconds
+        let value = recentGPU.map { $0*0.8 + milliseconds*0.2 } ?? milliseconds
         recentGPU = value
         // A steady 7.1–7.3 ms still presented on time at 120 Hz in the
         // skyline run. Reserve 9% of the refresh for variation. Keep the
         // separate thermal, low-power and immediate overrun protections.
-        if value > 1000.0/120*0.91 || milliseconds > 12 { boost = false }
-        if value < 5.3 { boost = true }
+        if value > 1000.0/120*0.91 || milliseconds > 1000.0/120 {
+            boost = false
+        } else if value < 5.3 {
+            boost = true
+        }
     }
 
     var thermalName: String {
