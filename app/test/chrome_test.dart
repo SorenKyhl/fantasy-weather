@@ -96,6 +96,28 @@ void main() {
     });
   }
 
+  testWidgets('efficient rendering preserves every active layer', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(393, 852));
+    globe.toggle(Effect.cityBars, true);
+    final original = globe.effects.toSet();
+    expect(original, isNot(contains(Effect.efficient)));
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camera'));
+    await tester.pumpAndSettle();
+    final control = find.text('Efficient rendering');
+    await tester.ensureVisible(control);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(globe.effects, {...original, Effect.efficient});
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(globe.effects, original);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('offshore focus changes the status without changing the layers', (
     tester,
   ) async {

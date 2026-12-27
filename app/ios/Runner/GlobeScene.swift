@@ -13,6 +13,7 @@ final class GlobeScene {
     var emit: ((String, Any?) -> Void)?
     var haptic: ((CGFloat?) -> Void)?
     var diagnostic: ((String?) -> Void)?
+    var renderQuality: ((Bool) -> Void)?
     private let cities: [CityPoint]
     private var bars = CityBars()
     private var visibleBars: [CityBar] = []
@@ -22,7 +23,7 @@ final class GlobeScene {
     private var previousTouch, tapOrigin, lastTap: TouchSample?
     private var camera: GlobeCamera
     private var renderer: GlobeRenderer?
-    private var look = Look()
+    private var look: Look
     private var started = CACurrentMediaTime()
     private var lastActive = CACurrentMediaTime()
     private var active = true
@@ -33,7 +34,8 @@ final class GlobeScene {
     private var startupError: FlutterError?
     private let assetWorker = DispatchQueue(label: "weather.images", qos: .utility)
 
-    init(cities: [CityPoint], display: DisplayLoop, layer: CAMetalLayer) {
+    init(cities: [CityPoint], display: DisplayLoop, layer: CAMetalLayer, look: Look) {
+        self.look = look
         self.cities = cities
         self.display = display
         self.layer = layer
@@ -382,7 +384,9 @@ final class GlobeScene {
             reply(nil)
         case "effects":
             if let keys = call.arguments as? [String] {
+                let efficient = look.on("efficient")
                 look.flags = Look.allowed.intersection(keys)
+                if efficient != look.on("efficient") { renderQuality?(look.on("efficient")) }
                 if !look.on("cities") && !look.on("cityBars") { select(nil) }
                 configureCamera()
                 if bars.enabled != look.on("cityBars") {

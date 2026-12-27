@@ -203,6 +203,9 @@ final class GlobeRenderer {
         let p = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: camera.tilt,
                            offset: camera.offset, tiltWeight: camera.tiltWeight)
         var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
+        // Screen-space light kernels were designed at 3 pixels per point.
+        // Preserve their angular size when the user chooses the 2× drawable.
+        frame.forward.w = min(1, Float(w)/(3*camera.size.x))
 
         tiles.update(pose: pose, enabled: look.on("detail"))
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)

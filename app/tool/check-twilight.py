@@ -5,6 +5,7 @@ Use one booted simulator with the target build installed. Requires Pillow
 and NumPy. Reuse the same observations and turn off unrelated layers to
 measure the atmospheric transition without cloud or city texture.
 """
+import argparse
 import json
 import os
 from pathlib import Path
@@ -23,8 +24,8 @@ VIEWS = [
 ]
 
 
-def capture(sim, pose):
-    env = dict(os.environ, SIMCTL_CHILD_GLOBE_ENABLE="",
+def capture(sim, pose, efficient=False):
+    env = dict(os.environ, SIMCTL_CHILD_GLOBE_ENABLE="efficient" if efficient else "",
                SIMCTL_CHILD_GLOBE_DISABLE="radar,lightning,clouds,night,stars,water")
     result = subprocess.check_output(
         ['tool/capture-simulator.sh', sim, '6', pose, '2026-09-22T13:26:00Z', '0.30'],
@@ -55,10 +56,12 @@ def measure(frame, pose, start, end):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
-        sys.exit('Usage: python3 tool/check-twilight.py SIMULATOR_UDID')
-    sim = str(UUID(sys.argv[1])).upper()
-    results = [measure(capture(sim, view[0]), *view) for view in VIEWS]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('simulator', type=UUID)
+    parser.add_argument('--efficient', action='store_true', help='test the 2× drawable')
+    args = parser.parse_args()
+    sim = str(args.simulator).upper()
+    results = [measure(capture(sim, view[0], args.efficient), *view) for view in VIEWS]
     print(json.dumps(results, indent=2))
     for r in results:
         if (r['lumaRise'] < 4 or r['maxLumaStep'] > 2 or r['maxLumaFall'] > 1

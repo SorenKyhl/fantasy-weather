@@ -33,6 +33,7 @@ enum Section {
     Effect.limb,
   ]),
   camera('Camera', [
+    Effect.efficient,
     Effect.tone,
     Effect.bloom,
     Effect.stars,
@@ -387,6 +388,8 @@ class _Switch extends StatelessWidget {
         ? 'Using newer global clouds'
         : effect == Effect.wind && !value
         ? 'GFS forecast · 10 m'
+        : effect == Effect.efficient
+        ? 'Limit the globe to 2× resolution'
         : frame == null
         ? null
         : _stamp(frame);

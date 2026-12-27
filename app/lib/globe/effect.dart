@@ -23,6 +23,7 @@ enum Effect {
   mie('Mie scattering', parent: atmosphere),
   aerial('Aerial perspective', parent: atmosphere),
   limb('Blue limb glow', parent: atmosphere),
+  efficient('Efficient rendering'),
   tone('ACES tone mapping'),
   bloom('Bloom'),
   stars('Stars'),

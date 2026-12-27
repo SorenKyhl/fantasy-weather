@@ -29,7 +29,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   bool nearRadar = true;
   String displayName = '';
   final effects = Effect.values.toSet()
-    ..removeAll([Effect.wind, Effect.cityBars]);
+    ..removeAll([Effect.wind, Effect.cityBars, Effect.efficient]);
   BarSample? bars;
   BarMetric metric = BarMetric.rain;
   BarPeriod period = BarPeriod.week;

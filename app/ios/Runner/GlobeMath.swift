@@ -129,7 +129,7 @@ struct Look {
         "fresnel", "parallax", "crests", "goes", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
     ]
 
-    static let allowed = defaults.union(["wind", "cityBars"])
+    static let allowed = defaults.union(["wind", "cityBars", "efficient"])
     static let barRoutes: Set<String> = ["bars", "sustained", "costs"]
 
     init() {

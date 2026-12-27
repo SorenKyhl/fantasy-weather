@@ -6,10 +6,10 @@ helper keeps the originals under .cache/. The JSON goes to standard output.
 """
 from pathlib import Path
 from uuid import UUID
+import argparse
 import json
 import os
 import subprocess
-import sys
 
 import numpy as np
 from PIL import Image
@@ -62,10 +62,11 @@ def measure(paths):
     }
 
 
-def capture(sim, view):
+def capture(sim, view, efficient=False):
     lat, lon, zoom, step, utc = view
     time = f"2026-12-27T{utc}:00Z"
-    env = dict(os.environ, SIMCTL_CHILD_GLOBE_ENABLE="", SIMCTL_CHILD_GLOBE_DISABLE="")
+    env = dict(os.environ, SIMCTL_CHILD_GLOBE_ENABLE="efficient" if efficient else "",
+               SIMCTL_CHILD_GLOBE_DISABLE="")
     for i in (0, *range(9)):
         pose = f"{lat},{lon + i * step:.6f},{zoom}"
         output = subprocess.check_output(
@@ -75,10 +76,12 @@ def capture(sim, view):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: measure-stability.py SIMULATOR_UDID")
-    simulator = str(UUID(sys.argv[1])).upper()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('simulator', type=UUID)
+    parser.add_argument('--efficient', action='store_true', help='test the 2× drawable')
+    args = parser.parse_args()
+    simulator = str(args.simulator).upper()
     results = []
     for view in VIEWS:
-        results.append({"view": view, **measure(list(capture(simulator, view)))})
+        results.append({"view": view, **measure(list(capture(simulator, view, args.efficient)))})
     print(json.dumps(results, indent=2))

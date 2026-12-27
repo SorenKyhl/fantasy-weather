@@ -5,7 +5,7 @@ using namespace metal;
 struct Frame {
     float4 screen;       // drawable pixels, focal length, elapsed seconds
     float4 eye;          // w = extra footer height for comparison controls
-    float4 forward;
+    float4 forward;      // w = drawable density relative to 3×
     float4 right;        // w = horizontal tile coordinate of focus
     float4 up;           // w = vertical tile coordinate of focus
     float4 sun;          // solar direction, regional cloud detail
@@ -511,12 +511,14 @@ half4 blur(texture2d<half> image, float2 pixel, float2 axis) {
     return c;
 }
 
-fragment half4 bloomX(float4 p [[position]], texture2d<half> t [[texture(0)]]) {
-    return blur(t,p.xy,float2(1,0));
+fragment half4 bloomX(float4 p [[position]], texture2d<half> t [[texture(0)]],
+                      constant Frame &f [[buffer(0)]]) {
+    return blur(t,p.xy,float2(f.forward.w,0));
 }
 
-fragment half4 bloomY(float4 p [[position]], texture2d<half> t [[texture(0)]]) {
-    return blur(t,p.xy,float2(0,1));
+fragment half4 bloomY(float4 p [[position]], texture2d<half> t [[texture(0)]],
+                      constant Frame &f [[buffer(0)]]) {
+    return blur(t,p.xy,float2(0,f.forward.w));
 }
 
 float3 randomCell(float2 cell) {
@@ -528,14 +530,19 @@ float3 randomCell(float2 cell) {
 }
 
 // Analytic, screen-filtered star discs. No time-based twinkle or image noise.
-float3 stars(float2 p, float grid, float luminosity, float width) {
+float3 stars(float2 p, float grid, float luminosity, float width, float scale) {
     float2 cell = p*grid;
     float3 id = randomCell(floor(cell));
     if (id.z < 0.81f) return 0.f;
     float2 d = (fract(cell)-mix(float2(0.11f),float2(0.89f),id.xy))*(width/grid);
     float energy = (id.z-0.81f)/0.19f;
     float radius = 0.60f + energy*luminosity*0.86f;
-    float r2 = dot(d,d) / (radius*radius);
+    // Scale only the resolved part of the disc. The pixel footprint stays
+    // finite even for faint stars. Conserve energy as the footprint widens.
+    float ideal = radius*radius*scale*scale;
+    float filtered = ideal+0.36f*(1.f-scale*scale);
+    float r2 = dot(d,d)/filtered;
+    luminosity *= ideal/filtered;
     float3 tint = mix(float3(0.48f,0.69f,1.f),float3(1.f,0.88f,0.72f),id.x*id.x);
     return tint*luminosity*(0.023f+energy*energy*0.27f)*(exp(-r2)+0.045f*exp(-0.11f*r2));
 }
@@ -553,7 +560,8 @@ fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     if (src.a<0.f && f.post.y>0.5f) {
         float shortSide = min(f.screen.x,f.screen.y);
         float2 p = (pixel.xy - f.screen.xy*0.5f)/shortSide + f.forward.xy*0.045f;
-        color += stars(p+3.17f,13.f,1.1f,shortSide) + stars(p+7.59f,28.f,0.42f,shortSide);
+        color += stars(p+3.17f,13.f,1.1f,shortSide,f.forward.w)
+               + stars(p+7.59f,28.f,0.42f,shortSide,f.forward.w);
     }
     if (f.post.x>0.5f) color += bloom.sample(screenSampler,uv).rgb*0.58f;
     float2 q = (uv-0.5f)*2.f;

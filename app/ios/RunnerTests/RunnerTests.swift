@@ -394,6 +394,15 @@ struct RunnerTests {
         #expect(missing["presented"] as? Int == 0)
     }
 
+    @Test @MainActor func efficiencyIsOptInAndNeverIncreasesTheDrawableSize() {
+        #expect(!Look.defaults.contains("efficient"))
+        #expect(Look.allowed.contains("efficient"))
+        for scale: CGFloat in [1, 2, 3] {
+            #expect(TouchSurface.renderScale(native: scale, efficient: false) == scale)
+            #expect(TouchSurface.renderScale(native: scale, efficient: true) == min(scale, 2))
+        }
+    }
+
     @Test func frameRateHysteresis() {
         var policy = FramePacing()
         policy.observe(milliseconds: 8)

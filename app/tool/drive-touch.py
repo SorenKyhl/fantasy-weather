@@ -6,13 +6,14 @@ Unix socket. Never auto-discover a simulator on a shared machine.
 """
 
 import asyncio
+import json
 import logging
 import os
 from pathlib import Path
 import time
 from uuid import UUID
 
-from idb.common.types import DomainSocketAddress
+from idb.common.types import AccessibilityInfoOptions, DomainSocketAddress
 from idb.grpc.client import Client
 
 
@@ -35,6 +36,36 @@ async def main():
             await asyncio.sleep(max(0, second + start - time.monotonic()))
             print(f"{time.monotonic() - start:5.2f}  {gesture.__name__}  {args}", flush=True)
             await gesture(*args)
+
+        if os.getenv("GLOBE_GESTURES") == "quality":
+            # Start with SIMCTL_CHILD_GLOBE_ENABLE=cityBars. Change the
+            # drawable density twice through the visible switch, checking
+            # that the normal and reduced targets share the same hit test.
+            async def toggle(old):
+                await client.tap(359, 92)
+                await asyncio.sleep(.62)
+                await client.tap(318, 543)
+                await asyncio.sleep(.60)
+                for value in [old, 1-old]:
+                    info = await client.accessibility_info(None, AccessibilityInfoOptions())
+                    row = next(item for item in json.loads(info.json)
+                               if str(item.get("AXLabel")).startswith("Efficient rendering"))
+                    if row["AXValue"] != str(value):
+                        raise RuntimeError("Unexpected rendering quality switch state")
+                    if value == old:
+                        box = row["frame"]
+                        await client.tap(116, round(box["y"]+box["height"]*.5))
+                        await asyncio.sleep(.80)
+                await client.tap(368, 486)
+
+            await at(.12, toggle, 0)
+            await at(3.55, client.tap, 229, 261)  # Buffalo at 2×
+            await at(4.90, client.tap, 303, 92)
+            await at(7.10, client.tap, 248, 331)  # New Orleans
+            await at(8.05, client.tap, 359, 794)
+            await at(9.80, toggle, 1)
+            await at(13.15, client.tap, 229, 261)  # Buffalo at native scale
+            return
 
         if os.getenv("GLOBE_GESTURES") == "limits":
             # Exercise both limits and a mid-flight catch through UIKit.
