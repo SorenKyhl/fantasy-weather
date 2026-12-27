@@ -49,13 +49,23 @@ With that governor, the [next test](captures/iphone-bars-transition.json) ([CSV]
 
 The governor used to inspect only every eighth GPU duration. Starting one frame earlier could put a different set of brief spikes into the estimate. In the first run's 120 Hz portion, shifting the sample offset between 0 and 7 moved the peak smoothed estimate from 7.17 to 7.69 ms, enough to cross the threshold. The [updated measurement](../ios/Runner/FramePacing.swift) averages every frame in each eight-frame window, resetting on a rate change. The smoothing weight for each window is 0.2. Replaying those same durations at all eight offsets produced peaks from 7.19 to 7.29 ms. The governor still drops to 60 Hz on a single frame over 12 ms, a full window over 8.33 ms after warm-up or sustained load above 7.58 ms.
 
-The [simulator route](captures/simulator-bars.json) ([CSV](captures/simulator-bars.csv)) recorded 960 of 960 submissions at 60.000 fps, with at least one station in frame throughout. Median, p95 and maximum draw spacing were 16.667, 17.215 and 18.134 ms. Host GPU p95 was 0.277 ms. Only physical device measurements can establish presentation cadence.
+The [initial simulator route](captures/simulator-bars.json) ([CSV](captures/simulator-bars.csv)) recorded 960 of 960 submissions at 60.000 fps, with at least one station in frame throughout. Median, p95 and maximum draw spacing were 16.667, 17.215 and 18.134 ms. Host GPU p95 was 0.277 ms. Only physical device measurements can establish presentation cadence.
 
 ### Wind and City bars together
 
 Turning on both layers exposed a nil depth state in the wind pass. Metal API Validation flagged the first combined draw. The wind vertices now use the read-only depth state and leave the planet depth available to the columns. A [second simulator test](captures/simulator-bars-wind.json) ([CSV](captures/simulator-bars-wind.csv)) with validation enabled submitted 960/960 frames, with no assertions, failed frames or missed deadlines. This test exercises both vertex paths and retains the default weather layers. Run it with `SIMCTL_CHILD_MTL_DEBUG_LAYER=1 SIMCTL_CHILD_GLOBE_ENABLE=wind tool/measure-simulator.sh "$SIM" bars`. The script checks that validation started and the wind texture arrived.
 
 In a separate test, eight UIKit taps selected all eight cities in draft order from orbit. With [New Orleans in focus](captures/bars-wind.jpg), switching to snow [left a selected dot](captures/bars-missing.jpg) and explicitly reported the missing comparison. Changing metrics rapidly during retraction still arrived at the chosen period and metric.
+
+### Simulator verification of 6b56caf
+
+The iPhone 18 Pro simulator submitted all 2,880 frames across the three repeats, without a late commit. Metal API Validation was enabled for the second and third routes. Both City bars runs had projected stations in frame for all 960 samples.
+
+| Test and report | Submitted | Draw spacing p50 / p95 / max | Host GPU p95 |
+| --- | ---: | ---: | ---: |
+| [City bars](captures/simulator-bars-final.json) · [CSV](captures/simulator-bars-final.csv) | 960 | 16.667 / 16.836 / 18.319 ms | 0.282 ms |
+| [Camera](captures/simulator-motion-final.json) · [CSV](captures/simulator-motion-final.csv) | 960 | 16.667 / 16.837 / 18.182 ms | 0.355 ms |
+| [City bars with wind](captures/simulator-bars-wind-final.json) · [CSV](captures/simulator-bars-wind-final.csv) | 960 | 16.667 / 16.829 / 18.431 ms | 0.373 ms |
 
 ### Check a City bars measurement
 
