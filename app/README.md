@@ -4,7 +4,7 @@ A Flutter iOS study of a weather globe for an eight-city fantasy draft. Tap Buff
 
 [Watch the latest recording](docs/captures/bars.mp4) · [Try City bars](docs/city-bars.md) · [See the six lighting changes](docs/captures/look/) · [Compare NASA and the simulator](docs/captures/README.md#photographic-comparisons)
 
-The [iPhone 15 Pro measurements](docs/performance.md#city-bars) held 119.975 fps at full resolution during four 16-second scripted routes, including City bars with optional wind. The [camera report](docs/camera-motion.md) covers pinch velocity and both zoom limits. Sustained thermal performance and human touch latency remain unmeasured.
+The [iPhone 15 Pro measurements](docs/performance.md#lighting-and-terrain-update) include a full-resolution City bars run at 119.975 fps, a run that dropped to 60 Hz and the 60 Hz thermal fallback. The [camera report](docs/camera-motion.md) covers pinch velocity and both zoom limits. Sustained thermal performance and human touch latency remain unmeasured.
 
 | Live weather | This week’s rain | New Orleans |
 | --- | --- | --- |

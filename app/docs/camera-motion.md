@@ -14,6 +14,12 @@ The pan axes carry velocity into a coast, a new touch or a flight. A flight blen
 
 ## Physical iPhone 15 Pro
 
+On `8a992ae` with the lighting revisions and a thermal state of `fair`, both [first](captures/iphone-motion-look-fair.json) and [repeat](captures/iphone-motion-look-fair-repeat.json) motion routes presented 960 frames at 59.988 fps. All 252 moving pinch intervals in each trace advanced with the fingers. All 16 position, zoom speed, pan and tilt handoffs passed the continuity checks at 60 Hz, with two haptic requests per run.
+
+The [first trace](captures/iphone-motion-look-fair.csv) preserves −0.03929705×/s, +2.07355998×/s and +1.51282236×/s across the three releases. The free coast carried magnification from 2.458× to 2.832×. The extremes were 0.61476× and 8.61159×. The springs settled at 0.87× and 6.35×. [View the graph](captures/iphone-motion-look-fair.svg) or [inspect the repeat CSV](captures/iphone-motion-look-fair-repeat.csv).
+
+### City bars before the lighting changes
+
 On `e3d3adc` with City bars available, [1,920 consecutive frames](captures/iphone-motion-final.csv) presented at 119.975 fps. The 507 intervals with moving fingers progressed monotonically. All 16 handoffs preserved zoom, zoom speed, pan speed and tilt speed at recorded precision. The three release speeds in ×/s were −0.03829271, +2.06082259 and +1.44540332, identical immediately before and after each lift. The two extremes were 0.61445× and 8.62944×. The probe recorded two limit feedback requests. [Display and GPU timing](performance.md#city-bars)
 
 [![Zoom and speed through both limits and the in-range coast](captures/iphone-motion-final.svg)](captures/iphone-motion-final.svg)

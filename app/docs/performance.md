@@ -2,13 +2,28 @@
 
 ## Physical iPhone 15 Pro
 
-The iPhone 15 Pro held **119.975 fps** through the [four City bars and camera tests](#city-bars), including combined wind and columns. An earlier build dropped to 60 Hz with wind. The original measurements below show how the renderer and frame scheduling changed.
+A [City bars run with all six visual changes](#lighting-and-terrain-update) held **119.975 fps** on a cool phone. On a warmer phone the app requested 60 Hz. Earlier [camera and City bars tests](#city-bars) include the combined wind and columns run.
 
 Each device JSON identifies the hardware alongside its matching raw CSV. The first 19 reports through `e3d3adc` gained `deviceModel` and `hardwareModel` after capture, verified against Xcode's record for the measured phone (iPhone 15 Pro, `iPhone16,1`). All frame samples and timing values are unchanged. New reports include the hardware class at capture time. Other hardware keeps its model code until verified.
 
-27 December 2026. Development-signed Flutter release build, iOS 27.2.1, full 1179 × 2556 drawable. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off and the phone reported nominal thermal state throughout. These are short runs. Sustained gameplay in heat or while charging can produce different results.
+27 December 2026. Development-signed Flutter release build, iOS 27.2.1, full 1179 × 2556 drawable. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off. Unless labeled otherwise, the thermal state was nominal. These are short runs. Sustained gameplay in heat or while charging can produce different results.
 
-### Final device results
+### Lighting and terrain update
+
+After the six visual changes, `8a992ae` rendered the full City bars route at **119.975 fps** on a cool iPhone 15 Pro. The preceding run at nominal temperature went to 60 Hz late in the skyline. At a thermal state of `fair` the frame governor requested 60 Hz throughout. All six 16-second traces below used live weather or the [scripted camera](camera-motion.md) and the native 1179 × 2556 drawable. Low Power Mode was off.
+
+| Run in order | Thermal state | Presented | fps | Display p95 / max, ms | GPU p95 / max, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [City bars](captures/iphone-bars-look-fair.json) · [CSV](captures/iphone-bars-look-fair.csv) | Fair | 960 | 59.988 | 16.670 / 20.838 | 16.733 / 25.876 |
+| [Repeat](captures/iphone-bars-look-fair-repeat.json) · [CSV](captures/iphone-bars-look-fair-repeat.csv) | Fair | 960 | 59.988 | 16.670 / 16.670 | 13.629 / 17.853 |
+| [Camera](captures/iphone-motion-look-fair.json) · [CSV](captures/iphone-motion-look-fair.csv) · [Graph](captures/iphone-motion-look-fair.svg) | Fair | 960 | 59.988 | 16.670 / 16.670 | 13.325 / 14.700 |
+| [City bars after rest](captures/iphone-bars-look-transition.json) · [CSV](captures/iphone-bars-look-transition.csv) | Nominal | 1,738 | 108.653 | 16.670 / 16.670 | 7.750 / 16.789 |
+| [City bars repeat](captures/iphone-bars-look.json) · [CSV](captures/iphone-bars-look.csv) | Nominal | 1,919 | 119.975 | 8.335 / 8.336 | 7.526 / 9.088 |
+| [Camera repeat](captures/iphone-motion-look-fair-repeat.json) · [CSV](captures/iphone-motion-look-fair-repeat.csv) | Fair | 960 | 59.988 | 16.670 / 16.670 | 13.675 / 16.155 |
+
+The initial launch produced no fresh report and is excluded. Every recorded draw presented once. No submission was skipped or late. The first warm run had 49 GPU times beyond the 16.67 ms budget. Three presentation intervals exceeded 20 ms with a maximum of 20.838 ms. The first cool run switched from 120 to 60 Hz at 12.96 s after several eight-frame windows approached 7.9 ms. The 120 Hz repeat had six individual GPU times above 8.33 ms without a display gap. A single run cannot establish sustained ProMotion performance.
+
+### Earlier globe routes
 
 The three original display runs below precede the elastic camera update. The [new motion run](camera-motion.md) presented 1,920 frames at 119.975 fps on the same device while testing both zoom limits and velocity handoffs.
 
@@ -102,6 +117,18 @@ python3 tool/check-bars.py docs/captures/simulator-bars.json
 ```
 
 ## iPhone 18 Pro simulator
+
+### Lighting and terrain verification
+
+The 23:12–23:14 UTC runs of `8a992ae` each submitted 960 of 960 frames without a late commit, failed callback or missed submission. The simulator reports submission and draw times only. Its GPU runs on the Mac.
+
+| Route | Submit fps | Draw intervals p50 / p95 / max, ms | CPU p95, ms | GPU p95, ms |
+| --- | ---: | ---: | ---: | ---: |
+| [City bars](captures/simulator-bars-look.json) · [CSV](captures/simulator-bars-look.csv) | 60.000 | 16.667 / 16.803 / 18.054 | 0.586 | 0.352 |
+| [Camera](captures/simulator-motion-look.json) · [CSV](captures/simulator-motion-look.csv) | 60.000 | 16.662 / 17.785 / 18.173 | 0.591 | 0.351 |
+| [City bars with wind and Metal API Validation](captures/simulator-bars-look-wind.json) · [CSV](captures/simulator-bars-look-wind.csv) | 59.996 | 16.664 / 17.753 / 18.141 | 1.091 | 0.350 |
+
+### Earlier live gesture routes
 
 27 December 2026, 21:18–21:20 UTC. iOS 27.2, Flutter 3.50.4 debug, Xcode 27.3, M3 Ultra host. Native Metal at the simulator's full 1206 × 2622 drawable size. Low Power Mode was off. The reported thermal state stayed nominal. Each trace ran for 16 seconds after 1.5 seconds of warm-up. Screen recording was off during measurement.
 
