@@ -17,4 +17,5 @@ flutter:
   assets:
     - assets/earth/
     - assets/tiles/
+    - assets/weather/
     - assets/shaders/

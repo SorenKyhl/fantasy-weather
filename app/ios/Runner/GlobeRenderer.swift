@@ -27,6 +27,9 @@ final class GlobeRenderer {
     private let planet, finish: MTLRenderPipelineState
     private let sampler: MTLSamplerState
     private let day, relief, depth, night, sunlight: MTLTexture
+    let weatherMaps: WeatherMaps
+    private let variation: MTLTexture
+    var cover: MTLTexture
     private var hdr: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
@@ -63,6 +66,9 @@ final class GlobeRenderer {
         relief = try store.load("relief", .rgba8Unorm)
         depth = try store.load("depth", .r8Unorm)
         night = try store.load("night", .r8Unorm)
+        variation = try store.load("variation", .r8Unorm)
+        weatherMaps = try WeatherMaps(store: store, library: library)
+        cover = try weatherMaps.clouds(assets.load("weather/infrared.jpg"))
     }
 
     private static func makeSunlightTable(library: MTLLibrary, queue: MTLCommandQueue) throws -> MTLTexture {
@@ -122,7 +128,7 @@ final class GlobeRenderer {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
-        pass(hdr, planet, [day, relief, depth, night, sunlight])
+        pass(hdr, planet, [day, relief, depth, night, sunlight, cover, variation])
         pass(output.texture, finish, [hdr])
         cmd.present(output)
         cmd.addCompletedHandler { [slots] buffer in

@@ -121,3 +121,41 @@ func tiles() {
 
 autoreleasepool { baseMaps() }
 autoreleasepool { tiles() }
+
+// Tileable weather-scale detail for cloud breaks and wind roughness on water.
+// Only local contrast is modulated. The position of weather comes from NOAA.
+func detailMap() {
+    let size = 1024
+    func hash(_ x: Int, _ y: Int, _ mask: Int) -> Float {
+        var n = UInt32(truncatingIfNeeded: (x & mask) + (y & mask)*65536)
+        n = (n ^ (n >> 16)) &* 0x7feb352d
+        n = (n ^ (n >> 15)) &* 0x846ca68b
+        return Float((n ^ (n >> 16)) & 65535)/32767.5 - 1
+    }
+    func noise(_ px: Float, _ py: Float, _ grid: Int) -> Float {
+        let x = px*Float(grid), y = py*Float(grid)
+        let i = Int(floor(x)), j = Int(floor(y))
+        let u = x-Float(i), v = y-Float(j)
+        let a = u*u*(3-2*u), b = v*v*(3-2*v)
+        let l = (1-a)*hash(i,j,grid-1)+a*hash(i+1,j,grid-1)
+        let r = (1-a)*hash(i,j+1,grid-1)+a*hash(i+1,j+1,grid-1)
+        return l*(1-b)+r*b
+    }
+    var bytes = [UInt8](repeating: 0, count: size*size)
+    for y in 0..<size {
+        for x in 0..<size {
+            let u = Float(x)/Float(size), v = Float(y)/Float(size)
+            let i = u + 0.022*noise(u,v,16) + 0.002*noise(u,v,128)
+            let j = v + 0.020*noise(v,u,16) + 0.002*noise(v,u,128)
+            var n: Float = 0, w: Float = 0.192
+            for scale in [16,32,64,128,256,512,1024] {
+                n += noise(i,j,scale)*w
+                w *= 0.87
+            }
+            bytes[y*size+x] = pack(0.5+n)
+        }
+    }
+    jpeg(bytes, "earth/variation.jpg", size, size, 0.87, true)
+}
+
+detailMap()
