@@ -2,7 +2,7 @@
 
 ## Physical iPhone 15 Pro
 
-**[Five minutes with City bars](sustained.md)** started at 120 Hz. The app requested 60 Hz in minute two, at 79.346 seconds, when the iPhone reported `fair`. The [chart](captures/iphone-bars-sustained.svg) shows the transition and actual presentation spacing. The following sections cover the shorter tests.
+**[Five minutes with City bars](sustained.md)** started at 120 Hz. The app requested 60 Hz in minute two, at 92.538 seconds on `b698264` and 79.346 seconds on `ee0cc5e`, when the iPhone reported `fair`. The [chart](captures/iphone-bars-full.svg) shows the transition and actual presentation spacing. The following sections cover the shorter tests.
 
 A [City bars run with all six visual changes](#lighting-and-terrain-update) held **119.975 fps** on a cool phone. On a warmer phone the app requested 60 Hz. Earlier [camera and City bars tests](#city-bars) include the combined wind and columns run.
 
@@ -131,6 +131,12 @@ SIMCTL_CHILD_MTL_DEBUG_LAYER=1 tool/measure-simulator.sh "$SIM" sustained
 SIMCTL_CHILD_MTL_DEBUG_LAYER=1 SIMCTL_CHILD_GLOBE_ENABLE=cityBars GLOBE_GESTURES=quality \
   tool/measure-simulator.sh "$SIM" gestures tool/drive-touch.py
 ```
+
+### Final simulator checks
+
+The [full-resolution run with wind and City bars](captures/simulator-bars-full-wind.json) and the [2× version](captures/simulator-bars-efficient-wind.json) both submitted 960 of 960 frames with Metal API Validation enabled and zero late commits. Draw intervals at p95 were 16.875 and 16.813 ms. Both use the [same controls and camera path](city-bars.md). [3× frames](captures/simulator-bars-full-wind.csv) · [2× frames](captures/simulator-bars-efficient-wind.csv).
+
+One [scripted camera run](captures/simulator-motion-optical.json) on `b698264` had one late commit during free coast, [5.367 seconds into the trace](captures/simulator-motion-optical.csv). It waited 28.717 ms for the drawable and the next draw started 29.059 ms after the previous one. The [repeat](captures/simulator-motion-optical-repeat.json) submitted [all 960 frames](captures/simulator-motion-optical-repeat.csv) on time, with a maximum draw interval of 18.226 ms. The motion checker found continuous zoom and velocity at all 16 input transitions in both runs. The simulator uses CADisplayLink and requests a drawable. The iPhone receives one from CAMetalDisplayLink and reports individual presentation timestamps.
 
 ### Lighting and terrain verification
 

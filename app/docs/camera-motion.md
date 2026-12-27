@@ -52,6 +52,12 @@ A separate local Swift replay compares frame differences at 120 Hz. Each pinch l
 | 1.2×, spread by 2.5 | +1.8406 → +0.0606 | +1.8533 → +1.8112 |
 | 3.2×, spread by 4 | +0.1714 → −12.5131 | +1.1174 → +0.9410 |
 
+## UIKit repeat on the final build
+
+The [iPhone 18 Pro simulator test](captures/simulator-limits-optical.json) on `b698264` used real UIKit touch dispatch with scripted pinch, swipe and tap events. [All 960 frame records](captures/simulator-limits-optical.csv) committed on time. The three pinches progressed through **76, 69 and 83 consecutive intervals** from the first delivered movement through the last two-finger sample. The last held magnifications were 0.614×, 2.408× and 8.245×. Neither stretch stalled or reversed. Each requested one impact. The trace recorded no instantaneous jumps at contact or release.
+
+Some initial contacts spent up to six frames with two fingers down before the first movement. The checker starts with the interval into that movement. All 106 movement samples reached commit within 11.426 ms of native receipt, with a median of 1.339 ms and p95 of 9.553 ms. The p95 draw-start interval was 20.404 ms because the simulator waits briefly within a refresh for input. Its display-link callback interval was 16.908 ms at p95. These are simulator timings through command submission. The [physical display measurements](performance.md) come from the phone.
+
 ## Repeat the checks
 
 From `app/`, choose a single installed development build and unlocked iPhone, or one booted simulator. Leave the app visible while the script runs. Use the returned directory to check a new CSV.
@@ -61,6 +67,7 @@ tool/measure-device.sh "$DEVICE" motion
 tool/measure-simulator.sh "$SIM" motion
 python3 tool/check-motion.py docs/captures/iphone-motion-final.csv --plot .cache/zoom.svg
 python3 tool/check-motion.py docs/captures/simulator-motion.csv
+python3 tool/check-motion.py --uikit-limits docs/captures/simulator-limits-optical.csv
 ```
 
 The [simulator replay](captures/simulator-motion.json) submitted all [960 frames](captures/simulator-motion.csv) at 60 Hz. A separate [UIKit touch pass](captures/simulator-limits-touch.json) sent three two-finger pinches, two swipes, a double tap and a return home through the simulator. Its [960 frames](captures/simulator-limits-touch.csv) cover 103 movement events and two limit impacts. Initial finger contact can precede movement. After movement began, the three pinches never stalled or reversed. With fb-idb already on the interpreter path and `IDB_SOCKET` targeting the chosen 402 × 874 point simulator, run `GLOBE_GESTURES=limits tool/measure-simulator.sh "$SIM" gestures tool/drive-touch.py`. For a human trace on iPhone, open **Layers → Camera → Measure my gestures**, exercise the camera, then run `tool/measure-device.sh "$DEVICE" read`. Only numeric camera and rendering measurements are saved.

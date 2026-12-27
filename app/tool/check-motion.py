@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from collections import defaultdict
 from html import escape
+from itertools import groupby
 from math import hypot
 from pathlib import Path
 import csv
@@ -79,6 +80,41 @@ def analyze(rows):
     return result
 
 
+def uikit_limits(rows):
+    """Read only the three pinch sequences from drive-touch.py's limits route."""
+    require(rows and all(r['phase'] == 'touch' for r in rows), 'Use a UIKit gesture trace')
+    segments = [list(g) for n, g in groupby(rows, key=lambda r: r['fingers']) if n == '2']
+    require(len(segments) == 3, 'Expected the three pinches of GLOBE_GESTURES=limits')
+    intervals = []
+    extrema = []
+    for segment, direction in zip(segments, (-1, 1, 1)):
+        # Finger contact can precede the first UIKit movement. Include the
+        # interval into that movement and every draw up to release.
+        start = next((i for i, r in enumerate(segment) if r['input_us']), None)
+        require(start is not None, 'No movement after contact')
+        values = [float(r['zoom']) for r in segment[max(start-1, 0):]]
+        require(len(values) > 15, 'Incomplete pinch')
+        require(all((b-a)*direction > 0 for a,b in zip(values,values[1:])),
+                'Stalled or reversed after UIKit motion started')
+        intervals.append(len(values)-1)
+        extrema.append(values[-1])
+    require(extrema[0] < .87 < extrema[1] < 6.35 < extrema[2], 'Missing overtravel')
+    impacts = [float(r['zoom']) for r in rows if r['limit_feedback'] == '1']
+    require(len(impacts) == 2 and impacts[0] < .87 and impacts[1] > 6.35, 'Limit impacts')
+    for row in rows:
+        if not row['event']:
+            continue
+        for field in ('zoom','zoom_per_s'):
+            require(row['pre_'+field] == row['post_'+field], 'Jump at contact or release')
+        for field in ('pan_rate_jump','tilt_rate_jump'):
+            require(float(row[field]) < 1e-6, 'Speed changed at contact or release')
+    moves = [r for r in rows if r['input_us']]
+    require(all(r['submitted_us'] for r in moves), 'Movement had no commit')
+    delays = [(int(r['submitted_us'])-int(r['input_us']))/1000 for r in moves]
+    return dict(movingIntervals=intervals, zoomBeforeLift=extrema, limitImpacts=impacts,
+                motionSamples=len(moves), worstReceiptToCommitMS=max(delays))
+
+
 def plot(rows, report, output, model):
     width, height = 760, 1640
     svg = [
@@ -141,11 +177,13 @@ def plot(rows, report, output, model):
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('csv', type=Path)
-    parser.add_argument('--plot', type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--plot', type=Path)
+    mode.add_argument('--uikit-limits', action='store_true', help='check drive-touch.py limits gestures')
     args=parser.parse_args()
     with args.csv.open() as raw:
         rows=list(csv.DictReader(raw))
-    report=analyze(rows)
+    report=uikit_limits(rows) if args.uikit_limits else analyze(rows)
     if args.plot:
         metadata = args.csv.with_name("metrics.json") if args.csv.name == "frames.csv" else args.csv.with_suffix(".json")
         info = json.loads(metadata.read_text()) if metadata.exists() else {}
