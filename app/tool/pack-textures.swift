@@ -1,0 +1,123 @@
+// Run with tool/build-textures.sh. This is an offline, macOS-only asset compiler.
+import Foundation
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+
+let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+let input = root.appendingPathComponent(".cache/sources")
+let output = root.appendingPathComponent("assets")
+let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+let gray = CGColorSpaceCreateDeviceGray()
+
+struct Raster {
+    let width: Int
+    let height: Int
+    let mono: Bool
+    var bytes: [UInt8]
+
+    init(_ width: Int, mono: Bool = false) {
+        self.width = width
+        self.height = width / 2
+        self.mono = mono
+        bytes = .init(repeating: 0, count: width * height * (mono ? 1 : 4))
+    }
+
+    init(_ name: String, width: Int, mono: Bool = false) {
+        self.init(width, mono: mono)
+        let src = CGImageSourceCreateWithURL(input.appendingPathComponent(name) as CFURL, nil)!
+        let image = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: width,
+        ] as CFDictionary)!
+        let h = height
+        bytes.withUnsafeMutableBytes { ptr in
+            let ctx = CGContext(data: ptr.baseAddress, width: width, height: h, bitsPerComponent: 8,
+                                bytesPerRow: width * (mono ? 1 : 4), space: mono ? gray : rgb,
+                                bitmapInfo: mono ? 0 : CGImageAlphaInfo.noneSkipLast.rawValue)!
+            ctx.interpolationQuality = .high
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: h))
+        }
+    }
+
+    func write(_ name: String, quality: Double) {
+        jpeg(bytes, name, width, height, quality, mono)
+    }
+}
+
+func jpeg(_ bytes: [UInt8], _ file: String, _ w: Int, _ h: Int, _ quality: Double, _ mono: Bool) {
+    let provider = CGDataProvider(data: Data(bytes) as CFData)!
+    let bitmap = CGBitmapInfo(rawValue: mono ? 0 : CGImageAlphaInfo.noneSkipLast.rawValue)
+    let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: mono ? 8 : 32,
+                        bytesPerRow: w * (mono ? 1 : 4), space: mono ? gray : rgb, bitmapInfo: bitmap,
+                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+    let dst = CGImageDestinationCreateWithURL(output.appendingPathComponent(file) as CFURL,
+                                              UTType.jpeg.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dst, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+    precondition(CGImageDestinationFinalize(dst))
+}
+
+func clip(_ a: Float) -> Float { max(0, min(1, a)) }
+func pack(_ x: Float) -> UInt8 { UInt8(clip(x) * 255 + 0.5) }
+
+func baseMaps() {
+    let width = 4096
+    let color = Raster("day.jpg", width: width)
+    let height = Raster("elevation.jpg", width: width, mono: true)
+    let depth = Raster("depth.jpg", width: width, mono: true)
+    var normals = Raster(width)
+    let h = height.bytes
+    for y in 0..<height.height {
+        let eastScale = 1 / max(0.40, sin((Float(y) + 0.5) * .pi / Float(height.height)))
+        for x in 0..<width {
+            let i = y * width + x
+            let dx = Float(Int(h[y*width+(x+1)%width]) - Int(h[y*width+(x+width-1)%width]))
+            let dy = Float(Int(h[min(height.height-1, y+1)*width+x]) - Int(h[max(0,y-1)*width+x]))
+            // Tangent axes point east and north. Relief is exaggerated at this map scale.
+            let nx = -dx * eastScale * 0.024, ny = dy * 0.024
+            let scale = 0.5 / sqrt(1 + nx*nx + ny*ny)
+            let r = Float(color.bytes[4*i]), g = Float(color.bytes[4*i+1]), b = Float(color.bytes[4*i+2])
+            let chroma = clip((b - max(r,g) + 3) / 15)
+            let shelf = clip((254 - Float(depth.bytes[i])) / 15)
+            let ocean = max(chroma, shelf) * clip((24 - Float(h[i])) / 16)
+            normals.bytes[4*i] = pack(0.5 + nx * scale)
+            normals.bytes[4*i+1] = pack(0.5 + ny * scale)
+            normals.bytes[4*i+2] = pack(ocean)
+        }
+    }
+    color.write("earth/day.jpg", quality: 0.89)
+    normals.write("earth/relief.jpg", quality: 0.91)
+    depth.write("earth/depth.jpg", quality: 0.74)
+    Raster("night.jpg", width: 6144, mono: true).write("earth/night.jpg", quality: 0.91)
+}
+
+// A mip-safe skirt also gives each tile valid samples across the date line.
+// Skip empty ocean. The resident map already contains exactly that color.
+func tiles() {
+    let size = 1024, skirt = 8, edge = size + 2 * skirt
+    let map = Raster("day.jpg", width: size * 12)
+    var tile = [UInt8](repeating: 0, count: edge * edge * 4)
+    var ids = [Int]()
+    for j in 0..<6 {
+        for i in 0..<12 {
+            var detail = 0
+            for y in 0..<edge {
+                let row = max(0, min(map.height-1, j*size+y-skirt)) * map.width
+                for x in 0..<edge {
+                    let offset = 4*(row + (i*size+x-skirt + map.width)%map.width)
+                    let k = 4*(y*edge+x)
+                    for channel in 0...2 { tile[k+channel] = map.bytes[offset+channel] }
+                    if tile[k] > 8 || tile[k+1] > 12 { detail += 1 }
+                }
+            }
+            if detail < 900 { continue }
+            let id = j*12+i
+            ids.append(id)
+            autoreleasepool { jpeg(tile, "tiles/\(id).jpg", edge, edge, 0.78, false) }
+        }
+    }
+    print("Packed \(ids.count) local tiles")
+}
+
+autoreleasepool { baseMaps() }
+autoreleasepool { tiles() }
