@@ -1,0 +1,353 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+
+import '../weather/source.dart';
+import 'city.dart';
+import 'controller.dart';
+import 'controls.dart';
+import 'effect.dart';
+
+enum Section {
+  weather('Weather', [
+    Effect.clouds,
+    Effect.radar,
+    Effect.lightning,
+    Effect.shadows,
+    Effect.parallax,
+    Effect.crests,
+    Effect.drift,
+  ]),
+  earth('Earth', [
+    Effect.cities,
+    Effect.night,
+    Effect.terrain,
+    Effect.detail,
+    Effect.water,
+    Effect.fresnel,
+    Effect.atmosphere,
+    Effect.rayleigh,
+    Effect.mie,
+    Effect.aerial,
+    Effect.limb,
+  ]),
+  camera('Camera', [
+    Effect.tone,
+    Effect.bloom,
+    Effect.stars,
+    Effect.vignette,
+    Effect.tilt,
+    Effect.rotation,
+    Effect.inertia,
+    Effect.elastic,
+    Effect.flight,
+    Effect.haptics,
+  ]);
+
+  const Section(this.label, this.effects);
+  final String label;
+  final List<Effect> effects;
+}
+
+class ControlSheet extends StatefulWidget {
+  const ControlSheet({super.key, required this.globe, required this.wide});
+
+  final GlobeController globe;
+  final bool wide;
+
+  @override
+  State<ControlSheet> createState() => _ControlSheetState();
+}
+
+class _ControlSheetState extends State<ControlSheet> {
+  Section section = Section.weather;
+  ControlPanel panel = ControlPanel.layers;
+  double distance = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final globe = widget.globe;
+    if (globe.panel != ControlPanel.hidden) panel = globe.panel;
+    final cities = panel == ControlPanel.cities;
+    const corner = Radius.circular(30);
+    final radius = widget.wide
+        ? const BorderRadius.horizontal(left: corner)
+        : const BorderRadius.vertical(top: corner);
+    return ExcludeSemantics(
+      excluding: globe.panel == ControlPanel.hidden,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: navy,
+          borderRadius: radius,
+          border: Border.all(color: border, width: 0.5),
+        ),
+        child: SafeArea(
+          top: widget.wide,
+          left: false,
+          child: Column(
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: (_) => distance = 0,
+                onVerticalDragUpdate: (d) => distance += d.delta.dy,
+                onVerticalDragEnd: (d) {
+                  if (distance > 34 || d.velocity.pixelsPerSecond.dy > 300) {
+                    globe.closePanel();
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(21, 9, 10, 5),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          cities ? 'Drafted cities' : 'Layers',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: label(21, weight: 900),
+                        ),
+                      ),
+                      if (!cities)
+                        RoundButton(
+                          'Hide controls until next tap',
+                          CupertinoIcons.eye_slash,
+                          globe.hideControls,
+                          filled: false,
+                          size: 20,
+                        ),
+                      RoundButton(
+                        'Close',
+                        CupertinoIcons.xmark,
+                        globe.closePanel,
+                        filled: false,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!cities)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: CupertinoSlidingSegmentedControl<Section>(
+                      groupValue: section,
+                      backgroundColor: const Color(0xff0e1420),
+                      thumbColor: raised,
+                      children: {
+                        for (final tab in Section.values)
+                          tab: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            child: Text(
+                              tab.label,
+                              style: label(
+                                14,
+                                color: section == tab ? white : secondary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      },
+                      onValueChanged: (value) {
+                        if (value != null) setState(() => section = value);
+                      },
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: cities ? _Cities(globe) : _Effects(section, globe),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Cities extends StatelessWidget {
+  const _Cities(this.globe);
+  final GlobeController globe;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+    children: [
+      for (final (i, city) in sampleDraft.indexed)
+        CupertinoButton(
+          onPressed: () => globe.focus(i),
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(0, 53),
+          child: Row(
+            children: [
+              Icon(
+                i == globe.selected
+                    ? CupertinoIcons.checkmark_circle_fill
+                    : CupertinoIcons.map_pin,
+                size: 20,
+                color: mint,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  '${city.name}, ${city.state}',
+                  style: label(16, number: true),
+                ),
+              ),
+              const Icon(
+                CupertinoIcons.arrow_up_right,
+                color: secondary,
+                size: 17,
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+class _Effects extends StatelessWidget {
+  const _Effects(this.section, this.globe);
+  final Section section;
+  final GlobeController globe;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return ListView(
+      key: ValueKey(section),
+      padding: const EdgeInsets.fromLTRB(21, 9, 19, 18),
+      children: [
+        if (section == Section.earth)
+          Row(
+            children: [
+              for (final (target, icon) in [
+                ('Day', CupertinoIcons.sun_max),
+                ('Dusk', CupertinoIcons.sunset),
+                ('Night', CupertinoIcons.moon_stars),
+              ])
+                Expanded(
+                  child: CupertinoButton(
+                    onPressed: () => globe.light(target.toLowerCase()),
+                    padding: EdgeInsets.zero,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icon, size: 17, color: mint),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            target,
+                            style: label(14, color: mint),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        for (final effect in section.effects)
+          _Switch(effect, globe, reduced: reduced && effect.moves),
+        const SizedBox(height: 12),
+        Text(
+          switch (section) {
+            Section.weather => 'NOAA infrared, US radar and 15-minute lightning density. Flash timing is illustrative. Times are in UTC. For play only.',
+            Section.earth => 'Day, dusk and night move the camera. Sunlight follows the real date and time. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.',
+            Section.camera => 'Drag to spin, pinch to zoom or double-tap to fly. Hide controls with the crossed eye. Tap the globe to bring them back.',
+          },
+          style: label(
+            13,
+            color: secondary,
+            number: true,
+            weight: 500,
+          ).copyWith(height: 1.5),
+        ),
+      ],
+    );
+  }
+}
+
+class _Switch extends StatelessWidget {
+  const _Switch(this.effect, this.globe, {required this.reduced});
+
+  final Effect effect;
+  final GlobeController globe;
+  final bool reduced;
+
+  @override
+  Widget build(BuildContext context) {
+    final active =
+        !reduced &&
+        (effect.parent == null || globe.effects.contains(effect.parent));
+    final value = active && globe.effects.contains(effect);
+    final frame = globe.observations[effect.layer];
+    final detail = reduced
+        ? 'Reduce Motion is on'
+        : frame == null
+        ? null
+        : _stamp(frame);
+    return MergeSemantics(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: active ? () => globe.toggle(effect, !value) : null,
+        child: Container(
+          constraints: BoxConstraints(minHeight: detail == null ? 51 : 62),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: border, width: 0.5)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      effect.label,
+                      style: label(
+                        15,
+                        number: true,
+                        weight: 650,
+                        color: active ? white : secondary,
+                      ),
+                    ),
+                    if (detail != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          detail,
+                          style: label(
+                            12,
+                            weight: 550,
+                            number: true,
+                            color: secondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              CupertinoSwitch(
+                activeTrackColor: teal,
+                value: value,
+                onChanged: active ? (on) => globe.toggle(effect, on) : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _stamp(Observation frame) {
+    final state = switch (frame.source) {
+      SourceState.current => 'Current',
+      SourceState.saved => 'Saved',
+      SourceState.sample => 'Sample',
+    };
+    final date = frame.time.toIso8601String().split('T').first;
+    return '$state · $date · ${frame.utc}';
+  }
+}

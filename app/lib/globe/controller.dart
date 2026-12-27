@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../weather/repository.dart';
 import '../weather/source.dart';
 import 'city.dart';
+import 'effect.dart';
 
 /// Keeps account/roster data and independent weather imagery on the Flutter
 /// side. The channel carries discrete state changes only.
@@ -18,13 +19,59 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   int? selected;
+  int? _destination;
+  bool get atCity => selected != null && _destination == selected;
   City? get city => selected == null ? null : sampleDraft[selected!];
   String mode = '';
+  String displayName = '';
+  final effects = Effect.values.toSet();
+  bool clean = false;
+  ControlPanel panel = ControlPanel.hidden;
+
+  void show(ControlPanel next) {
+    panel = next;
+    notifyListeners();
+  }
+
+  void closePanel() => show(ControlPanel.hidden);
+
+  void hideControls() {
+    clean = true;
+    unawaited(_channel?.invokeMethod<void>('clean'));
+    closePanel();
+  }
+
+  void center(Offset offset) {
+    unawaited(_channel?.invokeMethod<void>('offset', [offset.dx, offset.dy]));
+  }
+
+  void toggle(Effect effect, bool on) {
+    if (on) {
+      effects.add(effect);
+    } else {
+      effects.remove(effect);
+    }
+    unawaited(
+      _channel?.invokeMethod<void>('effects', [
+        for (final e in effects) e.name,
+      ]),
+    );
+    notifyListeners();
+  }
+
+  void light(String target) {
+    unawaited(_channel?.invokeMethod<void>('light', target));
+    closePanel();
+  }
 
   Future<void> clear() async => _channel?.invokeMethod<void>('clear');
   Future<void> home() async => _channel?.invokeMethod<void>('home');
-  Future<void> focus(int index) async =>
-      _channel?.invokeMethod<void>('focus', index);
+  Future<void> focus(int index) async {
+    _destination = index;
+    if (!effects.contains(Effect.cities)) toggle(Effect.cities, true);
+    closePanel();
+    await _channel?.invokeMethod<void>('focus', index);
+  }
 
   bool ready = false;
   String? error;
@@ -36,14 +83,31 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     final channel = MethodChannel('earth/$id');
     _channel = channel;
     channel.setMethodCallHandler((call) async {
+      if (call.method == 'explore') {
+        _destination = null;
+        if (!_disposed) notifyListeners();
+      }
+      if (call.method == 'showControls') {
+        clean = false;
+        if (!_disposed) notifyListeners();
+      }
       if (call.method == 'city') {
         final id = call.arguments as int;
         selected = id >= 0 && id < sampleDraft.length ? id : null;
+        if (selected != _destination) _destination = null;
         if (!_disposed) notifyListeners();
       }
     });
     try {
-      mode = await channel.invokeMethod<String>('attach') ?? '';
+      final configuration = await channel.invokeMapMethod<String, dynamic>(
+        'attach',
+      );
+      mode = configuration?['mode'] as String? ?? '';
+      displayName = configuration?['name'] as String? ?? '';
+      final initial = configuration?['effects'] as List<dynamic>?;
+      if (initial != null) {
+        effects.retainWhere((effect) => initial.contains(effect.name));
+      }
       if (_disposed) return;
       ready = true;
       notifyListeners();

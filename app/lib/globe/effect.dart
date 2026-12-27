@@ -1,0 +1,45 @@
+import '../weather/source.dart';
+
+/// Each name is also a key in the native Look configuration.
+enum Effect {
+  clouds('Clouds', layer: WeatherLayer.clouds),
+  radar('US radar', layer: WeatherLayer.radar),
+  lightning('Lightning', layer: WeatherLayer.lightning),
+  shadows('Cloud shadows', parent: clouds),
+  parallax('Cloud parallax', parent: clouds),
+  crests('Sunlit cloud edges', parent: clouds),
+  drift('Cloud drift', parent: clouds),
+  cities('City markers'),
+  night('City lights'),
+  terrain('Terrain relief'),
+  detail('High-resolution land'),
+  water('Ocean glint'),
+  fresnel('Water Fresnel', parent: water),
+  atmosphere('Atmosphere'),
+  rayleigh('Rayleigh scattering', parent: atmosphere),
+  mie('Mie scattering', parent: atmosphere),
+  aerial('Aerial perspective', parent: atmosphere),
+  limb('Blue limb glow', parent: atmosphere),
+  tone('ACES tone mapping'),
+  bloom('Bloom'),
+  stars('Stars'),
+  vignette('Vignette'),
+  tilt('Horizon tilt'),
+  rotation('Idle rotation'),
+  inertia('Pan momentum'),
+  elastic('Elastic zoom limits'),
+  flight('Fly to a point'),
+  haptics('Haptics');
+
+  const Effect(this.label, {this.parent, this.layer});
+  final String label;
+  final WeatherLayer? layer;
+  final Effect? parent;
+
+  bool get moves => switch (this) {
+    rotation || lightning || drift || flight || inertia => true,
+    _ => false,
+  };
+}
+
+enum ControlPanel { hidden, layers, cities }

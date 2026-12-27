@@ -4,11 +4,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import 'globe/city.dart';
+import 'globe/chrome.dart';
 import 'globe/controller.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
+  for (final face in ['Nunito', 'Inter']) {
+    LicenseRegistry.addLicense(() async* {
+      final text = await rootBundle.loadString('assets/fonts/$face-OFL.txt');
+      yield LicenseEntryWithLineBreaks([face], text);
+    });
+  }
   runApp(
     const CupertinoApp(
       debugShowCheckedModeBanner: false,
@@ -60,29 +67,7 @@ class _GlobeScreenState extends State<GlobeScreen> {
               if (!globe.ready) {
                 return const Center(child: CupertinoActivityIndicator());
               }
-              if (globe.mode == 'capture') return const SizedBox.shrink();
-              return SafeArea(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (globe.city case final city?)
-                          CupertinoButton(
-                            onPressed: () => globe.focus(globe.selected!),
-                            child: Text('${city.name}, ${city.state}'),
-                          ),
-                        CupertinoButton(
-                          onPressed: globe.home,
-                          child: const Icon(CupertinoIcons.globe),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
+              return GlobeChrome(globe: globe);
             },
           ),
         ],

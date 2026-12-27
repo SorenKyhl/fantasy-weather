@@ -11,6 +11,11 @@ struct GlobeCamera {
     private(set) var pose: Pose
     var tilt = true
     var rotation = true
+    var inertia = true
+    var flights = true
+    var elasticity = true
+    var targetOffset = V2.zero
+    private(set) var offset = V2.zero
     var reducedMotion = false
     var size = V2(402,874)
     private(set) var held = false
@@ -37,10 +42,10 @@ struct GlobeCamera {
         lastTouch = time
     }
 
-    var projection: Projection { Projection(pose: pose, size: size, tilt: tilt) }
+    var projection: Projection { Projection(pose: pose, size: size, tilt: tilt, offset: offset) }
 
     var moving: Bool {
-        held || flight != nil || simd_length_squared(velocity) > 0.000004 ||
+        held || flight != nil || simd_distance_squared(offset,targetOffset)>0.000001 || simd_length_squared(velocity) > 0.000004 ||
             abs(log(pose.zoom)-targetLog) > 0.0001
     }
 
@@ -121,7 +126,7 @@ struct GlobeCamera {
             atLimit = hit
         }
         focus = point
-        targetLog = Self.elastic(rawLog)
+        targetLog = elasticity ? Self.elastic(rawLog) : clamp(rawLog,log(Self.minZoom),log(Self.maxZoom))
         let current = log(pose.zoom)
         zoom(current+(targetLog-current)*0.74)
         velocity = .zero
@@ -131,7 +136,7 @@ struct GlobeCamera {
 
     mutating func end(at time: Double, cancelled: Bool = false) {
         held = false
-        if cancelled || time-lastMove > 0.095 || reducedMotion { velocity = .zero }
+        if cancelled || time-lastMove > 0.095 || reducedMotion || !inertia { velocity = .zero }
         lastTouch = time
         targetLog = clamp(targetLog,log(Self.minZoom),log(Self.maxZoom))
         rawLog = targetLog
@@ -144,7 +149,7 @@ struct GlobeCamera {
         lastTouch = time
         targetLog = log(target.zoom)
         rawLog = targetLog
-        if reducedMotion {
+        if reducedMotion || !flights {
             flight = nil
             pose = target
         } else {
@@ -165,6 +170,12 @@ struct GlobeCamera {
     mutating func step(at time: Double) {
         let dt = clamp(Float(time-(previous ?? time)),0,0.05)
         previous = time
+        if reducedMotion || simd_distance_squared(offset,targetOffset) < 0.00000005 {
+            offset = targetOffset
+        } else {
+            offset += (targetOffset-offset)*(1-exp(-dt*23))
+        }
+        if !inertia || reducedMotion { velocity = .zero }
         if let path = flight {
             let x = clamp(Float(time-path.start)/path.duration)
             let e = x*x*x*(x*(x*6-15)+10)

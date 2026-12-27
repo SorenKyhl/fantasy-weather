@@ -11,9 +11,11 @@ struct Frame {
     float4 sun;
     float4 surface;      // relief, water BRDF, lights, air
     float4 clouds;       // cover, shadows, drift, zoom
-    float4 weather;
+    float4 weather;      // radar, lightning, Fresnel, limb
     float4 post;
     float4 flash;
+    float4 geometry;     // projected center, cloud parallax, cloud crests
+    float4 optics;       // Rayleigh, Mie, aerial perspective, control contrast
 };
 
 vertex float4 fullscreen(uint i [[vertex_id]]) {
@@ -30,7 +32,7 @@ float2 seamless(float2 d) {
     return d - float2(round(d.x), 0.f);
 }
 
-float3 waterBRDF(float3 n, float3 v, float3 l, float slope) {
+float3 waterBRDF(float3 n, float3 v, float3 l, float slope, float fresnel) {
     // Trowbridge-Reitz distribution, height-correlated Smith masking and
     // Schlick Fresnel for an air-water interface (index of refraction 1.333).
     float3 h = normalize(l+v);
@@ -41,8 +43,8 @@ float3 waterBRDF(float3 n, float3 v, float3 l, float slope) {
     float d = 1.f + nh*nh*(a2-1.f);
     float D = a2 / (M_PI_F*d*d);
     float G = 0.5f / max(0.001f, nl*sqrt(nv*nv*(1.f-a2)+a2) + nv*sqrt(nl*nl*(1.f-a2)+a2));
-    float F = 0.0204f + 0.9796f*powr(1.f-saturate(dot(v,h)), 5.f);
-    float sky = 0.0204f + 0.9796f*powr(saturate(1.f-nv), 5.f);
+    float F = 0.0204f + 0.9796f*fresnel*powr(1.f-saturate(dot(v,h)), 5.f);
+    float sky = 0.0204f + 0.9796f*fresnel*powr(saturate(1.f-nv), 5.f);
     return float3(M_PI_F * D*G*F*nl) + float3(0.038f,0.088f,0.17f)*sky;
 }
 
@@ -91,7 +93,7 @@ struct Air {
     float3 transmission;
 };
 
-Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2d<float> lut) {
+Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2d<float> lut, float2 components) {
     float cosine = dot(ray, sun);
     float g = 0.76f;
     float phaseR = 3.f/(16.f*M_PI_F)*(1.f+cosine*cosine);
@@ -112,7 +114,7 @@ Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2
         float r = length(pos);
         float height = max(0.f,(r-1.f)*R);
         float mu = dot(pos,sun)/r;
-        float2 rho = density(height);
+        float2 rho = density(height)*components;
         float3 incoming = solarBeam(lut,mu,height);
         float3 extinction = betaR*rho.x + extinctionM*rho.y;
         float3 integral = exp(-ds*extinction);
@@ -160,7 +162,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
                       array<texture2d<float>,6> pages [[texture(8)]],
                       constant float4 *tiles [[buffer(1)]],
                       sampler earth [[sampler(0)]]) {
-    float2 p = (pixel.xy - f.screen.xy*0.5f) / f.screen.z;
+    float2 p = (pixel.xy - f.geometry.xy) / f.screen.z;
     float3 origin = f.eye.xyz;
     float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
     float b = -dot(origin,ray);
@@ -220,7 +222,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     if (f.surface.y > 0.5f && sea > 0.f) {
         float squall = variation.sample(repeatNoise,uv*float2(3,2),gradient2d(3.f*dx,3.f*dy)).r;
         float alpha = 0.059f + 0.071f*squall + min(0.08f,footprint);
-        float3 glint = waterBRDF(n,v,sun,alpha)*solar*sea*lit;
+        float3 glint = waterBRDF(n,v,sun,alpha,f.weather.z)*solar*sea*lit;
         emission = smoothstep(0.12f,0.74f,glint.r);
         color += glint;
     }
@@ -238,7 +240,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float drift = f.clouds.z*sin(f.screen.w*0.013f)*0.0017f;
         // The ray intersects a second shell above the ground. Low stratus and
         // high tops travel different distances relative to the terrain.
-        float height = 0.0026f;
+        float height = 0.0026f*f.geometry.z;
         float3 top = normalize(origin + ray*(b-sqrt(max(0.f,edge+height*(2.f+height)))));
         float2 ct = cloudUV(top,drift);
         float2 cx = seamless(dfdx(ct)), cy = seamless(dfdy(ct));
@@ -249,7 +251,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float wisps = variation.sample(repeatNoise,ct.yx*fineScale.yx*2.3f,
             gradient2d(cx.yx*fineScale.yx*2.3f,cy.yx*fineScale.yx*2.3f)).r;
         float granularity = (fine-0.5f) + 0.48f*(wisps-0.5f);
-        float lowH = 0.00072f;
+        float lowH = 0.00072f*f.geometry.z;
         float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
         float lowDeck = cover.sample(earth,cloudUV(lowN,drift*0.70f),cloudGrad).r;
         float column = mix(lowDeck,field,0.27f+0.61f*field);
@@ -258,13 +260,13 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         float topDay = dot(top,sun);
         float3 tangent = sun-top*topDay;
         float crest = cover.sample(earth,cloudUV(normalize(top+tangent*0.005f),drift),cloudGrad).r;
-        float loft = clamp((field-crest)*1.10f,-0.44f,0.45f);
+        float loft = clamp((field-crest)*1.10f,-0.44f,0.45f)*f.geometry.w;
         float extinction = 0.82f + 0.18f*field + 0.27f*loft + 0.27f*granularity;
         float softSky = smoothstep(-0.125f,0.07f,topDay);
         float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
         float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.055f,0.092f,0.165f)*softSky;
         cloudLight += beam * (0.105f+0.91f*saturate(topDay)+0.36f*loft);
-        cloudLight += float3(0.38f,0.095f,0.016f) * exp(-240.f*topDay*topDay) * (0.3f+max(loft,0.f));
+        cloudLight += f.geometry.w*float3(0.38f,0.095f,0.016f) * exp(-240.f*topDay*topDay) * (0.3f+max(loft,0.f));
         cloudLight *= extinction;
         if (mu>0.f && f.clouds.y>0.5f) {
             float path = sqrt(mu*mu+height*(2.f+height))-mu;
@@ -305,10 +307,14 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         color += f.flash.w * float3(0.59f,0.71f,1.f) * (corona + 4.f*bolt);
     }
     if (f.surface.w>0.5f) {
-        Air air = scatter(ray,sun,origin,b,edge,airLUT);
+        Air air = scatter(ray,sun,origin,b,edge,airLUT,f.optics.xy);
         float viewCos = saturate(dot(n,v));
         float limb = 1.f - smoothstep(0.f,0.34f,viewCos);
         float haze = mix(0.38f,1.10f,limb);
+        if (edge>0.f && f.optics.z<0.5f) {
+            air.light = 0.f;
+            air.transmission = 1.f;
+        }
         float dayEdge = smoothstep(-0.22f,0.21f,mu);
         float twilight = exp(-78.f*(mu+0.015f)*(mu+0.015f));
         float3 ambient = float3(0.002f,0.004f,0.009f) + albedo*0.044f*twilight;
@@ -322,7 +328,7 @@ fragment half4 planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
         // Compress the angular thickness of this high-altitude fringe as the
         // camera moves closer. It compensates for subpixel air at orbital scale.
         float upper = exp(-abs(edge)*89.f)*smoothstep(-0.032f,-0.016f,edge);
-        color += upper * dayEdge * float3(0.015f,0.095f,0.255f);
+        color += f.weather.w * upper * dayEdge * float3(0.015f,0.095f,0.255f);
     } else {
         color *= saturate(edge/footprint+0.5f);
     }
@@ -406,6 +412,11 @@ fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     if (f.post.z>0.5f) color *= 1.f - 0.19f*smoothstep(0.35f,2.f,dot(q,q));
     // The drawable performs the final linear -> sRGB conversion.
     float3 result = f.post.w>0.5f ? aces(color*1.35f) : saturate(color);
+    // Keep white controls legible against bright clouds in close views. The
+    // treatment disappears in the unobstructed look-development view.
+    float region = min(uv.y, 1.f-uv.y);
+    float contrast = 1.f-smoothstep(0.116f,0.24f,region);
+    result *= 1.f-0.95f*f.optics.w*contrast;
     return half4(half3(result),1.h);
 }
 

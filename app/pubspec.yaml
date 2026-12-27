@@ -20,3 +20,12 @@ flutter:
     - assets/tiles/
     - assets/weather/
     - assets/shaders/
+    - assets/fonts/Nunito-OFL.txt
+    - assets/fonts/Inter-OFL.txt
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf

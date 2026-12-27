@@ -4,6 +4,7 @@ import simd
 private struct FrameUniforms {
     var screen, eye, forward, right, up, sun, surface, clouds, weather, post: V4
     var flash: V4 = .zero
+    var geometry, optics: V4
 
     init(projection p: Projection, pose: Pose, look: Look, now: Date, seconds: Float) {
         func enabled(_ key: String, _ stage: Int = 1) -> Float {
@@ -17,7 +18,11 @@ private struct FrameUniforms {
         sun = V4(sunDirection(at: now), 0)
         surface = V4(enabled("terrain"), enabled("water"), enabled("night", 2), enabled("atmosphere", 3))
         clouds = V4(enabled("clouds", 4), enabled("shadows"), enabled("drift"), pose.zoom)
-        weather = V4(enabled("radar", 5), enabled("lightning", 5), 0, 0)
+        weather = V4(enabled("radar", 5), enabled("lightning", 5), enabled("fresnel"), enabled("limb"))
+        geometry = V4(p.center.x, p.center.y, enabled("parallax"), enabled("crests"))
+        let controls = look.clean || look.mode == "capture" ? Float(0)
+            : ramp(1.18,1.65,pose.zoom)*(1-ramp(0,0.17,simd_length(p.center/p.size-V2(repeating: 0.5))))
+        optics = V4(enabled("rayleigh"), enabled("mie"), enabled("aerial"), controls)
         post = V4(enabled("bloom", 6), enabled("stars", 6), enabled("vignette", 6), enabled("tone"))
     }
 }
@@ -126,15 +131,16 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
-    func draw(in view: MTKView, look: Look, pose: Pose, now: Date, seconds: Float, markers: [Marker]) {
+    func draw(in view: MTKView, look: Look, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker]) {
         guard slots.wait(timeout: .now()) == .success else { return }
         guard let output = view.currentDrawable, let cmd = commands.makeCommandBuffer()
         else { slots.signal(); return }
         let w = output.texture.width, h = output.texture.height
         resize(w,h)
         guard let hdr else { slots.signal(); return }
-        let camera = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: look.on("tilt"))
-        var frame = FrameUniforms(projection: camera, pose: pose, look: look, now: now, seconds: seconds)
+        let pose = camera.pose
+        let p = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: camera.tilt, offset: camera.offset)
+        var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
 
         tiles.update(pose: pose, enabled: look.on("detail"))
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)

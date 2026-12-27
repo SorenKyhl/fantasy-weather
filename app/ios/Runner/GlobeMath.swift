@@ -55,11 +55,12 @@ struct Pose {
 // One projection for the GPU, city markers and finger picking.
 struct Projection {
     let eye, right, up, forward: V3
-    let size: V2
+    let size, center: V2
     let focal: Float
     let distance: Float
 
-    init(pose: Pose, size: V2, tilt: Bool) {
+    init(pose: Pose, size: V2, tilt: Bool, offset: V2 = .zero) {
+        center = size*(V2(repeating: 0.5)+offset)
         self.size = size
         let short = min(size.x, size.y)
         focal = 1.48 * short
@@ -79,11 +80,11 @@ struct Projection {
         let ray = n-eye
         let z = dot(ray, forward)
         guard z > 0 && dot(n, eye) > 1 else { return nil }
-        return size*0.5 + V2(dot(ray, right), -dot(ray, up)) * (focal/z)
+        return center + V2(dot(ray, right), -dot(ray, up)) * (focal/z)
     }
 
     func hit(_ point: V2) -> V3? {
-        let p = (point-size*0.5) / focal
+        let p = (point-center) / focal
         let ray = normalize(forward + right*p.x - up*p.y)
         let b = -dot(ray, eye)
         let h = 1 + b*b - dot(eye,eye)
@@ -98,9 +99,12 @@ struct Look {
     var mode = ""
     var pose = Pose(25, -73)
     var frame: Float?
-    var flags: Set<String> = [
+    var clean = false
+    var flags = Look.defaults
+    static let defaults: Set<String> = [
         "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
         "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "tone", "haptics",
+        "fresnel", "parallax", "crests", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
     ]
 
     init() {

@@ -1,0 +1,83 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:fantasy_weather/globe/chrome.dart';
+import 'package:fantasy_weather/globe/controller.dart';
+import 'package:fantasy_weather/globe/effect.dart';
+import 'package:fantasy_weather/globe/panel.dart';
+import 'package:fantasy_weather/weather/source.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('every look control appears once', () {
+    expect(
+      Section.values.expand((s) => s.effects),
+      unorderedEquals(Effect.values),
+    );
+  });
+
+  Future<GlobeController> mount(WidgetTester tester, Size size) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
+    final globe = GlobeController()..displayName = 'Test app';
+    addTearDown(globe.dispose);
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: ListenableBuilder(
+          listenable: globe,
+          builder: (context, _) => GlobeChrome(globe: globe),
+        ),
+      ),
+    );
+    return globe;
+  }
+
+  for (final size in const [
+    Size(390, 844),
+    Size(320, 568),
+    Size(844, 390),
+    Size(1280, 800),
+  ]) {
+    testWidgets('controls at ${size.width} × ${size.height}', (tester) async {
+      final globe = await mount(tester, size);
+      expect(find.text('Sample US radar'), findsOneWidget);
+      await tester.tap(find.byIcon(CupertinoIcons.layers));
+      await tester.pumpAndSettle();
+      expect(globe.panel, ControlPanel.layers);
+      await tester.tap(find.text('Clouds'));
+      await tester.pumpAndSettle();
+      expect(globe.effects, isNot(contains(Effect.clouds)));
+      await tester.tap(find.text('Earth'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dusk'));
+      await tester.pumpAndSettle();
+      expect(globe.panel, ControlPanel.hidden);
+      await tester.tap(find.byIcon(CupertinoIcons.map_pin_ellipse));
+      await tester.pumpAndSettle();
+      expect(globe.panel, ControlPanel.cities);
+      await tester.tap(find.text('Buffalo, NY'));
+      await tester.pumpAndSettle();
+      expect(globe.panel, ControlPanel.hidden);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('saved images and disabled weather are labelled', (tester) async {
+    final globe = await mount(tester, const Size(402, 874));
+    globe.observations[WeatherLayer.radar] = Observation(
+      WeatherLayer.radar,
+      DateTime.utc(2026, 1, 1),
+      SourceState.saved,
+    );
+    globe.show(ControlPanel.hidden);
+    await tester.pump();
+    expect(find.text('Saved US radar'), findsOneWidget);
+    for (final effect in Effect.values.where((e) => e.layer != null)) {
+      globe.toggle(effect, false);
+    }
+    await tester.pump();
+    expect(find.text('Weather off'), findsOneWidget);
+    globe.hideControls();
+    await tester.pump();
+    expect(find.text('Test app'), findsNothing);
+  });
+}

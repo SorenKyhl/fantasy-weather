@@ -18,6 +18,7 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
     private let impact = UIImpactFeedbackGenerator(style: .light)
     private let cities: [CityPoint]
     private var selected: Int?
+    private var focused = false
     private var previousTouch, tapOrigin, lastTap: TouchSample?
     private var camera: GlobeCamera
     private let channel: FlutterMethodChannel
@@ -59,7 +60,7 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
                     self.renderer = engine
                     self.started = CACurrentMediaTime()
                     self.metal.isPaused = false
-                    self.whenReady?(self.look.mode)
+                    self.whenReady?(self.configuration)
                     self.whenReady = nil
                     print("Earth ready")
                 }
@@ -69,15 +70,25 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         }
     }
 
+    private var configuration: [String: Any] {
+        ["mode": look.mode,
+         "name": Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
+         "effects": Array(look.flags)]
+    }
+
     private func updateSize() {
         camera.size = V2(max(1,Float(metal.bounds.width)),max(1,Float(metal.bounds.height)))
         camera.tilt = look.on("tilt")
         camera.reducedMotion = UIAccessibility.isReduceMotionEnabled
-        camera.rotation = look.on("rotation") && selected == nil && look.mode != "capture" && look.frame == nil
+        camera.inertia = look.on("inertia")
+        camera.flights = look.on("flight")
+        camera.elasticity = look.on("elastic")
+        camera.rotation = look.on("rotation") && selected == nil && look.mode != "capture"
+            && look.frame == nil && camera.targetOffset == .zero
     }
 
     private func markers() -> [Marker] {
-        guard look.on("cities") && look.mode != "capture" else { return [] }
+        guard look.on("cities") && look.mode != "capture" && !look.clean else { return [] }
         let p = camera.projection
         return cities.enumerated().compactMap { id, city in
             guard let center = p.project(city.target.normal) else { return nil }
@@ -88,6 +99,7 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
     private func select(_ id: Int?, feedback: Bool = true) {
         guard selected != id else { return }
         selected = id
+        focused = false
         if let id {
             if feedback && look.on("haptics") { impact.impactOccurred(intensity: 0.65) }
             print("Selected \(cities[id].name)")
@@ -122,13 +134,11 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
                     camera.doubleTap(point, at: sample.time)
                     lastTap = nil
                 } else {
-                    let nearest = markers().min {
-                        simd_distance_squared($0.center,point) < simd_distance_squared($1.center,point)
-                    }
-                    if let nearest, simd_distance(nearest.center,point)<23 {
-                        select(nearest.id)
+                    if look.clean {
+                        look.clean = false
+                        channel.invokeMethod("showControls", arguments: nil)
                     } else {
-                        select(nil)
+                        chooseMarker(at: point)
                     }
                     lastTap = old
                 }
@@ -142,6 +152,10 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
             lastTap = nil
         }
         if old.count == sample.count, phase == .moved {
+            if focused {
+                focused = false
+                channel.invokeMethod("explore", arguments: nil)
+            }
             camera.pan(from: old.point,to: sample.point,at: sample.time,throwing: sample.count == 1)
             if sample.count == 2, old.span > 3, sample.span > 3 {
                 if camera.pinch(ratio: sample.span/old.span, around: sample.point, at: sample.time),
@@ -149,6 +163,17 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
             }
         }
         previousTouch = sample
+    }
+
+    private func chooseMarker(at point: V2) {
+        let nearest = markers().min {
+            simd_distance_squared($0.center,point) < simd_distance_squared($1.center,point)
+        }
+        if let nearest, simd_distance(nearest.center,point)<23 {
+            select(nearest.id)
+        } else {
+            select(nil)
+        }
     }
 
     @objc private func memoryWarning() { renderer?.tiles.releaseForMemoryPressure() }
@@ -166,8 +191,37 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         switch call.method {
         case "attach":
             if let startupError { reply(startupError) }
-            else if renderer != nil { reply(look.mode) }
+            else if renderer != nil { reply(configuration) }
             else { whenReady = reply }
+        case "effects":
+            if let keys = call.arguments as? [String] {
+                look.flags = Look.defaults.intersection(keys)
+                if !look.on("cities") { select(nil) }
+                updateSize()
+            }
+            reply(nil)
+        case "clean":
+            look.clean = true
+            select(nil)
+            reply(nil)
+        case "offset":
+            if let shift = call.arguments as? [NSNumber], shift.count == 2 {
+                camera.targetOffset = V2(shift[0].floatValue,shift[1].floatValue)
+            }
+            reply(nil)
+        case "light":
+            // Change the viewpoint, leaving UTC and the sun untouched.
+            let sun = sunDirection(at: look.fixedUTC ?? Date())
+            let lon = atan2(sun.x,sun.z)
+            let angle: Float
+            switch call.arguments as? String {
+            case "night": angle = .pi
+            case "dusk": angle = 1.30
+            default: angle = 0
+            }
+            select(nil)
+            camera.fly(to: Pose(23, wrapped(lon+angle)/radians), at: CACurrentMediaTime())
+            reply(nil)
         case "clear":
             select(nil)
             reply(nil)
@@ -178,6 +232,7 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         case "focus":
             if let id = call.arguments as? Int, cities.indices.contains(id) {
                 select(id)
+                focused = true
                 camera.fly(to: cities[id].target, at: CACurrentMediaTime())
             }
             reply(nil)
@@ -223,7 +278,12 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         let seconds = look.frame ?? Float(CACurrentMediaTime()-started)
         updateSize()
         camera.step(at: CACurrentMediaTime())
-        renderer.draw(in: view, look: look, pose: camera.pose, now: look.fixedUTC ?? Date(),
+        var active = look
+        if camera.reducedMotion {
+            active.flags.remove("drift")
+            active.flags.remove("lightning")
+        }
+        renderer.draw(in: view, look: active, camera: camera, now: look.fixedUTC ?? Date(),
                       seconds: seconds, markers: markers())
     }
 
