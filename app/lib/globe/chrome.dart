@@ -193,14 +193,21 @@ class _WeatherStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
     final feed = [
-      Effect.radar,
+      if (globe.nearRadar) Effect.radar,
+      if (!reduced && !globe.nearRadar) Effect.wind,
       Effect.clouds,
       if (!reduced) Effect.lightning,
-      if (!reduced) Effect.wind,
+      if (!reduced && globe.nearRadar) Effect.wind,
+      if (!globe.nearRadar) Effect.radar,
     ].where(globe.effects.contains).firstOrNull;
     final observation = globe.observations[feed?.layer];
+    final outside = feed == Effect.radar && !globe.nearRadar;
     final state = switch (observation?.source) {
-      SourceState.current => feed == Effect.wind ? 'Forecast' : 'Live',
+      SourceState.current => switch (feed) {
+        Effect.wind => 'Forecast',
+        Effect.clouds => 'Latest',
+        _ => 'Live',
+      },
       SourceState.saved => 'Saved',
       SourceState.sample => 'Sample',
       null => '',
@@ -222,7 +229,8 @@ class _WeatherStatus extends StatelessWidget {
                   height: 7,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: observation?.source == SourceState.current
+                    color:
+                        !outside && observation?.source == SourceState.current
                         ? mint
                         : secondary,
                   ),
@@ -232,6 +240,8 @@ class _WeatherStatus extends StatelessWidget {
                   child: Text(
                     feed == null
                         ? 'Weather off'
+                        : outside
+                        ? 'US radar'
                         : '$state ${feed == Effect.radar ? 'US radar' : feed.label.toLowerCase()}',
                     style: label(15),
                     overflow: TextOverflow.ellipsis,
@@ -241,7 +251,7 @@ class _WeatherStatus extends StatelessWidget {
             ),
             const SizedBox(height: 3),
             Text(
-              observation?.utc ?? 'Show layers',
+              outside ? 'Outside US view' : observation?.utc ?? 'Show layers',
               style: label(12, number: true, weight: 600, color: secondary),
             ),
           ],

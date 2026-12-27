@@ -50,6 +50,14 @@ struct Pose {
     }
 
     var normal: V3 { radial(latitude: latitude, longitude: longitude) }
+
+    // Only prioritize the fixed US radar feed when its footprint is near
+    // the focus. A little hysteresis keeps the footer steady on its edge.
+    func nearRadar(retaining: Bool) -> Bool {
+        let margin = (retaining ? Float(15) : 12) * radians / zoom
+        return abs(latitude-37.5*radians) <= 17.5*radians+margin
+            && abs(wrapped(longitude+95*radians)) <= 35*radians+margin
+    }
 }
 
 // One projection for the GPU, city markers and finger picking.

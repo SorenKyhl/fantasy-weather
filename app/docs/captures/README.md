@@ -2,6 +2,18 @@
 
 iPhone 18 Pro simulator, 1206 × 2622 pixels. Select an image to inspect the original. The camera, sun and data are held constant **within each pair**. Each comparison is an actual rendered frame. No compositing or color grading was applied to the screenshots.
 
+## Live simulator pass
+
+The 20:45 UTC session on 27 December 2026 used the real clock and downloaded maps. The [weather controls](live-observations.jpg) show global infrared at 19:00, GOES at 20:33, US radar at 20:42 and lightning density at 20:30 UTC. The footer prioritizes the nearest useful active feed, switching from US radar to global clouds or wind outside the US view. A [camera preset](live-viewpoints.jpg) changes the viewing direction while the sun keeps moving with UTC.
+
+| Opening | Buffalo selected | Fly to city |
+| --- | --- | --- |
+| [![Live US radar](live-home.jpg)](live-home.jpg) | [![Selection ring](live-buffalo.jpg)](live-buffalo.jpg) | [![Storm near Buffalo](live-focus.jpg)](live-focus.jpg) |
+| **Pinch to the horizon** | **Dusk** | **Night** |
+| [![Tilted view](live-zoom.jpg)](live-zoom.jpg) | [![Atlantic twilight](live-dusk.jpg)](live-dusk.jpg) | [![Night looking toward Asia](live-shadow.jpg)](live-shadow.jpg) |
+
+[Unobstructed live still for interface design](live-clean.jpg) · [Measurement controls](layers-camera.jpg) · [Optional forecast](wind-forecast.jpg)
+
 ## Photographic comparisons
 
 The first eight targets are from NASA. The final two show how weather reads in existing visualizations. See [reference credits and original sources](../reference/README.md). The comparisons test the treatment of light and scale. Cloud locations and dates differ.

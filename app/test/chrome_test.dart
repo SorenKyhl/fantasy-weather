@@ -85,6 +85,40 @@ void main() {
     });
   }
 
+  testWidgets('offshore focus changes the status without changing the layers', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(402, 874));
+    globe.nearRadar = false;
+    globe.closePanel();
+    await tester.pump();
+    expect(find.text('Sample clouds'), findsOneWidget);
+    expect(globe.effects.contains(Effect.radar), isTrue);
+    globe.toggle(Effect.wind, true);
+    await tester.pump();
+    expect(find.text('Sample surface wind'), findsOneWidget);
+    for (final e in [Effect.wind, Effect.clouds, Effect.lightning]) {
+      globe.toggle(e, false);
+    }
+    await tester.pump();
+    expect(find.text('Outside US view'), findsOneWidget);
+  });
+
+  testWidgets(
+    'all five sources fit above the home indicator on iPhone 18 Pro',
+    (tester) async {
+      final globe = await mount(tester, const Size(402, 874));
+      tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+      globe.show(ControlPanel.layers);
+      await tester.pumpAndSettle();
+      final last = find.byType(CupertinoSwitch).at(4);
+      expect(tester.getBottomLeft(last).dy, lessThanOrEqualTo(840.1));
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(globe.effects.contains(Effect.wind), isTrue);
+    },
+  );
+
   testWidgets('saved images and disabled weather are labelled', (tester) async {
     final globe = await mount(tester, const Size(402, 874));
     globe.observations[WeatherLayer.radar] = Observation(

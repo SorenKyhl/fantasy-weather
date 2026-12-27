@@ -157,7 +157,18 @@ class _ControlSheetState extends State<ControlSheet> {
                   ),
                 ),
               Expanded(
-                child: cities ? _Cities(globe) : _Effects(section, globe),
+                child: cities
+                    ? _Cities(globe)
+                    : LayoutBuilder(
+                        builder: (context, box) {
+                          // Keep all five weather sources visible on a Pro phone.
+                          // Shorter screens retain a comfortable scrolling row.
+                          final row =
+                              ((box.maxHeight - 9) / WeatherLayer.values.length)
+                                  .clamp(52.0, 62.0);
+                          return _Effects(section, globe, row);
+                        },
+                      ),
               ),
             ],
           ),
@@ -209,7 +220,9 @@ class _Cities extends StatelessWidget {
 }
 
 class _Effects extends StatelessWidget {
-  const _Effects(this.section, this.globe);
+  const _Effects(this.section, this.globe, this.feedHeight);
+
+  final double feedHeight;
   final Section section;
   final GlobeController globe;
 
@@ -276,7 +289,7 @@ class _Effects extends StatelessWidget {
               ),
             ),
         for (final effect in section.effects)
-          _Switch(effect, globe, reduced: reduced && effect.moves),
+          _Switch(effect, globe, feedHeight, reduced: reduced && effect.moves),
         const SizedBox(height: 12),
         Text(
           switch (section) {
@@ -339,7 +352,14 @@ Future<void> measureFrames(
 }
 
 class _Switch extends StatelessWidget {
-  const _Switch(this.effect, this.globe, {required this.reduced});
+  const _Switch(
+    this.effect,
+    this.globe,
+    this.feedHeight, {
+    required this.reduced,
+  });
+
+  final double feedHeight;
 
   final Effect effect;
   final GlobeController globe;
@@ -367,7 +387,9 @@ class _Switch extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: active ? () => globe.toggle(effect, !value) : null,
         child: Container(
-          constraints: BoxConstraints(minHeight: detail == null ? 51 : 62),
+          constraints: BoxConstraints(
+            minHeight: detail == null ? 51 : feedHeight,
+          ),
           decoration: const BoxDecoration(
             border: Border(bottom: BorderSide(color: border, width: 0.5)),
           ),

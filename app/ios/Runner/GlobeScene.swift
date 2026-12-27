@@ -15,6 +15,7 @@ final class GlobeScene {
     private let cities: [CityPoint]
     private var selected: Int?
     private var focused = false
+    private var nearRadar: Bool
     private var previousTouch, tapOrigin, lastTap: TouchSample?
     private var camera: GlobeCamera
     private var renderer: GlobeRenderer?
@@ -33,6 +34,7 @@ final class GlobeScene {
         self.display = display
         self.layer = layer
         camera = GlobeCamera(pose: look.pose, at: CACurrentMediaTime())
+        nearRadar = look.pose.nearRadar(retaining: false)
     }
 
     func load(device: MTLDevice?, assets: Assets) {
@@ -61,6 +63,7 @@ final class GlobeScene {
 
     private var configuration: [String: Any] {
         ["mode": look.mode,
+         "nearRadar": nearRadar,
          "name": Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
          "effects": Array(look.flags)]
     }
@@ -371,6 +374,11 @@ final class GlobeScene {
         }
         probe?.step(camera: &camera, at: now)
         camera.step(at: animationTime)
+        let inRange = camera.pose.nearRadar(retaining: nearRadar)
+        if inRange != nearRadar {
+            nearRadar = inRange
+            emit?("nearRadar", inRange)
+        }
         if camera.moving || probe != nil { lastActive = now }
         refreshRate(interacting: now-lastActive < 2.5)
         let sample = probe?.frame(at: now, target: display.rate,

@@ -18,6 +18,16 @@ struct RunnerTests {
         #expect(sun("2026-03-20T12:00:00Z").z > 0.99)
     }
 
+    @Test func radarStatusFollowsTheViewWithHysteresis() {
+        #expect(Pose(25,-73).nearRadar(retaining: false))
+        #expect(Pose(43,-79,6.35).nearRadar(retaining: false))
+        #expect(!Pose(23,51).nearRadar(retaining: true))
+        #expect(!Pose(-15,170).nearRadar(retaining: true))
+        #expect(!Pose(40,-47).nearRadar(retaining: false))
+        #expect(Pose(40,-47).nearRadar(retaining: true))
+        #expect(!Pose(40,-47,2).nearRadar(retaining: true))
+    }
+
     @Test func screenRoundTrip() {
         for zoom: Float in [0.87,1,3.2,6.35] {
             let pose = Pose(42,-77,zoom)

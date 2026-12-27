@@ -25,6 +25,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   bool get atCity => selected != null && _destination == selected;
   City? get city => selected == null ? null : sampleDraft[selected!];
   String mode = '';
+  bool nearRadar = true;
   String displayName = '';
   final effects = Effect.values.toSet()..remove(Effect.wind);
   Future<void>? _windSample;
@@ -122,6 +123,10 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     final channel = MethodChannel('earth/$id');
     _channel = channel;
     channel.setMethodCallHandler((call) async {
+      if (call.method == 'nearRadar') {
+        nearRadar = call.arguments as bool;
+        if (!_disposed) notifyListeners();
+      }
       if (call.method == 'explore') {
         _destination = null;
         if (!_disposed) notifyListeners();
@@ -143,6 +148,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
         'attach',
       );
       mode = configuration?['mode'] as String? ?? '';
+      nearRadar = configuration?['nearRadar'] as bool? ?? true;
       displayName = configuration?['name'] as String? ?? '';
       final initial = configuration?['effects'] as List<dynamic>?;
       if (initial != null) {
