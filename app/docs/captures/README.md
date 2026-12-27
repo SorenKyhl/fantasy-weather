@@ -40,18 +40,22 @@ The 20:45 UTC session on 27 December 2026 used the real clock and downloaded map
 
 ## Photographic comparisons
 
-The first eight targets are from NASA. The final two show how weather reads in existing visualizations. See [reference credits and original sources](../reference/README.md). The comparisons test the treatment of light and scale. Cloud locations and dates differ.
+Open any row for a full-size pair. NASA is on the left, the iPhone 18 Pro simulator on the right. [Sources and credits](../reference/README.md) include the two app references, linked at the end of the table.
 
-| Target | Simulator | What to compare |
+[![Eight NASA targets paired with simulator captures](compare/contact-sheet.jpg)](compare/contact-sheet.jpg)
+
+The [capture script](../../tool/reference-study.sh) records each camera pose and solar date, disables radar and lightning, and uses the same bundled December weather even for spring lighting. Run `tool/reference-study.sh "$SIM"` from `app/` to create a new set under `.cache/`. The [layout tool](../../tool/reference-sheet.swift) crops the viewport, crops the black margins on EPIC and scales both images to a shared aspect ratio. No grade, paint or added light. The camera retains its north-up orientation and the original shots have different seasons, exposures and cloud patterns.
+
+| Full comparison | Simulator view | What to compare |
 | --- | --- | --- |
-| [![Blue Marble](../reference/01-blue-marble.jpg)](../reference/01-blue-marble.jpg) | [![Orbit over the Americas](wind-a.jpg)](wind-a.jpg) | **01 · Daylight.** The shelf around the Yucatán stands out against darker ocean. The December sun falls farther south than the reference. |
-| [![Black Marble](../reference/02-black-marble.jpg)](../reference/02-black-marble.jpg) | [![North American night](night.jpg)](night.jpg) | **02 · Night.** The lake outlines and city corridors read across the disc. Mountain regions stay dark. Wet weather partly obscures the east. |
-| [![ISS amber lights](../reference/03-iss-night.jpg)](../reference/03-iss-night.jpg) | [![East Asia near dawn](first-light.jpg)](first-light.jpg) | **03 · Light through cloud.** Amber forms small connected pools. The hottest cores are brighter and softer than the ISS exposure. |
-| [![ISS cloud deck](../reference/04-iss-clouds.jpg)](../reference/04-iss-clouds.jpg) | [![North Pacific clouds](cloud-deck.jpg)](cloud-deck.jpg) | **04 · Depth.** Overlapping cloud tops and a narrow blue edge separate the layers. The global IR product limits fine structure. |
-| [![ISS glint](../reference/05-iss-glint.jpg)](../reference/05-iss-glint.jpg) | [![Pacific glint](pacific.jpg)](pacific.jpg) | **05 · Water.** The broad reflection breaks as clouds pass over it. Its elongated shape changes with the view. |
-| [![NASA twilight](../reference/06-iss-twilight.jpg)](../reference/06-iss-twilight.jpg) | [![California at dusk](last-light.jpg)](last-light.jpg) | **06 · Terminator.** The last direct light warms the ridges and high cloud. The distant mountains lose contrast through the atmosphere. |
-| [![ISS limb](../reference/07-iss-limb.jpg)](../reference/07-iss-limb.jpg) | [![Polar horizon](polar-sunrise.jpg)](polar-sunrise.jpg) | **07 · Limb.** Warm light below a thin layer of blue against black space. In this June lighting study, the fixed August land map and December weather are deliberately unchanged. |
-| [![EPIC](../reference/08-epic.jpg)](../reference/08-epic.jpg) | [![Earth at dusk](layers/06-post-b.jpg)](layers/06-post-b.jpg) | **08 · Disc edge.** Pale haze lowers contrast near the sunlit edge. The night edge stays dark. |
+| [01 · Blue Marble](compare/01-blue-marble.jpg) | Americas, 0.90× | Continent scale, the Gulf shelf, the color of open water. The perspective camera shows more of the sphere. |
+| [02 · Black Marble](compare/02-black-marble.jpg) | Americas, 0.87× | The faint dark edge, its lit crescent and the separation of cities. |
+| [03 · City lights](compare/03-iss-night.jpg) | Anatolia, 6.35× | Amber lights through thin cloud, dark shoreline and gaps between towns. The scene has no moon reflection. |
+| [04 · Cloud tops](compare/04-iss-clouds.jpg) | North Pacific, 6.33× | The thin blue horizon and cloud ridges at different depths. Infrared imagery limits surface detail. |
+| [05 · Ocean reflection](compare/05-iss-glint.jpg) | South Pacific, 4.35× | Compare the width of the pale reflection as it crosses gaps in the clouds. |
+| [06 · Twilight](compare/06-iss-twilight.jpg) | Pacific dawn, 6.35× | The last warm light on high clouds near the boundary between day and night. |
+| [07 · Orbital sunset](compare/07-iss-limb.jpg) | North Atlantic, 6.30× | Warm light below a thin blue line against black space. |
+| [08 · DSCOVR EPIC](compare/08-epic.jpg) | Central America, 0.87× | White cloud texture and reduced contrast toward the disc edge. |
 | [Living Earth](https://www.livingearthapp.com/) | [![US radar](storm.jpg)](storm.jpg) | **09 · Precipitation.** Radar follows the cloud structure. Muted cyan leaves the surrounding storm visible. This is reflectivity, with no rain or snow classification. |
 | [earth](https://earth.nullschool.net/) | [![GFS winds](wind-b.jpg)](wind-b.jpg) | **10 · Flow.** Short wind trails recede into the horizon. The optional layer trades some photographic clarity for visible circulation. |
 

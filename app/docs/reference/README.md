@@ -15,4 +15,4 @@ Collected before building the scene. Judge the disc at phone size first. Then co
 | [09 · Living Earth](https://www.livingearthapp.com/) © Radiantlabs | A mobile reference for precipitation scale. Aim for similarly legible cells, with quieter color and less UI. |
 | [10 · earth](https://earth.nullschool.net/) © Cameron Beccario | Weather bands follow the curvature and compress near the horizon. Use that spatial cue even with wind off. |
 
-[Layer comparisons and simulator captures](../captures/)
+[All eight NASA and simulator pairs](../captures/compare/contact-sheet.jpg) · [Full-size comparisons and simulator captures](../captures/#photographic-comparisons)
