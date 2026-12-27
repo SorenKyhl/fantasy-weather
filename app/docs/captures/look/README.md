@@ -56,3 +56,15 @@ In the southwest scene, mean two-axis luma gradient rose from **5.55 to 8.63** w
 | Southwest, 6.28× | [![Before Southwest, 6.28×](09-land-a.jpg)](09-land-a.jpg) | [![After Southwest, 6.28×](09-land-b.jpg)](09-land-b.jpg) |
 | Low sun over Utah, 5.9× | [![Before Low sun over Utah, 5.9×](09-terrain-a.jpg)](09-terrain-a.jpg) | [![After Low sun over Utah, 5.9×](09-terrain-b.jpg)](09-terrain-b.jpg) |
 | Alps and Mediterranean, 5.8× | [![Before Alps and Mediterranean, 5.8×](09-alps-a.jpg)](09-alps-a.jpg) | [![After Alps and Mediterranean, 5.8×](09-alps-b.jpg)](09-alps-b.jpg) |
+
+## 10 · Night limb
+
+The dark edge of [Black Marble](../../reference/02-black-marble.jpg) is barely visible next to the sunlit crescent. A thin, cool airglow layer follows the tangent rays around the curved Earth. Its modeled height is compressed to keep the line close to the surface. A faint inner shoulder and pixel filtering prevent a detached ring. Its width at half peak is **2 display pixels** at the west edge of the Europe view and **8 pixels** at the center of the tilted horizon. Turn off Blue limb glow in Layers to remove it.
+
+The nearly backlit pose also exposed a pink patch in space at the right edge. Switching off water isolated the cause. Reflection and glint bloom now fade as the visible surface shrinks below a pixel. In the crescent view the number of pixels with red exceeding green by more than 16 codes in the 60 × 126 patch at x = 1080, y = 1250 fell from 1,738 to 164. The warm light inside the blue line remains.
+
+| View | Before | After |
+| --- | --- | --- |
+| Americas, 0.87× | [![Before Americas, 0.87×](10-crescent-a.jpg)](10-crescent-a.jpg) | [![After Americas, 0.87×](10-crescent-b.jpg)](10-crescent-b.jpg) |
+| Europe, 1.03× | [![Before Europe, 1.03×](10-orbit-a.jpg)](10-orbit-a.jpg) | [![After Europe, 1.03×](10-orbit-b.jpg)](10-orbit-b.jpg) |
+| Northern horizon, 6.22× | [![Before Northern horizon, 6.22×](10-atmosphere-a.jpg)](10-atmosphere-a.jpg) | [![After Northern horizon, 6.22×](10-atmosphere-b.jpg)](10-atmosphere-b.jpg) |

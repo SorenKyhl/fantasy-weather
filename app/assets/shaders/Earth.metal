@@ -293,7 +293,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float diffuse = max(0.f,dot(normal,sun)) * smoothstep(-0.03f,0.06f,mu);
     float3 color = albedo*(solar*(diffuse+0.06f*lit)+float3(0.005f,0.009f,0.024f));
     float emission = 0.f;
-    if (f.surface.y > 0.5f && sea > 0.f && lit > 0.f) {
+    if (f.surface.y > 0.5f && sea > 0.f && lit > 0.f && edge > 0.f) {
         float2 windScale = float2(3,2);
         float squall = variation.sample(repeatNoise,uv*windScale,gradient2d(windScale*dx,windScale*dy)).r;
         float2 waveScale = float2(17.f,9.f);
@@ -303,7 +303,10 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float3 axis = east*cos(angle)+north*sin(angle);
         if (abs(n.y)>0.99998f) axis = float3(1.f,0.f,0.f);
         float3 glint = waterBRDF(n,v,sun,alpha,f.weather.z,axis)*solar*sea*lit;
-        emission = 0.66f*smoothstep(0.06f,0.46f,glint.r);
+        // Beyond the tangent the air column fills the pixel. Limit water
+        // highlights to resolved surface so they cannot bloom through sky.
+        glint *= smoothstep(0.f,max(2.f*footprint,0.004f),edge);
+        emission = 0.66f*smoothstep(0.06f,0.46f,glint.r)*smoothstep(0.f,0.022f,edge);
         color += glint;
     }
     // Ramp up after geometric sunset, reaching full strength at civil dusk.
@@ -435,6 +438,16 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         // camera moves closer. It compensates for subpixel air at orbital scale.
         float upper = exp(-abs(edge)*89.f)*smoothstep(-0.032f,-0.016f,edge);
         color += f.weather.w * upper * dayEdge * float3(0.015f,0.095f,0.255f);
+        // A dim nightglow layer along rays tangent to the upper atmosphere.
+        // edge = 1 - (impact parameter / R)^2. The shallow shoulder fills the
+        // gap down to the surface. Filter the line over the pixel footprint.
+        if (edge < 0.045f && dayEdge < 1.f) {
+            float shell = (edge+0.0095f)/max(0.0029f,0.83f*footprint);
+            float column = smoothstep(-0.022f,-0.010f,edge)*(1.f-smoothstep(0.f,0.045f,edge));
+            float3 glow = float3(0.0025f,0.0065f,0.0125f) +
+                          float3(0.012f,0.035f,0.047f)*exp(-shell*shell);
+            color += f.weather.w*(1.f-dayEdge)*column*glow;
+        }
     } else {
         color *= saturate(edge/footprint+0.5f);
     }
