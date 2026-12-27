@@ -6,7 +6,7 @@ Open **Layers → Earth → City bars**, then close the sheet. The layer starts 
 | --- | --- | --- |
 | [![The eight draft stations over the Americas](captures/bars-orbit.jpg)](captures/bars-orbit.jpg) | [![Tilted view from the Gulf Coast](captures/bars-skyline.jpg)](captures/bars-skyline.jpg) | [![Rain columns above the night lights](captures/bars-night.jpg)](captures/bars-night.jpg) |
 
-[Watch the simulator recording](captures/bars.mp4) · [Open the layer switch](captures/bars-controls.jpg) · [See the iPhone measurements](performance.md#city-bars)
+[Watch the simulator recording](captures/bars.mp4) · [Open the layer switch](captures/bars-controls.jpg) · [Five-minute iPhone test](sustained.md) · [Short runs](performance.md#city-bars)
 
 ## How to read a column
 

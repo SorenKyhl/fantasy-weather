@@ -47,6 +47,9 @@ strong { color: #f8fbff }
 .comparisons img { height:auto; object-fit:contain }
 #motion .result { margin-block:18px 0 }
 #motion .result a { display:inline-block; padding:10px 0; min-height:44px }
+#timing .grid { grid-template-columns:repeat(auto-fit, minmax(min(100%, 310px), 1fr)) }
+#timing img { max-width:440px; aspect-ratio:5/7 }
+#timing p + p { margin-top:12px }
 .pair a { font-size:.85rem; color:#bac6d9 }
 footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom)) }
 @media (max-width:699px) {
@@ -55,6 +58,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 }
 @media (max-width:699px) and (max-height:700px) {
  header { gap: 8px; padding-top: max(12px, env(safe-area-inset-top)) }
+ nav { column-gap: 2px }
  header video { width: min(100%, 33svh, 356px) }
  .intro p { display: none }
  h1 { margin-bottom: 0 }
@@ -75,7 +79,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>In the app, open <strong>Layers → Earth → City&nbsp;bars</strong>. Tap a column for details or the buildings for the skyline.</p>
-      <nav aria-label="Review"><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -154,6 +158,13 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     </div>
     <p class="result">On a warm phone, the same route held 60 Hz. The orange curve measures zoom speed before and after each lift.</p>
     <p class="result"><a href="/iphone-motion-look-fair.svg">60 Hz pinch and release</a> &nbsp; · &nbsp; <a href="/iphone-bars.svg">City bars frame times</a></p>
+  </section>
+  <section id="timing">
+    <h2>Five minutes on iPhone</h2>
+    <p>The iPhone 15 Pro ran the City bars route with all the default weather layers. At 79.35 seconds, iOS reported more heat and the globe switched from 120 to 60 Hz. It displayed every frame.</p>
+    <div class="grid">
+      <figure><a href="/iphone-bars-sustained.svg"><img loading="lazy" src="/iphone-bars-sustained.svg" alt="Rate drops from 120 to 60 Hz during the second minute as the thermal state changes from nominal to fair">Full resolution · 1179 × 2556</a></figure>
+    </div>
   </section>
   <section id="tour">
     <div>

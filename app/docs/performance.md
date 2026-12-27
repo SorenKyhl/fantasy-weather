@@ -2,11 +2,13 @@
 
 ## Physical iPhone 15 Pro
 
+**[Five minutes with City bars](sustained.md)** started at 120 Hz. The app requested 60 Hz in minute two, at 79.346 seconds, when the iPhone reported `fair`. The [chart](captures/iphone-bars-sustained.svg) shows the transition and actual presentation spacing. The following sections cover the shorter tests.
+
 A [City bars run with all six visual changes](#lighting-and-terrain-update) held **119.975 fps** on a cool phone. On a warmer phone the app requested 60 Hz. Earlier [camera and City bars tests](#city-bars) include the combined wind and columns run.
 
 Each device JSON identifies the hardware alongside its matching raw CSV. The first 19 reports through `e3d3adc` gained `deviceModel` and `hardwareModel` after capture, verified against Xcode's record for the measured phone (iPhone 15 Pro, `iPhone16,1`). All frame samples and timing values are unchanged. New reports include the hardware class at capture time. Other hardware keeps its model code until verified.
 
-27 December 2026. Development-signed Flutter release build, iOS 27.2.1, full 1179 × 2556 drawable. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off. Unless labeled otherwise, the thermal state was nominal. These are short runs. Sustained gameplay in heat or while charging can produce different results.
+27 December 2026. Development-signed Flutter release build, iOS 27.2.1, full 1179 × 2556 drawable. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each short route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off. Unless labeled otherwise, the thermal state was nominal. These are short runs. Sustained gameplay in heat or while charging can produce different results.
 
 ### Lighting and terrain update
 

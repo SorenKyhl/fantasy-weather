@@ -2,7 +2,7 @@
 
 [Watch the 16.8-second simulator recording](captures/motion.mp4) · [iPhone report](captures/iphone-motion-final.json) · [Every device frame](captures/iphone-motion-final.csv) · [Graph](captures/iphone-motion-final.svg)
 
-**Measurement scope.** The physical iPhone 15 Pro traces are 16-second scripted routes after a 1.5-second warm-up. There is no human-touch trace and no sustained thermal run. The app samples thermal state during each short test. A separate simulator run injects UIKit gestures. Only a person can judge the feel of the haptics.
+**Measurement scope.** The physical iPhone 15 Pro pinch traces are 16-second scripted routes after a 1.5-second warm-up. There is no human-touch trace. The [five-minute thermal test](sustained.md) uses the separate City bars route. The app samples thermal state during each short test. A separate simulator run injects UIKit gestures. Only a person can judge the feel of the haptics.
 
 ## What changed
 
