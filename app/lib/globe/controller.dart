@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../weather/repository.dart';
 import '../weather/source.dart';
+import '../weather/wind.dart';
 import 'city.dart';
 import 'effect.dart';
 
@@ -24,7 +26,8 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   City? get city => selected == null ? null : sampleDraft[selected!];
   String mode = '';
   String displayName = '';
-  final effects = Effect.values.toSet();
+  final effects = Effect.values.toSet()..remove(Effect.wind);
+  Future<void>? _windSample;
   bool clean = false;
   bool measuring = false;
   ControlPanel panel = ControlPanel.hidden;
@@ -50,6 +53,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
 
   void hideControls() {
     clean = true;
+    _systemBars(false);
     unawaited(_channel?.invokeMethod<void>('clean'));
     closePanel();
   }
@@ -61,6 +65,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   void toggle(Effect effect, bool on) {
     if (on) {
       effects.add(effect);
+      if (effect == Effect.wind) unawaited(_wind());
     } else {
       effects.remove(effect);
     }
@@ -113,6 +118,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (call.method == 'showControls') {
         clean = false;
+        _systemBars(true);
         if (!_disposed) notifyListeners();
       }
       if (call.method == 'city') {
@@ -130,26 +136,78 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       displayName = configuration?['name'] as String? ?? '';
       final initial = configuration?['effects'] as List<dynamic>?;
       if (initial != null) {
-        effects.retainWhere((effect) => initial.contains(effect.name));
+        effects
+          ..clear()
+          ..addAll(
+            Effect.values.where((effect) => initial.contains(effect.name)),
+          );
       }
       if (_disposed) return;
+      if (mode == 'capture') _systemBars(false);
       ready = true;
       notifyListeners();
-      if (mode == 'capture' || mode == 'offline' || mode == 'benchmark') return;
+      if (mode == 'capture' || mode == 'offline' || mode == 'benchmark') {
+        if (effects.contains(Effect.wind)) unawaited(_wind());
+        return;
+      }
       _repository = WeatherRepository(
         directory: Directory('${Directory.systemTemp.path}/earth-maps-v1'),
-        upload: (layer, bytes) async {
-          await channel.invokeMethod<void>('map', {
-            'layer': layer.name,
-            'bytes': bytes,
-          });
-        },
+        upload: _upload,
       );
       WidgetsBinding.instance.addObserver(this);
       _activate();
     } on PlatformException {
       error = 'The Earth renderer couldn’t start on this device.';
       if (!_disposed) notifyListeners();
+    }
+  }
+
+  void _systemBars(bool visible) {
+    if (_channel == null) return;
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: visible ? SystemUiOverlay.values : [],
+      ),
+    );
+  }
+
+  Future<void> _upload(
+    WeatherLayer layer,
+    Uint8List bytes,
+    DateTime time,
+  ) async {
+    final pixels = layer == WeatherLayer.wind
+        ? await Isolate.run(() => WindGrid.decode(bytes, time))
+        : bytes;
+    if (_disposed) return;
+    await _channel?.invokeMethod<void>('map', {
+      'layer': layer.name,
+      'bytes': pixels,
+    });
+  }
+
+  Future<void> _loadWindSample() async {
+    const layer = WeatherLayer.wind;
+    final sample = await rootBundle.load('assets/weather/wind.grib2');
+    await _upload(
+      layer,
+      Uint8List.sublistView(sample),
+      DateTime.parse(layer.sampleTime),
+    );
+  }
+
+  // Serialize the first upload with cache/network reads so the sample can
+  // never arrive after and replace a newer forecast.
+  Future<void> _wind() async {
+    if (_channel == null) return;
+    try {
+      await (_windSample ??= _loadWindSample());
+    } catch (_) {
+      // A missing sample still permits a decoded cache or forecast.
+    }
+    if (!_disposed && effects.contains(Effect.wind)) {
+      _refreshLayer(WeatherLayer.wind);
     }
   }
 
@@ -161,21 +219,29 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _refresh() {
     for (final layer in WeatherLayer.values) {
-      unawaited(
-        _repository?.refresh(layer, (frame) {
-          if (_disposed) return;
-          final hadDetail = goesAvailable;
-          observations[layer] = frame;
-          if (hadDetail != goesAvailable) _applyEffects();
-          if (kDebugMode) {
-            debugPrint(
-              'Map ${layer.name} ${frame.source.name} ${frame.time.toIso8601String()}',
-            );
-          }
-          notifyListeners();
-        }),
-      );
+      if (layer == WeatherLayer.wind) {
+        if (effects.contains(Effect.wind)) unawaited(_wind());
+      } else {
+        _refreshLayer(layer);
+      }
     }
+  }
+
+  void _refreshLayer(WeatherLayer layer) {
+    unawaited(
+      _repository?.refresh(layer, (frame) {
+        if (_disposed) return;
+        final hadDetail = goesAvailable;
+        observations[layer] = frame;
+        if (hadDetail != goesAvailable) _applyEffects();
+        if (kDebugMode) {
+          debugPrint(
+            'Map ${layer.name} ${frame.source.name} ${frame.time.toIso8601String()}',
+          );
+        }
+        notifyListeners();
+      }),
+    );
   }
 
   @override
@@ -189,6 +255,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (clean || mode == 'capture') _systemBars(true);
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();

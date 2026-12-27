@@ -116,6 +116,23 @@ extension WeatherMaps {
         return try store.upload(gray, label: "MRMS reflectivity")
     }
 
+    func wind(_ data: Data) throws -> MTLTexture {
+        let width = 360, height = 181
+        guard data.count == width*height*4 else { throw EarthError.invalidImage }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Snorm,
+            width: width, height: height, mipmapped: false)
+        desc.storageMode = .shared
+        desc.usage = .shaderRead
+        guard let grid = store.device.makeTexture(descriptor: desc)
+        else { throw EarthError.gpu("wind") }
+        grid.label = "GFS 10 m wind"
+        data.withUnsafeBytes { source in
+            grid.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
+                         withBytes: source.baseAddress!, bytesPerRow: width*4)
+        }
+        return grid
+    }
+
     func lightning(_ data: Data) throws -> [V3] {
         let image = try Pixels(data: data, format: .rgba8Unorm, expected: (2048,1024))
         var active = [V3]()

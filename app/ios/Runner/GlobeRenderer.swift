@@ -30,13 +30,14 @@ private struct FrameUniforms {
 final class GlobeRenderer {
     let store: TextureStore
     private let commands: MTLCommandQueue
-    private let planet, finish, extract, blurX, blurY, marker: MTLRenderPipelineState
+    private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
     private let sampler: MTLSamplerState
     private let day, relief, depth, night, sunlight: MTLTexture
     let tiles: DetailTiles
     let weatherMaps: WeatherMaps
     private let variation: MTLTexture
     var cover, regional, radar: MTLTexture
+    var wind: MTLTexture?
     var lightning: [V3]
     private var hdr, glow, scratch: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
@@ -55,8 +56,12 @@ final class GlobeRenderer {
             let spec = MTLRenderPipelineDescriptor()
             spec.label = fragment
             spec.vertexFunction = library.makeFunction(name: vertex)
-            if vertex == "cityVertex", let blend = spec.colorAttachments[0] {
+            if vertex != "fullscreen", let blend = spec.colorAttachments[0] {
                 blend.isBlendingEnabled = true
+                if vertex == "windVertex" {
+                    // Preserve the planet's emission mask for the bloom pass.
+                    blend.writeMask = [.red, .green, .blue]
+                }
                 blend.sourceRGBBlendFactor = .one
                 blend.destinationRGBBlendFactor = .oneMinusSourceAlpha
                 blend.sourceAlphaBlendFactor = .one
@@ -68,6 +73,7 @@ final class GlobeRenderer {
         }
         planet = try pipeline("planet", .rgba16Float)
         finish = try pipeline("finish", Self.outputFormat)
+        flow = try pipeline("windFragment", .rgba16Float, vertex: "windVertex")
         marker = try pipeline("cityFragment", Self.outputFormat, vertex: "cityVertex")
         extract = try pipeline("extractBloom", .rgba16Float)
         blurX = try pipeline("bloomX", .rgba16Float)
@@ -164,6 +170,15 @@ final class GlobeRenderer {
                 encoder.setFragmentTexture(regional, index: 14)
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            if pipeline === planet && look.on("wind", since: 5), let wind {
+                encoder.setRenderPipelineState(flow)
+                encoder.setVertexTexture(wind, index: 0)
+                encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+                // The shader fades the new seeds in as their footprint grows.
+                let seeds = Int(min(42000, 6400 * pose.zoom + 512))
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
+                                       instanceCount: seeds)
+            }
             if pipeline === finish && !markers.isEmpty {
                 let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y
                 let points = markers.prefix(64).map { m in

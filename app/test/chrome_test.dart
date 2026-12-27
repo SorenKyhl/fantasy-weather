@@ -22,6 +22,15 @@ void main() {
     globe.dispose();
   });
 
+  test('global wind is opt-in and obeys Reduce Motion', () {
+    final globe = GlobeController();
+    expect(globe.effects, isNot(contains(Effect.wind)));
+    expect(Effect.wind.moves, isTrue);
+    globe.toggle(Effect.wind, true);
+    expect(globe.effects, contains(Effect.wind));
+    globe.dispose();
+  });
+
   test('every look control appears once', () {
     expect(
       Section.values.expand((s) => s.effects),

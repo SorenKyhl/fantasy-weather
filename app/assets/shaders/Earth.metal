@@ -506,3 +506,69 @@ fragment half4 cityFragment(CityVertex v [[stage_in]]) {
     float alpha = saturate(key+halo*(0.48f+0.32f*s)+outer);
     return half4(half3(col*alpha),half(alpha));
 }
+
+// GFS starts at +90°N, 0°E and includes both poles. Convert the two
+// horizontal wind components into a tangent vector on the unit sphere.
+float3 windAt(texture2d<float> grid, float3 n) {
+    constexpr sampler bilinear(s_address::repeat,t_address::clamp_to_edge,filter::linear);
+    float2 uv = (lonLat(n)-float2(0.5f,0.f))*float2(1.f,180.f/181.f);
+    uv += 0.5f/float2(360.f,181.f);
+    float2 vel = grid.sample(bilinear,uv,level(0.f)).rg*(32767.f/256.f);
+    float3 east = float3(n.z,0.f,-n.x) * rsqrt(max(1.e-10f, dot(n.xz,n.xz)));
+    return east*vel.x + cross(n,east)*vel.y;
+}
+
+struct Streak {
+    float4 pos [[position]];
+    float2 local;
+    float brightness;
+};
+
+float2 projected(float3 ray, constant Frame &f) {
+    return f.geometry.xy + float2(dot(ray,f.right.xyz),-dot(ray,f.up.xyz))
+        * (f.screen.z / max(0.02f, dot(ray,f.forward.xyz)));
+}
+
+vertex Streak windVertex(uint v [[vertex_id]], uint i [[instance_id]],
+                         constant Frame &f [[buffer(0)]], texture2d<float> grid [[texture(0)]]) {
+    // Disperse seeds uniformly in solid angle. Their coordinates and ages
+    // are stable across frames and independent of the viewport.
+    float3 id = randomCell(float2(i,19));
+    float y = 2.f*(id.x+0.00048828125f)-1.f;
+    float a = id.y*2.f*M_PI_F;
+    float r = sqrt(1.f-y*y);
+    float3 seed = float3(sin(a)*r,y,cos(a)*r);
+    float lifetime = 3.5f + randomCell(float2(i,31)).x*1.75f;
+    float age = fract(f.screen.w/lifetime + id.z);
+    float travel = (age-0.5f)*lifetime*0.0042f;
+    // Short midpoint advection. Particle speed is accelerated for visibility.
+    float3 mid = normalize(seed+windAt(grid,seed)*(0.5f*travel));
+    float3 n = normalize(seed+windAt(grid,mid)*travel);
+    float3 vel = windAt(grid,n);
+    float3 ray = n-f.eye.xyz;
+    float facing = -dot(n,normalize(ray));
+    float2 center = projected(ray,f);
+    float2 delta = projected(ray + vel*0.0033f,f)-center;
+    float len = length(delta);
+    float2 along = delta/max(0.001f,len);
+    float2 across = float2(-along.y,along.x);
+    float2 local = float2(v&1,v>>1)*2.f-1.f;
+    float scale = clamp(min(f.screen.x,f.screen.y)/1200.f,0.65f,1.4f);
+    float2 p = center + along*local.x*(1.9f*scale + min(24.f*scale,len*0.50f))
+                      + across*local.y*1.55f*scale;
+    float fade = smoothstep(0.f,0.22f,min(age,1.f-age));
+    fade *= smoothstep(0.08f,0.48f,facing)*smoothstep(0.35f,3.5f,length(vel));
+    fade *= saturate((6400.f*f.clouds.w + 512.f - float(i))/512.f);
+    Streak s;
+    s.pos = float4((p/f.screen.xy-0.5f)*float2(2,-2),0,1);
+    s.local = local;
+    s.brightness = fade;
+    return s;
+}
+
+fragment half4 windFragment(Streak s [[stage_in]]) {
+    float across = 1.f-smoothstep(0.10f,1.f,abs(s.local.y));
+    float tip = 1.f-smoothstep(0.74f,1.f,s.local.x);
+    float opacity = across*tip*s.brightness*(s.local.x+1.f)*0.35f;
+    return half4(0.34h,0.83h,0.92h,1.h)*half(opacity);
+}

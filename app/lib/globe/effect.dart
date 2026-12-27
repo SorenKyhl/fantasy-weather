@@ -6,6 +6,7 @@ enum Effect {
   goes('US satellite', parent: clouds, layer: WeatherLayer.goes),
   radar('US radar', layer: WeatherLayer.radar),
   lightning('Lightning', layer: WeatherLayer.lightning),
+  wind('Surface wind', layer: WeatherLayer.wind),
   shadows('Cloud shadows', parent: clouds),
   parallax('Cloud parallax', parent: clouds),
   crests('Sunlit cloud edges', parent: clouds),
@@ -38,7 +39,7 @@ enum Effect {
   final Effect? parent;
 
   bool get moves => switch (this) {
-    rotation || lightning || drift || flight || inertia => true,
+    rotation || lightning || wind || drift || flight || inertia => true,
     _ => false,
   };
 }

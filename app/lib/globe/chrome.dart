@@ -168,10 +168,11 @@ class _WeatherStatus extends StatelessWidget {
       Effect.radar,
       Effect.clouds,
       if (!reduced) Effect.lightning,
+      if (!reduced) Effect.wind,
     ].where(globe.effects.contains).firstOrNull;
     final observation = globe.observations[feed?.layer];
     final state = switch (observation?.source) {
-      SourceState.current => 'Live',
+      SourceState.current => feed == Effect.wind ? 'Forecast' : 'Live',
       SourceState.saved => 'Saved',
       SourceState.sample => 'Sample',
       null => '',

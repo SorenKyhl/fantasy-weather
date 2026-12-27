@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:xml/xml.dart';
 
+import 'wind.dart';
+
 /// Fixed public rasters. No user, league, position or camera state enters a URL.
 enum WeatherLayer {
   clouds(
@@ -40,6 +42,15 @@ enum WeatherLayer {
     Duration(minutes: 15),
     Duration(hours: 1),
     '2026-12-27T19:45:00Z',
+  ),
+  wind(
+    'Surface wind',
+    'nomads.ncep.noaa.gov',
+    '/cgi-bin/filter_gfs_1p00.pl',
+    'GFS',
+    Duration(hours: 3),
+    Duration(hours: 6),
+    '2026-12-27T18:00:00Z',
   );
 
   const WeatherLayer(
@@ -60,6 +71,7 @@ enum WeatherLayer {
       Uri.https(host, path, {...service, 'request': 'GetCapabilities'});
 
   Uri map(DateTime time) {
+    if (this == wind) return Uri.https(host, path, WindGrid.query(time));
     final ir = this == clouds || this == goes;
     return Uri.https(host, path, {
       ...service,

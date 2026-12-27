@@ -264,7 +264,7 @@ final class GlobeScene {
             beginProbe(manual: false, reply: reply)
         case "effects":
             if let keys = call.arguments as? [String] {
-                look.flags = Look.defaults.intersection(keys)
+                look.flags = Look.allowed.intersection(keys)
                 if !look.on("cities") { select(nil) }
                 configureCamera()
             }
@@ -323,6 +323,9 @@ final class GlobeScene {
                     case "radar":
                         let radar = try engine.weatherMaps.radar(data)
                         apply = { engine.radar = radar }
+                    case "wind":
+                        let grid = try engine.weatherMaps.wind(data)
+                        apply = { engine.wind = grid }
                     case "lightning":
                         let cells = try engine.weatherMaps.lightning(data)
                         apply = { engine.lightning = cells }
@@ -355,6 +358,7 @@ final class GlobeScene {
         if camera.reducedMotion {
             active.flags.remove("drift")
             active.flags.remove("lightning")
+            active.flags.remove("wind")
         }
         if let probe, now >= probe.start+FrameProbe.duration {
             finishProbe(probe, effects: Array(active.flags))

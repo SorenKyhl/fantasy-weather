@@ -4,9 +4,14 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'source.dart';
+import 'wind.dart';
 
 typedef GetBytes = Future<Uint8List> Function(Uri url);
-typedef Upload = Future<void> Function(WeatherLayer layer, Uint8List bytes);
+typedef Upload = Future<void> Function(
+  WeatherLayer layer,
+  Uint8List bytes,
+  DateTime time,
+);
 
 /// A short-lived, cookie-free client. Only the feeds defined by WeatherLayer
 /// are used and there are no redirects, tracking tokens or request bodies.
@@ -25,7 +30,7 @@ Future<Uint8List> publicRasterRequest(Uri url) async {
     final bytes = BytesBuilder(copy: false);
     await for (final block in response.timeout(const Duration(seconds: 10))) {
       if (bytes.length + block.length > cap) {
-        throw const FormatException('Unexpected WMS response size');
+        throw const FormatException('Unexpected weather response size');
       }
       bytes.add(block);
     }
@@ -83,7 +88,7 @@ class WeatherRepository {
     }
     final bytes = await map.readAsBytes();
     if (_closed) return;
-    await upload(layer, bytes);
+    await upload(layer, bytes, timestamp);
     final fresh = layer.isFresh(timestamp, clock().toUtc());
     _observations[layer] = Observation(
       layer,
@@ -140,8 +145,12 @@ class WeatherRepository {
         // The in-memory limit is still in force.
       }
 
-      final xml = await _capabilities(layer.capabilities, now);
-      final time = await _parseTime(layer, xml);
+      final time = layer == WeatherLayer.wind
+          ? WindGrid.validAt(now)
+          : await _parseTime(
+              layer,
+              await _capabilities(layer.capabilities, now),
+            );
       if (!layer.isFresh(time, now)) throw const FormatException('Stale map');
       if (prior.source != SourceState.sample && !time.isAfter(prior.time)) {
         if (time == prior.time) {
@@ -152,7 +161,7 @@ class WeatherRepository {
       if (_closed) return;
       final bytes = await get(layer.map(time));
       if (_closed) return;
-      await upload(layer, bytes);
+      await upload(layer, bytes, time);
       report(Observation(layer, time, SourceState.current));
       try {
         await _save(layer, time, bytes);

@@ -107,6 +107,8 @@ struct Look {
         "fresnel", "parallax", "crests", "goes", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
     ]
 
+    static let allowed = defaults.union(["wind"])
+
     init() {
         let env = ProcessInfo.processInfo.environment
         stage = Int(env["GLOBE_STAGE"] ?? "") ?? 6
@@ -115,6 +117,11 @@ struct Look {
         let coords = (env["GLOBE_POSE"] ?? "").split(separator: ",").compactMap { Float($0) }
         if coords.count == 3 { pose = Pose(coords[0], coords[1], coords[2]) }
         frame = Float(env["GLOBE_FRAME"] ?? "")
+        func keys(_ name: String) -> [String] {
+            (env[name] ?? "").split(separator: ",").map(String.init)
+        }
+        flags.formUnion(Self.allowed.intersection(keys("GLOBE_ENABLE")))
+        flags.subtract(keys("GLOBE_DISABLE"))
     }
 
     func on(_ id: String, since: Int = 1) -> Bool { stage >= since && flags.contains(id) }
