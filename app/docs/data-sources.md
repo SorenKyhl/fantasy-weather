@@ -18,6 +18,8 @@ NASA generally permits reuse of imagery without a separate copyright notice, inc
 
 Each of the four image services advertises no fees or access constraints in WMS GetCapabilities. Follow the links to inspect each layer's abstract, geographic limits and default observation time. These are **observation times**, independent of when a phone downloads a map.
 
+Clouds are an infrared estimate. The renderer recovers structure inside fronts from the measured brightness field and adds [procedural detail](captures/look/#07--cloud-detail) below the image resolution. Cell shapes, shell altitudes, self-shadowing and drift are visual approximations. No extra requests are needed while zooming.
+
 | Layer and service | Coverage, mapping and limitations | App refresh / freshness ceiling |
 | --- | --- | --- |
 | [NOAA nowCOAST satellite](https://nowcoast.noaa.gov/geoserver/observations/satellite/ows?service=WMS&version=1.3.0&request=GetCapabilities) · global_longwave_imagery_mosaic | NESDIS global longwave IR mosaic, hourly with advertised latency of 2–3 hours. A 4096 × 2048 JPEG. A warm background per latitude and local thermal contrast estimate cloud thickness. Cold land can resemble cloud, warm low cloud can disappear. Fade toward the edge of coverage around ±73°. The small drift, altitude, shadows and subpixel structure are visual approximations. | 60 min / 6 h |

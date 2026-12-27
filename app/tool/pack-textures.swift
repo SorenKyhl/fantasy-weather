@@ -147,21 +147,37 @@ func detailMap() {
         let r = (1-a)*hash(i,j+1,grid-1)+a*hash(i+1,j+1,grid-1)
         return l*(1-b)+r*b
     }
+    // Closest of nine neighboring cells on a wrapping grid. A rounded
+    // top and a steep base give the edges an optical thickness gradient.
+    func cells(_ u: Float, _ v: Float, _ scale: Int) -> Float {
+        let x = u*Float(scale), y = v*Float(scale)
+        let i = Int(floor(x)), j = Int(floor(y))
+        var nearest: Float = 2
+        for b in j-1...j+1 {
+            for a in i-1...i+1 {
+                let dx = x-Float(a)-0.5-0.46*hash(a,b,scale-1)
+                let dy = y-Float(b)-0.5-0.46*hash(b+15,a+5,scale-1)
+                nearest = min(nearest, dx*dx+dy*dy)
+            }
+        }
+        return sqrt(clip(1-2.35*nearest))
+    }
     var bytes = [UInt8](repeating: 0, count: size*size)
     for y in 0..<size {
         for x in 0..<size {
             let u = Float(x)/Float(size), v = Float(y)/Float(size)
-            let i = u + 0.022*noise(u,v,16) + 0.002*noise(u,v,128)
-            let j = v + 0.020*noise(v,u,16) + 0.002*noise(v,u,128)
-            var n: Float = 0, w: Float = 0.192
-            for scale in [16,32,64,128,256,512,1024] {
-                n += noise(i,j,scale)*w
-                w *= 0.87
-            }
-            bytes[y*size+x] = pack(0.5+n)
+            // Integer transforms close cleanly on each side of the tile.
+            // Vary the flow direction before adding the smaller billows.
+            let a = u + 0.032*noise(u+v,v-u,8) + 0.004*noise(u+2*v,2*u-v,32)
+            let b = v + 0.038*noise(v,u,8) + 0.004*noise(2*u+v,u-2*v,32)
+            let i = a + 0.007*noise(a+2*b,2*a-b,16) + 0.0016*noise(u-v,u+v,128)
+            let j = b + 0.008*noise(b,a,32) + 0.0016*noise(u+2*v,2*u-v,128)
+            let billow = 0.21*cells(i,j,16)+0.29*cells(i,j,64)+0.23*cells(i,j,128)
+            let sheets = 0.17*noise(a,2*b,32) + 0.15*noise(i+j,i-j,128) + 0.081*noise(i,j,512)
+            bytes[y*size+x] = pack(billow+sheets+0.016+0.12*noise(u-v,u+v,16))
         }
     }
-    jpeg(bytes, "earth/variation.jpg", size, size, 0.87, true)
+    jpeg(bytes, "earth/variation.jpg", size, size, 0.89, true)
 }
 
 detailMap()

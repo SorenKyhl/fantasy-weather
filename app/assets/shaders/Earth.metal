@@ -140,14 +140,20 @@ kernel void cloudOptics(texture2d<float> ir [[texture(0)]],
     float y = clamp(128.f*uv.y-0.5f,0.f,126.999f);
     float base = mix(bands[uint(y)],bands[uint(y)+1],fract(y));
     float raw = ir.read(tid).r;
+    float local = ir.sample(world,uv,level(1.25f)).r;
     float blur = ir.sample(world,uv,level(2.6f)).r;
     float broad = ir.sample(world,uv,level(5.f)).r;
     bool regional = bands[128] > 0.5f;
     float a = regional ? (50.f-39.f*uv.y)/90.f : abs(uv.y*2.f-1.f);
     float low = base + 0.028f + max(0.f,broad-base-0.1f)*0.18f;
-    float detail = (raw-blur)*0.42f + (raw-broad)*0.08f;
-    float signal = (raw+detail-low) / max(0.225f,0.44f-a*0.25f);
-    float opacity = powr(saturate(signal*0.89f),0.97f) * (1.f-smoothstep(0.723f,0.801f,a));
+    // Recover detail from the measured radiance before filtering the
+    // cover pyramid. Compress cold peaks to preserve texture inside storms.
+    float span = max(0.225f,0.44f-a*0.25f);
+    float signal = max(0.f,(raw-low)/span);
+    float core = min(0.915f*signal, 0.66f+0.17f*signal);
+    float detail = (raw-local)*0.31f + (raw-blur)*0.59f + (raw-broad)*0.11f;
+    float opacity = saturate(core+clamp(detail/span,-0.24f,0.17f)) *
+                    (1.f-smoothstep(0.723f,0.801f,a));
     if (regional && raw>0.98f) opacity = 0.f;
     out.write(float4(opacity),tid);
 }
@@ -301,32 +307,37 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float2 ct = cloudUV(top,drift);
         float2 cx = seamless(dfdx(ct)), cy = seamless(dfdy(ct));
         float field = cloudField(cover,regional,earth,ct,cx,cy,f.sun.w);
-        float2 fineScale = float2(13.f,6.f);
-        float fine = variation.sample(repeatNoise,ct*fineScale,gradient2d(cx*fineScale,cy*fineScale)).r;
-        float wisps = variation.sample(repeatNoise,ct.yx*fineScale.yx*2.3f,
-            gradient2d(cx.yx*fineScale.yx*2.3f,cy.yx*fineScale.yx*2.3f)).r;
-        float granularity = (fine-0.5f) + 0.48f*(wisps-0.5f);
+        // Two overlapping scales travel on the upper shell. The first
+        // column of each transform is integral for a seamless date line.
+        float2x2 streaks = float2x2(float2(13,10),float2(-3,17));
+        float fine = variation.sample(repeatNoise,streaks*ct,
+            gradient2d(streaks*cx,streaks*cy)).r-0.5f;
+        float2x2 cells = float2x2(float2(77,-44),float2(22,38));
+        auto cellGrad = gradient2d(cells*cx,cells*cy);
+        float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
+        float granularity = 0.61f*fine + 0.97f*ridge;
         float lowH = 0.00072f*f.geometry.z;
         float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
         float lowDeck = cloudField(cover,regional,earth,cloudUV(lowN,drift*0.70f),cx,cy,f.sun.w);
         float column = mix(lowDeck,field,0.27f+0.61f*field);
-        float broken = saturate(column+granularity*min(0.55f,1.55f*column));
-        float alpha = smoothstep(0.f,1.05f,broken)*0.96f;
+        float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
+        float alpha = smoothstep(0.030f,1.015f,broken)*0.97f;
         float topDay = dot(top,sun);
         float3 tangent = sun-top*topDay;
-        float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.005f),drift),cx,cy,f.sun.w);
-        float loft = clamp((field-crest)*1.10f,-0.44f,0.45f)*f.geometry.w;
-        // Lighting variation within high, cold cloud tops, where the IR
-        // estimate tends to saturate. Filter the break-up with the deck.
-        float ridge = variation.sample(repeatNoise,ct*fineScale*3.1f,
-            gradient2d(cx*fineScale*3.1f,cy*fineScale*3.1f)).r-0.5f;
-        float extinction = 0.77f + 0.14f*field + 0.45f*loft + 0.36f*granularity + 0.25f*ridge;
+        float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);
+        // Approximate local self-shadowing over 3 km in the sun direction,
+        // in addition to the IR slope over the broader cloud front.
+        float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
+        float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
+        float loft = clamp((field-crest)*1.10f+(ridge-lee)*0.37f,-0.43f,0.46f)*f.geometry.w;
+        float extinction = clamp(0.63f + 0.14f*field + 0.51f*loft +
+                                 0.33f*granularity + 0.23f*ridge,0.22f,1.25f);
         // The last direct sunlight at 4–13 km reaches only 2–4 degrees
         // beyond the surface terminator. The curved LUT handles occlusion.
         float softSky = smoothstep(-0.082f,0.060f,topDay);
         float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
         float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.064f,0.096f,0.156f)*softSky;
-        cloudLight += beam * max(0.f,0.083f+0.94f*saturate(topDay)+0.32f*loft);
+        cloudLight += beam * max(0.f,0.086f+0.85f*saturate(topDay)+0.32f*loft);
         float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
         cloudLight += float3(0.24f,0.116f,0.022f)*crestSun*
                       (0.11f*field*f.geometry.w + max(loft,0.f));
