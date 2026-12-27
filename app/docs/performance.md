@@ -39,6 +39,23 @@ The [live camera test](captures/iphone-metal-live.json) ([CSV](captures/iphone-m
 
 ## City bars
 
+The iPhone 15 Pro presented **7,679 of 7,679 frames at 119.975 fps** in four consecutive 16-second tests of `e3d3adc`. The first two runs exercised City bars with the default weather layers. The third exercised both zoom limits. The last combined City bars with optional wind. The phone remained in portrait, with nominal thermal state and Low Power Mode off. The full-resolution 1179 × 2556 drawable and requested 120 Hz rate remained constant.
+
+| Hardware route | Presented | Display p95 / max, ms | GPU p50 / p95 / max, ms | CPU p95, ms |
+| --- | ---: | ---: | ---: | ---: |
+| [City bars](captures/iphone-bars.json) · [CSV](captures/iphone-bars.csv) | 1,919 | 8.335 / 8.335 | 6.467 / 7.296 / 8.773 | 0.580 |
+| [Repeat](captures/iphone-bars-warm.json) · [CSV](captures/iphone-bars-warm.csv) | 1,920 | 8.335 / 8.335 | 6.411 / 7.363 / 8.474 | 0.581 |
+| [Camera](captures/iphone-motion-final.json) · [CSV](captures/iphone-motion-final.csv) · [Graph](captures/iphone-motion-final.svg) | 1,920 | 8.335 / 8.335 | 6.487 / 6.928 / 7.799 | 0.562 |
+| [City bars with wind](captures/iphone-bars-wind.json) · [CSV](captures/iphone-bars-wind.csv) | 1,920 | 8.335 / 8.339 | 6.509 / 7.658 / 9.008 | 0.607 |
+
+Each timestamp is distinct within its run. The renderer committed on time in every case. Eleven individual GPU durations exceeded 8.33 ms across the three City bars runs, without a missed display. Frame spacing in the table uses the original high-precision timestamps. The CSV rounds each timestamp to the nearest microsecond before subtraction, which can shift individual gaps by 0.001 ms. The first GPU window of the repeat averaged 10.410 ms. The next two were 4.566 and 4.478 ms. The phone clock was ahead of the host, so the reports retain the device UTC and use monotonic time for all intervals.
+
+[Compare the earlier rate change to both revised launches](captures/iphone-bars.svg). The teal line shows actual display spacing and the amber line shows the corresponding GPU time. Both use every recorded frame. Run `python3 tool/check-bars.py --plot comparison.svg docs/captures/iphone-bars-transition.json docs/captures/iphone-bars.json docs/captures/iphone-bars-warm.json` from `app/` to reproduce it.
+
+The corresponding simulator repeats each submitted 960 frames. [City bars](captures/simulator-bars-ramp.json) ([CSV](captures/simulator-bars-ramp.csv)), [camera](captures/simulator-motion-ramp.json) ([CSV](captures/simulator-motion-ramp.csv)) and [City bars with wind](captures/simulator-bars-wind-ramp.json) ([CSV](captures/simulator-bars-wind-ramp.csv)) ran at the simulator's 60 Hz. The combined test had Metal API Validation on.
+
+### Route and earlier runs
+
 The [16-second test](../ios/Runner/GlobeScene.swift) moves from all eight stations to a tilted skyline, switches to snow, changes periods, shows temperature departure, returns to season rain and flies back to the draft. The [layer](city-bars.md) uses the bundled scoring snapshot and live weather imagery. Wind stays off. The path tests the actual Metal scene and emits metric changes to Flutter. Use the [touch recording](captures/bars.mp4) to see the same controls operated through UIKit.
 
 The [first run](captures/iphone-bars-rotation.json) ([CSV](captures/iphone-bars-rotation.csv)) changed orientation during the approach. Of 1,215 submitted frames, 1,211 had presentation times and two shared a timestamp. The longest gap was 33.34 ms. The [portrait repeat](captures/iphone-bars-baseline.json) ([CSV](captures/iphone-bars-baseline.csv)) presented all 1,307 frames at 81.608 fps overall. It maintained 119.975 fps through the approach, then the 7 ms governor lowered the request to 60 Hz. GPU time at the approach's 95th percentile was 7.105 ms with a peak of 7.282 ms.

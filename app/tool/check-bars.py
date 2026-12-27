@@ -84,13 +84,70 @@ def check(path, require_120=False):
         require(len(rows) >= 119*report['durationSeconds'] and report['durationSeconds'] >= 16,
                 'Incomplete recording')
         print('Verified 120 Hz throughout the device route')
+    return report, rows
+
+
+def compare(runs, output):
+    """Plot every presentation interval and its frame's GPU time on the same clock."""
+    require(len(runs) == 3, 'Supply the earlier launch, revised launch and repeat in order')
+    ink, muted, teal, orange = '#f2f6fc', '#bac9db', '#4ce9d5', '#ffbd76'
+    svg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1216" viewBox="0 0 760 1216">',
+        '<title>City bars on iPhone 15 Pro. Presentation intervals and Metal GPU time.</title>',
+        '<rect width="100%" height="100%" rx="28" fill="#080e18"/>',
+        '<g font-family="-apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-variant-numeric="tabular-nums">',
+    ]
+
+    def label(x, y, value, size=23, color=muted, weight=470, anchor='start'):
+        svg.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" '
+                   f'font-weight="{weight}" text-anchor="{anchor}">{value}</text>')
+
+    def path(points, color, width):
+        poly = ' '.join(f'{x:.1f},{y:.2f}' for x, y in points)
+        svg.append(f'<polyline points="{poly}" fill="none" stroke="{color}" '
+                   f'stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round"/>')
+
+    label(38, 57, 'City bars on iPhone 15 Pro', 38, ink, 700)
+    label(38, 104, 'Display interval', 26, teal, 650)
+    label(311, 104, 'GPU time', 26, orange, 650)
+    label(720, 104, 'Milliseconds', 22, anchor='end')
+    titles = ['Earlier launch', 'Revised launch', 'Repeat']
+    for i, (report, rows) in enumerate(runs):
+        require(report['environment'] == 'iOS device' and report['launchMode'] == 'bars'
+                and report['durationSeconds'] == 16 and report['drawablePixels'] == ['1179×2556'],
+                'Expected a portrait iPhone City bars test')
+        require(all(r['presented_us'] and r['gpu_us'] for r in rows), 'Incomplete device times')
+        shown = sorted((int(r['presented_us']), int(r['gpu_us'])) for r in rows)
+        gap = [(b[0]-a[0])/1000 for a, b in zip(shown, shown[1:])]
+        gpu = [us/1000 for _, us in shown]
+        require(min(gap) > 0 and max(gap+gpu) < 27, 'Check the display interval scale')
+        top = 145 + i*347
+        total = report['totals']
+        label(38, top+32, titles[i], 31, ink, 650)
+        label(720, top+32, f"{total['presentFPS']:.3f} fps", 29, ink, 650, 'end')
+        label(38, top+76, f"{len(rows):,} frames   ·   GPU p95 {total['gpuMS']['p95']:.2f} ms")
+        label(720, top+76, f"Max gap {max(gap):.3f} ms", anchor='end')
+        def y(ms):
+            return top+275-ms*6.65
+        for tick in [0, 1000/120, 1000/60, 25]:
+            label(102, y(tick)+8, f'{tick:.1f}', 22, anchor='end')
+            path([(122, y(tick)), (720, y(tick))], '#2a394d', 2)
+        for t in range(0,17,4):
+            label(122+t*598/16, top+312, f'{t} s', 21, anchor='end' if t==16 else 'middle')
+        xs = [122+(t-shown[0][0])*598/16e6 for t, _ in shown]
+        path(zip(xs, map(y, gpu)), orange, 1.45)
+        path(zip(xs[1:], map(y, gap)), teal, 4)
+    svg.append('</g></svg>')
+    output.write_text('\n'.join(svg)+'\n')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--require-120', action='store_true',
                         help='fail if the device did not present at 120 Hz throughout')
+    parser.add_argument('--plot', type=Path, help='compare three portrait iPhone runs in an SVG')
     parser.add_argument('reports', nargs='+', type=Path)
     args = parser.parse_args()
-    for filename in args.reports:
-        check(filename, args.require_120)
+    reports = [check(filename, args.require_120) for filename in args.reports]
+    if args.plot:
+        compare(reports, args.plot)
