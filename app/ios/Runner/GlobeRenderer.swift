@@ -25,7 +25,7 @@ private struct FrameUniforms {
 final class GlobeRenderer {
     let store: TextureStore
     private let commands: MTLCommandQueue
-    private let planet, finish, extract, blurX, blurY: MTLRenderPipelineState
+    private let planet, finish, extract, blurX, blurY, marker: MTLRenderPipelineState
     private let sampler: MTLSamplerState
     private let day, relief, depth, night, sunlight: MTLTexture
     let tiles: DetailTiles
@@ -44,16 +44,24 @@ final class GlobeRenderer {
         store = TextureStore(device: device, queue: uploads, assets: assets)
         let code = try assets.load("shaders/Earth.metal")
         let library = try device.makeLibrary(source: String(decoding: code, as: UTF8.self), options: nil)
-        func pipeline(_ fragment: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
+        func pipeline(_ fragment: String, _ format: MTLPixelFormat, vertex: String = "fullscreen") throws -> MTLRenderPipelineState {
             let spec = MTLRenderPipelineDescriptor()
             spec.label = fragment
-            spec.vertexFunction = library.makeFunction(name: "fullscreen")
+            spec.vertexFunction = library.makeFunction(name: vertex)
+            if vertex == "cityVertex", let blend = spec.colorAttachments[0] {
+                blend.isBlendingEnabled = true
+                blend.sourceRGBBlendFactor = .one
+                blend.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                blend.sourceAlphaBlendFactor = .one
+                blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
             spec.fragmentFunction = library.makeFunction(name: fragment)
             spec.colorAttachments[0].pixelFormat = format
             return try device.makeRenderPipelineState(descriptor: spec)
         }
         planet = try pipeline("planet", .rgba16Float)
         finish = try pipeline("finish", Self.outputFormat)
+        marker = try pipeline("cityFragment", Self.outputFormat, vertex: "cityVertex")
         extract = try pipeline("extractBloom", .rgba16Float)
         blurX = try pipeline("bloomX", .rgba16Float)
         blurY = try pipeline("bloomY", .rgba16Float)
@@ -118,7 +126,7 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
-    func draw(in view: MTKView, look: Look, pose: Pose, now: Date, seconds: Float) {
+    func draw(in view: MTKView, look: Look, pose: Pose, now: Date, seconds: Float, markers: [Marker]) {
         guard slots.wait(timeout: .now()) == .success else { return }
         guard let output = view.currentDrawable, let cmd = commands.makeCommandBuffer()
         else { slots.signal(); return }
@@ -144,6 +152,17 @@ final class GlobeRenderer {
             encoder.setFragmentTextures(textures, range: 0..<textures.count)
             if pipeline === planet { tiles.encode(encoder) }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            if pipeline === finish && !markers.isEmpty {
+                let sx = Float(w)/Float(view.bounds.width), sy = Float(h)/Float(view.bounds.height)
+                let points = markers.prefix(64).map { m in
+                    V4(m.center.x*sx,m.center.y*sy,sx,m.selected ? 1 : 0)
+                }
+                encoder.setRenderPipelineState(marker)
+                encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+                encoder.setVertexBytes(points, length: MemoryLayout<V4>.stride*points.count, index: 1)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
+                                       instanceCount: points.count)
+            }
             encoder.endEncoding()
         }
         pass(hdr, planet, [day, relief, depth, night, sunlight, cover, variation, radar])

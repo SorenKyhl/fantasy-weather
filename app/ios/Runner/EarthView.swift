@@ -7,14 +7,19 @@ final class EarthFactory: NSObject, FlutterPlatformViewFactory {
     init(_ messenger: FlutterBinaryMessenger) { self.messenger = messenger }
 
     func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?) -> FlutterPlatformView {
-        EarthView(frame: frame, identifier: viewId, messenger: messenger)
+        EarthView(frame: frame, identifier: viewId, messenger: messenger, args: args)
     }
 
     func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol { FlutterStandardMessageCodec.sharedInstance() }
 }
 
 final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
-    private let metal: MTKView
+    private let metal: TouchSurface
+    private let impact = UIImpactFeedbackGenerator(style: .light)
+    private let cities: [CityPoint]
+    private var selected: Int?
+    private var previousTouch, tapOrigin, lastTap: TouchSample?
+    private var camera: GlobeCamera
     private let channel: FlutterMethodChannel
     private var renderer: GlobeRenderer?
     private var look = Look()
@@ -23,9 +28,11 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
     private var startupError: FlutterError?
     private let assetWorker = DispatchQueue(label: "weather.images", qos: .utility)
 
-    init(frame: CGRect, identifier: Int64, messenger: FlutterBinaryMessenger) {
+    init(frame: CGRect, identifier: Int64, messenger: FlutterBinaryMessenger, args: Any?) {
+        camera = GlobeCamera(pose: look.pose, at: CACurrentMediaTime())
+        cities = (args as? [[String: Any]] ?? []).compactMap(CityPoint.init)
         let device = MTLCreateSystemDefaultDevice()
-        metal = MTKView(frame: frame, device: device)
+        metal = TouchSurface(frame: frame, device: device)
         channel = FlutterMethodChannel(name: "earth/\(identifier)", binaryMessenger: messenger)
         super.init()
         channel.setMethodCallHandler { [weak self] call, reply in
@@ -36,6 +43,8 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         metal.colorPixelFormat = GlobeRenderer.outputFormat
         metal.framebufferOnly = true
         metal.preferredFramesPerSecond = 60
+        metal.isMultipleTouchEnabled = true
+        metal.input = { [weak self] sample, phase in self?.input(sample, phase) }
         metal.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(memoryWarning),
             name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
@@ -60,6 +69,88 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
         }
     }
 
+    private func updateSize() {
+        camera.size = V2(max(1,Float(metal.bounds.width)),max(1,Float(metal.bounds.height)))
+        camera.tilt = look.on("tilt")
+        camera.reducedMotion = UIAccessibility.isReduceMotionEnabled
+        camera.rotation = look.on("rotation") && selected == nil && look.mode != "capture" && look.frame == nil
+    }
+
+    private func markers() -> [Marker] {
+        guard look.on("cities") && look.mode != "capture" else { return [] }
+        let p = camera.projection
+        return cities.enumerated().compactMap { id, city in
+            guard let center = p.project(city.target.normal) else { return nil }
+            return Marker(center: center,id: id,selected: selected == id)
+        }
+    }
+
+    private func select(_ id: Int?, feedback: Bool = true) {
+        guard selected != id else { return }
+        selected = id
+        if let id {
+            if feedback && look.on("haptics") { impact.impactOccurred(intensity: 0.65) }
+            print("Selected \(cities[id].name)")
+        }
+        channel.invokeMethod("city",arguments: id ?? -1)
+    }
+
+    private func input(_ sample: TouchSample, _ phase: UITouch.Phase) {
+        updateSize()
+        if phase == .cancelled {
+            camera.end(at: sample.time, cancelled: true)
+            previousTouch = nil
+            tapOrigin = nil
+            lastTap = nil
+            return
+        }
+        guard let old = previousTouch else {
+            if sample.count>0 {
+                camera.begin(at: sample.time)
+                previousTouch = sample
+                tapOrigin = sample.count == 1 ? sample : nil
+                if look.on("haptics") { impact.prepare() }
+            }
+            return
+        }
+        if sample.count == 0 {
+            camera.end(at: sample.time)
+            if let initial = tapOrigin, sample.time-initial.time < 0.36 {
+                let point = old.point
+                if let last = lastTap, sample.time-last.time < 0.34,
+                   simd_distance(point,last.point) < 28 {
+                    camera.doubleTap(point, at: sample.time)
+                    lastTap = nil
+                } else {
+                    let nearest = markers().min {
+                        simd_distance_squared($0.center,point) < simd_distance_squared($1.center,point)
+                    }
+                    if let nearest, simd_distance(nearest.center,point)<23 {
+                        select(nearest.id)
+                    } else {
+                        select(nil)
+                    }
+                    lastTap = old
+                }
+            }
+            previousTouch = nil
+            tapOrigin = nil
+            return
+        }
+        if sample.count != 1 || simd_distance(sample.point,tapOrigin?.point ?? sample.point) > 7 {
+            tapOrigin = nil
+            lastTap = nil
+        }
+        if old.count == sample.count, phase == .moved {
+            camera.pan(from: old.point,to: sample.point,at: sample.time,throwing: sample.count == 1)
+            if sample.count == 2, old.span > 3, sample.span > 3 {
+                if camera.pinch(ratio: sample.span/old.span, around: sample.point, at: sample.time),
+                   look.on("haptics") { impact.impactOccurred(intensity: 0.50) }
+            }
+        }
+        previousTouch = sample
+    }
+
     @objc private func memoryWarning() { renderer?.tiles.releaseForMemoryPressure() }
 
     func view() -> UIView { metal }
@@ -77,6 +168,19 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
             if let startupError { reply(startupError) }
             else if renderer != nil { reply(look.mode) }
             else { whenReady = reply }
+        case "clear":
+            select(nil)
+            reply(nil)
+        case "home":
+            select(nil)
+            camera.fly(to: look.pose, at: CACurrentMediaTime())
+            reply(nil)
+        case "focus":
+            if let id = call.arguments as? Int, cities.indices.contains(id) {
+                select(id)
+                camera.fly(to: cities[id].target, at: CACurrentMediaTime())
+            }
+            reply(nil)
         case "map":
             guard let args = call.arguments as? [String: Any],
                   let name = args["layer"] as? String, let engine = renderer,
@@ -117,7 +221,10 @@ final class EarthView: NSObject, FlutterPlatformView, MTKViewDelegate {
     func draw(in view: MTKView) {
         guard view.window != nil, let renderer else { return }
         let seconds = look.frame ?? Float(CACurrentMediaTime()-started)
-        renderer.draw(in: view, look: look, pose: look.pose, now: look.fixedUTC ?? Date(), seconds: seconds)
+        updateSize()
+        camera.step(at: CACurrentMediaTime())
+        renderer.draw(in: view, look: look, pose: camera.pose, now: look.fixedUTC ?? Date(),
+                      seconds: seconds, markers: markers())
     }
 
     deinit {

@@ -22,6 +22,8 @@
 		AA1700AB0000B00000000010 /* EarthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000010 /* EarthView.swift */; };
 		AA1700AB0000B00000000015 /* WeatherMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000015 /* WeatherMaps.swift */; };
 		AA1700AB0000B0000000001A /* DetailTiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F0000000001A /* DetailTiles.swift */; };
+		AA1700AB0000B0000000001F /* TouchSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F0000000001F /* TouchSurface.swift */; };
+		AA1700AB0000B00000000024 /* GlobeCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000024 /* GlobeCamera.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +73,8 @@
 		AA1700AB0000F00000000010 /* EarthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EarthView.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000015 /* WeatherMaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherMaps.swift; sourceTree = "<group>"; };
 		AA1700AB0000F0000000001A /* DetailTiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailTiles.swift; sourceTree = "<group>"; };
+		AA1700AB0000F0000000001F /* TouchSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchSurface.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000024 /* GlobeCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeCamera.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -135,6 +139,8 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
+				AA1700AB0000F00000000024 /* GlobeCamera.swift */,
+				AA1700AB0000F0000000001F /* TouchSurface.swift */,
 				AA1700AB0000F0000000001A /* DetailTiles.swift */,
 				AA1700AB0000F00000000015 /* WeatherMaps.swift */,
 				AA1700AB0000F00000000010 /* EarthView.swift */,
@@ -302,6 +308,8 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
+				AA1700AB0000B00000000024 /* GlobeCamera.swift in Sources */,
+				AA1700AB0000B0000000001F /* TouchSurface.swift in Sources */,
 				AA1700AB0000B0000000001A /* DetailTiles.swift in Sources */,
 				AA1700AB0000B00000000015 /* WeatherMaps.swift in Sources */,
 				AA1700AB0000B00000000010 /* EarthView.swift in Sources */,

@@ -13,7 +13,8 @@ struct WeatherMaps {
     }
 
     func clouds(_ data: Data) throws -> MTLTexture {
-        let pixels = try Pixels(data: data, format: .r8Unorm, expected: (4096,2048))
+        var pixels = try Pixels(data: data, format: .r8Unorm, expected: (4096,2048))
+        Self.repairDateLine(&pixels)
         let thermal = try store.upload(pixels, label: "NOAA longwave")
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm,
             width: pixels.width, height: pixels.height, mipmapped: true)
@@ -38,6 +39,17 @@ struct WeatherMaps {
         cmd.waitUntilCompleted()
         if let error = cmd.error { throw error }
         return cover
+    }
+
+    // The WMS bounds leave a white no-data column at each end of the world.
+    // Bridge those two columns before building mips or computing local contrast.
+    static func repairDateLine(_ pixels: inout Pixels) {
+        for y in 0..<pixels.height {
+            let a = y*pixels.width, b = a+pixels.width-1
+            let l = Int(pixels.bytes[b-1]), r = Int(pixels.bytes[a+1])
+            if pixels.bytes[b] >= 245 { pixels.bytes[b] = UInt8((2*l+r)/3) }
+            if pixels.bytes[a] >= 245 { pixels.bytes[a] = UInt8((l+2*r)/3) }
+        }
     }
 
     // Clear polar surfaces are colder (brighter in this product) than the tropics.

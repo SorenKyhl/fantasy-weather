@@ -408,3 +408,41 @@ fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     float3 result = f.post.w>0.5f ? aces(color*1.35f) : saturate(color);
     return half4(half3(result),1.h);
 }
+
+// Markers share the exact view projection with picking. They are composed
+// directly onto the drawable, so the lens bloom never smears their edges.
+struct CityVertex {
+    float4 pos [[position]];
+    float2 pt;
+    float selected;
+};
+
+vertex CityVertex cityVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
+                             constant Frame &f [[buffer(0)]], constant float4 *points [[buffer(1)]]) {
+    float4 city = points[iid];
+    float2 local = float2(vid&1,vid>>1)*2.f-1.f;
+    float2 point = city.xy + local*city.z*16.f;
+    CityVertex v;
+    v.pos = float4((point/f.screen.xy-0.5f)*float2(2,-2),0,1);
+    v.pt = local*16.f;
+    v.selected = city.w;
+    return v;
+}
+
+fragment half4 cityFragment(CityVertex v [[stage_in]]) {
+    float r = length(v.pt);
+    float s = v.selected;
+    float aa = max(0.13f,fwidth(r)*0.52f);
+    float radius = 4.3f + 1.05f*s;
+    float ring = 1.f-smoothstep(radius-aa,radius+aa,r);
+    float fill = 1.f-smoothstep(radius-1.34f-aa,radius-1.34f+aa,r);
+    float key = 1.f-smoothstep(radius+0.96f-aa,radius+0.96f+aa,r);
+    float halo = exp(-r*r*0.018f);
+    float outer = s*(1.f-smoothstep(0.54f-aa,0.54f+aa,abs(r-9.5f)));
+    float3 teal = float3(0.003f,0.62f,0.52f);
+    float3 col = mix(float3(0.001f,0.013f,0.03f),float3(1.f),ring);
+    col = mix(col,teal,fill);
+    col = mix(col,teal,outer);
+    float alpha = saturate(key+halo*(0.48f+0.32f*s)+outer);
+    return half4(half3(col*alpha),half(alpha));
+}
