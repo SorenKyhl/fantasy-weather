@@ -21,6 +21,11 @@ export SIMCTL_CHILD_NSUnbufferedIO=YES SIMCTL_CHILD_GLOBE_MODE="$mode"
 xcrun simctl launch --terminate-running-process --stdout="$run/out" --stderr="$run/err" "$sim" "$app"
 wait_for() {
   for _ in {1..320}; do
+    if grep -Eq 'Earth frame failed|MTLCommandBufferErrorDomain|failed assertion|^Validation Error' \
+        "$run/out" "$run/err" 2>/dev/null; then
+      echo "Rendering failed. See $run/out and $run/err" >&2
+      exit 1
+    fi
     if grep -q "$1" "$run/out" 2>/dev/null; then return; fi
     sleep 0.1
   done
@@ -36,6 +41,14 @@ if [[ $mode == gestures ]]; then
   fi
 fi
 wait_for "Earth measurement saved"
+if [[ ,${SIMCTL_CHILD_GLOBE_ENABLE:-}, == *,wind,* ]] && ! grep -q 'Updated wind' "$run/out"; then
+  echo "Wind was requested but its texture never arrived. See $run/out" >&2
+  exit 1
+fi
+if [[ ${SIMCTL_CHILD_MTL_DEBUG_LAYER:-} == 1 ]] && ! grep -q 'Metal API Validation Enabled' "$run/err" "$run/out"; then
+  echo "Metal validation did not start. See $run/err" >&2
+  exit 1
+fi
 container=$(xcrun simctl get_app_container "$sim" "$app" data)
 cp "$container/Library/Caches/globe-benchmark.json" "$run/metrics.json"
 cp "$container/Library/Caches/globe-frames.csv" "$run/frames.csv"

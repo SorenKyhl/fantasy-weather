@@ -47,6 +47,14 @@ Build `34b714d` increased the sustained cutoff to 7.58 ms, retaining a 9% reserv
 
 The [simulator route](captures/simulator-bars.json) ([CSV](captures/simulator-bars.csv)) recorded 960 of 960 submissions at 60.000 fps, with at least one station in frame throughout. Median, p95 and maximum draw spacing were 16.667, 17.215 and 18.134 ms. Host GPU p95 was 0.277 ms. Only physical device measurements can establish presentation cadence.
 
+### Wind and City bars together
+
+Turning on both layers exposed a nil depth state in the wind pass. Metal API Validation flagged the first combined draw. The wind vertices now use the read-only depth state and leave the planet depth available to the columns. A [second simulator test](captures/simulator-bars-wind.json) ([CSV](captures/simulator-bars-wind.csv)) with validation enabled submitted 960/960 frames, with no assertions, failed frames or missed deadlines. This test exercises both vertex paths and retains the default weather layers. Run it with `SIMCTL_CHILD_MTL_DEBUG_LAYER=1 SIMCTL_CHILD_GLOBE_ENABLE=wind tool/measure-simulator.sh "$SIM" bars`. The script checks that validation started and the wind texture arrived.
+
+In a separate test, eight UIKit taps selected all eight cities in draft order from orbit. With [New Orleans in focus](captures/bars-wind.jpg), switching to snow [left a selected dot](captures/bars-missing.jpg) and explicitly reported the missing comparison. Changing metrics rapidly during retraction still arrived at the chosen period and metric.
+
+### Check a City bars measurement
+
 Run the following from `app/` on a specific unlocked phone. The measurement command prints the path to a new `metrics.json`. The checker reads the neighboring CSV and recalculates rates and intervals for each phase. Its optional `--require-120` check requires distinct presentations for every frame, columns throughout the route, no missed commit deadlines and no presentation interval exceeding 1.5 refresh periods.
 
 ```sh

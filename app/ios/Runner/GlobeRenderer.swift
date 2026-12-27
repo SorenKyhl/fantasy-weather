@@ -231,7 +231,10 @@ final class GlobeRenderer {
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             if earth && look.on("wind", since: 5), let wind {
-                if geometry { encoder.setDepthStencilState(nil) }
+                // Wind vertices are already projected at z = 0. Let them pass
+                // the test but preserve the Earth's depth for the bars below.
+                // A nil depth state is invalid on a depth-enabled encoder.
+                if geometry { encoder.setDepthStencilState(readDepth) }
                 encoder.setRenderPipelineState(geometry ? windDepth : flow)
                 encoder.setVertexTexture(wind, index: 0)
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
