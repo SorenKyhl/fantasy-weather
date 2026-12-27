@@ -44,3 +44,15 @@ Across the South Pacific image the reflection grew from **327 to 420 pixels** at
 | --- | --- | --- |
 | Eastern Pacific, 1.25× | [![Before Eastern Pacific, 1.25×](08-ocean-a.jpg)](08-ocean-a.jpg) | [![After Eastern Pacific, 1.25×](08-ocean-b.jpg)](08-ocean-b.jpg) |
 | South Pacific, 4.35× | [![Before South Pacific, 4.35×](08-glint-a.jpg)](08-glint-a.jpg) | [![After South Pacific, 4.35×](08-glint-b.jpg)](08-glint-b.jpg) |
+
+## 09 · Land detail
+
+In [Blue Marble](../../reference/01-blue-marble.jpg), the basins, snow and changes in vegetation carry much of the detail. The coarse elevation map now contributes less at high zoom and in low light. At 6× its slope multiplier is 0.14–0.47, down from 0.43–1.20. The close-up tiles retain more local contrast through downsampling and JPEG encoding. The shader blends in a bounded luminance difference with the high-resolution page as it arrives. It also accounts for black water in mixed shoreline pixels. There is no artificial terrain noise or extra texture lookup.
+
+In the southwest scene, mean two-axis luma gradient rose from **5.55 to 8.63** while mean luma stayed near 128 (8-bit color, 600 × 300 crop at x = 300, y = 1145, forward differences). With terrain relief switched off in the new version the median absolute change across the central land was only 1.14 luma codes. The 63 day tiles cost an additional 1.58 MiB compressed with the same six-slot GPU cache. The night images are unchanged.
+
+| View | Before | After |
+| --- | --- | --- |
+| Southwest, 6.28× | [![Before Southwest, 6.28×](09-land-a.jpg)](09-land-a.jpg) | [![After Southwest, 6.28×](09-land-b.jpg)](09-land-b.jpg) |
+| Low sun over Utah, 5.9× | [![Before Low sun over Utah, 5.9×](09-terrain-a.jpg)](09-terrain-a.jpg) | [![After Low sun over Utah, 5.9×](09-terrain-b.jpg)](09-terrain-b.jpg) |
+| Alps and Mediterranean, 5.8× | [![Before Alps and Mediterranean, 5.8×](09-alps-a.jpg)](09-alps-a.jpg) | [![After Alps and Mediterranean, 5.8×](09-alps-b.jpg)](09-alps-b.jpg) |

@@ -251,7 +251,13 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
                 offset.x = min(offset.x,12.f-offset.x);
                 float focus = 1.f-smoothstep(0.61f,1.05f,length(offset));
                 float weight = min(tiles[i].z,nearEdge)*focus*smoothstep(1.1f,2.25f,f.clouds.w);
-                base = mix(base,sharp.rgb,weight);
+                // Recover local contrast between the resident mosaic and the streamed
+                // page. Work on linear luminance and reject high-contrast coastlines.
+                constexpr float3 Y = float3(0.2126f,0.7152f,0.0722f);
+                float high = dot(sharp.rgb,Y), low = dot(base,Y);
+                float detail = (high-low)/(high+low+0.055f);
+                float boost = clamp(0.74f*detail,-0.135f,0.15f)*(1.f-smoothstep(0.18f,0.48f,abs(detail)));
+                base = mix(base,sharp.rgb*(1.f+boost),weight);
                 sharpLight = float2(sharp.a,weight);
             }
         }
@@ -259,12 +265,16 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float3 packed = relief.sample(earth,uv,grad).rgb;
     float seabed = depth.sample(earth,uv,grad).r;
     // Some of the original monthly mosaic has black water along coasts.
-    float darkWater = 1.f - smoothstep(0.002f,0.010f,max(base.r,base.g));
+    float signal = max(base.r,base.g);
+    float shore = smoothstep(0.f,0.28f,packed.b);
+    float darkWater = 1.f - smoothstep(0.004f,0.013f+0.015f*shore,signal);
     float sea = max(darkWater, smoothstep(0.12f,0.88f,packed.b));
     float3 east = float3(n.z,0,-n.x) * rsqrt(max(0.000001f,1.f-n.y*n.y));
     float3 north = cross(n,east);
-    // Avoid oversized terrain shadows at low solar elevations.
-    float2 slope = (packed.rg-0.5f)*mix(0.43f,1.20f,smoothstep(0.05f,0.57f,mu));
+    // Let the finer albedo take over when the relief map reaches its limit.
+    float strength = mix(0.25f,0.83f,smoothstep(0.05f,0.57f,mu));
+    strength *= 1.f-0.43f*smoothstep(1.8f,5.4f,f.clouds.w);
+    float2 slope = (packed.rg-0.5f)*strength;
     float3 normal = normalize(n + (slope.x*east+slope.y*north)*f.surface.x*(1.f-sea));
     float3 land = powr(base, float3(0.86f)) * float3(1.19f,1.04f,1.13f);
     land = mix(land, float3(dot(land, float3(0.23f,0.68f,0.09f))),0.15f);
@@ -273,7 +283,10 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float3 ocean = float3(0.008f,0.019f,0.039f) + float3(0.003f,0.011f,0.017f)*seabed;
     ocean += float3(0.001f,0.016f,0.015f)*shelf + float3(0.001f,0.020f,0.012f)*shoal;
     ocean += min(float3(0.04f,0.14f,0.18f),base)*0.47f;
-    float3 albedo = mix(land,ocean,sea);
+    // A dark mixed texel at the shoreline already includes the black
+    // background of the mosaic. Restore the missing water contribution.
+    float mixed = (1.f-smoothstep(0.007f,0.035f,signal))*(0.41f+0.59f*shore);
+    float3 albedo = mix(max(land,ocean*mixed),ocean,sea);
     float3 solar = mix(float3(1.13f,0.56f,0.26f),float3(1.f,0.99f,0.96f),smoothstep(-0.02f,0.25f,mu));
     if (f.surface.w>0.5f) solar = solarBeam(airLUT,mu,0.f)*1.12f;
     float lit = smoothstep(-0.052f,0.042f,mu);

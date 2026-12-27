@@ -91,11 +91,38 @@ func baseMaps() {
     Raster("night.jpg", width: 6144, mono: true).write("earth/night.jpg", quality: 0.91)
 }
 
+// Counter the low-pass filter of the downsample and JPEG on land. A small
+// luminance residual leaves hue intact. Clamp high-contrast snow and coast
+// transitions. Read the shared raster so both skirts agree before encoding.
+func recoverTerrain(_ map: Raster) -> [UInt8] {
+    let pixels = map.bytes, width = map.width
+    var result = pixels
+    func luma(_ p: Int) -> Int {
+        (54*Int(pixels[p]) + 183*Int(pixels[p+1]) + 19*Int(pixels[p+2])) >> 8
+    }
+    for y in 1..<(map.height-1) {
+        for x in 0..<width {
+            let k = (y*width+x)*4, center = luma(k)
+            guard center > 16 else { continue }
+            let left = x == 0 ? k + (width-1)*4 : k-4
+            let right = x == width-1 ? k - (width-1)*4 : k+4
+            let row = 4*width
+            let axis = luma(left) + luma(right) + luma(k-row) + luma(k+row)
+            let diagonal = luma(left-row) + luma(right-row) + luma(left+row) + luma(right+row)
+            let diff = Float(12*center - 2*axis - diagonal)/12
+            let boost = max(-10, min(10, Int((diff * 0.6 * clip((48-abs(diff))/30)).rounded())))
+            for c in 0...2 { result[k+c] = UInt8(clamping: Int(pixels[k+c])+boost) }
+        }
+    }
+    return result
+}
+
 // A mip-safe skirt also gives each tile valid samples across the date line.
 // Skip empty ocean. The resident map already contains exactly that color.
 func tiles() {
     let size = 1024, skirt = 8, edge = size + 2 * skirt
     let map = Raster("day.jpg", width: size * 12)
+    let terrain = recoverTerrain(map)
     let lights = Raster("night.jpg", width: size * 12, mono: true)
     var radiance = [UInt8](repeating: 0, count: edge * edge)
     var tile = [UInt8](repeating: 0, count: edge * edge * 4)
@@ -109,15 +136,15 @@ func tiles() {
                     let offset = 4*(row + (i*size+x-skirt + map.width)%map.width)
                     let k = 4*(y*edge+x)
                     radiance[k/4] = lights.bytes[offset/4]
-                    for channel in 0...2 { tile[k+channel] = map.bytes[offset+channel] }
-                    if tile[k] > 8 || tile[k+1] > 12 { detail += 1 }
+                    for channel in 0...2 { tile[k+channel] = terrain[offset+channel] }
+                    if map.bytes[offset] > 8 || map.bytes[offset+1] > 12 { detail += 1 }
                 }
             }
             if detail < 900 { continue }
             let id = j*12+i
             ids.append(id)
             autoreleasepool {
-                jpeg(tile, "tiles/\(id).jpg", edge, edge, 0.78, false)
+                jpeg(tile, "tiles/\(id).jpg", edge, edge, 0.795, false)
                 jpeg(radiance, "tiles/n\(id).jpg", edge, edge, 0.77, true)
             }
         }

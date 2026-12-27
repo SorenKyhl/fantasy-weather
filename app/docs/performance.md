@@ -131,7 +131,7 @@ An [initial connected drag](captures/first-connected-touch.json) had eight long 
 
 The [renderer](../ios/Runner/GlobeRenderer.swift) draws one opaque full-screen triangle for the Earth and one for the final tone mapping pass. At home, the disc occupies about 32% of this portrait screen. Pixels outside the atmosphere return before reading the surface textures or integrating the air. The two cloud heights, shadows, night emission and weather share the Earth pass. With bloom on, three more passes at one quarter width and height bring the total to about **2.19 screen areas** of color writes before markers, optional wind and Flutter composition. This counts target pixels, not texture reads or GPU time.
 
-The compressed assets occupy about 19 MiB. The following are calculated uncompressed texture sizes at 1206 × 2622, including the mip chains. They exclude the display drawable pool, transient decode and upload buffers, driver alignment, Flutter and the rest of the process.
+The compressed assets occupy about 20.6 MiB including the [sharpened land tiles](captures/look/#09--land-detail). The following are calculated uncompressed texture sizes at 1206 × 2622, including the mip chains. They exclude the display drawable pool, transient decode and upload buffers, driver alignment, Flutter and the rest of the process.
 
 | Allocation | MiB |
 | --- | ---: |
