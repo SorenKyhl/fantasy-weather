@@ -329,6 +329,11 @@ struct RunnerTests {
         #expect((stats["presentationIntervalMS"] as? [String: Any])?["count"] as? Int == 0)
     }
 
+    @Test func reportsRecognizeTestPhoneAndKeepUnknownHardwareCodes() {
+        #expect(FrameProbe.modelName(for: "iPhone16,1") == "iPhone 15 Pro")
+        #expect(FrameProbe.modelName(for: "iPhone99,9") == "iPhone99,9")
+    }
+
     @Test func frameMilestonesReportOnlyKnownMeasurements() {
         let frame = FrameSample(tick: 10.001, phase: "touch", target: 60, input: 10.0)
         frame.displayCallback = 10.0005

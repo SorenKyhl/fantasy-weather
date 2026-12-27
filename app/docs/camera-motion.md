@@ -1,6 +1,8 @@
 # Camera motion
 
-[Watch the 16.8-second simulator recording](captures/motion.mp4) · [iPhone report](captures/iphone-motion.json) · [Every device frame](captures/iphone-motion.csv) · [Graph](captures/iphone-motion.svg)
+[Watch the 16.8-second simulator recording](captures/motion.mp4) · [iPhone report](captures/iphone-motion-final.json) · [Every device frame](captures/iphone-motion-final.csv) · [Graph](captures/iphone-motion-final.svg)
+
+**Measurement scope.** The physical iPhone 15 Pro traces are 16-second scripted routes after a 1.5-second warm-up. There is no human-touch trace and no sustained thermal run. The app samples thermal state during each short test. A separate simulator run injects UIKit gestures. Only a person can judge the feel of the haptics.
 
 ## What changed
 
@@ -11,6 +13,14 @@ A moving pinch keeps its velocity at lift, including when one finger stays down.
 The pan axes carry velocity into a coast, a new touch or a flight. A flight blends a decaying incoming velocity with a quintic ease and can be retargeted in flight. Tilt starts at 1.6× with zero slope and curvature, then approaches 62°. The pinch anchor uses the globe projection to keep the point under the midpoint. [Implementation](../ios/Runner/GlobeCamera.swift) · [Regression tests](../ios/RunnerTests/RunnerTests.swift)
 
 ## Physical iPhone 15 Pro
+
+On `e3d3adc` with City bars available, [1,920 consecutive frames](captures/iphone-motion-final.csv) presented at 119.975 fps. The 507 intervals with moving fingers progressed monotonically. All 16 handoffs preserved zoom, zoom speed, pan speed and tilt speed at recorded precision. The three release speeds in ×/s were −0.03829271, +2.06082259 and +1.44540332, identical immediately before and after each lift. The two extremes were 0.61445× and 8.62944×. The probe recorded two limit feedback requests. [Display and GPU timing](performance.md#city-bars)
+
+[![Zoom and speed through both limits and the in-range coast](captures/iphone-motion-final.svg)](captures/iphone-motion-final.svg)
+
+### First elastic camera build
+
+[Original report](captures/iphone-motion.json) · [Frame log](captures/iphone-motion.csv)
 
 The signed development build of `d9f9b71` ran on iOS 27.2.1 at 1179 × 2556 pixels. The [study](../ios/Runner/CameraStudy.swift) feeds deterministic two-finger spans, lifts and drags to the native camera input handler. It includes a one-finger hold, retargeting a flight and catching that flight by touch. A person did not perform this benchmark. The two haptic requests are measurable. How they feel still needs human judgment.
 
@@ -43,7 +53,7 @@ From `app/`, choose a single installed development build and unlocked iPhone, or
 ```sh
 tool/measure-device.sh "$DEVICE" motion
 tool/measure-simulator.sh "$SIM" motion
-python3 tool/check-motion.py docs/captures/iphone-motion.csv --plot .cache/zoom.svg
+python3 tool/check-motion.py docs/captures/iphone-motion-final.csv --plot .cache/zoom.svg
 python3 tool/check-motion.py docs/captures/simulator-motion.csv
 ```
 

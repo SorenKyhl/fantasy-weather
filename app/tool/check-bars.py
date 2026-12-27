@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 from collections import defaultdict
+from html import escape
 from math import ceil
 from pathlib import Path
 
@@ -90,10 +91,13 @@ def check(path, require_120=False):
 def compare(runs, output):
     """Plot every presentation interval and its frame's GPU time on the same clock."""
     require(len(runs) == 3, 'Supply the earlier launch, revised launch and repeat in order')
+    models = {report.get('deviceModel', 'iPhone') for report, _ in runs}
+    require(len(models) == 1, 'Select reports from a single device model')
+    model = escape(models.pop())
     ink, muted, teal, orange = '#f2f6fc', '#bac9db', '#4ce9d5', '#ffbd76'
     svg = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1216" viewBox="0 0 760 1216">',
-        '<title>City bars on iPhone 15 Pro. Presentation intervals and Metal GPU time.</title>',
+        f'<title>City bars on {model}. Presentation intervals and Metal GPU time.</title>',
         '<rect width="100%" height="100%" rx="28" fill="#080e18"/>',
         '<g font-family="-apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-variant-numeric="tabular-nums">',
     ]
@@ -107,7 +111,7 @@ def compare(runs, output):
         svg.append(f'<polyline points="{poly}" fill="none" stroke="{color}" '
                    f'stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round"/>')
 
-    label(38, 57, 'City bars on iPhone 15 Pro', 38, ink, 700)
+    label(38, 57, f'City bars on {model}', 38, ink, 700)
     label(38, 104, 'Display interval', 26, teal, 650)
     label(311, 104, 'GPU time', 26, orange, 650)
     label(720, 104, 'Milliseconds', 22, anchor='end')

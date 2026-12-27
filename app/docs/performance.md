@@ -2,7 +2,9 @@
 
 ## Physical iPhone 15 Pro
 
-The installed build held **119.98 fps with live weather** for a 16-second orbit, pinch, horizon pan, flight to Europe and return. It presented every submitted frame. The optional wind layer brought the camera down to a steady 60 Hz as it zoomed in.
+The iPhone 15 Pro held **119.975 fps** through the [four City bars and camera tests](#city-bars), including combined wind and columns. An earlier build dropped to 60 Hz with wind. The original measurements below show how the renderer and frame scheduling changed.
+
+Each device JSON identifies the hardware alongside its matching raw CSV. The first 19 reports through `e3d3adc` gained `deviceModel` and `hardwareModel` after capture, verified against Xcode's record for the measured phone (iPhone 15 Pro, `iPhone16,1`). All frame samples and timing values are unchanged. New reports include the hardware class at capture time. Other hardware keeps its model code until verified.
 
 27 December 2026. Development-signed Flutter release build, iOS 27.2.1, full 1179 × 2556 drawable. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off and the phone reported nominal thermal state throughout. These are short runs. Sustained gameplay in heat or while charging can produce different results.
 

@@ -232,13 +232,33 @@ final class FrameProbe {
 
     var csv: String { FrameSummary.csv(samples, start: start) }
 
+    // Identify the hardware class without collecting the phone name, serial,
+    // UDID or an account identifier. Leave unverified model codes intact.
+    private static var hardwareModel: String {
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? "Simulator"
+        #else
+        var system = utsname()
+        guard uname(&system) == 0 else { return "Unknown" }
+        return withUnsafeBytes(of: &system.machine) {
+            String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+        #endif
+    }
+
+    static func modelName(for code: String) -> String {
+        code == "iPhone16,1" ? "iPhone 15 Pro" : code
+    }
+
     func result(system: String, effects: [String], device: String, powerSaving: Bool,
                 clock: String, mode: String) -> [String: Any] {
         let sections = Dictionary(grouping: samples, by: \.phase)
+        let hardware = Self.hardwareModel
         let route = study ? "scripted-pinch-limits-coast-retarget" : (manual ? "touch" :
             (mode == "bars" ? "city-bars-orbit-skyline-season-return" : "orbit-pinch-horizon-flight-return"))
         return [
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
+            "hardwareModel": hardware, "deviceModel": Self.modelName(for: hardware),
             "displayLink": clock, "launchMode": mode,
             "route": route,
             "durationSeconds": Self.duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),

@@ -2,6 +2,7 @@
 """Verify one unedited motion trace. Optionally draw its zoom and velocity."""
 from argparse import ArgumentParser
 from collections import defaultdict
+from html import escape
 from math import hypot
 from pathlib import Path
 import csv
@@ -78,7 +79,7 @@ def analyze(rows):
     return result
 
 
-def plot(rows, report, output):
+def plot(rows, report, output, model):
     width, height = 760, 1640
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
@@ -93,6 +94,7 @@ def plot(rows, report, output):
         svg.append(f'<path d="M{x} {y} L{x2} {y2}" fill="none" stroke="{c}" stroke-width="1.6"{d}/>')
     green, orange, white = '#4ce9d5','#ffbd76','#f2f6fc'
     text(38,56,"Pinch and release",39,white,720)
+    text(719,56,escape(model),23,anchor='end')
     text(38,97,"Zoom  ×",23,green,650)
     text(191,97,"Speed  ×/s",23,orange,650)
     text(719,97,"Time from lift",21,anchor='end')
@@ -145,5 +147,7 @@ if __name__ == '__main__':
         rows=list(csv.DictReader(raw))
     report=analyze(rows)
     if args.plot:
-        plot(rows,report,args.plot)
+        metadata = args.csv.with_name("metrics.json") if args.csv.name == "frames.csv" else args.csv.with_suffix(".json")
+        info = json.loads(metadata.read_text()) if metadata.exists() else {}
+        plot(rows, report, args.plot, info.get('deviceModel', info.get('environment', '')))
     print(json.dumps(report,indent=2))
