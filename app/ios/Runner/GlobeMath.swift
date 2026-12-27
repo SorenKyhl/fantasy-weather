@@ -67,7 +67,21 @@ struct Projection {
     let focal: Float
     let distance: Float
 
-    init(pose: Pose, size: V2, tilt: Bool, offset: V2 = .zero) {
+    // Zero first and second derivatives where the view leaves nadir. The
+    // horizon continues easing toward 62° through elastic overtravel.
+    static func tiltDegrees(zoom: Double) -> Double {
+        let x = max(0, (zoom-1.6)/2.6)
+        let cube = x*x*x
+        return 62*cube/(1+cube)
+    }
+
+    static func tiltSlope(zoom: Double) -> Double {
+        let x = max(0, (zoom-1.6)/2.6)
+        let d = 1+x*x*x
+        return (186/2.6)*x*x/(d*d)
+    }
+
+    init(pose: Pose, size: V2, tilt: Bool, offset: V2 = .zero, tiltWeight: Float? = nil) {
         center = size*(V2(repeating: 0.5)+offset)
         self.size = size
         let short = min(size.x, size.y)
@@ -78,7 +92,7 @@ struct Projection {
         let n = pose.normal
         right = V3(cos(pose.longitude), 0, -sin(pose.longitude))
         let north = cross(n, right)
-        let angle = tilt ? ramp(1.9, 6.25, pose.zoom) * 54 * radians : 0
+        let angle = Float(Self.tiltDegrees(zoom: Double(pose.zoom))) * radians * (tiltWeight ?? (tilt ? 1 : 0))
         forward = sin(angle)*north - cos(angle)*n
         up = cos(angle)*north + sin(angle)*n
         eye = n - distance*forward

@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${2:-benchmark}
-if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|gestures|read)$ ]]; then
-  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|gestures|read]" >&2
+if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|gestures|read)$ ]]; then
+  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|gestures|read]" >&2
   exit 2
 fi
 device=$1

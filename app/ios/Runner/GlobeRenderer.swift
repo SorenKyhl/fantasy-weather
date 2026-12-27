@@ -151,7 +151,8 @@ final class GlobeRenderer {
         resize(w,h)
         guard let hdr else { slots.signal(); return }
         let pose = camera.pose
-        let p = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: camera.tilt, offset: camera.offset)
+        let p = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: camera.tilt,
+                           offset: camera.offset, tiltWeight: camera.tiltWeight)
         var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
 
         tiles.update(pose: pose, enabled: look.on("detail"))

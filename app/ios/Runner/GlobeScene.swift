@@ -99,11 +99,22 @@ final class GlobeScene {
         emit?("city", id ?? -1)
     }
 
-    func input(_ sample: TouchSample, _ phase: UITouch.Phase, received: Double) {
-        defer { display.input(held: sample.count > 0 && phase != .cancelled, moved: phase == .moved) }
+    func input(_ sample: TouchSample, _ phase: UITouch.Phase, received: Double, scripted: Bool = false) {
+        let before = probe?.manual == true && phase != .moved ? CameraReading(camera) : nil
+        defer {
+            if let before {
+                probe?.handoff = CameraEvent(label: "contact\(sample.count)", before: before, after: CameraReading(camera))
+            }
+            if !scripted {
+                display.input(held: sample.count > 0 && phase != .cancelled, moved: phase == .moved)
+            }
+        }
         lastActive = received
         if phase == .began {
-            if probe?.manual == false { cancelProbe() }
+            if !scripted && probe?.manual == false {
+                if probe?.study == true { previousTouch = nil; tapOrigin = nil }
+                cancelProbe()
+            }
             refreshRate(interacting: true)
         }
         configureCamera()
@@ -117,11 +128,17 @@ final class GlobeScene {
         guard let old = previousTouch else {
             if sample.count>0 {
                 camera.begin(at: sample.time)
+                if sample.count == 2 { camera.beginPinch(at: sample.time) }
                 previousTouch = sample
                 tapOrigin = sample.count == 1 ? sample : nil
                 if look.on("haptics") { haptic?(nil) }
             }
             return
+        }
+        if old.count == 2 && sample.count != 2 {
+            camera.endPinch(at: sample.time)
+        } else if old.count != 2 && sample.count == 2 {
+            camera.beginPinch(at: sample.time)
         }
         if sample.count == 0 {
             camera.end(at: sample.time)
@@ -150,15 +167,14 @@ final class GlobeScene {
             lastTap = nil
         }
         if old.count == sample.count, phase == .moved {
-            probe?.changed(at: received)
+            if !scripted { probe?.changed(at: received) }
             if focused {
                 focused = false
                 emit?("explore", nil)
             }
-            camera.pan(from: old.point,to: sample.point,at: sample.time,throwing: sample.count == 1)
+            camera.pan(from: old.point,to: sample.point,at: sample.time)
             if sample.count == 2, old.span > 3, sample.span > 3 {
-                if camera.pinch(ratio: sample.span/old.span, around: sample.point, at: sample.time),
-                   look.on("haptics") { haptic?(0.50) }
+                camera.pinch(ratio: sample.span/old.span, around: sample.point, at: sample.time)
             }
         }
         previousTouch = sample
@@ -205,14 +221,40 @@ final class GlobeScene {
         display.rate = pacing.rate(maximum: maximumHz, interacting: interacting)
     }
 
-    private func beginProbe(manual: Bool, reply: FlutterResult? = nil) {
+    private func beginProbe(manual: Bool, study: Bool = false, reply: FlutterResult? = nil) {
         let now = CACurrentMediaTime()
         cancelProbe()
         report = reply
         select(nil, feedback: false)
         if !manual { camera.fly(to: look.pose, at: now, duration: 0.72) }
-        probe = FrameProbe(now: now, home: look.pose, manual: manual)
+        probe = FrameProbe(now: now, home: look.pose, manual: manual, study: study)
         print("Earth measurement started")
+    }
+
+    // A reproducible touch sequence, including a two-to-one finger handoff.
+    // The real touch handler owns the span ratios and all camera operations.
+    // This route has no digitizer timing and never contributes to input latency.
+    private func replay(_ run: FrameProbe, at time: Double) {
+        let cue = CameraStudy(at: time-run.start, size: camera.size, home: look.pose)
+        let changed = run.enter(cue.phase)
+        let before = changed ? CameraReading(camera) : nil
+        let previousCount = previousTouch?.count ?? 0
+        switch cue.action {
+        case let .contact(count, center, span):
+            let phase: UITouch.Phase = count > previousCount ? .began : (count < previousCount ? .ended : .moved)
+            let touch = TouchSample(point: center, span: span, time: time, count: count)
+            input(touch, phase, received: time, scripted: true)
+        case let .fly(to, duration):
+            if changed { camera.fly(to: to, at: time, duration: duration) }
+        case .rest:
+            if previousCount > 0 {
+                let lift = TouchSample(point: .zero, span: 0, time: time, count: 0)
+                input(lift, .ended, received: time, scripted: true)
+            }
+        }
+        if let before {
+            run.handoff = CameraEvent(label: cue.phase, before: before, after: CameraReading(camera))
+        }
     }
 
     private func cancelProbe() {
@@ -269,8 +311,8 @@ final class GlobeScene {
         case "attach":
             if let startupError { reply(startupError) }
             else {
-                if ["benchmark","liveRoute","gestures"].contains(look.mode) {
-                    beginProbe(manual: look.mode == "gestures")
+                if ["benchmark","liveRoute","gestures","motion"].contains(look.mode) {
+                    beginProbe(manual: look.mode == "gestures", study: look.mode == "motion")
                 }
                 reply(configuration)
                 print("Earth ready on \(display.source)")
@@ -381,8 +423,14 @@ final class GlobeScene {
         if let probe, now >= probe.start+FrameProbe.duration {
             finishProbe(probe, effects: Array(active.flags))
         }
-        probe?.step(camera: &camera, at: now)
+        if let probe, probe.study {
+            if now >= probe.start { replay(probe, at: animationTime) }
+        } else {
+            probe?.step(camera: &camera, at: now)
+        }
         camera.step(at: animationTime)
+        let limitTap = camera.takeLimitFeedback() && look.on("haptics")
+        if limitTap { haptic?(0.50) }
         let inRange = camera.pose.nearRadar(retaining: nearRadar)
         if inRange != nearRadar {
             nearRadar = inRange
@@ -394,6 +442,11 @@ final class GlobeScene {
                                   drawable: drawable, state: pacing.thermalName)
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
+        if let sample, let probe, probe.manual || probe.study {
+            sample.motion = MotionRecord(time: animationTime-probe.start, camera: camera,
+                                         feedback: limitTap, event: probe.handoff)
+            probe.handoff = nil
+        }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
                       look: active, camera: camera, now: look.fixedUTC ?? Date(),
                       seconds: seconds, markers: markers(), sample: sample)

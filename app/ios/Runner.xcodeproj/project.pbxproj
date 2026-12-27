@@ -25,6 +25,7 @@
 		AA1700AB0000B0000000001F /* TouchSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F0000000001F /* TouchSurface.swift */; };
 		AA1700AB0000B00000000024 /* GlobeCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000024 /* GlobeCamera.swift */; };
 		AA1700AB0000B00000000029 /* FrameProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000029 /* FrameProbe.swift */; };
+		AA1700AB0000B00000000039 /* CameraStudy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000039 /* CameraStudy.swift */; };
 		AA1700AB0000B0000000002E /* FramePacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F0000000002E /* FramePacing.swift */; };
 		AA1700AB0000B00000000033 /* DisplayLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000033 /* DisplayLoop.swift */; };
 		AA1700AB0000B00000000038 /* GlobeScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000038 /* GlobeScene.swift */; };
@@ -81,6 +82,7 @@
 		AA1700AB0000F00000000024 /* GlobeCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeCamera.swift; sourceTree = "<group>"; };
 		AA1700ABF00000D000000001 /* Identity.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Identity.xcconfig; path = Flutter/Identity.xcconfig; sourceTree = "<group>"; };
 		AA1700AB0000F00000000029 /* FrameProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameProbe.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000039 /* CameraStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraStudy.swift; sourceTree = "<group>"; };
 		AA1700AB0000F0000000002E /* FramePacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramePacing.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000033 /* DisplayLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayLoop.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000038 /* GlobeScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeScene.swift; sourceTree = "<group>"; };
@@ -153,6 +155,7 @@
 				AA1700AB0000F00000000033 /* DisplayLoop.swift */,
 				AA1700AB0000F0000000002E /* FramePacing.swift */,
 				AA1700AB0000F00000000029 /* FrameProbe.swift */,
+				AA1700AB0000F00000000039 /* CameraStudy.swift */,
 				AA1700AB0000F00000000024 /* GlobeCamera.swift */,
 				AA1700AB0000F0000000001F /* TouchSurface.swift */,
 				AA1700AB0000F0000000001A /* DetailTiles.swift */,
@@ -326,6 +329,7 @@
 				AA1700AB0000B00000000033 /* DisplayLoop.swift in Sources */,
 				AA1700AB0000B0000000002E /* FramePacing.swift in Sources */,
 				AA1700AB0000B00000000029 /* FrameProbe.swift in Sources */,
+				AA1700AB0000B00000000039 /* CameraStudy.swift in Sources */,
 				AA1700AB0000B00000000024 /* GlobeCamera.swift in Sources */,
 				AA1700AB0000B0000000001F /* TouchSurface.swift in Sources */,
 				AA1700AB0000B0000000001A /* DetailTiles.swift in Sources */,

@@ -16,6 +16,7 @@ final class FrameSample {
     var submitted: Double?
     var gpuMS: Double?
     var presented: Double?
+    var motion: MotionRecord?
 
     init(tick: Double, phase: String, target: Int, input: Double?) {
         self.tick = tick
@@ -47,14 +48,17 @@ struct FrameSummary {
             guard let time, time.isFinite else { return "" }
             return String(Int(((time-start)*1_000_000).rounded()))
         }
-        var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us"]
+        let capturesMotion = frames.contains { $0.motion != nil }
+        let suffix = capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : ""
+        var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
             let gpu = f.gpuMS.map { String(Int(($0*1000).rounded())) } ?? ""
-            lines.append([f.phase, String(f.target), offset(f.displayCallback), offset(f.input),
+            let cells = [f.phase, String(f.target), offset(f.displayCallback), offset(f.input),
                           offset(f.tick), offset(f.drawableRequest), offset(f.drawableReady),
                           offset(f.encoded), offset(f.submitted), offset(f.deadline),
-                          offset(f.presented.flatMap { $0 > 0 ? $0 : nil }), gpu].joined(separator: ","))
+                          offset(f.presented.flatMap { $0 > 0 ? $0 : nil }), gpu]
+            lines.append((cells + (f.motion?.fields ?? [])).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -122,6 +126,8 @@ final class FrameProbe {
     static let duration = 16.0
     let start: Double
     let manual: Bool
+    let study: Bool
+    var handoff: CameraEvent?
     private let initial: Pose
     private var phase = ""
     private var previousAmount: Float = 0
@@ -131,11 +137,17 @@ final class FrameProbe {
     private var lastInput: Double?
     private var inputCount = 0
 
-    init(now: Double, home: Pose, manual: Bool) {
+    init(now: Double, home: Pose, manual: Bool, study: Bool = false) {
         start = now + 1.5
         self.manual = manual
+        self.study = study
         initial = home
         samples.reserveCapacity(2000)
+    }
+
+    func enter(_ name: String) -> Bool {
+        defer { phase = name }
+        return phase != name
     }
 
     func changed(at time: Double) {
@@ -173,7 +185,7 @@ final class FrameProbe {
                 camera.begin(at: now)
             }
             let offset = delta(0.25*sin(t * (2 * Float.pi/3)))*w
-            camera.pan(from: center,to: center+V2(offset,0),at: now,throwing: true)
+            camera.pan(from: center,to: center+V2(offset,0),at: now)
         } else if t < 6 {
             if phase != "pinch" {
                 phase = "pinch"
@@ -182,7 +194,7 @@ final class FrameProbe {
                 camera.begin(at: now)
             }
             let change = delta(log(6.0)*ramp(3,5.85,t))
-            _ = camera.pinch(ratio: exp(change), around: center+V2(0,-0.11*w), at: now)
+            camera.pinch(ratio: exp(change), around: center+V2(0,-0.11*w), at: now)
         } else if t < 9 {
             if phase != "horizon" {
                 phase = "horizon"
@@ -192,7 +204,7 @@ final class FrameProbe {
             }
             if t < 8.36 {
                 let dx = delta(0.45*sin((t-6)*2.4))*w
-                camera.pan(from: center,to: center+V2(dx,0),at: now,throwing: true)
+                camera.pan(from: center,to: center+V2(dx,0),at: now)
             } else if camera.held {
                 camera.end(at: now)
             }
@@ -215,10 +227,11 @@ final class FrameProbe {
         return [
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
             "displayLink": clock, "launchMode": mode,
-            "route": manual ? "touch" : "orbit-pinch-horizon-flight-return",
+            "route": study ? "scripted-pinch-limits-coast-retarget" : (manual ? "touch" : "orbit-pinch-horizon-flight-return"),
             "durationSeconds": Self.duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
             "thermal": thermal.sorted(), "lowPower": powerSaving, "effects": effects.sorted(),
             "motionEvents": inputCount, "totals": FrameSummary.report(samples),
+            "limitFeedbackRequests": samples.filter { $0.motion?.feedback == true }.count,
             "phases": sections.mapValues(FrameSummary.report),
         ]
     }
