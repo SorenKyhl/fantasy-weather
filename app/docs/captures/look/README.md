@@ -68,3 +68,15 @@ The nearly backlit pose also exposed a pink patch in space at the right edge. Sw
 | Americas, 0.87× | [![Before Americas, 0.87×](10-crescent-a.jpg)](10-crescent-a.jpg) | [![After Americas, 0.87×](10-crescent-b.jpg)](10-crescent-b.jpg) |
 | Europe, 1.03× | [![Before Europe, 1.03×](10-orbit-a.jpg)](10-orbit-a.jpg) | [![After Europe, 1.03×](10-orbit-b.jpg)](10-orbit-b.jpg) |
 | Northern horizon, 6.22× | [![Before Northern horizon, 6.22×](10-atmosphere-a.jpg)](10-atmosphere-a.jpg) | [![After Northern horizon, 6.22×](10-atmosphere-b.jpg)](10-atmosphere-b.jpg) |
+
+## 11 · City light bloom
+
+The [night photograph](../../reference/03-iss-night.jpg) has dark space between amber roads, even close to a bright core. Between 1.35× and 5.35×, a smooth curve raises the threshold for light entering the bloom buffer from 0 to 0.41 of the Black Marble sample. A gentler exposure for resolved sources reveals variation inside dense cities. The cap, glint and flash contributions use their own emission values.
+
+On the Gulf Coast, pixels above 170 in display luma fell from **9.68% to 3.17%** of a 400 × 290 land crop at x = 280, y = 1000, between the columns. The two whole-globe checks were pixel-identical before and after below the simulator cutout (Americas 0.87× and Pacific 1.05×). The source is still a historical, finite-resolution light map. The brightest urban centers can merge, especially along the Nile.
+
+| View | Before | After |
+| --- | --- | --- |
+| Gulf Coast with City bars, 4.97× | [![Before Gulf Coast with City bars, 4.97×](11-gulf-a.jpg)](11-gulf-a.jpg) | [![After Gulf Coast with City bars, 4.97×](11-gulf-b.jpg)](11-gulf-b.jpg) |
+| European cities, 6.24× | [![Before European cities, 6.24×](11-cities-a.jpg)](11-cities-a.jpg) | [![After European cities, 6.24×](11-cities-b.jpg)](11-cities-b.jpg) |
+| Eastern Mediterranean, 6.35× | [![Before Eastern Mediterranean, 6.35×](11-lights-a.jpg)](11-lights-a.jpg) | [![After Eastern Mediterranean, 6.35×](11-lights-b.jpg)](11-lights-b.jpg) |

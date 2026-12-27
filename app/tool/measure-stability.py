@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # Latitude, longitude, magnification, step in degrees, UTC hour and minute.
 VIEWS = [(24, -81, 1, .015, "22:36"),
          (42, 12, 5.7, .004, "23:00"),
-         (5, -178, 2.3, .007, "00:00")]
+         (5, -178, 2.3, .007, "00:00"),
+         (42, -129, 6.33, .002, "18:18"),
+         (35.8, -113.8, 6.28, .002, "18:20")]
 
 
 def read(path):

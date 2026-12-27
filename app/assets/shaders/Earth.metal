@@ -313,9 +313,14 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float dusk = 1.f - smoothstep(-0.105f,-0.008f,mu);
     if (f.surface.z > 0.5f && dusk > 0.f) {
         float energy = mix(night.sample(earth,uv,grad).r,sharpLight.x,sharpLight.y);
-        float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy);
-        color += 1.54f * tungsten * energy * dusk;
-        emission += energy*dusk*2.35f;
+        // Preserve the light network at orbit. As its individual sources
+        // resolve, admit only the brightest cores into the shared bloom pass.
+        float close = smoothstep(1.35f,5.35f,f.clouds.w);
+        float resolved = energy*mix(1.f,0.23f+0.24f*energy*energy,close);
+        float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy*(1.f-0.18f*close));
+        color += 1.54f*tungsten*resolved*dusk;
+        float threshold = 0.41f*close;
+        emission += max(0.f,energy-threshold)*dusk*mix(2.35f,0.40f,close);
     }
     float cloudOpacity = 0.f;
     float cloudDepth = 0.f;

@@ -33,6 +33,9 @@ capture 09-alps 47,9,5.8 2026-07-02T13:30:00Z 1 "radar,lightning,clouds" ""
 capture 10-orbit 41,16,1.03 2026-12-27T23:06:00Z .30 "radar,lightning" ""
 capture 10-atmosphere 50,8.8,6.22 2026-12-27T21:25:00Z .30 "radar,lightning" ""
 capture 10-crescent 14,-88,0.87 2026-10-28T06:58:00Z 0.30 "radar,lightning" ""
+capture 11-gulf 29,-92.6,4.97 2026-12-27T01:46:00Z 1 "" "cityBars"
+capture 11-cities 49.5,7.2,6.24 2026-12-27T23:00:00Z .30 "radar,lightning" ""
+capture 11-lights 38.5,34,6.35 2026-12-27T21:46:00Z 0.30 "radar,lightning" ""
 if [[ -n $view && ! -s "$out/$view.jpg" ]]; then
   echo "No matching view" >&2
   exit 2
