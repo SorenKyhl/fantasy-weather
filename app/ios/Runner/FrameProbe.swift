@@ -2,13 +2,16 @@ import Foundation
 import QuartzCore
 import simd
 
-/// Mutable only on the main queue. Metal completion callbacks marshal two
-/// numbers here. There is no per-frame allocation of samples outside a run.
+/// The display loop records tick, input and submission. Metal completions
+/// publish GPU and presentation times on main, where the finished series
+/// is read. No per-frame sample allocation outside a measurement.
 final class FrameSample {
     let tick: Double
     let phase: String
     let target: Int
     let input: Double?
+    var displayCallback: Double?
+    var deadline: Double?
     var submitted: Double?
     var gpuMS: Double?
     var presented: Double?
@@ -48,6 +51,12 @@ struct FrameSummary {
              "durationMS": round3(item.0), "duringMove": item.1.input != nil,
              "phase": item.1.phase]
         }
+        let callbacks = sent.compactMap(\.displayCallback)
+        let tickIntervals = zip(callbacks,callbacks.dropFirst()).map { ($1-$0)*1000 }
+        let slack = sent.compactMap { frame -> Double? in
+            guard let target = frame.deadline, let time = frame.submitted else { return nil }
+            return (target-time)*1000
+        }
         let gpu = sent.compactMap(\.gpuMS)
         let over = sent.filter { ($0.gpuMS ?? 0) > 1000/Double($0.target) }.count
         let cpu = sent.compactMap { f in f.submitted.map { ($0-f.tick)*1000 } }
@@ -64,6 +73,9 @@ struct FrameSummary {
             "requestedHz": targets,
             "submitFPS": total > 0 ? round3(1000*Double(intervals.count)/total) : 0,
             "presentFPS": displayed > 0 ? round3(1000*Double(screen.count)/displayed) : 0,
+            "displayCallbackIntervalMS": stats(tickIntervals),
+            "submittedAfterTarget": slack.filter { $0<0 }.count,
+            "positiveCommitHeadroomMS": stats(slack),
             "drawIntervalMS": stats(intervals), "cpuToCommitMS": stats(cpu), "gpuMS": stats(gpu),
             "inputToCommitMS": stats(touch), "presentationIntervalMS": stats(screen),
             "intervalsOver1_5Frames": late.count, "longIntervals": lateTimes, "gpuOverBudget": over,

@@ -1,0 +1,131 @@
+import Foundation
+import QuartzCore
+
+/// Keep display ticks independent of UIKit event dispatch. Every camera
+/// operation, drawable submission and texture swap runs on this run loop.
+final class DisplayLoop: NSObject {
+    private let gate = NSLock()
+    private var runLoop: CFRunLoop?
+    private var waiting = [() -> Void]()
+    private var closed = false
+    private var link: CADisplayLink?
+    private var draw: (() -> Void)?
+    private var wakeup: Timer?
+    private var fingerDown = false
+    private var receivedMotion = false
+    private var pending = false
+    private(set) var callback = 0.0
+    private(set) var target = 0.0
+
+    func start(draw: @escaping () -> Void) {
+        let thread = Thread { [self] in
+            self.draw = draw
+            let display = CADisplayLink(target: self, selector: #selector(frame))
+            link = display
+            display.preferredFramesPerSecond = 60
+            display.isPaused = true
+            display.add(to: .current, forMode: .common)
+            // A paused link can temporarily remove the last run loop source.
+            let wake = Timer(fire: .distantFuture, interval: 3600, repeats: true) { [weak self] _ in
+                guard let self, self.link?.isPaused == false else { return }
+                self.render()
+            }
+            wakeup = wake
+            RunLoop.current.add(wake, forMode: .default)
+            gate.lock()
+            let loop = CFRunLoopGetCurrent()!
+            runLoop = loop
+            for task in waiting { CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue, task) }
+            waiting.removeAll()
+            gate.unlock()
+            CFRunLoopRun()
+            display.invalidate()
+            wake.invalidate()
+            wakeup = nil
+            link = nil
+            self.draw = nil
+            gate.lock()
+            runLoop = nil
+            gate.unlock()
+        }
+        thread.name = "Globe display"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    func post(_ task: @escaping () -> Void) {
+        gate.lock()
+        defer { gate.unlock() }
+        guard !closed else { return }
+        let work = { autoreleasepool(invoking: task) }
+        if let runLoop {
+            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue, work)
+            CFRunLoopWakeUp(runLoop)
+        } else {
+            waiting.append(work)
+        }
+    }
+
+    func stop() {
+        gate.lock()
+        defer { gate.unlock() }
+        guard !closed else { return }
+        closed = true
+        let stop = { CFRunLoopStop(CFRunLoopGetCurrent()) }
+        if let runLoop {
+            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue, stop)
+            CFRunLoopWakeUp(runLoop)
+        } else {
+            waiting = [stop]
+        }
+    }
+
+    // Called only on this thread.
+    var rate: Int {
+        get { link?.preferredFramesPerSecond ?? 60 }
+        set { if rate != newValue { link?.preferredFramesPerSecond = newValue } }
+    }
+
+    func pause(_ paused: Bool) {
+        link?.isPaused = paused
+        if paused {
+            fingerDown = false
+            pending = false
+            receivedMotion = false
+            wakeup?.fireDate = .distantFuture
+        }
+    }
+
+    // A display tick can precede UIKit's movement event for the same
+    // refresh. Take that event as soon as it arrives, with a bounded fallback
+    // so that stalled event dispatch never holds up the camera.
+    func input(held: Bool, moved: Bool) {
+        fingerDown = held
+        receivedMotion = receivedMotion || moved
+        if pending && (receivedMotion || !held) { render() }
+    }
+
+    private func render() {
+        pending = false
+        receivedMotion = false
+        wakeup?.fireDate = .distantFuture
+        autoreleasepool { draw?() }
+    }
+
+    @objc private func frame() {
+        guard let link else { return }
+        callback = CACurrentMediaTime()
+        target = link.targetTimestamp
+        if fingerDown && !receivedMotion {
+            let headroom = target - callback
+            let period = 1 / Double(max(rate,1))
+            let wait = min(0.36*period,headroom - 0.60*period)
+            if wait > 0.0002 {
+                pending = true
+                wakeup?.fireDate = Date(timeIntervalSinceNow: wait)
+                return
+            }
+        }
+        render()
+    }
+}

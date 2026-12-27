@@ -29,7 +29,33 @@ struct TouchSample {
 
 /// Use touch locations directly instead of waiting for a pan recognizer's
 /// distance threshold. Flutter owns controls positioned above this view.
-final class TouchSurface: MTKView {
+final class TouchSurface: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    var viewport: ((V2, CGSize, Int, Bool) -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateViewport()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateViewport()
+    }
+
+    private func updateViewport() {
+        let screen = window?.windowScene?.screen
+        let scale = screen?.scale ?? traitCollection.displayScale
+        let size = V2(max(1,Float(bounds.width)),max(1,Float(bounds.height)))
+        let pixels = CGSize(width: (CGFloat(size.x)*scale).rounded(), height: (CGFloat(size.y)*scale).rounded())
+        if metalLayer.drawableSize != pixels {
+            metalLayer.contentsScale = scale
+            metalLayer.drawableSize = pixels
+        }
+        viewport?(size, pixels, screen?.maximumFramesPerSecond ?? 60, window != nil && !bounds.isEmpty)
+    }
+
     var input: ((TouchSample, UITouch.Phase) -> Void)?
 
     private func send(_ event: UIEvent?, _ phase: UITouch.Phase) {

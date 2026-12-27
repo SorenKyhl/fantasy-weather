@@ -1,0 +1,371 @@
+import Flutter
+import MetalKit
+
+/// The display thread owns all mutable scene state. Map decoding runs on
+/// workers and publishes complete textures between two draws.
+final class GlobeScene {
+    private let display: DisplayLoop
+    private let layer: CAMetalLayer
+    private var maximumHz = 60
+    private var visible = false
+    private var drawable = CGSize.zero
+    var reducedMotion = false
+    var emit: ((String, Any?) -> Void)?
+    var haptic: ((CGFloat?) -> Void)?
+    private let cities: [CityPoint]
+    private var selected: Int?
+    private var focused = false
+    private var previousTouch, tapOrigin, lastTap: TouchSample?
+    private var camera: GlobeCamera
+    private var renderer: GlobeRenderer?
+    private var look = Look()
+    private var started = CACurrentMediaTime()
+    private var lastActive = CACurrentMediaTime()
+    private var active = true
+    private var pacing = FramePacing()
+    private var probe: FrameProbe?
+    private var report: FlutterResult?
+    private var startupError: FlutterError?
+    private let assetWorker = DispatchQueue(label: "weather.images", qos: .utility)
+
+    init(cities: [CityPoint], display: DisplayLoop, layer: CAMetalLayer) {
+        self.cities = cities
+        self.display = display
+        self.layer = layer
+        camera = GlobeCamera(pose: look.pose, at: CACurrentMediaTime())
+    }
+
+    func load(device: MTLDevice?, assets: Assets) {
+        guard let device else { failure("Metal is unavailable"); return }
+        do {
+            let engine = try GlobeRenderer(device: device, assets: assets, display: display)
+            renderer = engine
+            started = CACurrentMediaTime()
+            lastActive = started
+            engine.gpuLoad = { [weak self, display] ms in
+                display.post { self?.pacing.observe(milliseconds: ms) }
+            }
+            display.pause(!active || !visible)
+        } catch {
+            failure(String(describing: error))
+        }
+    }
+
+    func resize(_ size: V2, pixels: CGSize, maximum: Int, visible: Bool) {
+        camera.size = size
+        maximumHz = maximum
+        drawable = pixels
+        self.visible = visible
+        display.pause(!active || !visible || renderer == nil)
+    }
+
+    private var configuration: [String: Any] {
+        ["mode": look.mode,
+         "name": Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
+         "effects": Array(look.flags)]
+    }
+
+    private func configureCamera() {
+        camera.tilt = look.on("tilt")
+        camera.reducedMotion = reducedMotion
+        camera.inertia = look.on("inertia")
+        camera.flights = look.on("flight")
+        camera.elasticity = look.on("elastic")
+        camera.rotation = look.on("rotation") && selected == nil && look.mode != "capture"
+            && look.frame == nil && camera.targetOffset == .zero && probe == nil
+    }
+
+    private func markers() -> [Marker] {
+        guard look.on("cities") && look.mode != "capture" && !look.clean else { return [] }
+        let p = camera.projection
+        return cities.enumerated().compactMap { id, city in
+            guard let center = p.project(city.target.normal) else { return nil }
+            return Marker(center: center,id: id,selected: selected == id)
+        }
+    }
+
+    private func select(_ id: Int?, feedback: Bool = true) {
+        guard selected != id else { return }
+        selected = id
+        focused = false
+        if let id {
+            if feedback && look.on("haptics") { haptic?(0.65) }
+            print("Selected \(cities[id].name)")
+        }
+        emit?("city", id ?? -1)
+    }
+
+    func input(_ sample: TouchSample, _ phase: UITouch.Phase, received: Double) {
+        defer { display.input(held: sample.count > 0 && phase != .cancelled, moved: phase == .moved) }
+        lastActive = received
+        if phase == .began {
+            if probe?.manual == false { cancelProbe() }
+            refreshRate(interacting: true)
+        }
+        configureCamera()
+        if phase == .cancelled {
+            camera.end(at: sample.time, cancelled: true)
+            previousTouch = nil
+            tapOrigin = nil
+            lastTap = nil
+            return
+        }
+        guard let old = previousTouch else {
+            if sample.count>0 {
+                camera.begin(at: sample.time)
+                previousTouch = sample
+                tapOrigin = sample.count == 1 ? sample : nil
+                if look.on("haptics") { haptic?(nil) }
+            }
+            return
+        }
+        if sample.count == 0 {
+            camera.end(at: sample.time)
+            if let initial = tapOrigin, sample.time-initial.time < 0.36 {
+                let point = old.point
+                if let last = lastTap, sample.time-last.time < 0.34,
+                   simd_distance(point,last.point) < 28 {
+                    camera.doubleTap(point, at: sample.time)
+                    lastTap = nil
+                } else {
+                    if look.clean {
+                        look.clean = false
+                        emit?("showControls", nil)
+                    } else {
+                        chooseMarker(at: point)
+                    }
+                    lastTap = old
+                }
+            }
+            previousTouch = nil
+            tapOrigin = nil
+            return
+        }
+        if sample.count != 1 || simd_distance(sample.point,tapOrigin?.point ?? sample.point) > 7 {
+            tapOrigin = nil
+            lastTap = nil
+        }
+        if old.count == sample.count, phase == .moved {
+            probe?.changed(at: received)
+            if focused {
+                focused = false
+                emit?("explore", nil)
+            }
+            camera.pan(from: old.point,to: sample.point,at: sample.time,throwing: sample.count == 1)
+            if sample.count == 2, old.span > 3, sample.span > 3 {
+                if camera.pinch(ratio: sample.span/old.span, around: sample.point, at: sample.time),
+                   look.on("haptics") { haptic?(0.50) }
+            }
+        }
+        previousTouch = sample
+    }
+
+    private func chooseMarker(at point: V2) {
+        let nearest = markers().min {
+            simd_distance_squared($0.center,point) < simd_distance_squared($1.center,point)
+        }
+        if let nearest, simd_distance(nearest.center,point)<23 {
+            select(nearest.id)
+        } else {
+            select(nil)
+        }
+    }
+
+    func suspend() {
+        active = false
+        display.pause(true)
+        cancelProbe()
+        camera.end(at: CACurrentMediaTime(), cancelled: true)
+        previousTouch = nil
+        lastTap = nil
+        tapOrigin = nil
+    }
+
+    func resume() {
+        active = true
+        lastActive = CACurrentMediaTime()
+        pacing.updatePower()
+        display.pause(!visible || renderer == nil)
+    }
+
+    func powerChanged() {
+        pacing.updatePower()
+    }
+
+    private func refreshRate(interacting: Bool) {
+        display.rate = pacing.rate(maximum: maximumHz, interacting: interacting)
+    }
+
+    private func beginProbe(manual: Bool, reply: FlutterResult? = nil) {
+        let now = CACurrentMediaTime()
+        cancelProbe()
+        report = reply
+        select(nil, feedback: false)
+        if !manual { camera.fly(to: look.pose, at: now, duration: 0.72) }
+        probe = FrameProbe(now: now, home: look.pose, manual: manual)
+        print("Earth measurement started")
+    }
+
+    private func cancelProbe() {
+        probe = nil
+        report?(nil)
+        report = nil
+    }
+
+    private func finishProbe(_ run: FrameProbe, effects: [String]) {
+        probe = nil
+        let result = report
+        report = nil
+        #if targetEnvironment(simulator)
+        let environment = "iOS Simulator"
+        #else
+        let environment = "iOS device"
+        #endif
+        // Drain the final command buffers and presentation callbacks before
+        // reading them. Timing has already stopped.
+        let powerSaving = pacing.lowPower
+        DispatchQueue.main.asyncAfter(deadline: .now()+0.55) {
+            let payload = run.result(system: UIDevice.current.systemVersion,
+                                     effects: effects, device: environment, powerSaving: powerSaving)
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            DispatchQueue.global(qos: .utility).async {
+                do {
+                    let file = cache.appendingPathComponent("globe-benchmark.json")
+                    let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted,.sortedKeys])
+                    try data.write(to: file, options: .atomic)
+                    print("Earth measurement saved")
+                } catch {
+                    print("Earth measurement could not be saved")
+                }
+                DispatchQueue.main.async { result?(payload) }
+            }
+        }
+    }
+
+    func memoryWarning() { renderer?.tiles.releaseForMemoryPressure() }
+
+    private func failure(_ message: String) {
+        print("Earth startup: \(message)")
+        startupError = FlutterError(code: "renderer", message: message, details: nil)
+    }
+
+    func command(_ call: FlutterMethodCall, reply: @escaping FlutterResult) {
+        switch call.method {
+        case "attach":
+            if let startupError { reply(startupError) }
+            else {
+                if ["benchmark","gestures"].contains(look.mode) {
+                    beginProbe(manual: look.mode == "gestures")
+                }
+                reply(configuration)
+                print("Earth ready")
+            }
+        case "measure":
+            beginProbe(manual: false, reply: reply)
+        case "effects":
+            if let keys = call.arguments as? [String] {
+                look.flags = Look.defaults.intersection(keys)
+                if !look.on("cities") { select(nil) }
+                configureCamera()
+            }
+            reply(nil)
+        case "clean":
+            look.clean = true
+            select(nil)
+            reply(nil)
+        case "offset":
+            if let shift = call.arguments as? [NSNumber], shift.count == 2 {
+                camera.targetOffset = V2(shift[0].floatValue,shift[1].floatValue)
+            }
+            reply(nil)
+        case "light":
+            // Change the viewpoint, leaving UTC and the sun untouched.
+            let sun = sunDirection(at: look.fixedUTC ?? Date())
+            let lon = atan2(sun.x,sun.z)
+            let angle: Float
+            switch call.arguments as? String {
+            case "night": angle = .pi
+            case "dusk": angle = 1.30
+            default: angle = 0
+            }
+            select(nil)
+            camera.fly(to: Pose(23, wrapped(lon+angle)/radians), at: CACurrentMediaTime())
+            reply(nil)
+        case "clear":
+            select(nil)
+            reply(nil)
+        case "home":
+            select(nil)
+            camera.fly(to: look.pose, at: CACurrentMediaTime())
+            reply(nil)
+        case "focus":
+            if let id = call.arguments as? Int, cities.indices.contains(id) {
+                select(id)
+                focused = true
+                camera.fly(to: cities[id].target, at: CACurrentMediaTime())
+            }
+            reply(nil)
+        case "map":
+            guard let args = call.arguments as? [String: Any],
+                  let name = args["layer"] as? String, let engine = renderer,
+                  let data = (args["bytes"] as? FlutterStandardTypedData)?.data
+            else { reply(FlutterError(code: "map", message: "Missing map", details: nil)); return }
+            assetWorker.async { [display] in
+                do {
+                    let apply: () -> Void
+                    switch name {
+                    case "clouds":
+                        let cloud = try engine.weatherMaps.clouds(data)
+                        apply = { engine.cover = cloud }
+                    case "radar":
+                        let radar = try engine.weatherMaps.radar(data)
+                        apply = { engine.radar = radar }
+                    case "lightning":
+                        let cells = try engine.weatherMaps.lightning(data)
+                        apply = { engine.lightning = cells }
+                    default: throw EarthError.invalidImage
+                    }
+                    display.post {
+                        apply()
+                        print("Updated \(name)")
+                        reply(nil)
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        reply(FlutterError(code: "map", message: "Invalid image", details: nil))
+                    }
+                }
+            }
+        default: reply(FlutterMethodNotImplemented)
+        }
+    }
+
+    func draw() {
+        guard active, visible, let renderer else { return }
+        let now = CACurrentMediaTime()
+        // Motion and lighting follow the scheduled presentation time, even
+        // when a drag has changed the instant at which this frame is encoded.
+        let animationTime = max(now,display.target)
+        let seconds = look.frame ?? Float(animationTime-started)
+        configureCamera()
+        var active = look
+        if camera.reducedMotion {
+            active.flags.remove("drift")
+            active.flags.remove("lightning")
+        }
+        if let probe, now >= probe.start+FrameProbe.duration {
+            finishProbe(probe, effects: Array(active.flags))
+        }
+        probe?.step(camera: &camera, at: now)
+        camera.step(at: animationTime)
+        if camera.moving || probe != nil { lastActive = now }
+        refreshRate(interacting: now-lastActive < 2.5)
+        let sample = probe?.frame(at: now, target: display.rate,
+                                  drawable: drawable, state: pacing.thermalName)
+        sample?.displayCallback = display.callback
+        sample?.deadline = display.target
+        renderer.draw(to: layer, look: active, camera: camera, now: look.fixedUTC ?? Date(),
+                      seconds: seconds, markers: markers(), sample: sample)
+    }
+
+}

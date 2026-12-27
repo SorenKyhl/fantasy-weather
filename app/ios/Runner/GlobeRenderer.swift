@@ -44,7 +44,7 @@ final class GlobeRenderer {
     var gpuLoad: ((Double) -> Void)?
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
-    init(device: MTLDevice, assets: Assets) throws {
+    init(device: MTLDevice, assets: Assets, display: DisplayLoop) throws {
         guard let queue = device.makeCommandQueue(), let uploads = device.makeCommandQueue()
         else { throw EarthError.gpu("queue") }
         commands = queue
@@ -84,7 +84,7 @@ final class GlobeRenderer {
         else { throw EarthError.gpu("sampler") }
         self.sampler = sampler
         day = try store.load("day", .rgba8Unorm_srgb)
-        tiles = DetailTiles(store: store, fallback: day)
+        tiles = DetailTiles(store: store, fallback: day, display: display)
         relief = try store.load("relief", .rgba8Unorm)
         depth = try store.load("depth", .r8Unorm)
         night = try store.load("night", .r8Unorm)
@@ -133,9 +133,9 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
-    func draw(in view: MTKView, look: Look, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], sample: FrameSample?) {
+    func draw(to layer: CAMetalLayer, look: Look, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
-        guard let output = view.currentDrawable, let cmd = commands.makeCommandBuffer()
+        guard let output = layer.nextDrawable(), let cmd = commands.makeCommandBuffer()
         else { slots.signal(); return }
         let w = output.texture.width, h = output.texture.height
         resize(w,h)
@@ -161,7 +161,7 @@ final class GlobeRenderer {
             if pipeline === planet { tiles.encode(encoder) }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             if pipeline === finish && !markers.isEmpty {
-                let sx = Float(w)/Float(view.bounds.width), sy = Float(h)/Float(view.bounds.height)
+                let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y
                 let points = markers.prefix(64).map { m in
                     V4(m.center.x*sx,m.center.y*sy,sx,m.selected ? 1 : 0)
                 }
@@ -200,10 +200,8 @@ final class GlobeRenderer {
             guard sample != nil || feedback != nil else { return }
             let milliseconds = (buffer.gpuEndTime-buffer.gpuStartTime)*1000
             guard milliseconds > 0 else { return }
-            DispatchQueue.main.async {
-                sample?.gpuMS = milliseconds
-                feedback?(milliseconds)
-            }
+            if let sample { DispatchQueue.main.async { sample.gpuMS = milliseconds } }
+            feedback?(milliseconds)
         }
         cmd.commit()
         sample?.submitted = CACurrentMediaTime()

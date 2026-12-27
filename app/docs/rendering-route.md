@@ -17,3 +17,26 @@ Flutter raster duration is CPU-side work reported by the engine. Metal GPU durat
 ## Toolchain constraint
 
 The Xcode installation has the SDK and Metal runtime but `xcrun -sdk iphoneos metal -v` reports no optional Metal toolchain. Build the library from the **bundled, immutable** MSL source on a worker at view creation. No downloaded shaders. For production, compare startup and pipeline cache behavior with a precompiled metallib on the device before adding a build dependency.
+
+## Touch and frame scheduling
+
+The first full renderer used MTKView's main-queue callback. The scripted camera test was steady, but [a connected touch trace](captures/first-connected-touch.json) took 951 samples over 16 seconds with eight intervals above 25 ms. Switching to a main-run-loop CADisplayLink in common modes still gave nine. A simultaneous independent display link received all 960 callbacks while the UI thread serviced 950. Command buffer costs were small through these gaps.
+
+The final surface uses a UIView backed by CAMetalLayer. UIKit sends touch values, bounds, accessibility changes and scene lifecycle events to a dedicated [CADisplayLink](https://developer.apple.com/documentation/quartzcore/cadisplaylink) run loop. That loop owns camera state, selection, projection and drawing. Image decoding stays on separate workers. Completed maps and detail pages are published between draws. Flutter channel replies and haptics stay on main. The view shuts down its own loop on disposal.
+
+### Comparing input timing
+
+One 16-second trace on an iPhone 18 Pro simulator with live layers, an M3 Ultra host and the same local gesture driver. Values are in milliseconds from receipt of the latest move in the native view to Metal command submission. None measures the complete touch-to-photon path.
+
+| Sampling strategy | Frames | Input p50 / p95 | Draw intervals over 25 ms |
+| --- | ---: | ---: | ---: |
+| Independent, immediate at tick | 960 | 10.864 / 16.496 | 0 |
+| Independent, 1 ms offset | 960 | 8.596 / 16.601 | 0 |
+| Independent, 2.5 ms offset | 960 | 7.476 / 15.818 | 0 |
+| Independent, 5 ms offset | 960 | 8.607 / 16.289 | 0 |
+| Wait for current movement, bounded | 960 | 0.408 / 9.258 | 0 |
+| Same, repeated | 960 | 0.429 / 9.775 | 0 |
+
+Use the bounded strategy. When the display tick wins the race with UIKit during a drag, the next touch can submit that tick immediately. A fallback timer caps the wait at 36% of the period and reserves 60% of the frame for rendering. When movement is already available or there are no fingers down, drawing starts at the tick. This trades more variation in the CPU start time for fresher input. Camera animation follows the intended presentation time. The performance report separates display callback timing, actual draw starts, command cost, submission deadline and GPU work.
+
+The renderer requests 60 Hz for active motion and tries 120 Hz on capable hardware in nominal thermal conditions, with GPU-cost hysteresis. Ambient rotation requests 30 Hz. Low Power Mode suppresses the 120 Hz request. Serious or critical heat lowers active rendering to 30 Hz and idle rendering to 15 Hz. Inactive scenes stop drawing. This policy still needs device validation.

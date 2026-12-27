@@ -14,6 +14,7 @@ final class DetailTiles {
 
     private static let capacity = 6
     private let store: TextureStore
+    private let display: DisplayLoop
     private let decode = DispatchQueue(label: "earth.tiles", qos: .utility)
     private var resident = [Int: Tile]()
     private var unavailable = Set<Int>()
@@ -24,7 +25,8 @@ final class DetailTiles {
     private var coolDown: CFTimeInterval = 0
     private let fallback: MTLTexture
 
-    init(store: TextureStore, fallback: MTLTexture) {
+    init(store: TextureStore, fallback: MTLTexture, display: DisplayLoop) {
+        self.display = display
         self.store = store
         self.fallback = fallback
     }
@@ -68,14 +70,14 @@ final class DetailTiles {
         let wanted = requested.prefix(Self.capacity)
         guard let key = wanted.first(where: { resident[$0] == nil }) else { return }
         pending = true
-        decode.async { [weak self, store] in
+        decode.async { [weak self, store, display] in
             let tile: MTLTexture? = autoreleasepool {
                 guard let data = try? store.assets.load("tiles/\(key).jpg"),
                       let image = try? Pixels(data: data, format: .rgba8Unorm_srgb, expected: (1040,1040))
                 else { return nil }
                 return try? store.upload(image, label: "Land \(key)")
             }
-            DispatchQueue.main.async {
+            display.post {
                 guard let self else { return }
                 self.pending = false
                 guard let tile else {

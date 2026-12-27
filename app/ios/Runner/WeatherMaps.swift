@@ -1,7 +1,7 @@
 import Metal
 
 // Independently replaceable observations. Worker methods complete their uploads
-// before publishing a texture to the main thread. Draws never wait for a feed.
+// before publishing a texture to the display loop. Draws never wait for a feed.
 struct WeatherMaps {
     let store: TextureStore
     let cloudKernel: MTLComputePipelineState
