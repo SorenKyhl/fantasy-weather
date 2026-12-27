@@ -1,0 +1,159 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'source.dart';
+
+typedef GetBytes = Future<Uint8List> Function(Uri url);
+typedef Upload = Future<void> Function(WeatherLayer layer, Uint8List bytes);
+
+/// A short-lived, cookie-free client. Only the feeds defined by WeatherLayer
+/// are used and there are no redirects, tracking tokens or request bodies.
+Future<Uint8List> publicRasterRequest(Uri url) async {
+  final client = HttpClient()
+    ..userAgent = 'ImageClient/1.0'
+    ..connectionTimeout = const Duration(seconds: 8);
+  const cap = 4 * 1024 * 1024;
+  try {
+    final request = await client.getUrl(url);
+    request.followRedirects = false;
+    final response = await request.close().timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200 || response.contentLength > cap) {
+      throw HttpException('Map service returned ${response.statusCode}');
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final block in response.timeout(const Duration(seconds: 10))) {
+      if (bytes.length + block.length > cap) {
+        throw const FormatException('Unexpected WMS response size');
+      }
+      bytes.add(block);
+    }
+    return bytes.takeBytes();
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// The renderer boots with dated samples. A bad response must never replace
+/// a working texture or advance the observation timestamp.
+class WeatherRepository {
+  WeatherRepository({
+    required this.directory,
+    required this.upload,
+    this.get = publicRasterRequest,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
+
+  final Directory directory;
+  final Upload upload;
+  final GetBytes get;
+  final DateTime Function() clock;
+  final _active = <WeatherLayer>{};
+  final _schedule = <WeatherLayer, DateTime>{};
+  final _observations = <WeatherLayer, Observation>{};
+  bool _closed = false;
+
+  void close() => _closed = true;
+
+  File _file(WeatherLayer layer, String suffix) =>
+      File('${directory.path}/${layer.name}.$suffix');
+
+  Future<void> _loadSaved(WeatherLayer layer) async {
+    final map = _file(layer, 'map');
+    if (!await map.exists()) return;
+    final timestamp = (await map.lastModified()).toUtc();
+    if (timestamp.isAfter(clock().toUtc().add(const Duration(minutes: 5)))) {
+      return;
+    }
+    final bytes = await map.readAsBytes();
+    if (_closed) return;
+    await upload(layer, bytes);
+    final fresh = layer.isFresh(timestamp, clock().toUtc());
+    _observations[layer] = Observation(
+      layer,
+      timestamp,
+      fresh ? SourceState.current : SourceState.saved,
+    );
+  }
+
+  Future<void> _save(WeatherLayer layer, DateTime time, Uint8List bytes) async {
+    final temp = _file(layer, 'part');
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.setLastModified(time);
+    await temp.rename(_file(layer, 'map').path);
+  }
+
+  Future<void> refresh(
+    WeatherLayer layer,
+    void Function(Observation) publish,
+  ) async {
+    if (_closed || !_active.add(layer)) return;
+    final now = clock().toUtc();
+    void report(Observation value) {
+      _observations[layer] = value;
+      if (!_closed) publish(value);
+    }
+
+    try {
+      final check = _file(layer, 'check');
+      if (!_observations.containsKey(layer)) {
+        _observations[layer] = Observation.sample(layer);
+        try {
+          await directory.create(recursive: true);
+          await _loadSaved(layer);
+          if (await check.exists()) {
+            final last = (await check.lastModified()).toUtc();
+            if (!last.isAfter(now)) _schedule[layer] = last.add(layer.refresh);
+          }
+        } catch (_) {
+          // Invalid caches and unavailable disk space do not disable networking.
+        }
+        report(_observations[layer]!);
+      }
+      final prior = _observations[layer]!;
+      if (prior.source == SourceState.current &&
+          !layer.isFresh(prior.time, now)) {
+        report(Observation(layer, prior.time, SourceState.saved));
+      }
+      if (_closed || (_schedule[layer]?.isAfter(now) ?? false)) return;
+      _schedule[layer] = now.add(layer.refresh);
+      try {
+        await check.writeAsString('');
+        await check.setLastModified(now);
+      } on FileSystemException {
+        // The in-memory limit is still in force.
+      }
+
+      final xml = await get(layer.capabilities);
+      final time = await _parseTime(layer, xml);
+      if (!layer.isFresh(time, now)) throw const FormatException('Stale map');
+      if (prior.source != SourceState.sample && !time.isAfter(prior.time)) {
+        if (time == prior.time) {
+          report(Observation(layer, time, SourceState.current));
+        }
+        return;
+      }
+      if (_closed) return;
+      final bytes = await get(layer.map(time));
+      if (_closed) return;
+      await upload(layer, bytes);
+      report(Observation(layer, time, SourceState.current));
+      try {
+        await _save(layer, time, bytes);
+      } on FileSystemException {
+        // Still current in memory.
+      }
+    } catch (_) {
+      final previous = _observations[layer];
+      if (previous != null && previous.source == SourceState.current) {
+        report(Observation(layer, previous.time, SourceState.saved));
+      }
+    } finally {
+      _active.remove(layer);
+    }
+  }
+
+  static Future<DateTime> _parseTime(WeatherLayer layer, Uint8List bytes) =>
+      Isolate.run(() => layer.latest(bytes));
+}
