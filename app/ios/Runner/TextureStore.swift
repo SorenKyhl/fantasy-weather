@@ -1,0 +1,92 @@
+import Foundation
+import ImageIO
+import Metal
+
+enum EarthError: Error {
+    case missing(String)
+    case invalidImage
+    case gpu(String)
+}
+
+struct Assets {
+    let root: URL
+
+    func url(_ name: String) -> URL { root.appendingPathComponent(name) }
+
+    func load(_ name: String) throws -> Data {
+        guard let data = try? Data(contentsOf: url(name)) else { throw EarthError.missing(name) }
+        return data
+    }
+}
+
+// Decode in a known orientation and pixel format. Never pass elevation or
+// night radiance through the sRGB transfer function.
+struct Pixels {
+    let width, height: Int
+    let format: MTLPixelFormat
+    let rowBytes: Int
+    var bytes: [UInt8]
+
+    init(data: Data, format: MTLPixelFormat, expected: (Int, Int)? = nil) throws {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let metadata = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = metadata[kCGImagePropertyPixelWidth] as? Int,
+              let h = metadata[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, w <= 8192, h <= 4096,
+              expected == nil || (expected!.0 == w && expected!.1 == h),
+              let image = CGImageSourceCreateImageAtIndex(src, 0, nil)
+        else { throw EarthError.invalidImage }
+        let mono = format == .r8Unorm
+        let space = mono ? CGColorSpaceCreateDeviceGray() : CGColorSpace(name: CGColorSpace.sRGB)!
+        let stride = w * (mono ? 1 : 4)
+        self.width = w
+        self.height = h
+        self.rowBytes = stride
+        self.format = format
+        var raw = [UInt8](repeating: 0, count: h*stride)
+        try raw.withUnsafeMutableBytes { buffer in
+            guard let canvas = CGContext(data: buffer.baseAddress, width: w, height: h,
+                                         bitsPerComponent: 8, bytesPerRow: stride, space: space,
+                                         bitmapInfo: mono ? 0 : CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { throw EarthError.invalidImage }
+            canvas.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        self.bytes = raw
+    }
+}
+
+struct TextureStore {
+    let device: MTLDevice
+    let queue: MTLCommandQueue
+    let assets: Assets
+
+    func load(_ name: String, _ format: MTLPixelFormat) throws -> MTLTexture {
+        try autoreleasepool {
+            let pixels = try Pixels(data: assets.load("earth/\(name).jpg"), format: format)
+            return try upload(pixels, label: name)
+        }
+    }
+
+    // All decoding, GPU blits and waits are on asset workers, never the draw thread.
+    func upload(_ pixels: Pixels, label: String) throws -> MTLTexture {
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixels.format,
+            width: pixels.width, height: pixels.height, mipmapped: true)
+        desc.usage = .shaderRead
+        desc.storageMode = .private
+        guard let map = device.makeTexture(descriptor: desc),
+              let cmd = queue.makeCommandBuffer(), let blit = cmd.makeBlitCommandEncoder(),
+              let staging = device.makeBuffer(bytes: pixels.bytes, length: pixels.bytes.count)
+        else { throw EarthError.gpu(label) }
+        map.label = label
+        blit.copy(from: staging, sourceOffset: 0, sourceBytesPerRow: pixels.rowBytes,
+                  sourceBytesPerImage: pixels.bytes.count,
+                  sourceSize: .init(width: pixels.width, height: pixels.height, depth: 1),
+                  to: map, destinationSlice: 0, destinationLevel: 0, destinationOrigin: .init())
+        blit.generateMipmaps(for: map)
+        blit.endEncoding()
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        if let error = cmd.error { throw error }
+        return map
+    }
+}

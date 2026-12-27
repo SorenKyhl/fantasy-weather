@@ -1,0 +1,110 @@
+import MetalKit
+import simd
+
+private struct FrameUniforms {
+    var screen, eye, forward, right, up, sun, surface, clouds, weather, post: V4
+
+    init(projection p: Projection, pose: Pose, look: Look, now: Date, seconds: Float) {
+        func enabled(_ key: String, _ stage: Int = 1) -> Float {
+            look.on(key, since: stage) ? 1 : 0
+        }
+        screen = V4(p.size.x, p.size.y, p.focal, seconds)
+        eye = V4(p.eye, 0)
+        forward = V4(p.forward, 0)
+        right = V4(p.right, 0)
+        up = V4(p.up, 0)
+        sun = V4(sunDirection(at: now), 0)
+        surface = V4(enabled("terrain"), enabled("water"), enabled("night", 2), enabled("atmosphere", 3))
+        clouds = V4(enabled("clouds", 4), enabled("shadows"), enabled("drift"), pose.zoom)
+        weather = V4(enabled("radar", 5), enabled("lightning", 5), 0, 0)
+        post = V4(enabled("bloom", 6), enabled("stars", 6), enabled("vignette", 6), 0)
+    }
+}
+
+final class GlobeRenderer {
+    let store: TextureStore
+    private let commands: MTLCommandQueue
+    private let planet, finish: MTLRenderPipelineState
+    private let sampler: MTLSamplerState
+    private let day, relief, depth: MTLTexture
+    private var hdr: MTLTexture?
+    private let slots = DispatchSemaphore(value: 2)
+    static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
+
+    init(device: MTLDevice, assets: Assets) throws {
+        guard let queue = device.makeCommandQueue(), let uploads = device.makeCommandQueue()
+        else { throw EarthError.gpu("queue") }
+        commands = queue
+        store = TextureStore(device: device, queue: uploads, assets: assets)
+        let code = try assets.load("shaders/Earth.metal")
+        let library = try device.makeLibrary(source: String(decoding: code, as: UTF8.self), options: nil)
+        func pipeline(_ fragment: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
+            let spec = MTLRenderPipelineDescriptor()
+            spec.label = fragment
+            spec.vertexFunction = library.makeFunction(name: "fullscreen")
+            spec.fragmentFunction = library.makeFunction(name: fragment)
+            spec.colorAttachments[0].pixelFormat = format
+            return try device.makeRenderPipelineState(descriptor: spec)
+        }
+        planet = try pipeline("planet", .rgba16Float)
+        finish = try pipeline("finish", Self.outputFormat)
+        let spec = MTLSamplerDescriptor()
+        spec.sAddressMode = .repeat
+        spec.tAddressMode = .clampToEdge
+        spec.minFilter = .linear
+        spec.magFilter = .linear
+        spec.mipFilter = .linear
+        spec.maxAnisotropy = 4
+        guard let sampler = device.makeSamplerState(descriptor: spec)
+        else { throw EarthError.gpu("sampler") }
+        self.sampler = sampler
+        day = try store.load("day", .rgba8Unorm_srgb)
+        relief = try store.load("relief", .rgba8Unorm)
+        depth = try store.load("depth", .r8Unorm)
+    }
+
+    private func resize(_ width: Int, _ height: Int) {
+        guard hdr?.width != width || hdr?.height != height else { return }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
+            width: width, height: height, mipmapped: false)
+        desc.storageMode = .private
+        desc.usage = [.renderTarget, .shaderRead]
+        hdr = store.device.makeTexture(descriptor: desc)
+        hdr?.label = "Linear Earth"
+    }
+
+    func draw(in view: MTKView, look: Look, pose: Pose, now: Date, seconds: Float) {
+        guard slots.wait(timeout: .now()) == .success else { return }
+        guard let output = view.currentDrawable, let cmd = commands.makeCommandBuffer()
+        else { slots.signal(); return }
+        let w = output.texture.width, h = output.texture.height
+        resize(w,h)
+        guard let hdr else { slots.signal(); return }
+        let camera = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: look.on("tilt"))
+        var frame = FrameUniforms(projection: camera, pose: pose, look: look, now: now, seconds: seconds)
+
+        func pass(_ target: MTLTexture, _ pipeline: MTLRenderPipelineState,
+                  _ textures: [MTLTexture]) {
+            let d = MTLRenderPassDescriptor()
+            d.colorAttachments[0].texture = target
+            d.colorAttachments[0].loadAction = .dontCare
+            d.colorAttachments[0].storeAction = .store
+            guard let encoder = cmd.makeRenderCommandEncoder(descriptor: d) else { return }
+            encoder.label = pipeline.label
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+            encoder.setFragmentSamplerState(sampler, index: 0)
+            encoder.setFragmentTextures(textures, range: 0..<textures.count)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        pass(hdr, planet, [day, relief, depth])
+        pass(output.texture, finish, [hdr])
+        cmd.present(output)
+        cmd.addCompletedHandler { [slots] buffer in
+            if let error = buffer.error { print("Earth frame failed: \(error)") }
+            slots.signal()
+        }
+        cmd.commit()
+    }
+}

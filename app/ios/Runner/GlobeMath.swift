@@ -1,0 +1,117 @@
+import Foundation
+import simd
+
+typealias V2 = SIMD2<Float>
+typealias V3 = SIMD3<Float>
+typealias V4 = SIMD4<Float>
+
+let radians = Float.pi / 180
+
+func clamp(_ x: Float, _ lo: Float = 0, _ hi: Float = 1) -> Float {
+    min(hi, max(lo, x))
+}
+
+func ramp(_ a: Float, _ b: Float, _ x: Float) -> Float {
+    let t = clamp((x-a) / (b-a))
+    return t*t*(3-2*t)
+}
+
+func wrapped(_ longitude: Float) -> Float {
+    atan2(sin(longitude), cos(longitude))
+}
+
+// World Y points north. Longitude zero meets the equator on +Z. +X is east.
+func radial(latitude: Float, longitude: Float) -> V3 {
+    V3(sin(longitude)*cos(latitude), sin(latitude), cos(longitude)*cos(latitude))
+}
+
+// US Naval Observatory's low precision solar ephemeris. UTC approximates UT1.
+func sunDirection(at date: Date) -> V3 {
+    let days = date.timeIntervalSince1970 / 86400 - 10957.5
+    let rad = Double.pi / 180
+    let g = (357.529 + 0.98560028 * days) * rad
+    let lambda = (280.459 + 0.98564736 * days + 1.915*sin(g) + 0.020*sin(2*g)) * rad
+    let epsilon = (23.439 - 0.00000036 * days) * rad
+    let ra = atan2(cos(epsilon)*sin(lambda), cos(lambda))
+    let dec = asin(sin(epsilon)*sin(lambda))
+    let gmst = (280.46061837 + 360.98564736629 * days) * rad
+    return radial(latitude: Float(dec), longitude: Float((ra-gmst).truncatingRemainder(dividingBy: 2 * .pi)))
+}
+
+struct Pose {
+    var latitude: Float
+    var longitude: Float
+    var zoom: Float
+
+    init(_ degreesNorth: Float, _ degreesEast: Float, _ zoom: Float = 1) {
+        latitude = degreesNorth * radians
+        longitude = degreesEast * radians
+        self.zoom = zoom
+    }
+
+    var normal: V3 { radial(latitude: latitude, longitude: longitude) }
+}
+
+// One projection for the GPU, city markers and finger picking.
+struct Projection {
+    let eye, right, up, forward: V3
+    let size: V2
+    let focal: Float
+    let distance: Float
+
+    init(pose: Pose, size: V2, tilt: Bool) {
+        self.size = size
+        let short = min(size.x, size.y)
+        focal = 1.48 * short
+        let radius: Float = 0.467
+        let height = sqrt(1 + pow(1.48 / radius, 2)) - 1
+        distance = height / pose.zoom
+        let n = pose.normal
+        right = V3(cos(pose.longitude), 0, -sin(pose.longitude))
+        let north = cross(n, right)
+        let angle = tilt ? ramp(1.9, 6.25, pose.zoom) * 54 * radians : 0
+        forward = sin(angle)*north - cos(angle)*n
+        up = cos(angle)*north + sin(angle)*n
+        eye = n - distance*forward
+    }
+
+    func project(_ n: V3) -> V2? {
+        let ray = n-eye
+        let z = dot(ray, forward)
+        guard z > 0 && dot(n, eye) > 1 else { return nil }
+        return size*0.5 + V2(dot(ray, right), -dot(ray, up)) * (focal/z)
+    }
+
+    func hit(_ point: V2) -> V3? {
+        let p = (point-size*0.5) / focal
+        let ray = normalize(forward + right*p.x - up*p.y)
+        let b = -dot(ray, eye)
+        let h = 1 + b*b - dot(eye,eye)
+        guard h >= 0, b > 0 else { return nil }
+        return normalize(eye + ray * (b-sqrt(h)))
+    }
+}
+
+struct Look {
+    var stage = 6
+    var fixedUTC: Date?
+    var mode = ""
+    var pose = Pose(25, -73)
+    var frame: Float?
+    var flags: Set<String> = [
+        "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
+        "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail",
+    ]
+
+    init() {
+        let env = ProcessInfo.processInfo.environment
+        stage = Int(env["GLOBE_STAGE"] ?? "") ?? 6
+        mode = env["GLOBE_MODE"] ?? ""
+        if let str = env["GLOBE_UTC"] { fixedUTC = ISO8601DateFormatter().date(from: str) }
+        let coords = (env["GLOBE_POSE"] ?? "").split(separator: ",").compactMap { Float($0) }
+        if coords.count == 3 { pose = Pose(coords[0], coords[1], coords[2]) }
+        frame = Float(env["GLOBE_FRAME"] ?? "")
+    }
+
+    func on(_ id: String, since: Int = 1) -> Bool { stage >= since && flags.contains(id) }
+}
