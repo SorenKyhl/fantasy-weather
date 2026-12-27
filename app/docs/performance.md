@@ -170,9 +170,15 @@ The compressed assets occupy about 20.6 MiB including the [sharpened land tiles]
 
 That gives about 173 MiB at startup after the maps load and 206 MiB with all six pages plus wind. The [streamer](../ios/Runner/DetailTiles.swift) releases close-up pages after eight seconds back at orbit. A memory warning clears them and pauses detail reads for 15 seconds. Returning to the base map keeps the view usable.
 
+### Shading work per frame
+
+The [Earth shader](../assets/shaders/Earth.metal) in `e87dcd6` skips the global infrared sample where the regional image has full weight. The blend zone still uses both. Where even the largest possible detail perturbation would leave a column transparent, the shader skips its fine lighting. It still projects ground shadows and checks radar there. For a ray entirely within the Earth's shadow, the shader accumulates optical depth once and skips direct solar illumination.
+
+Across [eight fixed views](captures/simulator-shader-delta.json), **53 of 23,753,376 pixels** changed relative to the previous shader. The maximum difference in any channel was one 8-bit level. This compares the simulator's RGB PNGs at 1206 × 2622, excluding the first 160 rows for the cutout. The [Pacific gradient measurements](captures/look/06-final.json) were unchanged at all three zooms. The [combined wind and City bars check](captures/simulator-bars-fast-wind.json) with Metal API Validation submitted all [960 frames](captures/simulator-bars-fast-wind.csv). The simulator's p95 time to commit was 0.923 ms.
+
 ## Image stability under small rotations
 
-The [lighting revision](captures/simulator-stability-look.json) repeats the three views below and adds Pacific cloud ridges and the sharpened Southwest. Two stationary captures plus nine positions sharing the second capture give **50 renders**. All five stationary pairs matched pixel for pixel below the 160 rows occupied by the simulator cutout. Of 67,875,150 local luma comparisons, one exceeded 16 codes, a single peak in the Americas view. At that pixel the sequence was 54.7, 77.7, 99.3, 80.9, 56.7, 38.3, 25.9, 20.7, 20.0.
+The [lighting revision](captures/simulator-stability-look.json) and `e87dcd6` produced identical reports. The test repeats the three views below and adds Pacific cloud ridges and the sharpened Southwest. Two stationary captures plus nine positions sharing the second capture give **50 renders**. All five stationary pairs matched pixel for pixel below the 160 rows occupied by the simulator cutout. Of 67,875,150 local luma comparisons, one exceeded 16 codes, a single peak in the Americas view. At that pixel the sequence was 54.7, 77.7, 99.3, 80.9, 56.7, 38.3, 25.9, 20.7, 20.0.
 
 | View | Center step | Samples | Excursion p99.9 / max |
 | --- | ---: | ---: | ---: |
