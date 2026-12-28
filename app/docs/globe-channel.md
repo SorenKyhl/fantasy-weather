@@ -51,4 +51,10 @@ Map<String, Offset>? labelPositions(GlobeController controller) {
 }
 ```
 
+## Simulator integration
+
+With the game shell at `856357a`, tapping Bangor selected index 14 and placed the 4.19-inch label beside the roof. Back restored both home labels and all 16 projected positions. See `media/globe/teams/game-home.jpg`, `game-bangor.jpg`, `game-back.jpg` and `game-events.log`.
+
+The fixed capture and benchmark modes bypass the game’s initial offset and City bars. The 16 s route with a simulated thermal transition produced 955, 960 and 960 draw callbacks in three runs. The first had a single 98.290 ms interval at 14.151 s in the season totals flight. Display callbacks were 98.277 ms apart and GPU work on the adjacent frames took 0.262 and 0.389 ms. The cause is unresolved. The next two runs averaged 60.000 Hz with maxima of 18.321 and 17.944 ms. All three CSVs and JSON reports are in `media/globe/teams/` as `guard-bars-first`, `guard-repeat` and `guard-final`.
+
 On the simulator set `GLOBE_TRACE_LABELS=1` to log counts and indices. See `media/globe/teams/anchors.log` for flights and `metrics-and-pan.log` for two metric changes, a period change and one pan. The [media folder](captures/README.md#media-folder) also contains the matching simulator views.

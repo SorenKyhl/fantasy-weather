@@ -10,7 +10,7 @@ The game starts with both teams on the globe. Long-press the league mark to open
 
 Open `#teams` in the [local gallery](captures/README.md#media-folder) or `media/globe/teams/` for both rosters, all three metrics, home and return flights. [Screen integration](globe-channel.md) lists the 16 indices and describes how labels follow the tops.
 
-The two-team simulator route presented 960 frames in 16 seconds. The median interval was 16.667 ms, p95 was 16.766 ms and the longest was 18.071 ms. The run includes a simulated thermal switch. See `media/globe/teams/sim-bars16.{json,csv.gz}`. This measures simulator frame pacing only.
+The two-team simulator route recorded 960 draw callbacks in 16 seconds. The median interval was 16.667 ms, p95 was 16.766 ms and the longest was 18.071 ms. The run includes a simulated thermal switch. See `media/globe/teams/sim-bars16.{json,csv.gz}`. This measures simulator frame pacing only.
 
 ### Earlier single-team study
 

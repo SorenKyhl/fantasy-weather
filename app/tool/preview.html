@@ -45,9 +45,9 @@ strong { color: #f8fbff }
 .jump { display:inline-flex; align-items:center; min-height:44px; margin:6px 0 12px }
 .comparisons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); gap:25px 20px }
 #zoom .comparisons { margin-top:22px }
-#teams .pair img,#quality .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
-#teams .pairs,#quality .pairs { margin-block:8px 20px }
-#teams .pair,#quality .pair { margin-top:10px }
+#lightning .pair img,#teams .pair img,#quality .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
+#lightning .pairs,#teams .pairs,#quality .pairs { margin-block:8px 20px }
+#lightning .pair,#teams .pair,#quality .pair { margin-top:10px }
 #zoom figcaption { margin-block:14px 6px; font-weight:680 }
 .original { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; border-bottom:1px solid #22303d; font-variant-numeric:tabular-nums }
 .original a { min-height:46px; display:flex; align-items:center; justify-content:flex-end; color:#58e6d3 }
@@ -89,8 +89,8 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     <div class="intro">
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
-      <p>In the app, open <strong>Layers → Earth → City&nbsp;bars</strong>. Tap a column for details or the buildings for the skyline.</p>
-      <nav aria-label="Review"><a href="#teams">Teams</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <p>Tap a city to see its weather. Long-press the league mark for globe controls. The recording shows the original single-team study.</p>
+      <nav aria-label="Review"><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -130,6 +130,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
         <a href="/globe/teams/temp.jpg"><img loading="lazy" src="/globe/teams/temp.jpg" alt="Coral temperature columns with team rings">Temperature</a>
       </div>
     </div>
+    <p class="result">In the game &nbsp; <a class="jump" href="/globe/teams/game-home.jpg">Home</a> &nbsp; · &nbsp; <a class="jump" href="/globe/teams/game-bangor.jpg">Bangor</a> &nbsp; · &nbsp; <a class="jump" href="/globe/teams/game-back.jpg">Back</a></p>
     <p class="result">Camera test &nbsp; <a class="jump" href="/globe/teams/home.jpg">Home</a> &nbsp; · &nbsp; <a class="jump" href="/globe/teams/la.jpg">Los Angeles</a> &nbsp; · &nbsp; <a class="jump" href="/globe/teams/la-back.jpg">Back</a></p>
   </section>
 
@@ -142,7 +143,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <figure><a href="/study-home.jpg"><img loading="lazy" src="/study-home.jpg" alt="Sunset and radar over the eight drafted cities">Live globe</a></figure>
       <figure><a href="/study-orbit.jpg"><img loading="lazy" src="/study-orbit.jpg" alt="Rain totals across the eight drafted cities at dusk">This week’s rain</a></figure>
       <figure><a href="/study-skyline.jpg"><img loading="lazy" src="/study-skyline.jpg" alt="New Orleans selected on the Gulf Coast">New Orleans · 2.67 in</a></figure>
-      <figure><a href="/study-weather.jpg"><img loading="lazy" src="/study-weather.jpg" alt="Clouds, radar, lightning density and satellite timestamps">Live feeds</a></figure>
+      <figure><a href="/study-weather.jpg"><img loading="lazy" src="/study-weather.jpg" alt="Earlier weather panel with observation times">Live feeds</a></figure>
       <figure><a href="/bars-orbit.jpg"><img loading="lazy" src="/bars-orbit.jpg" alt="Eight blue weekly rain columns over North America">Rain from orbit</a></figure>
       <figure><a href="/bars-skyline.jpg"><img loading="lazy" src="/bars-skyline.jpg" alt="New Orleans selected in teal by the Gulf Coast">Daylight skyline</a></figure>
       <figure><a href="/bars-night.jpg"><img loading="lazy" src="/bars-night.jpg" alt="Blue pillars and gold city lights in a fixed night study">Skyline at night</a></figure>
@@ -261,6 +262,20 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     </div>
     <video src="/globe.mp4" poster="/live-home.jpg" aria-label="Silent simulator recording of the globe, gestures and weather controls" controls playsinline muted preload="metadata"></video>
   </section>
+  <section id="lightning">
+    <h2>Recent lightning</h2>
+    <p>NOAA’s 15-minute density map shows areas with lightning. The time below the name belongs to the map. Flash times are simulated.</p>
+    <div class="pairs">
+      <div class="pair">
+        <a href="/globe/lightning/panel.jpg"><img loading="lazy" src="/globe/lightning/panel.jpg" alt="The Weather panel explains NOAA’s 15-minute map">Weather panel</a>
+        <a href="/globe/lightning/footer.jpg"><img loading="lazy" src="/globe/lightning/footer.jpg" alt="Recent lightning with the map time in UTC">Map time</a>
+      </div>
+      <div class="pair">
+        <a href="/lightning-off.jpg"><img loading="lazy" src="/lightning-off.jpg" alt="Clouds near the Bahamas at night">Off</a>
+        <a href="/lightning.jpg"><img loading="lazy" src="/lightning.jpg" alt="An illustrative flash lights the clouds in an active area">On</a>
+      </div>
+    </div>
+  </section>
   <section id="live">
     <h2>Live weather</h2>
     <p>Captured on 27 December 2026. Tap any still to see the original.</p>
@@ -297,9 +312,9 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <article><h3>City lights</h3><div class="pair"><a href="/layers/02-lights-a.jpg"><img loading="lazy" src="/layers/02-lights-a.jpg" alt="The dark side without lights">Off</a><a href="/layers/02-lights-b.jpg"><img loading="lazy" src="/layers/02-lights-b.jpg" alt="Networks of city lights">On</a></div></article>
       <article><h3>Atmosphere</h3><div class="pair"><a href="/layers/03-atmosphere-a.jpg"><img loading="lazy" src="/layers/03-atmosphere-a.jpg" alt="Earth without air">Off</a><a href="/layers/03-atmosphere-b.jpg"><img loading="lazy" src="/layers/03-atmosphere-b.jpg" alt="Blue atmospheric glow">On</a></div></article>
       <article><h3>Clouds</h3><div class="pair"><a href="/layers/04-clouds-a.jpg"><img loading="lazy" src="/layers/04-clouds-a.jpg" alt="Clear air">Off</a><a href="/layers/04-clouds-b.jpg"><img loading="lazy" src="/layers/04-clouds-b.jpg" alt="Sunlit cloud tops">On</a></div></article>
-      <article><h3>Weather overlays</h3><div class="pair"><a href="/layers/05-overlays-a.jpg"><img loading="lazy" src="/layers/05-overlays-a.jpg" alt="Clouds alone">Off</a><a href="/layers/05-overlays-b.jpg"><img loading="lazy" src="/layers/05-overlays-b.jpg" alt="US radar and a lightning flash">On</a></div></article>
+      <article><h3>Weather overlays</h3><div class="pair"><a href="/layers/05-overlays-a.jpg"><img loading="lazy" src="/layers/05-overlays-a.jpg" alt="Clouds alone">Off</a><a href="/layers/05-overlays-b.jpg"><img loading="lazy" src="/layers/05-overlays-b.jpg" alt="US radar and Recent lightning">On</a></div></article>
       <article><h3>Bloom, stars and vignette</h3><div class="pair"><a href="/layers/06-post-a.jpg"><img loading="lazy" src="/layers/06-post-a.jpg" alt="Direct render">Off</a><a href="/layers/06-post-b.jpg"><img loading="lazy" src="/layers/06-post-b.jpg" alt="Finished scene">On</a></div></article>
-      <article><h3>Lightning near the Bahamas</h3><div class="pair"><a href="/lightning-off.jpg"><img loading="lazy" src="/lightning-off.jpg" alt="Dark clouds near Florida">Off</a><a href="/lightning.jpg"><img loading="lazy" src="/lightning.jpg" alt="Nearby cloud lit up by a flash">On</a></div></article>
+      <article><h3>Recent lightning</h3><div class="pair"><a href="/lightning-off.jpg"><img loading="lazy" src="/lightning-off.jpg" alt="Dark clouds near Florida">Off</a><a href="/lightning.jpg"><img loading="lazy" src="/lightning.jpg" alt="Nearby cloud lit up by a flash">On</a></div></article>
       <article><h3>Surface wind</h3><div class="pair"><a href="/wind-a.jpg"><img loading="lazy" src="/wind-a.jpg" alt="Clouds over the Atlantic">Off</a><a href="/wind-b.jpg"><img loading="lazy" src="/wind-b.jpg" alt="Short streamlines reveal wind circulation">On</a></div></article>
     </div>
   </section>
