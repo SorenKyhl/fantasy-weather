@@ -245,7 +245,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       );
     }
 
-    final card = game.find(_card);
+    // Before the first tap the card is laid out for the first city and kept
+    // offstage, so opening a card never pays for its first build.
+    final card = game.find(_card) ?? league?.home.cities.firstOrNull;
     final home = game.tab == GameTab.home;
     final quick = Duration(milliseconds: _reduced ? 0 : 160);
     return PopScope(
@@ -364,7 +366,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ..._callouts(card),
+                  ..._callouts(game.find(_card)),
                   Positioned(
                     top: top,
                     left: 16,
@@ -524,9 +526,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       height: height + slack,
       child: AnimatedBuilder(
         animation: Listenable.merge([sheet.position, _fade]),
-        builder: (context, child) => Transform.translate(
-          offset: Offset(0, height - sheet.position.value),
-          child: Opacity(opacity: _reduced ? _fade.value : 1, child: child),
+        builder: (context, child) => Offstage(
+          offstage: !sheet.isOpen && sheet.position.value <= 0,
+          child: Transform.translate(
+            offset: Offset(0, height - sheet.position.value),
+            child: Opacity(opacity: _reduced ? _fade.value : 1, child: child),
+          ),
         ),
         child: GestureDetector(
           key: const ValueKey('city-sheet'),

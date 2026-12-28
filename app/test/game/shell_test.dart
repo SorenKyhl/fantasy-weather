@@ -60,8 +60,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  double sheetTop(WidgetTester tester) =>
-      tester.getTopLeft(find.byKey(const ValueKey('city-sheet'))).dy;
+  // A closed card stays laid out offstage, below the screen.
+  double sheetTop(WidgetTester tester) => tester
+      .getTopLeft(find.byKey(const ValueKey('city-sheet'), skipOffstage: false))
+      .dy;
 
   testWidgets('Home sits where the board puts it', (tester) async {
     await start(tester);
@@ -98,7 +100,12 @@ void main() {
     tester,
   ) async {
     await start(tester);
+    // Laid out before the first tap, and not on stage.
     expect(find.byKey(const ValueKey('city-sheet')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('city-sheet'), skipOffstage: false),
+      findsOneWidget,
+    );
 
     globe.tap('Buffalo');
     await tester.pump();
