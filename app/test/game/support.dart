@@ -19,8 +19,7 @@ League sampleLeague() =>
 Map<String, dynamic> _json(File file) =>
     const JsonCodec().decode(file.readAsStringSync()) as Map<String, dynamic>;
 
-Map<String, dynamic> barSample() =>
-    _json(File('assets/draft/city-bars.json'));
+Map<String, dynamic> barSample() => _json(File('assets/draft/city-bars.json'));
 
 Future<void> loadFonts() async {
   for (final family in ['Inter', 'Nunito']) {

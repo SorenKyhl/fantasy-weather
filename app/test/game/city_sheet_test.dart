@@ -46,8 +46,10 @@ void main() {
               as BoxDecoration)
           .color!;
 
-  Color pointsColor(WidgetTester tester) =>
-      tester.widget<Text>(find.byKey(const ValueKey('city-points'))).style!.color!;
+  Color pointsColor(WidgetTester tester) => tester
+      .widget<Text>(find.byKey(const ValueKey('city-points')))
+      .style!
+      .color!;
 
   testWidgets('a rain starter shows the week against normal', (tester) async {
     await tester.pumpWidget(sheet(sampleLeague(), 'New Orleans'));
@@ -191,9 +193,15 @@ void main() {
         path.add(motion.position.value);
       }
       expect(motion.position.value, closeTo(336, 0.31));
-      final speed = [for (var i = 1; i < path.length; i++) path[i] - path[i - 1]];
+      final speed = [
+        for (var i = 1; i < path.length; i++) path[i] - path[i - 1],
+      ];
       for (var i = 1; i < speed.length; i++) {
-        expect((speed[i] - speed[i - 1]).abs(), lessThan(7.6), reason: 'frame $i');
+        expect(
+          (speed[i] - speed[i - 1]).abs(),
+          lessThan(7.6),
+          reason: 'frame $i',
+        );
       }
       // A soft landing: under two points past the rest point.
       expect(path.reduce((a, b) => a > b ? a : b), lessThan(338));

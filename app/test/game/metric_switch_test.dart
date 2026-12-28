@@ -55,8 +55,17 @@ void main() {
     await tester.pump();
     expect(globe.calls, hasLength(2));
 
-    // The switch is 48 high and each target is at least 40.
+    // The switch is 48 high and each segment takes touches over all of it.
     expect(tester.getSize(find.byType(MetricSwitch)).height, 48);
+    final top = tester.getRect(find.byType(MetricSwitch)).top;
+    await tester.tapAt(Offset(tester.getCenter(find.text('Rain')).dx, top + 1));
+    await tester.pumpAndSettle();
+    expect(globe.calls.last, 'metric rain');
+    await tester.tapAt(
+      Offset(tester.getCenter(find.text('Snow')).dx, top + 47),
+    );
+    await tester.pumpAndSettle();
+    expect(globe.calls.last, 'metric snow');
     game.dispose();
   });
 

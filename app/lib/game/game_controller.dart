@@ -49,9 +49,8 @@ class GameController extends ChangeNotifier {
   // The metric the player chose on Home, put back when a card closes.
   Metric? _homeMetric;
 
-  RosterCity? find(String? name) => name == null
-      ? null
-      : league?.home.city(name) ?? league?.away.city(name);
+  RosterCity? find(String? name) =>
+      name == null ? null : league?.home.city(name) ?? league?.away.city(name);
 
   bool isMine(String name) => league?.home.city(name) != null;
 

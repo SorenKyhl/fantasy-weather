@@ -66,7 +66,11 @@ class CitySheet extends StatelessWidget {
             notice: notice,
           ),
           const SizedBox(height: 14),
-          _Stats(metric: metric, weather: weather, projected: scored?.projected),
+          _Stats(
+            metric: metric,
+            weather: weather,
+            projected: scored?.projected,
+          ),
           const SizedBox(height: 14),
           DayBars(
             metric: metric,
@@ -76,7 +80,11 @@ class CitySheet extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (mine)
-            _Actions(starting: city.starting, onStart: onStart, onBench: onBench)
+            _Actions(
+              starting: city.starting,
+              onStart: onStart,
+              onBench: onBench,
+            )
           else
             Container(
               height: 54,

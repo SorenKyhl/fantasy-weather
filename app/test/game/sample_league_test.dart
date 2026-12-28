@@ -14,10 +14,13 @@ void main() {
     };
     expect(names, hasLength(16));
     for (final team in [league.home, league.away]) {
-      expect([for (final c in team.cities) c.slot.name], [
-        'rain', 'rain', 'snow', 'snow', //
-        'temperature', 'temperature', 'flex', 'bench',
-      ]);
+      expect(
+        [for (final c in team.cities) c.slot.name],
+        [
+          'rain', 'rain', 'snow', 'snow', //
+          'temperature', 'temperature', 'flex', 'bench',
+        ],
+      );
       expect(team.openSlots, isEmpty);
     }
   });

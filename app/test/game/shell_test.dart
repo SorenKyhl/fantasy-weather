@@ -33,9 +33,8 @@ void main() {
       Directionality(
         textDirection: TextDirection.ltr,
         child: MediaQuery(
-          data: MediaQueryData.fromView(
-            tester.view,
-          ).copyWith(disableAnimations: reduceMotion),
+          data: MediaQueryData.fromView(tester.view)
+              .copyWith(disableAnimations: reduceMotion),
           child: ListenableBuilder(
             listenable: game,
             builder: (context, _) => RepaintBoundary(
@@ -64,8 +63,10 @@ void main() {
   testWidgets('Home sits where the board puts it', (tester) async {
     await start(tester);
     expect(tester.getTopLeft(find.byType(LeagueHeader)), const Offset(20, 58));
-    expect(tester.getRect(find.byType(MatchupCard)),
-        const Rect.fromLTWH(16, 112, 358, 118));
+    expect(
+      tester.getRect(find.byType(MatchupCard)),
+      const Rect.fromLTWH(16, 112, 358, 118),
+    );
     expect(tester.getRect(find.byType(MetricSwitch)).top, 696);
     expect(tester.getRect(find.byType(MetricSwitch)).height, 48);
     expect(tester.getTopLeft(find.text('Home')).dy, greaterThan(760));
@@ -223,7 +224,7 @@ void main() {
     expect(find.byType(CityLabel), findsNothing);
     globe.anchors = {
       for (final (i, city) in game.league!.home.cities.indexed)
-        city.name: Offset(60.0 + 38 * i, 320.0 + 20 * i),
+        city.name: Offset(40.0 + 45 * i, 290.0 + 48 * i),
     };
     globe.tap(null);
     await tester.pumpAndSettle();
@@ -240,6 +241,60 @@ void main() {
     expect(find.byType(CitySheet), findsOneWidget);
     // The open city's amount sits at its bar.
     expect(find.text('0.16 in'), findsNWidgets(2));
+  });
+
+  testWidgets('a label never covers another roof or another label', (
+    tester,
+  ) async {
+    await start(tester);
+    Rect pill(String name) {
+      final target = tester.getRect(
+        find.ancestor(of: find.text(name), matching: find.byType(CityLabel)),
+      );
+      return Rect.fromLTRB(
+        target.left,
+        target.top + 9,
+        target.right,
+        target.bottom - 9,
+      );
+    }
+
+    // New Orleans has a roof right above it and one to its right.
+    globe.anchors = {
+      'New Orleans': const Offset(200, 400),
+      'San Antonio': const Offset(120, 470),
+      'Chicago': const Offset(200, 372),
+      'Buffalo': const Offset(262, 392),
+    };
+    globe.tap(null);
+    await tester.pumpAndSettle();
+    final label = pill('New Orleans');
+    for (final roof in [const Offset(200, 372), const Offset(262, 392)]) {
+      expect(label.inflate(8).contains(roof), isFalse, reason: '$label $roof');
+    }
+    expect(label.overlaps(pill('San Antonio')), isFalse);
+    expect(label.left, greaterThanOrEqualTo(8));
+
+    // Roofs on every side: the label gives way and takes no touch.
+    globe.anchors = {
+      'San Antonio': const Offset(120, 600),
+      'New Orleans': const Offset(200, 400),
+      for (final (i, name) in [
+        'Chicago',
+        'Buffalo',
+        'Denver',
+        'Seattle',
+        'Phoenix',
+        'Miami',
+      ].indexed)
+        name: Offset(110.0 + 36 * i, 380.0 + 14 * (i % 4)),
+    };
+    globe.tap(null);
+    await tester.pumpAndSettle();
+    expect(pill('New Orleans').bottom, lessThan(0));
+    expect(pill('San Antonio').top, greaterThan(230));
+    await tester.tapAt(const Offset(200, 380));
+    expect(game.city, isNull);
   });
 
   // The boards' own captures behind the real widgets, for the side by side
@@ -294,7 +349,8 @@ void main() {
       await tester.runAsync(() async {
         final picture = await boundary.toImage(pixelRatio: 2);
         final bytes = await picture.toByteData(format: ui.ImageByteFormat.png);
-        File('$renders/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+        File('$renders/$name.png')
+            .writeAsBytesSync(bytes!.buffer.asUint8List());
       });
     });
   }

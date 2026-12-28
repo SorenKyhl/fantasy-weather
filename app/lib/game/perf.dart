@@ -124,7 +124,11 @@ class ScriptedFinger {
       GestureBinding.instance.handlePointerEvent(event);
 
   void down() => _send(
-    PointerDownEvent(pointer: _pointer, position: _at, timeStamp: _clock.elapsed),
+    PointerDownEvent(
+      pointer: _pointer,
+      position: _at,
+      timeStamp: _clock.elapsed,
+    ),
   );
 
   void up() => _send(

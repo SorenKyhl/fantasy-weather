@@ -233,13 +233,10 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             left: 0,
             right: 0,
             child: UnconstrainedBox(
-              child: _PillButton(
-                'Back to the game',
-                () {
-                  setState(() => _lookDevelopment = false);
-                  _place();
-                },
-              ),
+              child: _PillButton('Back to the game', () {
+                setState(() => _lookDevelopment = false);
+                _place();
+              }),
             ),
           ),
         ],
@@ -259,7 +256,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         children: [
           widget.background,
           if (error != null)
-            Center(child: Text(error, style: nunito(15, 20, color: Ink.soft))),
+            Center(
+              child: Text(error, style: nunito(15, 20, color: Ink.soft)),
+            ),
           // Space above and a scrim below keep the type readable. Neither
           // takes touches.
           IgnorePointer(
@@ -438,10 +437,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   Widget _labels(League league, double clearTop, double clearBottom) {
     final anchors = game.globe.anchors;
     if (anchors != null) _anchors = anchors;
+    // In rank order: the selection, then the movers. A label that finds no
+    // free place gives way to the ones before it.
     final shown = <RosterCity>{
-      ...topMovers(league.home, game.metric),
       ?game.find(game.globe.selected),
+      ...topMovers(league.home, game.metric),
     }.where((city) => _anchors.containsKey(city.name)).toList();
+    final names = {for (final city in shown) city.name};
     return IgnorePointer(
       ignoring: anchors == null,
       child: AnimatedOpacity(
@@ -453,6 +455,10 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         child: CustomMultiChildLayout(
           delegate: _LabelLayout(
             [for (final city in shown) _anchors[city.name]!],
+            [
+              for (final entry in _anchors.entries)
+                if (!names.contains(entry.key)) entry.value,
+            ],
             EdgeInsets.fromLTRB(8, clearTop, 8, clearBottom),
           ),
           children: [
@@ -582,55 +588,82 @@ class _Fading extends StatelessWidget {
   );
 }
 
-/// Places each label by its bar's roof without covering another label:
-/// above the roof first, then right, left and below. A label has 9 points of
-/// touch padding above and below its pill.
+/// Places each label by its bar's roof. A pill never covers another pill or
+/// the roof of another city's bar: it takes the first free side (above, the
+/// upper corners, right, left, below), and a label with no free side is not
+/// shown. A label has 9 points of touch padding above and below its pill.
 class _LabelLayout extends MultiChildLayoutDelegate {
-  _LabelLayout(this.anchors, this.clear);
+  _LabelLayout(this.anchors, this.others, this.clear);
 
+  /// The roofs of the labelled cities, in rank order.
   final List<Offset> anchors;
+
+  /// The roofs of every other visible city.
+  final List<Offset> others;
   final EdgeInsets clear;
+
+  static const _touch = 9.0;
+  static const _roof = 9.0;
+
+  /// The visible pill inside a label's touch target.
+  static Rect _pill(Offset corner, Size box) => Rect.fromLTRB(
+    corner.dx,
+    corner.dy + _touch,
+    corner.dx + box.width,
+    corner.dy + box.height - _touch,
+  );
 
   @override
   void performLayout(Size size) {
     final area = clear.deflateRect(Offset.zero & size);
-    final placed = <Rect>[];
+    final pills = <Rect>[];
     for (var i = 0; i < anchors.length; i++) {
       final box = layoutChild(i, BoxConstraints.loose(size));
       final at = anchors[i];
+      final w = box.width, h = box.height;
+      final above = at.dy - h + _touch - 6;
       final options = [
-        Offset(at.dx - box.width / 2, at.dy - box.height),
-        Offset(at.dx + 12, at.dy - box.height / 2),
-        Offset(at.dx - 12 - box.width, at.dy - box.height / 2),
-        Offset(at.dx - box.width / 2, at.dy + 4),
+        Offset(at.dx - w / 2, above),
+        Offset(at.dx + 6, above),
+        Offset(at.dx - 6 - w, above),
+        Offset(at.dx + 12, at.dy - h / 2),
+        Offset(at.dx - 12 - w, at.dy - h / 2),
+        Offset(at.dx - w / 2, at.dy + 6 - _touch),
       ];
-      Rect fit(Offset corner) {
-        final rect = corner & box;
-        return rect.shift(
-          Offset(
-            (area.left - rect.left).clamp(0, double.infinity) -
-                (rect.right - area.right).clamp(0, double.infinity),
-            (area.top - rect.top).clamp(0, double.infinity) -
-                (rect.bottom - area.bottom).clamp(0, double.infinity),
-          ),
-        );
+      bool free(Offset corner) {
+        final pill = _pill(corner, box);
+        if (pill.left < area.left ||
+            pill.right > area.right ||
+            pill.top < area.top ||
+            pill.bottom > area.bottom) {
+          return false;
+        }
+        if (pills.any((other) => other.inflate(4).overlaps(pill))) return false;
+        // Its own bar may pass under it. No other roof may.
+        final roofs = [
+          ...others,
+          for (var j = 0; j < anchors.length; j++)
+            if (j != i) anchors[j],
+        ];
+        return !roofs.any((roof) => pill.inflate(_roof).contains(roof));
       }
 
-      final rect = options
-          .map(fit)
-          .firstWhere(
-            // Compare the pills, not their touch padding.
-            (r) => !placed.any((p) => p.deflate(7).overlaps(r.deflate(7))),
-            orElse: () => fit(options.first),
-          );
-      placed.add(rect);
-      positionChild(i, rect.topLeft);
+      final corner = options.where(free).firstOrNull;
+      if (corner == null) {
+        // Out of sight and out of reach.
+        positionChild(i, Offset(0, -2 * size.height - h));
+        continue;
+      }
+      pills.add(_pill(corner, box));
+      positionChild(i, corner);
     }
   }
 
   @override
   bool shouldRelayout(_LabelLayout old) =>
-      old.clear != clear || !_same(old.anchors, anchors);
+      old.clear != clear ||
+      !_same(old.anchors, anchors) ||
+      !_same(old.others, others);
 
   static bool _same(List<Offset> a, List<Offset> b) {
     if (a.length != b.length) return false;

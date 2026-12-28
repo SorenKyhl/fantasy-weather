@@ -47,9 +47,8 @@ class SheetMotion {
   );
   static const _tolerance = Tolerance(distance: 0.3, velocity: 3);
 
-  double _shown(double finger) => finger <= height
-      ? finger
-      : height + rubberBand(finger - height, height);
+  double _shown(double finger) =>
+      finger <= height ? finger : height + rubberBand(finger - height, height);
 
   void open({bool animate = true}) => _go(true, position.velocity, animate);
 

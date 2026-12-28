@@ -108,14 +108,16 @@ class MatchupCard extends StatelessWidget {
   final League league;
   final VoidCallback? onTap;
 
+  /// The lead now, and the expected finals that set the odds: a team can be
+  /// ahead today and still be the less likely winner.
   String get status {
     final margin = league.margin;
     final lead = margin.abs() < 0.05
         ? 'Tied'
         : '${margin > 0 ? 'Up' : 'Down'} ${margin.abs().toStringAsFixed(1)}';
     if (!league.live) return '$lead · Final';
-    final days = league.daysLeft;
-    return '$lead · $days ${days == 1 ? 'day' : 'days'} left';
+    return '$lead · projected ${points(league.home.expected)}'
+        '–${points(league.away.expected)}';
   }
 
   @override
@@ -205,9 +207,17 @@ class MatchupCard extends StatelessWidget {
                     '$chance% to win',
                     style: nunito(13, 16, color: Ink.mint),
                   ),
-                  Text(
-                    status,
-                    style: nunito(13, 16, weight: 700, color: Ink.soft),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        status,
+                        maxLines: 1,
+                        style: nunito(13, 16, weight: 700, color: Ink.soft),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -221,7 +231,11 @@ class MatchupCard extends StatelessWidget {
 
 /// Rain / Snow / Temp: chooses what the globe's bars measure.
 class MetricSwitch extends StatelessWidget {
-  const MetricSwitch({super.key, required this.metric, required this.onChanged});
+  const MetricSwitch({
+    super.key,
+    required this.metric,
+    required this.onChanged,
+  });
 
   final Metric metric;
   final ValueChanged<Metric> onChanged;
@@ -236,7 +250,7 @@ class MetricSwitch extends StatelessWidget {
       label: 'Bar metric',
       child: Container(
         height: 48,
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: const BoxDecoration(
           color: Ink.control,
           borderRadius: _pill,
@@ -253,39 +267,47 @@ class MetricSwitch extends StatelessWidget {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(item),
-                  child: AnimatedContainer(
-                    key: ValueKey('metric-${item.name}'),
-                    duration: time,
-                    curve: Curves.easeOut,
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: item == metric
-                          ? Ink.metric(item)
-                          : Ink.metric(item).withValues(alpha: 0),
-                      borderRadius: _pill,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (item == metric) ...[
-                          GameIconView(switch (item) {
-                            Metric.rain => GameIcon.drop,
-                            Metric.snow => GameIcon.snowflake,
-                            Metric.temperature => GameIcon.thermometer,
-                          }, color: Ink.bar),
-                          const SizedBox(width: 6),
-                        ],
-                        Text(
-                          item.label,
-                          style: nunito(
-                            14,
-                            18,
-                            weight: item == metric ? 900 : 800,
-                            color: item == metric ? Ink.bar : Ink.soft,
-                          ),
+                  // The drawn pill is 40 high as on the board. The target
+                  // is the full 48 of the switch.
+                  child: SizedBox(
+                    height: 48,
+                    child: Center(
+                      widthFactor: 1,
+                      child: AnimatedContainer(
+                        key: ValueKey('metric-${item.name}'),
+                        duration: time,
+                        curve: Curves.easeOut,
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: item == metric
+                              ? Ink.metric(item)
+                              : Ink.metric(item).withValues(alpha: 0),
+                          borderRadius: _pill,
                         ),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (item == metric) ...[
+                              GameIconView(switch (item) {
+                                Metric.rain => GameIcon.drop,
+                                Metric.snow => GameIcon.snowflake,
+                                Metric.temperature => GameIcon.thermometer,
+                              }, color: Ink.bar),
+                              const SizedBox(width: 6),
+                            ],
+                            Text(
+                              item.label,
+                              style: nunito(
+                                14,
+                                18,
+                                weight: item == metric ? 900 : 800,
+                                color: item == metric ? Ink.bar : Ink.soft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -309,10 +331,7 @@ class BarLegend extends StatelessWidget {
     Widget row(Decoration key, String text) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox.square(
-          dimension: 10,
-          child: DecoratedBox(decoration: key),
-        ),
+        SizedBox.square(dimension: 10, child: DecoratedBox(decoration: key)),
         const SizedBox(width: 7),
         Text(text, style: nunito(12, 16)),
       ],

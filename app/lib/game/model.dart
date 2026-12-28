@@ -251,7 +251,8 @@ class League {
     ].fold(0, (most, city) => math.max(most, city.scored?.days ?? 0));
     final remaining = math.max(1 / 7, (7 - played) / 7);
     final scale = marginError * math.sqrt(3 * remaining) / math.pi;
-    final chance = 100 / (1 + math.exp(-(home.expected - away.expected) / scale));
+    final chance =
+        100 / (1 + math.exp(-(home.expected - away.expected) / scale));
     return chance.round().clamp(1, 99);
   }
 

@@ -119,7 +119,9 @@ enum GameIcon {
           ..addRRect(
             RRect.fromLTRBR(2.3, 0.8, 5.7, 10.5, const Radius.circular(1.7)),
           )
-          ..addOval(Rect.fromCircle(center: const Offset(4, 10.2), radius: 3.2));
+          ..addOval(
+            Rect.fromCircle(center: const Offset(4, 10.2), radius: 3.2),
+          );
     }
     return p;
   }

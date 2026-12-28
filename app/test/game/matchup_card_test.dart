@@ -18,7 +18,7 @@ void main() {
     expect(find.text('106.9'), findsOneWidget);
     expect(find.text('104.6'), findsOneWidget);
     expect(find.text('43% to win'), findsOneWidget);
-    expect(find.text('Up 2.3 · 1 day left'), findsOneWidget);
+    expect(find.text('Up 2.3 · projected 109.6–111.3'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // The board's card is 118 points high.
@@ -39,7 +39,7 @@ void main() {
       inApp(SizedBox(width: 358, child: MatchupCard(behind))),
     );
     expect(find.text('70.4'), findsOneWidget);
-    expect(find.text('Down 34.2 · 1 day left'), findsOneWidget);
+    expect(find.textContaining('Down 34.2 · projected '), findsOneWidget);
     expect(behind.winChance, lessThan(43));
   });
 
