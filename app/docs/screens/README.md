@@ -84,7 +84,19 @@ The globe and the screens both run at 120 Hz in all four routes. The drag and th
 - A pause between two animations. The sheet's spring ends, and a moment later the globe sends the city positions and the callout draws. The recorder counts any gap under 100 ms as one continuous animation, so such a pause looks like a long frame.
 - One late frame. The frame with the 11.69 ms total missed its refresh. That frame is probably the first build of the card or of the callout.
 
-The first run of the same route (below) had no gap over 8.54 ms, so the gap does not happen on every run. The recorder now writes each gap over 17 ms with the cost of the frames around it (`longGaps` in the report), so the next run on the phone names the cause. That run is not done yet.
+The first run of the same route (below) had no gap over 8.54 ms, so the gap does not happen on every run.
+
+### After the gap: build `d00c8e0`
+
+Commit `d00c8e0` lays the city card out before the first tap and keeps it offstage, so opening a card has no first build. The recorder now writes each gap over 17 ms with the cost of the frames around it (`longGaps`). Three more scripted runs on the same phone, release `d00c8e0`, thermal state nominal before each run (the second fly-to run recorded "fair" for part of its window). Raw reports: [fly 1](iphone-d00c8e0-fly-1.json.gz), [fly 2](iphone-d00c8e0-fly-2.json.gz), [drag](iphone-d00c8e0-drag.json.gz).
+
+| Route | Flutter intervals | Worst interval | Over 17 ms | Long gaps | Frame total worst | Globe |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| City fly-to, run 1 | 468 | 9.26 ms | 0 | none | 8.55 ms | 119.975 fps, max 8.34 ms |
+| City fly-to, run 2 | 468 | 9.24 ms | 0 | none | 11.89 ms | 119.975 fps, max 8.34 ms |
+| Sheet drag | 765 | 8.45 ms | 0 | none | 9.41 ms | 119.975 fps, max 8.34 ms |
+
+The 25 ms gap did not come back in two fly-to runs. That is three clean fly-to runs of four in total. The run that had the gap did not record its detail, so its cause is not proven: the change in `d00c8e0` removes the first build of the card, and the gap is gone, but two runs are a small sample.
 
 ### Before: the first run, and the 60 Hz finding
 
