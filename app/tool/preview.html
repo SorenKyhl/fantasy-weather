@@ -47,9 +47,12 @@ strong { color: #f8fbff }
 .texture-swap input:focus-visible + label { outline:2px solid #fff; outline-offset:3px }
 .texture-crop { position:relative; margin-top:12px; border-radius:15px; aspect-ratio:1.62; overflow:hidden; background:black }
 .texture-crop img { position:absolute; left:50%; top:50%; transform:translate(-50%,-49.6%); width:218%; max-width:none; border:0; margin:0 }
-.texture-swap input[value="jpeg"]:checked ~ .texture-crop img:last-child { visibility:hidden }
+.texture-swap input:first-of-type:checked ~ .texture-crop img:last-child { visibility:hidden }
 .texture-links { display:flex; gap:22px; font-size:.88rem }
 .texture-links a { display:inline-flex; align-items:center; min-height:44px }
+#clouds .texture-crop img { transform:translate(-50%,-60%); width:187% }
+#clouds .pair img { object-position:50% 62% }
+#clouds img[src*="clouds-dawn"] { object-position:50% 40% }
 #look img[src*="/polish/sunset"] { object-position:50% 26% }
 #look img[src*="/polish/twilight-"] { object-position:50% 40% }
 #look img[src*="/polish/twilight-orbit"] { object-position:center }
@@ -105,7 +108,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Long-press the league mark for globe controls. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -185,6 +188,51 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <figure><a href="/bars-night-orbit.jpg"><img loading="lazy" src="/bars-night-orbit.jpg" alt="Season rain in a fixed night study. Miami has only a marker.">Season at night</a></figure>
     </div>
   </section>
+  <section id="clouds">
+    <h2>Clouds over the Pacific</h2>
+    <p>Switch between matching crops. Fine detail now follows the edges and sunlit tops in the infrared data. The thickest clouds stay soft inside.</p>
+    <div class="pairs">
+      <fieldset class="texture-swap">
+        <legend>Broken cloud at 22×</legend>
+        <input name="clouds-close" id="clouds-close-a" type="radio" value="before"><label for="clouds-close-a">Before</label>
+        <input name="clouds-close" id="clouds-close-b" type="radio" value="after" checked><label for="clouds-close-b">Revised</label>
+        <div class="texture-crop" role="img" aria-label="A smooth overcast beside the edge of a broken cloud bank">
+          <img loading="lazy" src="/globe/polish/structure/clouds-close-a.jpg" alt="">
+          <img loading="lazy" src="/globe/polish/structure/clouds-close-b.jpg" alt="">
+        </div>
+        <div class="texture-links"><a href="/globe/polish/structure/clouds-close-a.jpg">Original frame</a><a href="/globe/polish/structure/clouds-close-b.jpg">Revised frame</a></div>
+      </fieldset>
+      <fieldset class="texture-swap">
+        <legend>Under the horizon at 36×</legend>
+        <input name="clouds-dense" id="clouds-dense-a" type="radio" value="before"><label for="clouds-dense-a">Before</label>
+        <input name="clouds-dense" id="clouds-dense-b" type="radio" value="after" checked><label for="clouds-dense-b">Revised</label>
+        <div class="texture-crop" role="img" aria-label="A deeper, smoother bank of cloud off Oregon">
+          <img loading="lazy" src="/globe/polish/structure/clouds-dense-a.jpg" alt="">
+          <img loading="lazy" src="/globe/polish/structure/clouds-dense-b.jpg" alt="">
+        </div>
+        <div class="texture-links"><a href="/globe/polish/structure/clouds-dense-a.jpg">Original frame</a><a href="/globe/polish/structure/clouds-dense-b.jpg">Revised frame</a></div>
+      </fieldset>
+    </div>
+    <div class="pairs">
+      <article><h3>The front at 6.33×</h3><div class="pair">
+        <a href="/globe/polish/structure/clouds-shelf-a.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-shelf-a.jpg" alt="Large weather system off the Pacific coast before">Before</a>
+        <a href="/globe/polish/structure/clouds-shelf-b.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-shelf-b.jpg" alt="Large weather system off the Pacific coast after">Revised</a>
+      </div></article>
+      <article><h3>The first light at 9×</h3><div class="pair">
+        <a href="/globe/polish/structure/clouds-dawn-a.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-dawn-a.jpg" alt="Sunrise over the front before">Before</a>
+        <a href="/globe/polish/structure/clouds-dawn-b.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-dawn-b.jpg" alt="Sunrise over the front after">Revised</a>
+      </div></article>
+      <article><h3>The edge at 28×</h3><div class="pair">
+        <a href="/globe/polish/structure/clouds-breaks-a.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-breaks-a.jpg" alt="Small clouds over dark water before">Before</a>
+        <a href="/globe/polish/structure/clouds-breaks-b.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-breaks-b.jpg" alt="Small clouds over dark water after">Revised</a>
+      </div></article>
+      <article><h3>Detail at 100×</h3><div class="pair">
+        <a href="/globe/polish/structure/clouds-metro-a.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-metro-a.jpg" alt="Hazy clouds at the closest zoom before">Before</a>
+        <a href="/globe/polish/structure/clouds-metro-b.jpg"><img loading="lazy" src="/globe/polish/structure/clouds-metro-b.jpg" alt="Hazy clouds at the closest zoom after">Revised</a>
+      </div></article>
+    </div>
+    <p class="result">Across ten views on the Mac GPU, the sky pass used 2.3% less time at 3× and 2.7% less at 2×.</p>
+  </section>
   <section id="look">
     <h2>Lighting and detail</h2>
     <p>Same camera and sun within each pair. Tap either image for the full frame.</p>
@@ -209,7 +257,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
         <a href="/globe/polish/twilight-orbit-a.jpg"><img loading="lazy" src="/globe/polish/twilight-orbit-a.jpg" alt="The whole Pacific with both ends of the terminator before">Original</a>
         <a href="/globe/polish/twilight-orbit-b.jpg"><img loading="lazy" src="/globe/polish/twilight-orbit-b.jpg" alt="The whole Pacific with both ends of the terminator after">Twilight color</a>
       </div></article>
-      <article><h3>Cloud tops at 22×</h3><div class="pair">
+      <article><h3>First cloud study at 22×</h3><div class="pair">
         <a href="/globe/polish/clouds-close-a.jpg"><img loading="lazy" src="/globe/polish/clouds-close-a.jpg" alt="Pacific cloud bands before">Broad ridges</a>
         <a href="/globe/polish/clouds-close-b.jpg"><img loading="lazy" src="/globe/polish/clouds-close-b.jpg" alt="Pacific cloud bands after">Finer crests</a>
       </div></article>

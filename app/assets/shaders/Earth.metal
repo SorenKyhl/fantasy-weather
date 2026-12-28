@@ -290,58 +290,58 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
         // Permit small-scale relief only within the measured deck. Keep
         // the projection of neighbouring shadows across the clear gaps.
         if (column > 0.012f) {
-            // Two overlapping scales travel on the upper shell. The first
-            // column of each transform is integral for a seamless date line.
-            float2x2 streaks = float2x2(float2(13,10),float2(-3,17));
-            float fine = variation.sample(repeatNoise,streaks*ct,
-                gradient2d(streaks*cx,streaks*cy)).r-0.5f;
-            float2x2 cells = float2x2(float2(77,-44),float2(22,38));
-            auto cellGrad = gradient2d(cells*cx,cells*cy);
-            float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
-            float granularity = 0.61f*fine + 0.97f*ridge;
-            float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
-            float face = 0.f, billow = 0.f;
-            if (f.layers.x > 0.5f) {
-                // A second, smaller optical field follows the IR front.
-                // Integral east-west repeats close the longitude seam.
-                float2x2 rolls = float2x2(float2(106,41),float2(-26,61));
-                float2 uv = rolls*ct + float2(fine,ridge)*0.011f;
-                auto grad = gradient2d(rolls*cx,rolls*cy);
-                float height = cloudRelief.sample(repeatNoise,uv,grad).r - 0.5f;
-                float2 sunStep = sunOffset * float2(rsqrt(max(0.08f,1.f-n.y*n.y)),1.f);
-                float sunward = cloudRelief.sample(repeatNoise,uv+rolls*sunStep*0.34f,grad).r-0.5f;
-                // Short sun-facing slopes are independent of the
-                // kilometre-scale shadow underneath the whole deck.
-                face = height-sunward;
-                billow = height;
-                if (f.clouds.w>13.f) {
-                    // Let finer undulations resolve on approach. Their
-                    // weight vanishes smoothly as the lens widens.
-                    float2x2 folds = float2x2(float2(481,-203),float2(163,236));
-                    float2 cell = folds*ct + float2(ridge,height)*0.007f;
-                    auto footprint = gradient2d(folds*cx,folds*cy);
-                    float tuft = cloudRelief.sample(repeatNoise,cell,footprint).r;
-                    float litSide = cloudRelief.sample(repeatNoise,cell+folds*sunStep*0.068f,footprint).r;
-                    float close = smoothstep(13.f,46.f,f.clouds.w);
-                    height += 0.77f*close*(tuft-0.5f);
-                    face = mix(face,0.46f*face+0.68f*(tuft-litSide),close);
-                    billow = mix(billow,height,close);
-                }
-                float dense = smoothstep(0.44f,0.92f,column);
-                float breaks = 0.53f*fine + 0.59f*ridge + 0.86f*height;
-                // A deep overcast reflects nearly uniformly. Sunward
-                // ridges can cast shadows without opening blue holes.
-                granularity = breaks*(1.f-0.42f*dense);
-            }
-            float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
-            float alpha = smoothstep(0.030f,1.015f,broken)*0.97f*deck;
             float topDay = dot(top,sun);
             float3 tangent = sun-top*topDay;
             float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);
-            // Approximate local self-shadowing over 3 km in the sun direction,
-            // in addition to the IR slope over the broader cloud front.
-            float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
-            float slope = (field-crest)*1.10f+(ridge-lee)*0.37f+face*1.08f;
+            float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
+            float granularity, ridge, slope = (field-crest)*1.10f;
+            float face = 0.f, billow = 0.f;
+            if (f.layers.x > 0.5f) {
+                // Differences in the measured layer locate an exposed
+                // edge or a high top. Inside an even, optically thick
+                // deck only the long waves should be visible.
+                float exposed = max(abs(field-lowDeck),abs(field-crest));
+                float calm = smoothstep(0.40f,0.76f,column-1.05f*exposed);
+                float activity = 1.20f-0.96f*calm;
+                float2 sunStep = sunOffset * float2(rsqrt(max(0.08f,1.f-n.y*n.y)),1.f);
+                // Large banks roll across the shell. A much shorter
+                // field puts separate clusters of tops along their edges.
+                float2x2 banks = float2x2(float2(74,31),float2(-22,46));
+                float2 uv = banks*ct + float2(field-crest,column)*0.019f;
+                auto grad = gradient2d(banks*cx,banks*cy);
+                float height = cloudRelief.sample(repeatNoise,uv,grad).r - 0.5f;
+                float sunward = cloudRelief.sample(repeatNoise,uv+banks*sunStep*0.42f,grad).r-0.5f;
+                float2x2 heads = float2x2(float2(365,-163),float2(106,183));
+                float2 cell = heads*ct + float2(height,field)*0.016f;
+                auto spread = gradient2d(heads*cx,heads*cy);
+                float tuft = cloudRelief.sample(repeatNoise,cell,spread).r-0.5f;
+                float litSide = cloudRelief.sample(repeatNoise,cell+heads*sunStep*0.085f,spread).r-0.5f;
+                float growth = saturate(0.87f+0.97f*height+1.06f*(field-crest));
+                ridge = activity*tuft*growth;
+                face = activity*(0.70f*(height-sunward)+1.12f*growth*(tuft-litSide));
+                if (f.clouds.w>13.f) {
+                    float2x2 wisps = float2x2(float2(1121,567),float2(-304,621));
+                    auto spreadNear = gradient2d(wisps*cx,wisps*cy);
+                    float tip = cloudRelief.sample(repeatNoise,wisps*ct,spreadNear).r-0.5f;
+                    float close = smoothstep(13.f,48.f,f.clouds.w);
+                    ridge += 0.84f*activity*growth*close*tip;
+                }
+                billow = height*activity + ridge;
+                granularity = (0.27f+0.64f*activity)*height + 1.20f*ridge;
+                slope += face*1.04f;
+            } else {
+                float2x2 streaks = float2x2(float2(13,10),float2(-3,17));
+                float fine = variation.sample(repeatNoise,streaks*ct,
+                    gradient2d(streaks*cx,streaks*cy)).r-0.5f;
+                float2x2 cells = float2x2(float2(77,-44),float2(22,38));
+                auto cellGrad = gradient2d(cells*cx,cells*cy);
+                ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
+                float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
+                granularity = 0.61f*fine + 0.97f*ridge;
+                slope += (ridge-lee)*0.37f;
+            }
+            float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
+            float alpha = smoothstep(0.030f,1.015f,broken)*0.97f*deck;
             float loft = clamp(slope,-0.43f,0.46f)*f.geometry.w;
             float extinction = clamp(0.63f + 0.14f*field + 0.51f*loft +
                                      0.33f*granularity + (0.23f-0.10f*f.layers.x)*ridge,0.22f,1.25f);

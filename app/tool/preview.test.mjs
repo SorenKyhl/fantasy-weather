@@ -55,6 +55,7 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal([...links].filter(url => url.startsWith('/globe/lightning/')).length, 2)
   assert.equal([...links].filter(url => url.startsWith('/globe/sharpness/')).length, 12)
   assert.equal([...links].filter(url => url.startsWith('/look/')).length, 12)
+  assert.equal([...links].filter(url => url.startsWith('/globe/polish/structure/')).length, 12)
   for (const name of ['clouds-close', 'twilight', 'sunset', 'astc-islands', 'astc-relief']) {
     for (const side of ['a','b']) assert.ok(links.has(`/globe/polish/${name}-${side}.jpg`))
   }

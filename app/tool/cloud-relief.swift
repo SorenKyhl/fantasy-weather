@@ -45,19 +45,20 @@ func billows(_ p: Point, _ grid: Int, _ seed: UInt32) -> Float {
 }
 
 func height(_ p: Point) -> Float {
+    // Group the smaller domes into banks. Soft layers and faster rising
+    // columns share a boundary without the same curl at every frequency.
     var q = p
-    // Shorter eddies shear just the cloud margins. Always perturb the
-    // previous scale so fine structure follows the broader front.
-    for (k,strength) in [(8,Float(0.043)),(32,0.014),(128,0.0037),(256,0.0019)] {
-        let a = drift(q,k,1701), b = drift(q,k,3087)
-        q += Point(a,b)*strength
+    for (k,strength) in [(8,Float(0.036)),(32,0.008),(128,0.0018),(256,0.00071)] {
+        q += Point(drift(q,k,1701),drift(q,k,3087))*strength
     }
-    let oblique = Point(q.x+q.y,q.y-q.x)
-    let sheets = 0.28*drift(q,16,703) + 0.24*drift(oblique,32,819)
-    let cloud = 0.26*billows(q,16,94) + 0.24*billows(oblique,32,319)
-    let crest = 0.16*billows(q,128,307) + 0.09*billows(oblique,128,509)
-    let folds = 0.15*drift(q,128,171) + 0.095*drift(oblique,256,298)
-    return sheets+cloud+crest+folds
+    let along = Point(q.x+q.y,q.y-q.x)
+    let bank = drift(q,8,703) + 0.55*drift(along,8,143)
+    let growth = min(1,max(0,0.48+1.6*bank))
+    let sheet = 0.41*bank + 0.20*drift(along,16,819)
+    let swell = 0.32*billows(q,8,94) + 0.24*billows(along,16,319)
+    let heads = 0.29*billows(q,64,307) + 0.16*billows(along,128,509)
+    let fringe = 0.105*drift(q,128,171) + 0.08*drift(along,256,298)
+    return sheet + swell + (0.22+0.94*growth)*(heads-0.25+fringe)
 }
 
 var field = [Float](repeating: 0,count: size*size)

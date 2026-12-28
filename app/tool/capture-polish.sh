@@ -3,10 +3,16 @@
 # Both frames use fixed UTC, motion phase, camera and bundled observations.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-sim=${1:?Usage: bash tool/capture-polish.sh SIMULATOR_UDID clouds|light|astc-a|astc-b}
+sim=${1:?Usage: bash tool/capture-polish.sh SIMULATOR_UDID clouds|light|astc-a|astc-b|structure-a|structure-b}
 out="${GLOBE_MEDIA:-$HOME/orchestrate/fantasy-weather/media}/globe/polish"
 mkdir -p "$out"
 export SIMCTL_CHILD_GLOBE_QUALITY=full SIMCTL_CHILD_MTL_DEBUG_LAYER=1
+verify_install() {
+  local app
+  app=$(awk '/^APP_BUNDLE_ID/ {print $3}' ios/Flutter/Identity.xcconfig)
+  base=$(xcrun simctl get_app_container "$sim" "$app" app)/Frameworks/App.framework/flutter_assets/assets/earth
+  [[ -d "$base" ]]
+}
 sides=(a b)
 pair() {
   local label=$1 pose=$2 utc=$3 flag=$4 on=${5:-} off=${6-radar,lightning} frame side
@@ -41,8 +47,7 @@ case ${2:-clouds} in
     # Storage is part of the build. Refuse to label a frame if the app
     # has the wrong format or a stale copy of both sets of maps.
     sides=("${2#astc-}")
-    app=$(awk '/^APP_BUNDLE_ID/ {print $3}' ios/Flutter/Identity.xcconfig)
-    base=$(xcrun simctl get_app_container "$sim" "$app" app)/Frameworks/App.framework/flutter_assets/assets/earth
+    verify_install
     for map in day relief; do
       if [[ $2 == astc-a ]]; then
         [[ -s "$base/$map.jpg" && ! -e "$base/$map.ktx.lzfse" ]]
@@ -60,5 +65,26 @@ case ${2:-clouds} in
     pair astc-lights 41,-74,8.3 2026-12-27T03:10:00Z '' '' clouds,radar,lightning
     pair astc-zoom 37.77,-122.42,100 2026-06-21T17:00:00Z '' '' clouds,radar,lightning
     ;;
-  *) echo "Expected clouds, light, astc-a or astc-b" >&2; exit 2 ;;
+  structure-a|structure-b)
+    sides=("${2#structure-}")
+    verify_install
+    out="$out/structure"
+    mkdir -p "$out"
+    if [[ $2 == structure-a ]]; then
+      git show a95faf8:app/assets/earth/cloud-relief.jpg | cmp - "$base/cloud-relief.jpg"
+    else
+      cmp assets/earth/cloud-relief.jpg "$base/cloud-relief.jpg"
+    fi
+    pair clouds-close 42,-129,22 2026-12-27T18:18:00Z '' '' radar,lightning
+    pair clouds-shelf 42,-129,6.33 2026-12-27T18:18:00Z '' '' radar,lightning
+    pair clouds-bank 43.8,-128,16.2 2026-12-27T18:18:00Z '' '' radar,lightning
+    pair clouds-dense 43,-127,36 2026-12-27T18:18:00Z '' '' radar,lightning
+    pair clouds-metro 42,-129,100 2026-12-27T18:18:00Z '' '' radar,lightning
+    pair clouds-dawn 42,-129,9 2026-06-21T12:56:00Z '' '' radar,lightning
+    pair clouds-gulf 29,-92.6,4.97 2026-12-27T22:15:00Z '' cityBars ''
+    pair clouds-breaks 52,-143,28 2026-12-27T20:03:00Z '' '' radar,lightning
+    pair clouds-orbit 23,-92,0.9 2026-04-28T16:49:00Z '' '' radar,lightning
+    pair clouds-tropics -8,-113,28 2026-09-22T19:42:00Z '' '' radar,lightning
+    ;;
+  *) echo "Expected clouds, light, astc-a, astc-b, structure-a or structure-b" >&2; exit 2 ;;
 esac
