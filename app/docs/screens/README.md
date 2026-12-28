@@ -26,13 +26,13 @@ Rebuild them with `test/game/tool/compare-boards.sh <paper exports folder> [home
 | The "Normal 0.63" callout on the globe is absent. | The globe reports one point per city (the roof). The normal is in the sheet's stats row. |
 | The selected bar keeps its weather colour with a teal ring. The board shows a teal bar. | Ruling of December 27: the fill is the weather type, and the ring shows the team. |
 | The opponent is white (ring, card points, callout). The boards show coral. | Ruling of December 27: the opponent colour is never coral. |
-| Only the Rain segment of the switch has an icon. | The board draws one icon. Snow and Temp icons are not designed yet. |
+| The Snow and Temp segments have a snowflake and a thermometer icon when selected. | Ruling of December 27. The board draws only the rain drop and gets the same two icons. |
 | On the Pro Max the sheet is 336 points high as on the board, so more globe shows. | The sheet keeps the board's content height on every phone. |
 
 ## What each part does
 
 - **Shell** ([shell.dart](../../lib/game/shell.dart)): the globe edge to edge, a tab bar (Home active, the other four tabs show "Coming soon"), and the debug entry. Hold the **FH** league mark for the debug menu: the globe lane's look-development controls and the four measurement routes.
-- **Home** ([home.dart](../../lib/game/home.dart)): league name and week pill, the matchup card, labels for the top movers and the selected city, the Rain / Snow / Temp switch that sets the globe's bar metric, and the legend.
+- **Home** ([home.dart](../../lib/game/home.dart)): league name and week pill, the matchup card, labels for the top movers and the selected city, the Rain / Snow / Temp switch that sets the globe's bar metric, and the legend. A card shows its city's own slot metric on the globe, and Home gets its metric back when the card closes.
 - **City card** ([city_sheet.dart](../../lib/game/city_sheet.dart)): tap a bar, a marker or a label. The camera flies in, the tab bar leaves with the sheet, and the card shows the slot, this week against normal, points, projection, seven day bars and Start / Bench. Back, a drag down, or a tap on empty globe closes it, and the camera returns to where it was.
 - **Sheet motion** ([sheet_motion.dart](../../lib/game/sheet_motion.dart)): one position drives the sheet, the tab bar and the fades. The sheet follows the finger one to one, resists past its top with the UIKit rubber band curve, and a release hands the finger's speed to a spring (stiffness 320, damping ratio 0.92), so the speed has no step. Reduce Motion places the sheet at once with a 180 ms fade.
 - **Haptics**: the globe gives its own light tap when a finger selects a city. The screens add a selection tick when a label opens a city and a light impact on Start and Bench.

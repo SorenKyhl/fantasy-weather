@@ -46,6 +46,9 @@ class GameController extends ChangeNotifier {
   Metric get metric => globe.metric;
   String? _seen;
 
+  // The metric the player chose on Home, put back when a card closes.
+  Metric? _homeMetric;
+
   RosterCity? find(String? name) => name == null
       ? null
       : league?.home.city(name) ?? league?.away.city(name);
@@ -81,6 +84,7 @@ class GameController extends ChangeNotifier {
   void openCity(String name, {bool haptic = true}) {
     final entry = find(name);
     if (entry == null) return;
+    if (city == null) _homeMetric = metric;
     city = name;
     notice = null;
     if (haptic) unawaited(HapticFeedback.selectionClick());
@@ -95,6 +99,8 @@ class GameController extends ChangeNotifier {
     city = null;
     notice = null;
     globe.release();
+    if (_homeMetric case final chosen?) globe.setMetric(chosen);
+    _homeMetric = null;
     notifyListeners();
   }
 

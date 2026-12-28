@@ -10,7 +10,9 @@ enum GameIcon {
   chevronDown(14, 2),
   back(20, 2.2),
   check(16, 2.4),
-  drop(14, 0, width: 12);
+  drop(14, 0, width: 12),
+  snowflake(14, 1.8),
+  thermometer(14, 0, width: 8);
 
   const GameIcon(this.box, this.stroke, {double? width}) : width = width ?? box;
 
@@ -105,6 +107,19 @@ enum GameIcon {
           )
           ..cubicTo(11, 6, 6, 0.8, 6, 0.8)
           ..close();
+      case snowflake:
+        // Three crossed arms, in the weight of the other glyphs.
+        for (final (dx, dy) in [(0.0, 5.6), (4.85, 2.8), (4.85, -2.8)]) {
+          p
+            ..moveTo(7 - dx, 7 - dy)
+            ..lineTo(7 + dx, 7 + dy);
+        }
+      case thermometer:
+        p
+          ..addRRect(
+            RRect.fromLTRBR(2.3, 0.8, 5.7, 10.5, const Radius.circular(1.7)),
+          )
+          ..addOval(Rect.fromCircle(center: const Offset(4, 10.2), radius: 3.2));
     }
     return p;
   }

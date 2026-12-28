@@ -115,6 +115,8 @@ void main() {
     expect(globe.calls.last, startsWith('shift'));
     expect(globe.calls, contains('release'));
     expect(game.city, isNull);
+    // Home gets back the metric the player chose there.
+    expect(globe.metric, Metric.rain);
     expect(sheetTop(tester), closeTo(844, 0.01));
     expect(tester.getTopLeft(find.text('Home')).dy, lessThan(844));
   });

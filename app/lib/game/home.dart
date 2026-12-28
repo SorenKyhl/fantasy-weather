@@ -268,8 +268,12 @@ class MetricSwitch extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (item == metric && item == Metric.rain) ...[
-                          const GameIconView(GameIcon.drop, color: Ink.bar),
+                        if (item == metric) ...[
+                          GameIconView(switch (item) {
+                            Metric.rain => GameIcon.drop,
+                            Metric.snow => GameIcon.snowflake,
+                            Metric.temperature => GameIcon.thermometer,
+                          }, color: Ink.bar),
                           const SizedBox(width: 6),
                         ],
                         Text(
