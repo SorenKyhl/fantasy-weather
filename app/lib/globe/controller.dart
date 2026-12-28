@@ -29,7 +29,16 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   bool nearRadar = true;
   String displayName = '';
   final effects = Effect.values.toSet()
-    ..removeAll([Effect.wind, Effect.cityBars, Effect.efficient]);
+    ..removeAll([Effect.wind, Effect.cityBars]);
+  RenderQuality quality = RenderQuality.automatic;
+
+  void setQuality(RenderQuality value) {
+    if (quality == value) return;
+    quality = value;
+    unawaited(_channel?.invokeMethod<void>('quality', value.name));
+    notifyListeners();
+  }
+
   BarSample? bars;
   BarMetric metric = BarMetric.rain;
   BarPeriod period = BarPeriod.week;
@@ -199,6 +208,10 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
         bars?.cities,
       );
       _barState(configuration);
+      quality = RenderQuality.values.firstWhere(
+        (q) => q.name == configuration?['quality'],
+        orElse: () => RenderQuality.automatic,
+      );
       mode = configuration?['mode'] as String? ?? '';
       nearRadar = configuration?['nearRadar'] as bool? ?? true;
       displayName = configuration?['name'] as String? ?? '';

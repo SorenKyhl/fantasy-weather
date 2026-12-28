@@ -33,13 +33,6 @@ final class TouchSurface: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
     var viewport: ((V2, CGSize, Int, Bool) -> Void)?
-    var efficient = false {
-        didSet { if efficient != oldValue { updateViewport() } }
-    }
-
-    static func renderScale(native: CGFloat, efficient: Bool) -> CGFloat {
-        efficient ? min(native, 2) : native
-    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -53,8 +46,7 @@ final class TouchSurface: UIView {
 
     private func updateViewport() {
         let screen = window?.windowScene?.screen
-        let scale = Self.renderScale(native: screen?.scale ?? traitCollection.displayScale,
-                                     efficient: efficient)
+        let scale = screen?.scale ?? traitCollection.displayScale
         let size = V2(max(1,Float(bounds.width)),max(1,Float(bounds.height)))
         let pixels = CGSize(width: (CGFloat(size.x)*scale).rounded(), height: (CGFloat(size.y)*scale).rounded())
         if metalLayer.drawableSize != pixels {

@@ -31,12 +31,11 @@ final class EarthView: NSObject, FlutterPlatformView {
         let layer = metal.metalLayer
         layer.device = device
         layer.pixelFormat = GlobeRenderer.outputFormat
-        layer.framebufferOnly = true
+        let look = Look()
+        layer.framebufferOnly = !look.recordTransition
         layer.presentsWithTransaction = false
         layer.isOpaque = true
         channel = FlutterMethodChannel(name: "earth/\(identifier)", binaryMessenger: messenger)
-        let look = Look()
-        metal.efficient = look.on("efficient")
         scene = GlobeScene(cities: cities, display: display, layer: layer, look: look)
         super.init()
 
@@ -45,9 +44,6 @@ final class EarthView: NSObject, FlutterPlatformView {
         }
         scene.diagnostic = { [weak self] mode in
             DispatchQueue.main.async { self?.setDiagnostic(mode) }
-        }
-        scene.renderQuality = { [weak metal] efficient in
-            DispatchQueue.main.async { metal?.efficient = efficient }
         }
         scene.haptic = { [weak self] strength in
             DispatchQueue.main.async {

@@ -4,7 +4,9 @@ import simd
 private struct FrameUniforms {
     var screen, eye, forward, right, up, sun, surface, clouds, weather, post: V4
     var flash: V4 = .zero
-    var geometry, optics: V4
+    var geometry: V4
+    var quality: V4 = .zero
+    var optics: V4
 
     init(projection p: Projection, pose: Pose, look: Look, now: Date, seconds: Float) {
         func enabled(_ key: String, _ stage: Int = 1) -> Float {
@@ -31,7 +33,8 @@ final class GlobeRenderer {
     let store: TextureStore
     private let commands: MTLCommandQueue
     private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
-    private let globeDepth, windDepth, solid, reference: MTLRenderPipelineState
+    private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
+    private var skyTargets: [MTLTexture] = []
     private let recordDepth, testDepth, readDepth: MTLDepthStencilState
     private var sceneDepth: MTLTexture?
     private let sampler: MTLSamplerState
@@ -86,9 +89,14 @@ final class GlobeRenderer {
             } else {
                 spec.fragmentFunction = library.makeFunction(name: fragment)
             }
+            if fragment == "skyPass" {
+                spec.colorAttachments[1].pixelFormat = .rgba16Float
+                spec.colorAttachments[2].pixelFormat = .rgba8Unorm
+            }
             spec.colorAttachments[0].pixelFormat = format
             return try device.makeRenderPipelineState(descriptor: spec)
         }
+        skyPipeline = try pipeline("skyPass", .rgba16Float)
         planet = try pipeline("planet", .rgba16Float)
         globeDepth = try pipeline("planet", .rgba16Float, geometry: true)
         windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
@@ -175,6 +183,47 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
+    // Keep air separate from the surface until the final ray is known.
+    // A texture allocation failure leaves the inline full-resolution path
+    // available. The layer and its presented drawables never change size.
+    private func skyPass(_ cmd: MTLCommandBuffer, frame: inout FrameUniforms, size: CGSize,
+                         blend: Float) {
+        guard blend > 0, (frame.surface.w > 0 || frame.clouds.x > 0),
+              Float(size.width) < frame.screen.x else {
+            if !skyTargets.isEmpty { skyTargets = [] }
+            return
+        }
+        let width = Int(size.width), height = Int(size.height)
+        if skyTargets.first?.width != width || skyTargets.first?.height != height {
+            skyTargets = []
+            for (i,label) in ["Cloud light and shadow", "Scattering and cover", "Transmission and height"].enumerated() {
+                let spec = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: i == 2 ? .rgba8Unorm : .rgba16Float,
+                    width: width, height: height, mipmapped: false)
+                spec.storageMode = .private
+                spec.usage = [.renderTarget, .shaderRead]
+                guard let texture = store.device.makeTexture(descriptor: spec) else { skyTargets = []; return }
+                texture.label = label
+                skyTargets.append(texture)
+            }
+        }
+        let pass = MTLRenderPassDescriptor()
+        for (i,texture) in skyTargets.enumerated() {
+            pass.colorAttachments[i].texture = texture
+            pass.colorAttachments[i].loadAction = .dontCare
+            pass.colorAttachments[i].storeAction = .store
+        }
+        guard let encoder = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
+        frame.quality = V4(Float(width),Float(height),blend,0)
+        encoder.label = "Clouds and air at 2×"
+        encoder.setRenderPipelineState(skyPipeline)
+        encoder.setFragmentBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
+        encoder.setFragmentSamplerState(sampler,index: 0)
+        encoder.setFragmentTextures([sunlight,cover,regional,variation],range: 0..<4)
+        encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
+        encoder.endEncoding()
+    }
+
     private func depthTarget(_ width: Int, _ height: Int) -> MTLTexture? {
         if let sceneDepth { return sceneDepth }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float,
@@ -191,7 +240,7 @@ final class GlobeRenderer {
     }
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
-              camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
+              skyBlend: Float, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
               sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
@@ -206,7 +255,7 @@ final class GlobeRenderer {
                            offset: camera.offset, tiltWeight: camera.tiltWeight)
         var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
         // Screen-space light kernels were designed at 3 pixels per point.
-        // Preserve their angular size when the user chooses the 2× drawable.
+        // Track the real drawable density independently of cloud quality.
         frame.forward.w = min(1, Float(w)/(3*camera.size.x))
 
         tiles.update(pose: pose, enabled: look.on("detail"))
@@ -216,10 +265,19 @@ final class GlobeRenderer {
                       enabled: startNetwork && look.on("network") && look.on("detail"),command: cmd)
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
         let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
+        let points = CGSize(width: CGFloat(camera.size.x),height: CGFloat(camera.size.y))
+        let skySize = SkyQuality.pixels(points,drawable: CGSize(width: w,height: h))
+        skyPass(cmd,frame: &frame,size: skySize,blend: skyBlend)
+        if let sample, sample.conditions != nil {
+            let sky = frame.quality.z > 0 ? skySize : CGSize(width: w,height: h)
+            sample.quality = QualityReading(mode: look.quality,weight: frame.quality.z,
+                width: w,height: h,skyWidth: Int(sky.width),skyHeight: Int(sky.height))
+        }
         if let sample, look.mode == "metro" {
             let earth = [day,relief,depth,night,sunlight,variation].reduce(0) { $0+$1.allocatedSize }
             let weather = cover.allocatedSize+regional.allocatedSize+radar.allocatedSize+(wind?.allocatedSize ?? 0)
             let targets = hdr.allocatedSize+(glow?.allocatedSize ?? 0)+(scratch?.allocatedSize ?? 0)
+                + skyTargets.reduce(0) { $0+$1.allocatedSize }
             sample.surface = SurfaceReading(lens: pose.zoom,pages: stream.count,uploads: stream.uploaded,
                 downloads: stream.downloads,hits: stream.diskHits,unavailable: stream.errors,earth: earth,
                 local: tiles.textureBytes,weather: weather,atlas: stream.allocated,staging: stream.staging,
@@ -250,6 +308,12 @@ final class GlobeRenderer {
                 tiles.encode(encoder)
                 stream.encode(encoder)
                 encoder.setFragmentTexture(regional, index: 14)
+                if frame.quality.z > 0 {
+                    encoder.setFragmentTextures(skyTargets,range: 16..<19)
+                } else {
+                    // The inline path branches before sampling these inputs.
+                    encoder.setFragmentTextures([day,day,day],range: 16..<19)
+                }
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             if earth && look.on("wind", since: 5), let wind {
@@ -321,6 +385,16 @@ final class GlobeRenderer {
             }
         }
         #endif
+        if let sample, let key = sample.requestedCapture,
+           let picture = QualityCapture(key,source: output.texture,command: cmd) {
+            cmd.addCompletedHandler { command in
+                guard command.status == .completed else { return }
+                DispatchQueue.main.async {
+                    sample.photo = picture
+                    sample.quality?.capture = key
+                }
+            }
+        }
         cmd.present(output)
         let feedback = gpuLoad
         cmd.addCompletedHandler { [slots, gpuWindow] buffer in

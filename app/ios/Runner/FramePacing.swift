@@ -1,5 +1,56 @@
 import Foundation
 
+enum RenderQuality: String {
+    case automatic, full, efficient
+}
+
+/// Only the cloud and atmosphere targets change size. The drawable,
+/// projection, surface footprint, labels and picking always stay native.
+struct SkyQuality {
+    static let cooldown = 45.0
+    static let fade = 0.36
+    private var warm = false
+    private var nominalSince: Double?
+    private var from: Float = 0
+    private var start = -Double.infinity
+    private(set) var destination: Float
+    private(set) var blend: Float
+
+    init(_ mode: RenderQuality = .automatic) {
+        blend = mode == .efficient ? 1 : 0
+        destination = blend
+    }
+
+    static func pixels(_ points: CGSize, drawable: CGSize) -> CGSize {
+        CGSize(width: min(drawable.width, (points.width*2).rounded()),
+               height: min(drawable.height, (points.height*2).rounded()))
+    }
+
+    /// Start every automatic launch at full detail. A new warm notification
+    /// restarts the nominal dwell even after 44 seconds of cooling.
+    @discardableResult
+    mutating func update(at time: Double, heat: ProcessInfo.ThermalState, mode: RenderQuality) -> Bool {
+        if heat != .nominal {
+            warm = true
+            nominalSince = nil
+        } else if warm {
+            let since = nominalSince ?? time
+            nominalSince = since
+            if time-since >= Self.cooldown { warm = false }
+        }
+
+        let request: Float = mode == .efficient || (mode == .automatic && warm) ? 1 : 0
+        let elapsed = Float((time-start)/Self.fade)
+        if elapsed >= 1 { blend = destination }
+        else { blend = from + (destination-from)*ramp(0,1,elapsed) }
+        guard request != destination else { return false }
+        start = time
+        from = blend
+        destination = request
+        return true
+    }
+}
+
 /// Report the whole eight-frame window. A single sample every eight frames
 /// can repeatedly hit the cost of a texture upload or a Flutter transition.
 /// Metal calls this from its completion handlers, off the display thread.
@@ -46,10 +97,26 @@ final class GPUWindow {
 struct FramePacing {
     private(set) var recentGPU: Double?
     private(set) var boost = true
-    private(set) var heat = ProcessInfo.processInfo.thermalState
-    private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    private(set) var heat: ProcessInfo.ThermalState
+    private(set) var lowPower: Bool
     private var warming = 0
     private var lastTrial = -Double.infinity
+
+    init(heat: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState,
+         lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
+        self.heat = heat
+        self.lowPower = lowPower
+    }
+
+    // A fair phone can still deliver 120 Hz with the smaller sky targets.
+    // Reset the previous load estimate during the 360 ms fade. A serious
+    // thermal state, Low Power Mode or a severe GPU overrun still wins.
+    mutating func changingQuality() {
+        guard !hot, !lowPower else { return }
+        boost = true
+        recentGPU = nil
+        warming = 7
+    }
 
     mutating func updatePower() {
         heat = ProcessInfo.processInfo.thermalState
@@ -59,7 +126,7 @@ struct FramePacing {
     // At 30 or 60 Hz the phone can lower GPU clocks. Those timings alone
     // must not prevent the next drag at orbit from ever trying ProMotion.
     mutating func beginMotion(at time: Double, zoom: Float) {
-        guard zoom <= 1.25, time-lastTrial >= 6, !lowPower, heat == .nominal else { return }
+        guard zoom <= 1.25, time-lastTrial >= 6, !lowPower, !hot else { return }
         lastTrial = time
         boost = true
         recentGPU = nil
@@ -102,6 +169,6 @@ struct FramePacing {
     func rate(maximum: Int, interacting: Bool) -> Int {
         if hot { return interacting ? 30 : 15 }
         if !interacting { return lowPower ? 20 : 30 }
-        return maximum >= 120 && boost && heat == .nominal && !lowPower ? 120 : 60
+        return maximum >= 120 && boost && !lowPower ? 120 : 60
     }
 }

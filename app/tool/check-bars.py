@@ -38,6 +38,15 @@ def check(path, require_120=False):
         phases[r['phase']].append(r)
     require(max(int(r['on_screen']) for r in rows) == 8, 'The whole draft was never in view')
     mode = report['launchMode']
+    if 'sky_mix' in rows[0]:
+        from bar_study import sky_history
+        stages = sky_history(report, rows)
+        print('Sky input', 'SIMULATED' if report.get('simulatedSkyInput') else 'system',
+              report['renderQuality'], ' '.join(f'{t:.3f}s {stage}' for t,stage in stages))
+        for row in rows:
+            if row['capture']:
+                print('Capture', row['capture'], int(row['draw_us'])/1e6, 's',
+                      row['thermal'], row['hz'], 'Hz', row['sky_width'], '×', row['sky_height'])
     if mode in ('bars', 'sustained', 'costs'):
         require(set(phases) == {'draft','approach','snow','season','temperature','totals','return'},
                 'An incomplete study')

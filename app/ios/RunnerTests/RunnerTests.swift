@@ -425,13 +425,59 @@ struct RunnerTests {
         #expect(missing["presented"] as? Int == 0)
     }
 
-    @Test @MainActor func efficiencyIsOptInAndNeverIncreasesTheDrawableSize() {
-        #expect(!Look.defaults.contains("efficient"))
-        #expect(Look.allowed.contains("efficient"))
-        for scale: CGFloat in [1, 2, 3] {
-            #expect(TouchSurface.renderScale(native: scale, efficient: false) == scale)
-            #expect(TouchSurface.renderScale(native: scale, efficient: true) == min(scale, 2))
+    @Test func automaticStartsFullAndChangesOnlyTheSky() {
+        #expect(!Look.allowed.contains("efficient"))
+        let points = CGSize(width: 393,height: 852)
+        for scale: CGFloat in [1,2,3] {
+            let output = CGSize(width: points.width*scale,height: points.height*scale)
+            let sky = SkyQuality.pixels(points,drawable: output)
+            #expect(sky.width == points.width*min(2,scale))
+            #expect(sky.height == points.height*min(2,scale))
         }
+        var state = SkyQuality()
+        #expect(state.blend == 0)
+        #expect(state.update(at: 1,heat: .fair,mode: .automatic))
+        #expect(state.blend == 0 && state.destination == 1)
+        state.update(at: 1+SkyQuality.fade/2,heat: .fair,mode: .automatic)
+        #expect(abs(state.blend-0.5)<0.0001)
+        state.update(at: 2,heat: .nominal,mode: .automatic)
+        state.update(at: 2+SkyQuality.cooldown-0.1,heat: .nominal,mode: .automatic)
+        #expect(state.blend == 1 && state.destination == 1)
+        state.update(at: 47,heat: .fair,mode: .automatic)
+        state.update(at: 48,heat: .nominal,mode: .automatic)
+        #expect(!state.update(at: 92.9,heat: .nominal,mode: .automatic))
+        #expect(state.update(at: 93,heat: .nominal,mode: .automatic))
+        #expect(state.blend == 1 && state.destination == 0)
+        state.update(at: 94,heat: .nominal,mode: .automatic)
+        #expect(state.blend == 0)
+    }
+
+    @Test func overridesCanReverseMidFadeWithoutJumping() {
+        var state = SkyQuality(.efficient)
+        #expect(state.blend == 1)
+        state.update(at: 1,heat: .fair,mode: .full)
+        state.update(at: 1.18,heat: .fair,mode: .automatic)
+        #expect(abs(state.blend-0.5)<0.0001 && state.destination == 1)
+        state.update(at: 2,heat: .fair,mode: .full)
+        state.update(at: 3,heat: .fair,mode: .full)
+        #expect(state.blend == 0)
+        state.update(at: 4,heat: .nominal,mode: .efficient)
+        state.update(at: 5,heat: .nominal,mode: .efficient)
+        #expect(state.blend == 1)
+    }
+
+    @Test func fairRetainsProMotionWithPowerAndHeatProtection() {
+        var policy = FramePacing(heat: .fair,lowPower: false)
+        policy.observe(milliseconds: 11)
+        policy.changingQuality()
+        #expect(policy.rate(maximum: 120,interacting: true) == 120)
+        for _ in 0..<7 { policy.observe(milliseconds: 8.7) }
+        policy.observe(milliseconds: 6)
+        #expect(policy.rate(maximum: 120,interacting: true) == 120)
+        policy.observe(milliseconds: 14)
+        #expect(policy.rate(maximum: 120,interacting: true) == 60)
+        #expect(FramePacing(heat: .serious,lowPower: false).rate(maximum: 120,interacting: true) == 30)
+        #expect(FramePacing(heat: .fair,lowPower: true).rate(maximum: 120,interacting: true) <= 60)
     }
 
     @Test func frameRateHysteresis() {

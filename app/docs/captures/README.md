@@ -30,14 +30,14 @@ The recording, three study frames and all eight NASA comparisons use `0f2c19a`. 
 
 ### Rendering quality
 
-Open Layers → Camera → Efficient rendering (`media/efficient-control.jpg`) to cap the Metal globe at two pixels per point. The full setting retains finer coastlines and cloud edges. The simulator composites both at the same display size. These frames share the draft, sun, observations and camera. Flutter controls are hidden here. See [measured frame times](../sustained.md) and [how density changes](../rendering-route.md#rendering-quality).
+Open **Layers → Camera → Rendering quality** (`media/globe/quality/camera.jpg`). The [current comparison](../automatic-quality.md) includes both 100× views. The archived captures below used the earlier whole-drawable setting. See the [five-minute comparison](../sustained.md) for that build.
 
 | View | Full · 3× | Efficient · 2× |
 | --- | --- | --- |
 | Draft at 21:16 UTC | `media/quality-homeA.jpg` | `media/quality-homeB.jpg` |
 | Gulf at 23:20 UTC | `media/quality-gulfA.jpg` | `media/quality-gulfB.jpg` |
 
-To repeat from `app/`, use `SIMCTL_CHILD_GLOBE_ENABLE=cityBars tool/capture-simulator.sh "$SIM" 6 6,-86.5,1 2026-12-27T21:16:00Z 1`. For the second view use `29,-92.6,4.97 2026-12-27T23:20:00Z 1`. Change `cityBars` to `cityBars,efficient` for the other column.
+For the latest tests run `bash tool/capture-quality.sh "$SIM"` from `app/`. The historical two-column examples used `beb8f82`, once with `SIMCTL_CHILD_GLOBE_ENABLE=cityBars` and once with `cityBars,efficient`.
 
 ### Clean backgrounds and City bars studies
 

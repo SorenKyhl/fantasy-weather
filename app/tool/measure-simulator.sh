@@ -54,6 +54,12 @@ fi
 container=$(xcrun simctl get_app_container "$sim" "$app" data)
 cp "$container/Library/Caches/globe-benchmark.json" "$run/metrics.json"
 cp "$container/Library/Caches/globe-frames.csv" "$run/frames.csv"
+for stage in before after; do
+  if python3 -c 'import json,sys; sys.exit(sys.argv[2] not in json.load(open(sys.argv[1])).get("skyCaptures", []))' \
+      "$run/metrics.json" "globe-sky-$stage.jpg"; then
+    cp "$container/Library/Caches/globe-sky-$stage.jpg" "$run/sky-$stage.jpg"
+  fi
+done
 echo "Results saved in $run/metrics.json"
 plutil -extract totals json -o - "$run/metrics.json"
 printf '\n'

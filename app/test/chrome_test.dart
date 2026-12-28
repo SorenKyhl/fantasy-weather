@@ -141,27 +141,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('efficient rendering preserves every active layer', (
-    tester,
-  ) async {
-    final globe = await mount(tester, const Size(393, 852));
-    globe.toggle(Effect.cityBars, true);
-    final original = globe.effects.toSet();
-    expect(original, isNot(contains(Effect.efficient)));
-    globe.show(ControlPanel.layers);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Camera'));
-    await tester.pumpAndSettle();
-    final control = find.text('Efficient rendering');
-    await tester.ensureVisible(control);
-    await tester.tap(control);
-    await tester.pumpAndSettle();
-    expect(globe.effects, {...original, Effect.efficient});
-    await tester.tap(control);
-    await tester.pumpAndSettle();
-    expect(globe.effects, original);
-    expect(tester.takeException(), isNull);
-  });
+  for (final size in const [Size(320, 568), Size(393, 852), Size(844, 390)]) {
+    testWidgets('quality preserves every layer at $size', (tester) async {
+      final globe = await mount(tester, size);
+      globe.toggle(Effect.cityBars, true);
+      final original = globe.effects.toSet();
+      expect(globe.quality, RenderQuality.automatic);
+      globe.show(ControlPanel.layers);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camera'));
+      await tester.pumpAndSettle();
+      for (final quality in [
+        RenderQuality.efficient,
+        RenderQuality.full,
+        RenderQuality.automatic,
+      ]) {
+        final control = find.text(quality.label);
+        await tester.ensureVisible(control);
+        await tester.pumpAndSettle();
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        expect(globe.quality, quality);
+        expect(globe.effects, original);
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 
   testWidgets('offshore focus changes the status without changing the layers', (
     tester,

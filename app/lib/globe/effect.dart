@@ -30,7 +30,6 @@ enum Effect {
   mie('Mie scattering', parent: atmosphere),
   aerial('Aerial perspective', parent: atmosphere),
   limb('Blue limb glow', parent: atmosphere),
-  efficient('Efficient rendering'),
   tone('ACES tone mapping'),
   bloom('Bloom'),
   stars('Stars'),
@@ -51,6 +50,15 @@ enum Effect {
     rotation || lightning || wind || drift || flight || inertia => true,
     _ => false,
   };
+}
+
+enum RenderQuality {
+  automatic('Automatic'),
+  full('Full'),
+  efficient('Efficient');
+
+  const RenderQuality(this.label);
+  final String label;
 }
 
 enum ControlPanel { hidden, layers, cities }

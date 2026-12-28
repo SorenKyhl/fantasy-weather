@@ -37,7 +37,7 @@ class BarControls extends StatelessWidget {
                 children: [
                   Expanded(
                     flex: 62,
-                    child: _Picker<BarMetric>(
+                    child: GlobePicker<BarMetric>(
                       values: BarMetric.values,
                       current: metric,
                       title: 'Weather metric',
@@ -57,7 +57,7 @@ class BarControls extends StatelessWidget {
                   const SizedBox(width: 9),
                   Expanded(
                     flex: 38,
-                    child: _Picker<BarPeriod>(
+                    child: GlobePicker<BarPeriod>(
                       values: BarPeriod.values,
                       current: period,
                       title: 'Scoring period',
@@ -71,67 +71,6 @@ class BarControls extends StatelessWidget {
           ),
           const SizedBox(height: 16),
         ],
-      ),
-    );
-  }
-}
-
-class _Picker<T extends Object> extends StatelessWidget {
-  const _Picker({
-    required this.current,
-    required this.values,
-    required this.title,
-    required this.text,
-    required this.onChanged,
-    this.icon,
-    this.tint,
-  });
-
-  final T current;
-  final List<T> values;
-  final String title;
-  final String Function(T) text;
-  final IconData Function(T)? icon;
-  final Color? tint;
-  final ValueChanged<T> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: title,
-      child: CupertinoSlidingSegmentedControl<T>(
-        padding: const EdgeInsets.all(3),
-        backgroundColor: const Color(0xf2141c2c),
-        thumbColor: tint ?? const Color(0xff35435b),
-        groupValue: current,
-        onValueChanged: (value) {
-          if (value != null) onChanged(value);
-        },
-        children: {for (final item in values) item: _item(item)},
-      ),
-    );
-  }
-
-  Widget _item(T item) {
-    final color = current == item
-        ? (tint != null ? const Color(0xff061427) : white)
-        : secondary;
-    return SizedBox(
-      height: 40,
-      child: Center(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon!(item), size: 15, color: color),
-                const SizedBox(width: 4),
-              ],
-              Text(text(item), style: label(14, color: color, weight: 850)),
-            ],
-          ),
-        ),
       ),
     );
   }

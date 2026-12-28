@@ -3,10 +3,27 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from bar_study import layer_costs, request_label, series, slow_cadence
+from bar_study import layer_costs, request_label, series, sky_history, slow_cadence
 
 
 class FrameAnalysis(unittest.TestCase):
+    def test_thermal_switch_keeps_detail_and_records_both_endpoints(self):
+        report = dict(environment='iOS device', renderQuality='automatic',
+                      skyCaptures=['globe-sky-before.jpg','globe-sky-after.jpg'])
+        rows = [dict(draw_us=i*100000, submitted_us=1, quality='automatic',
+                     surface_width=1179, surface_height=2556, sky_mix=weight,
+                     sky_width=786 if weight else 1179, sky_height=1704 if weight else 2556,
+                     capture=label) for i,(weight,label) in enumerate([
+                         (0,''),(0,'before'),(.10,''),(.75,''),(1,'after')])]
+        self.assertEqual(sky_history(report, rows),[(0,'full'),(.2,'fade'),(.4,'efficient')])
+        rows[3]['surface_width'] = 786
+        with self.assertRaises(ValueError):
+            sky_history(report, rows)
+        rows[3]['surface_width'] = 1179
+        rows[4]['sky_mix'] = .9
+        with self.assertRaises(ValueError):
+            sky_history(report, rows)
+
     def test_rate_label_uses_the_first_actual_request(self):
         self.assertEqual(request_label([(0.005, '120')]), '120 Hz requested throughout')
         self.assertEqual(request_label([(0.01, '60')]), '60 Hz requested from the start')

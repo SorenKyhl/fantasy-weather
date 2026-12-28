@@ -13,7 +13,7 @@ final class GlobeScene {
     var emit: ((String, Any?) -> Void)?
     var haptic: ((CGFloat?) -> Void)?
     var diagnostic: ((String?) -> Void)?
-    var renderQuality: ((Bool) -> Void)?
+    private var sky: SkyQuality
     private let cities: [CityPoint]
     private var bars = CityBars()
     private var visibleBars: [CityBar] = []
@@ -36,6 +36,7 @@ final class GlobeScene {
 
     init(cities: [CityPoint], display: DisplayLoop, layer: CAMetalLayer, look: Look) {
         self.look = look
+        sky = SkyQuality(look.quality)
         self.cities = cities
         self.display = display
         self.layer = layer
@@ -74,6 +75,7 @@ final class GlobeScene {
     private var configuration: [String: Any] {
         ["mode": look.mode,
          "nearRadar": nearRadar,
+         "quality": look.quality.rawValue,
          "metric": bars.metric.rawValue,
          "period": bars.period.rawValue,
          "name": Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
@@ -257,7 +259,7 @@ final class GlobeScene {
         if !manual { camera.fly(to: look.pose, at: now, duration: 0.72) }
         pacing.updatePower()
         probe = FrameProbe(now: now, home: look.pose, manual: manual, study: study,
-                           mode: mode, thermal: pacing.thermalName)
+                           mode: mode, thermal: pacing.thermalName, rehearsing: look.rehearseTransition)
         if mode == "sustained" || mode == "costs" { diagnostic?(mode) }
         print("Earth measurement started")
     }
@@ -337,11 +339,14 @@ final class GlobeScene {
                                      clock: clock, mode: mode)
             // Read presentation and GPU values on main after the same drain.
             let rows = run.csv
+            let photos = run.photos
             let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             DispatchQueue.global(qos: .utility).async {
                 do {
                     let file = cache.appendingPathComponent("globe-benchmark.json")
-                    let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted,.sortedKeys])
+                    var published = payload
+                    published["skyCaptures"] = photos.compactMap { $0.save(in: cache) }
+                    let data = try JSONSerialization.data(withJSONObject: published, options: [.prettyPrinted,.sortedKeys])
                     try rows.write(to: cache.appendingPathComponent("globe-frames.csv"), atomically: true, encoding: .utf8)
                     try data.write(to: file, options: .atomic)
                     print("Earth measurement saved")
@@ -385,11 +390,15 @@ final class GlobeScene {
         case "cancelMeasure":
             cancelProbe()
             reply(nil)
+        case "quality":
+            if let key = call.arguments as? String, let mode = RenderQuality(rawValue: key) {
+                look.quality = mode
+                lastActive = CACurrentMediaTime()
+            }
+            reply(nil)
         case "effects":
             if let keys = call.arguments as? [String] {
-                let efficient = look.on("efficient")
                 look.flags = Look.allowed.intersection(keys)
-                if efficient != look.on("efficient") { renderQuality?(look.on("efficient")) }
                 if !look.on("cities") && !look.on("cityBars") { select(nil) }
                 configureCamera()
                 if bars.enabled != look.on("cityBars") {
@@ -523,8 +532,15 @@ final class GlobeScene {
             emit?("nearRadar", inRange)
         }
         if camera.moving || probe != nil { lastActive = now }
+        var heat = pacing.heat
+        #if targetEnvironment(simulator)
+        if let probe, probe.rehearsing { heat = now-probe.start < 4.35 ? .nominal : .fair }
+        #endif
+        let changed = sky.update(at: now, heat: heat, mode: look.quality)
+        if changed { pacing.changingQuality() }
         refreshRate(interacting: now-lastActive < 2.5)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
+        if let sample { probe?.markTransition(sample,began: changed,sky: sky) }
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
         if let sample, let probe, probe.manual || probe.study {
@@ -544,7 +560,7 @@ final class GlobeScene {
             active.flags.remove(omit)
         }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
-                      look: active, camera: camera, now: look.fixedUTC ?? Date(),
+                      look: active, skyBlend: sky.blend, camera: camera, now: look.fixedUTC ?? Date(),
                       seconds: seconds, markers: markers(),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars, sample: sample)
     }

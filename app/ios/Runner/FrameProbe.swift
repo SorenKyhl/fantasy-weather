@@ -20,12 +20,26 @@ final class FrameSample {
     var bars: BarSample?
     var conditions: FrameConditions?
     var surface: SurfaceReading?
+    var quality: QualityReading?
+    var requestedCapture: String?
+    var photo: QualityCapture?
 
     init(tick: Double, phase: String, target: Int, input: Double?) {
         self.tick = tick
         self.phase = phase
         self.target = target
         self.input = input
+    }
+}
+
+struct QualityReading {
+    static let columns = ["quality","sky_mix","surface_width","surface_height","sky_width","sky_height","capture"]
+    let mode: RenderQuality
+    let weight: Float
+    let width, height, skyWidth, skyHeight: Int
+    var capture = ""
+    var fields: [String] {
+        [mode.rawValue,String(weight),String(width),String(height),String(skyWidth),String(skyHeight),capture]
     }
 }
 
@@ -82,10 +96,12 @@ struct FrameSummary {
         let capturesBars = frames.contains { $0.bars != nil }
         let conditions = frames.contains { $0.conditions != nil }
         let surface = frames.contains { $0.surface != nil }
+        let quality = frames.contains { $0.quality != nil }
         let suffix = (capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : "")
             + (capturesBars ? ",metric,period,instances,on_screen" : "")
             + (conditions ? ",thermal,low_power,gpu_boost,omit" : "")
             + (surface ? "," + SurfaceReading.columns.joined(separator: ",") : "")
+            + (quality ? "," + QualityReading.columns.joined(separator: ",") : "")
         var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
@@ -98,7 +114,8 @@ struct FrameSummary {
             let details = conditions ? (f.conditions?.fields ?? ["","","",""]) : []
             let map = surface ? (f.surface?.fields ?? Array(repeating: "",count: SurfaceReading.columns.count)) : []
             let row = cells + (f.motion?.fields ?? []) + barFields + details
-            lines.append((row+map).joined(separator: ","))
+            let air = quality ? (f.quality?.fields ?? Array(repeating: "",count: QualityReading.columns.count)) : []
+            lines.append((row+map+air).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -180,9 +197,25 @@ final class FrameProbe {
     private var warmup = [[String: Int]]()
     private var lastInput: Double?
     private var inputCount = 0
+    private var beforeRequested = false
+    private var afterRequested = false
+    var photos: [QualityCapture] { samples.compactMap { $0.photo } }
+    let rehearsing: Bool
+
+    func markTransition(_ sample: FrameSample, began: Bool, sky: SkyQuality) {
+        guard mode == "sustained" || rehearsing else { return }
+        if !beforeRequested, began, sky.destination == 1, sky.blend == 0 {
+            sample.requestedCapture = "before"
+            beforeRequested = true
+        } else if beforeRequested, !afterRequested, sky.blend == 1 {
+            sample.requestedCapture = "after"
+            afterRequested = true
+        }
+    }
 
     init(now: Double, home: Pose, manual: Bool, study: Bool = false,
-         mode: String = "", thermal: String = "unknown") {
+         mode: String = "", thermal: String = "unknown", rehearsing: Bool = false) {
+        self.rehearsing = rehearsing
         start = now + 1.5
         self.manual = manual
         self.study = study
@@ -232,7 +265,7 @@ final class FrameProbe {
         guard time >= start else { return nil }
         let sample = FrameSample(tick: time, phase: phase, target: target, input: lastInput)
         let state = pacing.thermalName
-        if mode == "sustained" || mode == "costs" || mode == "metro" {
+        if mode == "sustained" || mode == "costs" || mode == "metro" || mode == "bars" {
             sample.conditions = FrameConditions(thermal: state, lowPower: pacing.lowPower, boost: pacing.boost,
                 omit: mode == "costs" ? Self.omission(index: samples.count) : "")
         }
@@ -351,6 +384,8 @@ final class FrameProbe {
             "route": mode == "metro" ? "metro-tiles-pan" : route, "maximumZoom": GlobeCamera.maxZoom,
             "durationSeconds": duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
             "thermalBeforeWarmup": initialThermal,
+            "renderQuality": samples.first?.quality?.mode.rawValue ?? "unsampled",
+            "simulatedSkyInput": rehearsing,
             "warmupGPUWindows": warmup,
             "thermal": thermal.sorted(), "lowPower": powerSaving, "effects": effects.sorted(),
             "motionEvents": inputCount, "totals": FrameSummary.report(samples),

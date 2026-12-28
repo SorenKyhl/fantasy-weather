@@ -58,6 +58,43 @@ def slow_cadence(stamps):
             return stamps[i+1]/1e6
 
 
+def sky_history(report, rows):
+    """Check the actual framebuffer sizes and measured blend for each draw."""
+    if 'sky_mix' not in rows[0]:
+        return []
+    if report.get('simulatedSkyInput') and report["environment"] == 'iOS device':
+        raise ValueError("Unexpected quality rehearsal on hardware")
+    sizes, stages = set(), []
+    for row in rows:
+        if not row['submitted_us'] and not row['sky_mix']:
+            continue
+        target = (int(row['surface_width']), int(row['surface_height']))
+        air = (int(row['sky_width']), int(row['sky_height']))
+        sizes.add(target)
+        weight = float(row['sky_mix'])
+        if not 0 <= weight <= 1:
+            raise ValueError("Sky blend outside [0,1]")
+        if weight == 0 and air != target:
+            raise ValueError("Missing native sky")
+        if weight > 0 and any(abs(a-b*2/3) > 1 for a, b in zip(air, target)):
+            raise ValueError("Unexpected 2× sky extent")
+        if row['quality'] != report['renderQuality']:
+            raise ValueError("Unexpected manual quality change")
+        if row['capture'] in ('before', 'after') and weight != int(row['capture']=='after'):
+            raise ValueError("Snapshot taken during the blend")
+        stage = 'full' if weight == 0 else ('efficient' if weight == 1 else 'fade')
+        if not stages or stages[-1][1] != stage:
+            stages.append((int(row['draw_us'])/1e6, stage))
+    if len(sizes) != 1 or not stages:
+        raise ValueError("The surface extent changed or the quality trace is missing")
+    captures = [r['capture'] for r in rows if r['capture']]
+    if captures and captures != ['before', 'after']:
+        raise ValueError("Incomplete quality capture pair")
+    if ['globe-sky-'+c+'.jpg' for c in captures] != report.get('skyCaptures', []):
+        raise ValueError("Exported files do not match the recorded frames")
+    return stages
+
+
 def timeline(report, rows, output):
     thermal = series(rows, 'thermal')
     rates = series(rows, 'hz')
@@ -87,7 +124,7 @@ def timeline(report, rows, output):
         raise ValueError("Gap of at least one full second. Inspect raw timestamps.")
     columns = [(median(screen[i]), max(screen[i]), sorted(gpu[i])[ceil(.95*len(gpu[i]))-1])
                for i in range(300)]
-    draw_timeline(output, report, slow, thermal, rates, columns)
+    draw_timeline(output, report, slow, thermal, rates, columns, sky_history(report, rows))
 
 
 def request_label(rates):
@@ -101,7 +138,7 @@ def request_label(rates):
     return "Requested rate stayed above 60 Hz"
 
 
-def draw_timeline(output, report, slow, thermal, rates, columns):
+def draw_timeline(output, report, slow, thermal, rates, columns, sky):
     ink, muted, rule = '#f5f8fd', '#a8b9cc', '#25384c'
     teal, gold, blue = '#16d5c0', '#ffae7a', '#87b4ff'
     colors = dict(nominal=teal, fair=gold, serious='#ff7868', critical='#ee577b')
@@ -126,6 +163,8 @@ def draw_timeline(output, report, slow, thermal, rates, columns):
         return 104+sec*(652/300)
 
     quality = "  /  2×" if "efficient" in report.get("effects", []) else ""
+    if sky:
+        quality = '  /  ' + report["renderQuality"].upper()
     text(40, 50, f"{report['deviceModel']}  /  CITY BARS  /  FIVE MINUTES{quality}", teal, 23, 650)
     text(40, 107, statement, ink, 37, 650)
     text(40, 151, f"{total['presented']:,} presentations   ·   {total['presentFPS']:.2f} fps overall", ink, 27)
@@ -142,7 +181,16 @@ def draw_timeline(output, report, slow, thermal, rates, columns):
         end = thermal[i+1][0] if i+1 < len(thermal) else 300
         svg.append(f'<rect x="{x(start):.2f}" y="281" width="{x(end)-x(start):.2f}" height="20" '
                    f'fill="{colors.get(state, muted)}"/>')
-    text(40, 359, "Requested refresh rate", ink, 28, 650)
+    if sky:
+        first = next((t for t, state in sky if state == 'efficient'), None)
+        note = "Full sky throughout" if first is None else f"2× sky from {first:.2f} s"
+        text(40, 326, note, blue, 21, 600)
+        for i, (start, state) in enumerate(sky):
+            if state == 'full':
+                continue
+            end = sky[i+1][0] if i+1 < len(sky) else 300
+            line([(x(start),308), (x(end),308)], blue if state == 'efficient' else muted, 4)
+    text(40, 367, "Requested refresh rate", ink, 28, 650)
     text(756, 359, "Hz", blue, 26, 600, 'end')
     def rate_y(rate):
         return 515-float(rate)

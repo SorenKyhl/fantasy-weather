@@ -34,7 +34,6 @@ enum Section {
     Effect.limb,
   ]),
   camera('Camera', [
-    Effect.efficient,
     Effect.tone,
     Effect.bloom,
     Effect.stars,
@@ -268,6 +267,34 @@ class _Effects extends StatelessWidget {
                 ),
             ],
           ),
+        if (section == Section.camera) ...[
+          const SizedBox(height: 5),
+          Text('Rendering quality', style: label(15)),
+          const SizedBox(height: 10),
+          GlobePicker<RenderQuality>(
+            title: 'Rendering quality',
+            values: RenderQuality.values,
+            current: globe.quality,
+            text: (quality) => quality.label,
+            onChanged: globe.setQuality,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            switch (globe.quality) {
+              RenderQuality.automatic => 'Softens clouds and sky when the phone warms up. The ground stays sharp.',
+              RenderQuality.full =>
+                'Draws the entire globe at full resolution.',
+              RenderQuality.efficient => 'Draws clouds and sky at up to 2×. The ground stays at full resolution.',
+            },
+            style: label(
+              13,
+              color: secondary,
+              number: true,
+              weight: 500,
+            ).copyWith(height: 1.4),
+          ),
+          const SizedBox(height: 7),
+        ],
         if (section == Section.camera)
           for (final manual in [if (!reduced) false, true])
             CupertinoButton(
@@ -390,8 +417,6 @@ class _Switch extends StatelessWidget {
         ? 'Using newer global clouds'
         : effect == Effect.wind && !value
         ? 'GFS forecast · 10 m'
-        : effect == Effect.efficient
-        ? 'Limit the globe to 2× resolution'
         : frame == null
         ? null
         : _stamp(frame);

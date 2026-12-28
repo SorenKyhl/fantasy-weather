@@ -26,6 +26,7 @@
 		AA1700AB0000B00000000042 /* MapPixels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000042 /* MapPixels.swift */; };
 		AA1700AB0000B00000000043 /* MapLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000043 /* MapLoader.swift */; };
 		AA1700AB0000B00000000044 /* SurfaceStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000044 /* SurfaceStream.swift */; };
+		AA1700AB0000B00000000045 /* QualityCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000045 /* QualityCapture.swift */; };
 		AA1700AB0000B0000000001F /* TouchSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F0000000001F /* TouchSurface.swift */; };
 		AA1700AB0000B00000000024 /* GlobeCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000024 /* GlobeCamera.swift */; };
 		AA1700AB0000B00000000029 /* FrameProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000029 /* FrameProbe.swift */; };
@@ -87,6 +88,7 @@
 		AA1700AB0000F00000000042 /* MapPixels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapPixels.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000043 /* MapLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLoader.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000044 /* SurfaceStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceStream.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000045 /* QualityCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QualityCapture.swift; sourceTree = "<group>"; };
 		AA1700AB0000F0000000001F /* TouchSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchSurface.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000024 /* GlobeCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeCamera.swift; sourceTree = "<group>"; };
 		AA1700ABF00000D000000001 /* Identity.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Identity.xcconfig; path = Flutter/Identity.xcconfig; sourceTree = "<group>"; };
@@ -174,6 +176,7 @@
 				AA1700AB0000F00000000042 /* MapPixels.swift */,
 				AA1700AB0000F00000000043 /* MapLoader.swift */,
 				AA1700AB0000F00000000044 /* SurfaceStream.swift */,
+				AA1700AB0000F00000000045 /* QualityCapture.swift */,
 				AA1700AB0000F00000000015 /* WeatherMaps.swift */,
 				AA1700AB0000F00000000010 /* EarthView.swift */,
 				AA1700AB0000F0000000000B /* GlobeRenderer.swift */,
@@ -353,6 +356,7 @@
 				AA1700AB0000B00000000042 /* MapPixels.swift in Sources */,
 				AA1700AB0000B00000000043 /* MapLoader.swift in Sources */,
 				AA1700AB0000B00000000044 /* SurfaceStream.swift in Sources */,
+				AA1700AB0000B00000000045 /* QualityCapture.swift in Sources */,
 				AA1700AB0000B00000000015 /* WeatherMaps.swift in Sources */,
 				AA1700AB0000B00000000010 /* EarthView.swift in Sources */,
 				AA1700AB0000B0000000000B /* GlobeRenderer.swift in Sources */,

@@ -123,19 +123,31 @@ struct Look {
     var frame: Float?
     var clean = false
     var flags = Look.defaults
+    var quality: RenderQuality = .automatic
+    // Explicit simulator rehearsal only. The trace keeps its actual system
+    // state and identifies the simulated quality input separately.
+    #if targetEnvironment(simulator)
+    private(set) var rehearseTransition = false
+    #else
+    let rehearseTransition = false
+    #endif
+    var recordTransition: Bool { mode == "sustained" || rehearseTransition }
     static let defaults: Set<String> = [
         "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
         "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "network", "tone", "haptics",
         "fresnel", "parallax", "crests", "goes", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
     ]
 
-    static let allowed = defaults.union(["wind", "cityBars", "efficient"])
+    static let allowed = defaults.union(["wind", "cityBars"])
     static let barRoutes: Set<String> = ["bars", "sustained", "costs"]
 
     init() {
         let env = ProcessInfo.processInfo.environment
         stage = Int(env["GLOBE_STAGE"] ?? "") ?? 6
         mode = env["GLOBE_MODE"] ?? ""
+        #if targetEnvironment(simulator)
+        rehearseTransition = mode == "bars" && env["GLOBE_REHEARSE_SKY"] == "1"
+        #endif
         if let str = env["GLOBE_UTC"] { fixedUTC = ISO8601DateFormatter().date(from: str) }
         let coords = (env["GLOBE_POSE"] ?? "").split(separator: ",").compactMap { Float($0) }
         if mode == "metro" { pose = Pose(37.77,-122.42,GlobeCamera.maxZoom) }
@@ -149,6 +161,9 @@ struct Look {
         if ["offline","capture","benchmark","motion","gestures"].contains(mode) {
             flags.remove("network")
         }
+        // Also accept the flag used by earlier A/B capture scripts.
+        quality = RenderQuality(rawValue: env["GLOBE_QUALITY"] ?? "")
+            ?? (keys("GLOBE_ENABLE").contains("efficient") ? .efficient : .automatic)
         flags.formUnion(Self.allowed.intersection(keys("GLOBE_ENABLE")))
         flags.subtract(keys("GLOBE_DISABLE"))
         if Self.barRoutes.contains(mode) { flags.insert("cityBars") }

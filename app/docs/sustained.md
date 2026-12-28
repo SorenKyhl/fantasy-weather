@@ -2,7 +2,7 @@
 
 Paths starting with `media/` refer to the [media folder](captures/README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
 
-Full resolution dropped to 60 Hz in **minute two**. Efficient rendering requested 120 Hz for all five minutes. For extended play on an iPhone 15 Pro, I recommend **Layers → Camera → Efficient rendering**. Keep the full-resolution default for judging fine cloud, city and coastline detail. The [side-by-side views](captures/README.md#rendering-quality) show the tradeoff.
+This is the earlier whole-drawable comparison, before the [automatic sky renderer](automatic-quality.md). Full resolution dropped to 60 Hz in **minute two**. The 2× drawable requested 120 Hz for all five minutes. The current app keeps a native drawable in both modes. Use the historical builds to reproduce the old whole-drawable runs.
 
 | Development build | First 60 Hz request | Display fps over five minutes | Peak gap |
 | --- | --- | ---: | ---: |

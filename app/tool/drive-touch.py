@@ -38,33 +38,34 @@ async def main():
             await gesture(*args)
 
         if os.getenv("GLOBE_GESTURES") == "quality":
-            # Start with SIMCTL_CHILD_GLOBE_ENABLE=cityBars. Change the
-            # drawable density twice through the visible switch, checking
-            # that the normal and reduced targets share the same hit test.
-            async def toggle(old):
+            # Start with SIMCTL_CHILD_GLOBE_ENABLE=cityBars. Select the
+            # reduced sky and then full quality using the real panel.
+            async def toggle(step):
                 await client.tap(359, 92)
                 await asyncio.sleep(.62)
-                await client.tap(318, 543)
+                await client.tap(318, 536)
                 await asyncio.sleep(.60)
-                for value in [old, 1-old]:
+                old, new = [("Automatic","Efficient"),("Efficient","Full")][step]
+                for value in [old, new]:
                     info = await client.accessibility_info(None, AccessibilityInfoOptions())
-                    row = next(item for item in json.loads(info.json)
-                               if str(item.get("AXLabel")).startswith("Efficient rendering"))
-                    if row["AXValue"] != str(value):
-                        raise RuntimeError("Unexpected rendering quality switch state")
+                    rows = {i['AXLabel']:i for i in json.loads(info.json)
+                            if i.get("AXLabel") in (old,new)}
+                    if 'Selected' not in rows[value]['traits']:
+                        raise RuntimeError(f"Expected {value} rendering quality")
                     if value == old:
-                        box = row["frame"]
-                        await client.tap(116, round(box["y"]+box["height"]*.5))
+                        box = rows[new]["frame"]
+                        await client.tap(round(box["x"]+box["width"]*.5),
+                                         round(box["y"]+box["height"]*.5))
                         await asyncio.sleep(.80)
                 await client.tap(368, 486)
 
             await at(.12, toggle, 0)
-            await at(3.55, client.tap, 229, 261)  # Buffalo at 2×
+            await at(3.55, client.tap, 229, 261)  # Buffalo with a 2× sky
             await at(4.90, client.tap, 303, 92)
             await at(7.10, client.tap, 248, 331)  # New Orleans
             await at(8.05, client.tap, 359, 794)
             await at(9.80, toggle, 1)
-            await at(13.15, client.tap, 229, 261)  # Buffalo at native scale
+            await at(13.15, client.tap, 229, 261)  # Buffalo with a native sky
             return
 
         if os.getenv("GLOBE_GESTURES") == "limits":

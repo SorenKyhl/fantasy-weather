@@ -45,6 +45,9 @@ strong { color: #f8fbff }
 .jump { display:inline-flex; align-items:center; min-height:44px; margin:6px 0 12px }
 .comparisons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); gap:25px 20px }
 #zoom .comparisons { margin-top:22px }
+#quality .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
+#quality .pairs { margin-block:8px 20px }
+#quality .pair { margin-top:10px }
 #zoom figcaption { margin-block:14px 6px; font-weight:680 }
 .original { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; border-bottom:1px solid #22303d; font-variant-numeric:tabular-nums }
 .original a { min-height:46px; display:flex; align-items:center; justify-content:flex-end; color:#58e6d3 }
@@ -87,7 +90,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>In the app, open <strong>Layers → Earth → City&nbsp;bars</strong>. Tap a column for details or the buildings for the skyline.</p>
-      <nav aria-label="Review"><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -189,8 +192,28 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     <p class="result">The orange curve shows zoom speed through each lift. All 507 moving pinch intervals advanced. On a warm phone, the same route held 60 Hz.</p>
     <p class="result"><a href="/iphone-motion.svg">First pinch trace</a> &nbsp; · &nbsp; <a href="/iphone-motion-look-fair.svg">60 Hz pinch and release</a> &nbsp; · &nbsp; <a href="/iphone-bars.svg">City bars frame times</a></p>
   </section>
+  <section id="quality">
+    <h2>Sharp ground in both modes</h2>
+    <p>Automatic softens the sky when the phone warms up. Both versions keep the full-resolution surface. Tap a simulator frame to inspect the shoreline or the city lights at 100×.</p>
+    <a class="jump" href="/globe/quality/camera.jpg">Open the Camera settings</a>
+    <div class="pairs">
+      <div class="pair">
+        <a href="/globe/quality/sf-full.jpg"><img loading="lazy" src="/globe/quality/sf-full.jpg" alt="Bay Area with a native sky">Bay Area · Full</a>
+        <a href="/globe/quality/sf-efficient.jpg"><img loading="lazy" src="/globe/quality/sf-efficient.jpg" alt="Bay Area with a 2× sky">Bay Area · Efficient</a>
+      </div>
+      <div class="pair">
+        <a href="/globe/quality/ny-full.jpg"><img loading="lazy" src="/globe/quality/ny-full.jpg" alt="New York with a native sky">New York · Full</a>
+        <a href="/globe/quality/ny-efficient.jpg"><img loading="lazy" src="/globe/quality/ny-efficient.jpg" alt="New York with a 2× sky">New York · Efficient</a>
+      </div>
+      <div class="pair">
+        <a href="/globe/quality/orbit-full.jpg"><img loading="lazy" src="/globe/quality/orbit-full.jpg" alt="Orbit with a native sky">Orbit · Full</a>
+        <a href="/globe/quality/orbit-efficient.jpg"><img loading="lazy" src="/globe/quality/orbit-efficient.jpg" alt="Orbit with a 2× sky">Orbit · Efficient</a>
+      </div>
+    </div>
+    <p>EOxCloudless <a href="https://cloudless.eox.at" rel="noreferrer">https://cloudless.eox.at</a> by <a href="https://eox.at" rel="noreferrer">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017). Color and lighting adapted under <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>.</p>
+  </section>
   <section id="timing">
-    <h2>Five minutes on iPhone</h2>
+    <h2>Earlier five-minute runs on iPhone</h2>
     <p>At full resolution with City bars and the default weather, the iPhone 15 Pro warmed up. The app switched from 120 to 60 Hz in <strong>minute two</strong>, at 92.54 seconds.</p>
     <p>At 2×, it requested 120 Hz for <strong>all five minutes</strong>. The phone displayed 35,992 frames at 119.972 fps. Two intervals reached 12.503 ms.</p>
     <div class="grid">
@@ -198,10 +221,10 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <figure><a href="/iphone-bars-efficient.svg"><img loading="lazy" src="/iphone-bars-efficient.svg" alt="Thermal state stays nominal at a 120 Hz request. Two intervals reach 12.503 ms.">Efficient · 786 × 1704</a></figure>
     </div>
     <a class="jump" href="/iphone-bars-sustained.svg">Earlier full-resolution run · 60 Hz at 79.35 s</a>
-    <h3>Efficient rendering</h3>
-    <p>For longer sessions, try 2×. It softens fine textures and keeps the same layers, controls and city selections.</p>
+    <h3>Original whole-globe comparison</h3>
+    <p>These early runs lowered the resolution of every layer together. The current control keeps the ground at full resolution.</p>
     <p>Atmosphere and clouds took the most GPU time, about 1.21 ms each at 120 Hz. At 60 Hz on a warm phone, atmosphere cost 2.45 ms and clouds cost 1.89 ms.</p>
-    <a class="jump" href="/efficient-control.jpg">Find it in Layers → Camera</a>
+    <a class="jump" href="/efficient-control.jpg">See the previous switch</a>
     <div class="pairs">
       <div class="pair">
         <a href="/quality-homeA.jpg"><img loading="lazy" src="/quality-homeA.jpg" alt="Eight columns at full resolution">Orbit · full</a>

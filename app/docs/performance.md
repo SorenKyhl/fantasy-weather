@@ -2,6 +2,8 @@
 
 Paths starting with `media/` refer to the [media folder](captures/README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
 
+The [adaptive renderer](automatic-quality.md) now keeps the ground at native resolution. The measurements below cover the earlier whole-drawable settings.
+
 ## Physical iPhone 15 Pro
 
 **[Five minutes with City bars](sustained.md)** started at 120 Hz. The app requested 60 Hz in minute two, at 92.538 seconds on `beb8f82` and 79.346 seconds on `c61563b`, when the iPhone reported `fair`. The [full-resolution chart](captures/iphone-bars-full.svg) shows the transition. With [Efficient rendering](captures/iphone-bars-efficient.svg) on `beb8f82`, the phone stayed nominal with a 120 Hz request throughout and presented all 35,992 frames at 119.972 fps. Two intervals reached 12.503 ms. [Compare the complete traces and cost by effect](sustained.md).

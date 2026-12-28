@@ -15,6 +15,7 @@ struct Frame {
     float4 post;
     float4 flash;
     float4 geometry;     // projected center, cloud parallax, cloud crests
+    float4 quality;      // reduced sky pixels, cross-fade, reserved
     float4 optics;       // Rayleigh, Mie, aerial perspective, control contrast
 };
 
@@ -241,6 +242,182 @@ float4 mapLayer(uint source, float2 mercator, float2 dx, float2 dy,
     return result;
 }
 
+// A ray's cloud and air transport is independent of the ground radiance.
+// Keep the factors uncombined so radar, glint, lights and depth testing can
+// use the exact full-resolution surface even during a quality change.
+struct Sky {
+    float4 cloud;   // premultiplied cloud light, ground visibility
+    float4 air;     // scattered light, cloud opacity
+    float4 path;    // RGB transmittance, normalized optical height
+};
+
+Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, float3 n,
+          float2 dx, float2 dy, texture2d<float> airLUT, texture2d<float> cover,
+          texture2d<float> regional, texture2d<float> variation, sampler earth) {
+    float3 origin = f.eye.xyz, v = -ray, sun = f.sun.xyz;
+    float mu = dot(n,sun);
+    float3 east = float3(n.z,0,-n.x) * rsqrt(max(0.000001f,1.f-n.y*n.y));
+    float3 north = cross(n,east);
+    constexpr sampler repeatNoise(filter::linear,mip_filter::linear,address::repeat);
+    float cloudOpacity = 0.f;
+    float cloudDepth = 0.f;
+    float visibility = 1.f;
+    float3 deckLight = 0.f;
+    if (f.clouds.x > 0.5f && edge > -0.0062f) {
+        float drift = f.clouds.z*sin(f.screen.w*0.013f)*0.0017f;
+        // The ray intersects a second shell above the ground. Low stratus and
+        // high tops travel different distances relative to the terrain.
+        float height = 0.0026f*f.geometry.z;
+        float3 top = normalize(origin + ray*(b-sqrt(max(0.f,edge+height*(2.f+height)))));
+        float2 ct = cloudUV(top,drift);
+        float2 cx = seamless(dfdx(ct)), cy = seamless(dfdy(ct));
+        float field = cloudField(cover,regional,earth,ct,cx,cy,f.sun.w);
+        float lowH = 0.00072f*f.geometry.z;
+        float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
+        float lowDeck = cloudField(cover,regional,earth,cloudUV(lowN,drift*0.70f),cx,cy,f.sun.w);
+        float column = mix(lowDeck,field,0.27f+0.61f*field);
+        // Modelled IR structure is kilometre scale. Let the view through
+        // the column open up progressively as the lens enters the air.
+        float deck = 1.f-0.81f*smoothstep(9.f,70.f,f.clouds.w);
+        if (mu>0.f && f.clouds.y>0.5f) {
+            float path = sqrt(mu*mu+height*(2.f+height))-mu;
+            float3 projected = normalize(n+sun*path);
+            float2 st = cloudUV(projected,drift);
+            float shadow = cloudField(cover,regional,earth,st,dx*1.65f,dy*1.65f,f.sun.w);
+            visibility = (1.f - shadow*deck*0.86f*smoothstep(0.f,0.15f,mu));
+        }
+        // At most |granularity| = (0.61 + 0.97)/2. Below 0.012 even
+        // its largest possible contribution cannot reach the 0.030 opacity
+        // threshold. Keep projected shadows and radar in the clear gaps.
+        if (column > 0.012f) {
+            // Two overlapping scales travel on the upper shell. The first
+            // column of each transform is integral for a seamless date line.
+            float2x2 streaks = float2x2(float2(13,10),float2(-3,17));
+            float fine = variation.sample(repeatNoise,streaks*ct,
+                gradient2d(streaks*cx,streaks*cy)).r-0.5f;
+            float2x2 cells = float2x2(float2(77,-44),float2(22,38));
+            auto cellGrad = gradient2d(cells*cx,cells*cy);
+            float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
+            float granularity = 0.61f*fine + 0.97f*ridge;
+            float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
+            float alpha = smoothstep(0.030f,1.015f,broken)*0.97f*deck;
+            float topDay = dot(top,sun);
+            float3 tangent = sun-top*topDay;
+            float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);
+            // Approximate local self-shadowing over 3 km in the sun direction,
+            // in addition to the IR slope over the broader cloud front.
+            float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
+            float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
+            float loft = clamp((field-crest)*1.10f+(ridge-lee)*0.37f,-0.43f,0.46f)*f.geometry.w;
+            float extinction = clamp(0.63f + 0.14f*field + 0.51f*loft +
+                                     0.33f*granularity + 0.23f*ridge,0.22f,1.25f);
+            // The last direct sunlight at 4–13 km reaches only 2–4 degrees
+            // beyond the surface terminator. The curved LUT handles occlusion.
+            float softSky = smoothstep(-0.101f,0.080f,topDay);
+            float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
+            float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.064f,0.096f,0.156f)*softSky;
+            cloudLight += beam * max(0.f,0.086f+0.85f*saturate(topDay)+0.32f*loft);
+            float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
+            cloudLight += float3(0.17f,0.090f,0.030f)*crestSun*
+                          (0.11f*field*f.geometry.w + max(loft,0.f));
+            cloudLight *= extinction;
+            deckLight = cloudLight * alpha;
+            visibility *= 1.f-alpha;
+            cloudOpacity = alpha;
+            // Effective optical surface between terrain and the high IR deck.
+            // Broken cloud lets more of the base show through than dense cloud.
+            cloudDepth = alpha * mix(lowH,height,field);
+        }
+    }
+    float3 inscattering = 0.f, attenuation = 1.f;
+    if (f.surface.w>0.5f) {
+        Air air = scatter(ray,sun,origin,b,edge,airLUT,f.optics.xy);
+        float viewCos = saturate(dot(n,v));
+        float limb = 1.f - smoothstep(0.f,0.34f,viewCos);
+        float haze = mix(0.43f,1.18f,limb);
+        if (edge>0.f && f.optics.z<0.5f) {
+            air.light = 0.f;
+            air.transmission = 1.f;
+        }
+        float dayEdge = smoothstep(-0.124f,0.156f,mu);
+        attenuation = air.transmission;
+        float3 scatterLight = air.light*haze;
+        // Forward scattering is visible looking along the grazing solar
+        // path. Across the disc use the integrated air column alone.
+        float forwardSun = smoothstep(0.29f,0.96f,dot(ray,sun));
+        float twilight = exp(-480.f*(mu+0.038f)*(mu+0.038f));
+        float depthWeight = 1.f-air.transmission.g;
+        float3 duskLight = twilight*forwardSun*depthWeight*depthWeight
+                           *float3(0.132f,0.067f,0.024f);
+        inscattering += scatterLight + duskLight +
+                 (1.f-air.transmission)*float3(0.005f,0.009f,0.021f);
+        // Compress the angular thickness of this high-altitude fringe as the
+        // camera moves closer. It compensates for subpixel air at orbital scale.
+        float tangent = smoothstep(0.f,0.14f,b);
+        float upper = tangent*exp(-abs(edge)*89.f)*smoothstep(-0.032f,-0.016f,edge);
+        inscattering += f.weather.w * upper * dayEdge * float3(0.015f,0.095f,0.255f);
+        // A dim nightglow layer along rays tangent to the upper atmosphere.
+        // edge = 1 - (impact parameter / R)^2. The shallow shoulder fills the
+        // gap down to the surface. Filter the line over the pixel footprint.
+        if (edge < 0.045f && dayEdge < 1.f) {
+            float shell = (edge+0.0095f)/max(0.0029f,0.83f*footprint);
+            float column = smoothstep(-0.022f,-0.010f,edge)*(1.f-smoothstep(0.f,0.045f,edge));
+            float3 glow = float3(0.0025f,0.0065f,0.0125f) +
+                          float3(0.012f,0.035f,0.047f)*exp(-shell*shell);
+            inscattering += f.weather.w*tangent*(1.f-dayEdge)*column*glow;
+        }
+    }
+    return {float4(deckLight,visibility), float4(inscattering,cloudOpacity),
+            float4(attenuation,cloudDepth*(1.f/0.0026f))};
+}
+
+struct SkyTargets {
+    half4 cloud [[color(0)]];
+    half4 air [[color(1)]];
+    half4 path [[color(2)]];
+};
+
+fragment SkyTargets skyPass(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
+                            texture2d<float> lut [[texture(0)]],
+                            texture2d<float> cover [[texture(1)]],
+                            texture2d<float> regional [[texture(2)]],
+                            texture2d<float> variation [[texture(3)]],
+                            sampler earth [[sampler(0)]]) {
+    float2 p = (pixel.xy*f.screen.xy/f.quality.xy - f.geometry.xy)/f.screen.z;
+    float3 origin = f.eye.xyz;
+    float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
+    float b = -dot(origin,ray);
+    float edge = 1.f-dot(origin,origin)+max(b,0.f)*max(b,0.f);
+    float footprint = max(fwidth(edge),0.000001f);
+    if (edge < -max(footprint,0.032f*f.surface.w)) {
+        return {half4(0,0,0,1),half4(0),half4(1,1,1,0)};
+    }
+    float3 n = normalize(origin + ray*max(0.f,b-sqrt(max(edge,0.f))));
+    float2 uv = lonLat(n);
+    Sky result = skyAt(f,ray,b,edge,footprint,n,seamless(dfdx(uv)),seamless(dfdy(uv)),
+                       lut,cover,regional,variation,earth);
+    return {half4(result.cloud),half4(result.air),half4(result.path)};
+}
+
+constexpr sampler screenSampler(filter::linear, address::clamp_to_edge);
+
+// Five bilinear taps retain a cubic centre and the four side lobes. Omit
+// the tiny corner products and renormalize. Keep the sky in linear HDR.
+float4 reconstructDeck(texture2d<float> image, float2 uv, float2 size) {
+    float2 pixel = uv*size-0.5f;
+    float2 t = fract(pixel), base = floor(pixel)+0.5f;
+    float2 side = -0.35f*t*(1.f-t);
+    float2 neg = side*(1.f-t), pos = side*t, mid = 1.f-side;
+    float2 centre = (base+t*(0.35f+t*(2.3f-1.65f*t))/mid)/size;
+    float4 sum = image.sample(screenSampler,centre)*mid.x*mid.y;
+    sum += image.sample(screenSampler,float2((base.x-1.f)/size.x,centre.y))*neg.x*mid.y;
+    sum += image.sample(screenSampler,float2((base.x+2.f)/size.x,centre.y))*pos.x*mid.y;
+    sum += image.sample(screenSampler,float2(centre.x,(base.y-1.f)/size.y))*neg.y*mid.x;
+    sum += image.sample(screenSampler,float2(centre.x,(base.y+2.f)/size.y))*pos.y*mid.x;
+    sum /= 1.f-side.x*side.y;
+    return float4(max(0.f,sum.rgb),saturate(sum.a));
+}
+
 // Both paths use the same perspective and a 0.001 Earth-radius near plane.
 constant bool withGeometry [[function_constant(0)]];
 constant float clipNear = 0.001f;
@@ -262,6 +439,9 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
                       array<texture2d<float>,6> pages [[texture(8)]],
                       texture2d<float> regional [[texture(14)]],
                       texture2d_array<float> atlas [[texture(15)]],
+                      texture2d<float> cloudBuffer [[texture(16)]],
+                      texture2d<float> airBuffer [[texture(17)]],
+                      texture2d<float> pathBuffer [[texture(18)]],
                       device const uint *table [[buffer(3)]],
                       constant float4 *atlasPages [[buffer(4)]],
                       constant float4 *tiles [[buffer(1)]],
@@ -427,75 +607,28 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float threshold = 0.41f*close;
         emission += max(0.f,energy-threshold)*dusk*mix(2.35f,0.40f,close);
     }
-    float cloudOpacity = 0.f;
-    float cloudDepth = 0.f;
+    // Resolve a narrow band of limb rays analytically. No sample from
+    // behind the silhouette can leak into the ground's optical path.
+    float blend = f.quality.z*smoothstep(1.6f,3.25f,abs(edge)/footprint);
+    Sky sky = {float4(0.f),float4(0.f),float4(0.f)};
+    if (blend<1.f) {
+        sky = skyAt(f,ray,b,edge,footprint,n,dx,dy,airLUT,cover,regional,variation,earth);
+    }
+    if (blend>0.f) {
+        float2 point = pixel.xy/f.screen.xy;
+        float4 deck = reconstructDeck(cloudBuffer,point,f.quality.xy);
+        sky.cloud = mix(sky.cloud,deck,blend);
+        sky.air = mix(sky.air,airBuffer.sample(screenSampler,point),blend);
+        sky.path = mix(sky.path,pathBuffer.sample(screenSampler,point),blend);
+    }
+    color = color*sky.cloud.a + sky.cloud.rgb;
+    float cloudOpacity = sky.air.a;
+    float cloudDepth = sky.path.a*0.0026f;
+    emission *= 1.f-cloudOpacity;
     float3 litPoint = n;
     if (f.clouds.x > 0.5f && edge > -0.0062f) {
-        float drift = f.clouds.z*sin(f.screen.w*0.013f)*0.0017f;
-        // The ray intersects a second shell above the ground. Low stratus and
-        // high tops travel different distances relative to the terrain.
         float height = 0.0026f*f.geometry.z;
-        float3 top = normalize(origin + ray*(b-sqrt(max(0.f,edge+height*(2.f+height)))));
-        float2 ct = cloudUV(top,drift);
-        float2 cx = seamless(dfdx(ct)), cy = seamless(dfdy(ct));
-        float field = cloudField(cover,regional,earth,ct,cx,cy,f.sun.w);
-        float lowH = 0.00072f*f.geometry.z;
-        float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
-        float lowDeck = cloudField(cover,regional,earth,cloudUV(lowN,drift*0.70f),cx,cy,f.sun.w);
-        float column = mix(lowDeck,field,0.27f+0.61f*field);
-        // Modelled IR structure is kilometre scale. Let the view through
-        // the column open up progressively as the lens enters the air.
-        float deck = 1.f-0.81f*smoothstep(9.f,70.f,f.clouds.w);
-        if (mu>0.f && f.clouds.y>0.5f) {
-            float path = sqrt(mu*mu+height*(2.f+height))-mu;
-            float3 projected = normalize(n+sun*path);
-            float2 st = cloudUV(projected,drift);
-            float shadow = cloudField(cover,regional,earth,st,dx*1.65f,dy*1.65f,f.sun.w);
-            color *= (1.f - shadow*deck*0.86f*smoothstep(0.f,0.15f,mu));
-        }
-        // At most |granularity| = (0.61 + 0.97)/2. Below 0.012 even
-        // its largest possible contribution cannot reach the 0.030 opacity
-        // threshold. Keep projected shadows and radar in the clear gaps.
-        if (column > 0.012f) {
-            // Two overlapping scales travel on the upper shell. The first
-            // column of each transform is integral for a seamless date line.
-            float2x2 streaks = float2x2(float2(13,10),float2(-3,17));
-            float fine = variation.sample(repeatNoise,streaks*ct,
-                gradient2d(streaks*cx,streaks*cy)).r-0.5f;
-            float2x2 cells = float2x2(float2(77,-44),float2(22,38));
-            auto cellGrad = gradient2d(cells*cx,cells*cy);
-            float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
-            float granularity = 0.61f*fine + 0.97f*ridge;
-            float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
-            float alpha = smoothstep(0.030f,1.015f,broken)*0.97f*deck;
-            float topDay = dot(top,sun);
-            float3 tangent = sun-top*topDay;
-            float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);
-            // Approximate local self-shadowing over 3 km in the sun direction,
-            // in addition to the IR slope over the broader cloud front.
-            float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
-            float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
-            float loft = clamp((field-crest)*1.10f+(ridge-lee)*0.37f,-0.43f,0.46f)*f.geometry.w;
-            float extinction = clamp(0.63f + 0.14f*field + 0.51f*loft +
-                                     0.33f*granularity + 0.23f*ridge,0.22f,1.25f);
-            // The last direct sunlight at 4–13 km reaches only 2–4 degrees
-            // beyond the surface terminator. The curved LUT handles occlusion.
-            float softSky = smoothstep(-0.101f,0.080f,topDay);
-            float3 beam = solarBeam(airLUT,topDay,4.f+9.f*field);
-            float3 cloudLight = float3(0.007f,0.013f,0.030f) + float3(0.064f,0.096f,0.156f)*softSky;
-            cloudLight += beam * max(0.f,0.086f+0.85f*saturate(topDay)+0.32f*loft);
-            float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
-            cloudLight += float3(0.17f,0.090f,0.030f)*crestSun*
-                          (0.11f*field*f.geometry.w + max(loft,0.f));
-            cloudLight *= extinction;
-            color = mix(color, cloudLight, alpha);
-            emission *= 1.f-alpha;
-            cloudOpacity = alpha;
-            // Effective optical surface between terrain and the high IR deck.
-            // Broken cloud lets more of the base show through than dense cloud.
-            if (withGeometry) cloudDepth = alpha * mix(lowH,height,field);
-        }
-        litPoint = top;
+        litPoint = normalize(origin + ray*(b-sqrt(max(0.f,edge+height*(2.f+height)))));
     }
     // Reproject from geographic CRS:84 to the emitting column. Filtering
     // happens on the reflectivity scalar, never on the original map colors.
@@ -529,47 +662,9 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         emission += f.flash.w*(corona+4.f*bolt);
         color += f.flash.w * float3(0.59f,0.71f,1.f) * (corona + 4.f*bolt);
     }
-    if (f.surface.w>0.5f) {
-        Air air = scatter(ray,sun,origin,b,edge,airLUT,f.optics.xy);
-        float viewCos = saturate(dot(n,v));
-        float limb = 1.f - smoothstep(0.f,0.34f,viewCos);
-        float haze = mix(0.43f,1.18f,limb);
-        if (edge>0.f && f.optics.z<0.5f) {
-            air.light = 0.f;
-            air.transmission = 1.f;
-        }
-        float dayEdge = smoothstep(-0.124f,0.156f,mu);
-        float3 ambient = float3(0.002f,0.004f,0.009f) + albedo*0.006f*dayEdge;
-        color = (color+ambient)*air.transmission;
-        color *= saturate(edge/footprint+0.5f);
-        float3 scatterLight = air.light*haze;
-        // Forward scattering is visible looking along the grazing solar
-        // path. Across the disc use the integrated air column alone.
-        float forwardSun = smoothstep(0.29f,0.96f,dot(ray,sun));
-        float twilight = exp(-480.f*(mu+0.038f)*(mu+0.038f));
-        float depthWeight = 1.f-air.transmission.g;
-        float3 duskLight = twilight*forwardSun*depthWeight*depthWeight
-                           *float3(0.132f,0.067f,0.024f);
-        color += scatterLight + duskLight +
-                 (1.f-air.transmission)*float3(0.005f,0.009f,0.021f);
-        // Compress the angular thickness of this high-altitude fringe as the
-        // camera moves closer. It compensates for subpixel air at orbital scale.
-        float tangent = smoothstep(0.f,0.14f,b);
-        float upper = tangent*exp(-abs(edge)*89.f)*smoothstep(-0.032f,-0.016f,edge);
-        color += f.weather.w * upper * dayEdge * float3(0.015f,0.095f,0.255f);
-        // A dim nightglow layer along rays tangent to the upper atmosphere.
-        // edge = 1 - (impact parameter / R)^2. The shallow shoulder fills the
-        // gap down to the surface. Filter the line over the pixel footprint.
-        if (edge < 0.045f && dayEdge < 1.f) {
-            float shell = (edge+0.0095f)/max(0.0029f,0.83f*footprint);
-            float column = smoothstep(-0.022f,-0.010f,edge)*(1.f-smoothstep(0.f,0.045f,edge));
-            float3 glow = float3(0.0025f,0.0065f,0.0125f) +
-                          float3(0.012f,0.035f,0.047f)*exp(-shell*shell);
-            color += f.weather.w*tangent*(1.f-dayEdge)*column*glow;
-        }
-    } else {
-        color *= saturate(edge/footprint+0.5f);
-    }
+    float dayEdge = smoothstep(-0.124f,0.156f,mu);
+    float3 ambient = (float3(0.002f,0.004f,0.009f) + albedo*0.006f*dayEdge)*f.surface.w;
+    color = (color+ambient)*sky.path.rgb*saturate(edge/footprint+0.5f) + sky.air.rgb;
     if (withGeometry) {
         float hit = edge + cloudDepth*(2.f+cloudDepth);
         float z = (b-sqrt(max(hit,0.f)))*dot(ray,f.forward.xyz);
@@ -578,8 +673,6 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     result.radiance = half4(half3(color),half(emission));
     return result;
 }
-
-constexpr sampler screenSampler(filter::linear, address::clamp_to_edge);
 
 float3 bright(texture2d<float> source, float2 uv) {
     float4 value = source.sample(screenSampler,uv);
