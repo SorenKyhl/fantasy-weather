@@ -87,16 +87,26 @@ def timeline(report, rows, output):
         raise ValueError("Gap of at least one full second. Inspect raw timestamps.")
     columns = [(median(screen[i]), max(screen[i]), sorted(gpu[i])[ceil(.95*len(gpu[i]))-1])
                for i in range(300)]
-    draw_timeline(output, report, first, slow, thermal, rates, columns)
+    draw_timeline(output, report, slow, thermal, rates, columns)
 
 
-def draw_timeline(output, report, first, slow, thermal, rates, columns):
+def request_label(rates):
+    for i, (time, hz) in enumerate(rates):
+        if int(hz) <= 60:
+            if i == 0:
+                return f"{hz} Hz requested from the start"
+            return f"First {hz} Hz request at {time:.2f} s · minute {int(time//60)+1}"
+    if len(rates) == 1:
+        return f"{rates[0][1]} Hz requested throughout"
+    return "Requested rate stayed above 60 Hz"
+
+
+def draw_timeline(output, report, slow, thermal, rates, columns):
     ink, muted, rule = '#f5f8fd', '#a8b9cc', '#25384c'
     teal, gold, blue = '#16d5c0', '#ffae7a', '#87b4ff'
     colors = dict(nominal=teal, fair=gold, serious='#ff7868', critical='#ee577b')
     total = report['totals']
-    statement = ('No request at or below 60 Hz' if first is None else
-                 f"First 60 Hz request at {first:.2f} s · minute {int(first//60)+1}")
+    statement = request_label(rates)
     svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1120" width="800" height="1120">',
            f'<title>{escape(statement)}</title>',
            '<rect width="800" height="1120" rx="30" fill="#081523"/>',
@@ -115,10 +125,13 @@ def draw_timeline(output, report, first, slow, thermal, rates, columns):
     def x(sec):
         return 104+sec*(652/300)
 
-    text(40, 50, f"{report['deviceModel']}  /  CITY BARS  /  FIVE MINUTES", teal, 23, 650)
+    quality = "  /  2×" if "efficient" in report.get("effects", []) else ""
+    text(40, 50, f"{report['deviceModel']}  /  CITY BARS  /  FIVE MINUTES{quality}", teal, 23, 650)
     text(40, 107, statement, ink, 37, 650)
     text(40, 151, f"{total['presented']:,} presentations   ·   {total['presentFPS']:.2f} fps overall", ink, 27)
-    detail = "No sustained slowdown detected" if slow is None else f"Longer intervals sustained from {slow:.2f} s"
+    timing = total["presentationIntervalMS"]
+    detail = (f"Display p95 {timing['p95']:.3f} ms   ·   Longest {timing['max']:.3f} ms"
+              if slow is None else f"Longer intervals sustained from {slow:.2f} s")
     text(40, 190, detail)
     text(40, 257, 'Thermal state', ink, 28, 650)
     legend = 756

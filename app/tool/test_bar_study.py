@@ -3,10 +3,16 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from bar_study import layer_costs, series, slow_cadence
+from bar_study import layer_costs, request_label, series, slow_cadence
 
 
 class FrameAnalysis(unittest.TestCase):
+    def test_rate_label_uses_the_first_actual_request(self):
+        self.assertEqual(request_label([(0.005, '120')]), '120 Hz requested throughout')
+        self.assertEqual(request_label([(0.01, '60')]), '60 Hz requested from the start')
+        self.assertIn('minute 2', request_label([(0, '120'), (60, '60')]))
+        self.assertIn('30 Hz', request_label([(0, '120'), (143, '30')]))
+
     def test_eight_long_intervals_are_required(self):
         start = [0, 8335, 25005, 33340]  # One isolated double interval.
         after = [start[-1]+16670*i for i in range(1,9)]
