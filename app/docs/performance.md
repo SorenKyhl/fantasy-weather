@@ -2,7 +2,7 @@
 
 Paths starting with `media/` refer to the [media folder](captures/README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
 
-The [adaptive renderer](automatic-quality.md) now keeps the ground at native resolution. The measurements below cover the earlier whole-drawable settings.
+For the current build see [game screen timing](game-pacing.md), the [five-minute automatic run](automatic-quality.md) and [100× tile arrivals](sharpness.md#frame-and-texture-measurement). The measurements below cover the earlier whole-drawable settings.
 
 ## Physical iPhone 15 Pro
 
