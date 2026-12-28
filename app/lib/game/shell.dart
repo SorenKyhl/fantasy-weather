@@ -51,6 +51,8 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   // The page a tab last opened, kept while it fades out.
   GameTab _page = GameTab.matchup;
   String? _measured;
+  // The last positions the globe reported, kept for the fade out.
+  Map<String, Offset> _anchors = const {};
   Size _size = Size.zero;
 
   GameController get game => widget.game;
@@ -320,7 +322,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ..._labels(league),
+                  _labels(league, top + 54 + 118 + 8, tabHeight + 16 + 48 + 8),
                   Positioned(
                     top: top,
                     left: 20,
@@ -431,28 +433,43 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   }
 
   /// Labels only for the selected city and the top movers, and only where
-  /// the globe says the bar is.
-  List<Widget> _labels(League league) {
+  /// the globe says the bar is. They fade while the camera moves, because
+  /// positions arrive when it rests.
+  Widget _labels(League league, double clearTop, double clearBottom) {
     final anchors = game.globe.anchors;
-    if (anchors == null) return const [];
+    if (anchors != null) _anchors = anchors;
     final shown = <RosterCity>{
       ...topMovers(league.home, game.metric),
       ?game.find(game.globe.selected),
-    };
-    return [
-      for (final city in shown)
-        if (anchors[city.name] case final at?)
-          _Anchored(
-            at: at,
-            width: _size.width,
-            child: CityLabel(
-              name: city.name,
-              value: points(city.shown?.points),
-              mine: game.isMine(city.name),
-              onTap: () => game.openCity(city.name),
-            ),
+    }.where((city) => _anchors.containsKey(city.name)).toList();
+    return IgnorePointer(
+      ignoring: anchors == null,
+      child: AnimatedOpacity(
+        opacity: anchors == null ? 0 : 1,
+        duration: Duration(
+          milliseconds: _reduced ? 0 : (anchors == null ? 120 : 220),
+        ),
+        curve: Curves.easeOut,
+        child: CustomMultiChildLayout(
+          delegate: _LabelLayout(
+            [for (final city in shown) _anchors[city.name]!],
+            EdgeInsets.fromLTRB(8, clearTop, 8, clearBottom),
           ),
-    ];
+          children: [
+            for (final (i, city) in shown.indexed)
+              LayoutId(
+                id: i,
+                child: CityLabel(
+                  name: city.name,
+                  value: points(city.shown?.points),
+                  mine: game.isMine(city.name),
+                  onTap: () => game.openCity(city.name),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// The open city's amount, beside the top of its bar.
@@ -469,9 +486,10 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             height: 26,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Ink.teal,
-              borderRadius: BorderRadius.all(Radius.circular(999)),
+            decoration: BoxDecoration(
+              // Teal is the manager's own team. The opponent is white.
+              color: game.isMine(city.name) ? Ink.teal : Ink.text,
+              borderRadius: const BorderRadius.all(Radius.circular(999)),
             ),
             child: Text(
               amount(metric, city.weather(metric)?.actual),
@@ -564,7 +582,66 @@ class _Fading extends StatelessWidget {
   );
 }
 
-/// Puts [child] beside a point on the globe: to its left when there is room.
+/// Places each label by its bar's roof without covering another label:
+/// above the roof first, then right, left and below. A label has 9 points of
+/// touch padding above and below its pill.
+class _LabelLayout extends MultiChildLayoutDelegate {
+  _LabelLayout(this.anchors, this.clear);
+
+  final List<Offset> anchors;
+  final EdgeInsets clear;
+
+  @override
+  void performLayout(Size size) {
+    final area = clear.deflateRect(Offset.zero & size);
+    final placed = <Rect>[];
+    for (var i = 0; i < anchors.length; i++) {
+      final box = layoutChild(i, BoxConstraints.loose(size));
+      final at = anchors[i];
+      final options = [
+        Offset(at.dx - box.width / 2, at.dy - box.height),
+        Offset(at.dx + 12, at.dy - box.height / 2),
+        Offset(at.dx - 12 - box.width, at.dy - box.height / 2),
+        Offset(at.dx - box.width / 2, at.dy + 4),
+      ];
+      Rect fit(Offset corner) {
+        final rect = corner & box;
+        return rect.shift(
+          Offset(
+            (area.left - rect.left).clamp(0, double.infinity) -
+                (rect.right - area.right).clamp(0, double.infinity),
+            (area.top - rect.top).clamp(0, double.infinity) -
+                (rect.bottom - area.bottom).clamp(0, double.infinity),
+          ),
+        );
+      }
+
+      final rect = options
+          .map(fit)
+          .firstWhere(
+            // Compare the pills, not their touch padding.
+            (r) => !placed.any((p) => p.deflate(7).overlaps(r.deflate(7))),
+            orElse: () => fit(options.first),
+          );
+      placed.add(rect);
+      positionChild(i, rect.topLeft);
+    }
+  }
+
+  @override
+  bool shouldRelayout(_LabelLayout old) =>
+      old.clear != clear || !_same(old.anchors, anchors);
+
+  static bool _same(List<Offset> a, List<Offset> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// Puts [child] beside a point on the globe: to its right when there is room.
 class _Anchored extends StatelessWidget {
   const _Anchored({required this.at, required this.width, required this.child});
 
@@ -574,9 +651,9 @@ class _Anchored extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final left = at.dx > width * 0.42;
+    final left = at.dx > width * 0.7;
     return Positioned(
-      top: at.dy - 4,
+      top: at.dy - 13,
       left: left ? null : at.dx + 14,
       right: left ? width - at.dx + 14 : null,
       child: child,
