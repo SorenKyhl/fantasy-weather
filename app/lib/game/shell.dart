@@ -90,12 +90,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     setState(() {});
   }
 
-  /// Home keeps the planet low, under the matchup card. The city card lifts
-  /// it so the city sits in the clear half above the sheet.
+  /// The globe's home pose already sits low, under the matchup card. The
+  /// city card lifts the planet so the city is in the clear half above it.
   void _place() {
     if (_size.isEmpty) return;
     final lift = game.city == null
-        ? 0.12
+        ? 0.0
         : -(sheet.height - 150) / 2 / _size.height;
     game.globe.shift(Offset(0, lift));
   }

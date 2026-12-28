@@ -50,12 +50,18 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
   bool _prepared = false;
   Offset _shift = Offset.zero;
 
+  /// The globe's capture, benchmark and measurement modes own the view:
+  /// fixed poses, fixed layers. The game must change nothing there.
+  bool get _tooling => controller.mode.isNotEmpty;
+
   void _changed() {
-    if (controller.ready && !_prepared) {
+    if (controller.ready && !_prepared && !_tooling) {
       _prepared = true;
-      // The game always shows the drafted cities as bars.
+      // The game always shows the drafted cities as bars, from the low
+      // home view that leaves black space for the matchup card.
       if (!controller.showingBars) controller.toggle(Effect.cityBars, true);
-      controller.center(_shift);
+      controller.pose('home');
+      if (_shift != Offset.zero) controller.center(_shift);
     }
     notifyListeners();
   }
@@ -76,9 +82,15 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
   void setMetric(Metric metric) =>
       controller.setBars(metric: BarMetric.values.byName(metric.name));
 
-  // The globe does not report screen positions yet (asked of lane globe).
   @override
-  Map<String, Offset>? get anchors => null;
+  Map<String, Offset>? get anchors {
+    if (controller.moving || controller.anchors.isEmpty) return null;
+    return {
+      for (final anchor in controller.anchors)
+        if (anchor.visible)
+          sampleDraft[anchor.index].name: Offset(anchor.x, anchor.y),
+    };
+  }
 
   @override
   void focus(String city) {
@@ -87,13 +99,13 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
   }
 
   @override
-  void release() => controller.home();
+  void release() => controller.back();
 
   @override
   void shift(Offset fraction) {
     if (fraction == _shift) return;
     _shift = fraction;
-    if (controller.ready) controller.center(fraction);
+    if (controller.ready && !_tooling) controller.center(fraction);
   }
 
   @override

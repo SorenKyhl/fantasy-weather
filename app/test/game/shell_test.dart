@@ -70,8 +70,8 @@ void main() {
     expect(tester.getRect(find.byType(MetricSwitch)).height, 48);
     expect(tester.getTopLeft(find.text('Home')).dy, greaterThan(760));
     expect(find.text('Week 4 · Live'.toUpperCase()), findsOneWidget);
-    // The planet is told to sit low, under the matchup card.
-    expect(globe.calls, contains('shift 0.12'));
+    // Home adds no shift to the globe's own home pose.
+    expect(globe.calls, contains('shift 0.00'));
     expect(tester.takeException(), isNull);
   });
 
