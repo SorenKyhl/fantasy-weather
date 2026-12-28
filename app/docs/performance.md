@@ -2,13 +2,27 @@
 
 ## Physical iPhone 15 Pro
 
-**[Five minutes with City bars](sustained.md)** started at 120 Hz. The app requested 60 Hz in minute two, at 92.538 seconds on `b698264` and 79.346 seconds on `ee0cc5e`, when the iPhone reported `fair`. The [chart](captures/iphone-bars-full.svg) shows the transition and actual presentation spacing. The following sections cover the shorter tests.
+**[Five minutes with City bars](sustained.md)** started at 120 Hz. The app requested 60 Hz in minute two, at 92.538 seconds on `b698264` and 79.346 seconds on `ee0cc5e`, when the iPhone reported `fair`. The [full-resolution chart](captures/iphone-bars-full.svg) shows the transition. With [Efficient rendering](captures/iphone-bars-efficient.svg) on `b698264`, the phone stayed nominal with a 120 Hz request throughout and presented all 35,992 frames at 119.972 fps. Two intervals reached 12.503 ms. [Compare the complete traces and cost by effect](sustained.md).
+
+### Final short routes
+
+The following three tests used normal 3× rendering on the installed `b698264` release build. They ran after the lower-resolution test. Each requested a single refresh rate. All draws presented exactly once, with zero missed or late commits.
+
+| 16-second test | Thermal | Requested | Presented | fps | Interval p95 / peak, ms | GPU p95 / peak, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [Pinch limits and coast](captures/iphone-motion-optical.json) · [CSV](captures/iphone-motion-optical.csv) · [Graph](captures/iphone-motion-optical.svg) | Nominal | 120 Hz | 1,919 | 119.913 | 8.335 / 12.503 | 6.866 / 8.030 |
+| [Paired effect costs](captures/iphone-bars-costs.json) · [CSV](captures/iphone-bars-costs.csv) | Nominal | 120 Hz | 1,919 | 119.975 | 8.335 / 8.335 | 7.023 / 9.139 |
+| [City bars and wind](captures/iphone-bars-optical-wind.json) · [CSV](captures/iphone-bars-optical-wind.csv) | Fair | 60 Hz | 960 | 59.988 | 16.670 / 16.670 | 13.691 / 16.870 |
+
+During the camera's return home, two presentation gaps reached 12.503 ms at 14.907 and 14.928 seconds. The three pinch phases remained continuous. The first launch with wind produced no new report. The table includes its successful repeat with wind enabled and the phone at fair. The [cost diagnostic](sustained.md#where-gpu-time-goes) uses an opaque cover during alternating effects and measures GPU time only for comparison. It is separate from the sustained, fully visible runs.
+
+### Earlier measurements
 
 A [City bars run with all six visual changes](#lighting-and-terrain-update) held **119.975 fps** on a cool phone. On a warmer phone the app requested 60 Hz. Earlier [camera and City bars tests](#city-bars) include the combined wind and columns run.
 
 Each device JSON identifies the hardware alongside its matching raw CSV. The first 19 reports through `e3d3adc` gained `deviceModel` and `hardwareModel` after capture, verified against Xcode's record for the measured phone (iPhone 15 Pro, `iPhone16,1`). All frame samples and timing values are unchanged. New reports include the hardware class at capture time. Other hardware keeps its model code until verified.
 
-27 December 2026. Development-signed Flutter release build, iOS 27.2.1, full 1179 × 2556 drawable. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each short route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off. Unless labeled otherwise, the thermal state was nominal. These are short runs. Sustained gameplay in heat or while charging can produce different results.
+27–28 December 2026 UTC. Development-signed Flutter release build, iOS 27.2.1, native 1179 × 2556 drawable unless specified. These measurements use Metal's per-drawable [presented time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). Each short route ran for 16 seconds after a 1.5-second warm-up. Low Power Mode was off. Unless labeled otherwise, the thermal state was nominal. These are short runs. Sustained gameplay in heat or while charging can produce different results.
 
 ### Lighting and terrain update
 

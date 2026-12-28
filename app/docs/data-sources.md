@@ -1,6 +1,6 @@
 # Image and weather provenance
 
-Checked on 27 December 2026. This is an independent, modified visualization for a game. It is unsuitable for navigation, warnings, operational decisions or scoring. The agencies do not endorse it. No API key, paid plan, account, geolocation or cloud project is involved.
+Sources checked on 27 December 2026. Device observations continued into 28 December UTC. This is an independent, modified visualization for a game. It is unsuitable for navigation, warnings, operational decisions or scoring. The agencies do not endorse it. No API key, paid plan, account, geolocation or cloud project is involved.
 
 The [Weather panel](captures/flash-source.jpg) includes the lightning explanation beside its switch. With lightning alone enabled, the [footer](captures/flash-footer.jpg) labels the density observation and its time. In this capture, 22:15 UTC identifies the NOAA map.
 
@@ -56,7 +56,14 @@ The signed release build on the iPhone 15 Pro also loaded all four default layer
 
 The phone refreshed MRMS to 21:12:09 without relaunching. After the [final live route](captures/iphone-live.json), its cache held the 21:17:54 radar map and the 21:13 GOES image. The hourly global IR and 15-minute lightning products retained their earlier times.
 
-At the end of the [five-minute device test](sustained.md) on `b698264`, the app's map cache recorded global IR at 22:00, regional GOES at 23:43, MRMS at 23:49:51 and NOAA lightning density at 23:30 UTC on 27 December. These are the observation times on disk at readback. An individual frame can precede the newest map's arrival. Flash times remain simulated.
+The phone's cache contained these observations during the [final build tests](sustained.md) on `b698264`. The second readback followed the efficient run and the three short tests. Dates and times are UTC.
+
+| Readback | Global IR | Regional GOES | US MRMS | NOAA lightning density |
+| --- | --- | --- | --- | --- |
+| After 3× | Dec 27 22:00 | Dec 27 23:43 | Dec 27 23:49:51 | Dec 27 23:30 |
+| After 2× and short tests | Dec 27 22:00 | Dec 27 23:53 | Dec 28 00:02:11 | Dec 27 23:45 |
+
+The wind grid on disk was valid at 21:00 UTC on 27 December. These are map times on disk at readback. An individual frame can precede the newest map's arrival. Flash times remain simulated.
 
 The four image samples came from timestamped GetMap requests. The program uses the published WMS defaults and stores the observation time. The GFS sample is the original filtered pair of packed wind fields. Public WMS history is short, so the compressed samples keep comparisons reproducible offline.
 

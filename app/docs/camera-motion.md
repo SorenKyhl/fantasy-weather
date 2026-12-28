@@ -1,6 +1,6 @@
 # Camera motion
 
-[Watch the 16.8-second simulator recording](captures/motion.mp4) · [iPhone report](captures/iphone-motion-final.json) · [Every device frame](captures/iphone-motion-final.csv) · [Graph](captures/iphone-motion-final.svg)
+[Watch the 16.8-second simulator recording](captures/motion.mp4) · [iPhone report](captures/iphone-motion-optical.json) · [Every device frame](captures/iphone-motion-optical.csv) · [Graph](captures/iphone-motion-optical.svg)
 
 **Measurement scope.** The physical iPhone 15 Pro pinch traces are 16-second scripted routes after a 1.5-second warm-up. There is no human-touch trace. The [five-minute thermal test](sustained.md) uses the separate City bars route. The app samples thermal state during each short test. A separate simulator run injects UIKit gestures. Only a person can judge the feel of the haptics.
 
@@ -13,6 +13,22 @@ A moving pinch keeps its velocity at lift, including when one finger stays down.
 The pan axes carry velocity into a coast, a new touch or a flight. A flight blends a decaying incoming velocity with a quintic ease and can be retargeted in flight. Tilt starts at 1.6× with zero slope and curvature, then approaches 62°. The pinch anchor uses the globe projection to keep the point under the midpoint. [Implementation](../ios/Runner/GlobeCamera.swift) · [Regression tests](../ios/RunnerTests/RunnerTests.swift)
 
 ## Physical iPhone 15 Pro
+
+### Final development build
+
+On `b698264` the [full-resolution replay](captures/iphone-motion-optical.json) presented [all 1,919 draws](captures/iphone-motion-optical.csv) at 119.913 fps over 16 seconds. The request stayed at 120 Hz and thermal state was nominal. The median and p95 display intervals were 8.335 ms. Two intervals reached 12.503 ms on the flight home, after the pinches.
+
+| Pinch | Moving intervals | Zoom at lift | Speed before / after lift (×/s) | Extreme | End |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Past 0.87× | 167 | 0.61458 | −0.037909 / −0.037909 | 0.61433 | 0.87000 |
+| Within bounds | 155 | 2.46297 | +2.066928 / +2.066928 | — | 2.83687 |
+| Past 6.35× | 185 | 8.60074 | +1.484848 / +1.484848 | 8.61762 | 6.35000 |
+
+All 507 moving intervals progressed without a pause. All 16 handoffs matched in zoom, zoom speed, tilt speed and pan speed at recorded precision. Each limit release requested one light impact, turned once and settled. Integrating the measured speeds predicted each adjacent change of zoom to within 0.000224×.
+
+[![Latest raw zoom and velocity curves, including movement past both limits](captures/iphone-motion-optical.svg)](captures/iphone-motion-optical.svg)
+
+### Earlier lighting build
 
 On `8a992ae` with the lighting revisions and a thermal state of `fair`, both [first](captures/iphone-motion-look-fair.json) and [repeat](captures/iphone-motion-look-fair-repeat.json) motion routes presented 960 frames at 59.988 fps. All 252 moving pinch intervals in each trace advanced with the fingers. All 16 position, zoom speed, pan and tilt handoffs passed the continuity checks at 60 Hz, with two haptic requests per run.
 
@@ -65,7 +81,7 @@ From `app/`, choose a single installed development build and unlocked iPhone, or
 ```sh
 tool/measure-device.sh "$DEVICE" motion
 tool/measure-simulator.sh "$SIM" motion
-python3 tool/check-motion.py docs/captures/iphone-motion-final.csv --plot .cache/zoom.svg
+python3 tool/check-motion.py docs/captures/iphone-motion-optical.csv --plot .cache/zoom.svg
 python3 tool/check-motion.py docs/captures/simulator-motion.csv
 python3 tool/check-motion.py --uikit-limits docs/captures/simulator-limits-optical.csv
 ```
