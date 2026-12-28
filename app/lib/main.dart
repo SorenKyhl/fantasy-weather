@@ -45,6 +45,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   final controller = GlobeController();
+  final _route = launchRoute;
   // One platform view for the life of the screen, wherever it is mounted.
   final _earth = GlobalKey();
   late final globe = NativeGlobe(controller);
@@ -79,7 +80,7 @@ class _GameScreenState extends State<GameScreen> {
               : GameShell(
                   game: game,
                   background: earth!,
-                  route: launchRoute,
+                  route: _route,
                   lookDevelopment: (context) => ListenableBuilder(
                     listenable: controller,
                     builder: (context, _) => GlobeChrome(globe: controller),

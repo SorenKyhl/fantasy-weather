@@ -723,5 +723,19 @@ class _TabBar extends StatelessWidget {
   );
 }
 
-/// The measurement to run at launch, from the process environment.
-String? get launchRoute => Platform.environment['SCREENS_ROUTE'];
+/// The measurement to run at launch. Dart on iOS cannot read the process
+/// environment, so the host puts the route's name in a file in the app's
+/// caches folder (see test/game/tool/measure-screens.sh). Read once.
+String? get launchRoute {
+  try {
+    final file = File(
+      '${Directory.systemTemp.parent.path}/Library/Caches/screens-route.txt',
+    );
+    if (!file.existsSync()) return null;
+    final route = file.readAsStringSync().trim();
+    file.deleteSync();
+    return route;
+  } on FileSystemException {
+    return null;
+  }
+}
