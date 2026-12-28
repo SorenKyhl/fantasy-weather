@@ -51,6 +51,7 @@ test('only the review, stills and seekable video are available', async t => {
   const links = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
   assert.ok(links.size >= 66)
   assert.equal([...links].filter(url => url.startsWith('/globe/teams/')).length, 10)
+  assert.equal([...links].filter(url => url.startsWith('/globe/home/')).length, 6)
   assert.equal([...links].filter(url => url.startsWith('/globe/lightning/')).length, 2)
   assert.equal([...links].filter(url => url.startsWith('/globe/sharpness/')).length, 12)
   assert.equal([...links].filter(url => url.startsWith('/look/')).length, 12)

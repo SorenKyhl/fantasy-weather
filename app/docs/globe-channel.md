@@ -57,6 +57,8 @@ The first game view follows the close, tilted North American composition of H1. 
 
 The matchup lens begins tilting at 1×, easing toward 62° at high zoom. It stays in effect during pan, pinch, focus and return, so interrupting a flight does not replace the lens. Choosing a separate look preset eases back to the standard tilt curve. Both picking and Metal draw from the same projection.
 
+In the [media folder](captures/README.md#media-folder), `media/globe/home/` includes the new game view at night and the daylight study with a fixed sun at 22:15 UTC on December 27. `events.log` records taps on Bangor, Seattle, Portland and Los Angeles. All four dismissals returned 16 visible anchors. See `#home` in the local gallery.
+
 The [native tests](../ios/RunnerTests/RunnerTests.swift) load the bundled scoring snapshot. They check both rosters, all three metrics and both periods on five portrait phone sizes from 320 to 440 points wide. Every station must have a visible anchor. For a column the base, cap and normal tick must clear the screen edges, and a ray along the column must pick that station.
 
 ## Simulator integration

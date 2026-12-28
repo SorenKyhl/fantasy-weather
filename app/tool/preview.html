@@ -45,9 +45,9 @@ strong { color: #f8fbff }
 .jump { display:inline-flex; align-items:center; min-height:44px; margin:6px 0 12px }
 .comparisons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); gap:25px 20px }
 #zoom .comparisons { margin-top:22px }
-#lightning .pair img,#teams .pair img,#quality .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
-#lightning .pairs,#teams .pairs,#quality .pairs { margin-block:8px 20px }
-#lightning .pair,#teams .pair,#quality .pair { margin-top:10px }
+#home .pair img,#lightning .pair img,#teams .pair img,#quality .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
+#home .pairs,#lightning .pairs,#teams .pairs,#quality .pairs { margin-block:8px 20px }
+#home .pair,#lightning .pair,#teams .pair,#quality .pair { margin-top:10px }
 #zoom figcaption { margin-block:14px 6px; font-weight:680 }
 .original { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; border-bottom:1px solid #22303d; font-variant-numeric:tabular-nums }
 .original a { min-height:46px; display:flex; align-items:center; justify-content:flex-end; color:#58e6d3 }
@@ -90,11 +90,26 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Long-press the league mark for globe controls. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
 
+  <section id="home">
+    <h2>All sixteen cities at home</h2>
+    <p>The new view tilts 40° toward North America. Seattle and Portland sit near the left edge, Bangor near the right. Tap a frame for the full phone view.</p>
+    <div class="pairs">
+      <div class="pair">
+        <a href="/globe/teams/game-home.jpg"><img src="/globe/teams/game-home.jpg" alt="The full globe with small columns in a cluster">Earlier · 1×</a>
+        <a href="/globe/home/night.jpg"><img src="/globe/home/night.jpg" alt="City lights across the continent under the scoreboard">New · 1.92×</a>
+      </div>
+      <div class="pair">
+        <a href="/globe/home/day.jpg"><img src="/globe/home/day.jpg" alt="Sixteen blue columns in the tilted view">Daylight study</a>
+        <a href="/globe/home/bangor.jpg"><img src="/globe/home/bangor.jpg" alt="Selected white ring and rain total for Bangor">Bangor</a>
+      </div>
+    </div>
+    <p class="result"><a class="jump" href="/globe/home/back.jpg">After Back</a> &nbsp; · &nbsp; <a class="jump" href="/globe/home/snow.jpg">Snow</a> &nbsp; · &nbsp; <a class="jump" href="/globe/home/temp.jpg">Temperature</a></p>
+  </section>
   <section id="zoom">
     <h2>From orbit to the city</h2>
     <p>The 100× view spans 100 km. Each row compares the same lens, sun and weather. Tap a plate to compare centre crops or open an original frame below it.</p>
