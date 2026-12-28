@@ -421,7 +421,7 @@ final class GlobeScene {
                 attached = true
                 setBars(bars.metric,bars.period)
                 if env["GLOBE_POSE"] == "home" {
-                    navigation.moveHome(&camera,pose: CityBars.orbit,low: true,at: CACurrentMediaTime())
+                    navigation.moveHome(&camera,at: CACurrentMediaTime())
                 }
                 if ["benchmark","liveRoute","gestures","motion","metro"].contains(look.mode)
                     || Look.barRoutes.contains(look.mode) {
@@ -467,7 +467,7 @@ final class GlobeScene {
             reply(nil)
         case "skyline":
             select(nil)
-            camera.fly(to: CityBars.skyline, at: CACurrentMediaTime(), duration: 1.7)
+            navigation.moveHome(&camera,pose: CityBars.skyline,at: CACurrentMediaTime(),duration: 1.7)
             anchorEvents.request()
             reply(nil)
         case "clean":
@@ -493,7 +493,7 @@ final class GlobeScene {
             default: angle = 0
             }
             select(nil)
-            camera.fly(to: Pose(23, wrapped(lon+angle)/radians), at: CACurrentMediaTime())
+            navigation.moveHome(&camera,pose: Pose(23,wrapped(lon+angle)/radians),at: CACurrentMediaTime())
             anchorEvents.request()
             reply(nil)
         case "clear":
@@ -507,7 +507,7 @@ final class GlobeScene {
                 return
             }
             select(nil)
-            navigation.moveHome(&camera,pose: CityBars.orbit,low: true,at: CACurrentMediaTime())
+            navigation.moveHome(&camera,at: CACurrentMediaTime())
             anchorEvents.request()
             reply(nil)
         case "back":
@@ -517,7 +517,7 @@ final class GlobeScene {
             reply(nil)
         case "home":
             select(nil)
-            navigation.moveHome(&camera,pose: home,low: false,at: CACurrentMediaTime())
+            navigation.moveHome(&camera,pose: home,at: CACurrentMediaTime())
             anchorEvents.request()
             reply(nil)
         case "focus":

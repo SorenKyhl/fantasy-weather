@@ -8,22 +8,34 @@ struct GlobeNavigation {
     private(set) var low = false
     var sheet = V2.zero
 
+    // Frame both teams and leave room for the scoring card. The five-city
+    // skyline remains available separately in the look controls.
+    static let matchup = Pose(36,-97.45,1.92)
+    static let horizon: Float = 0.418
+
     static func offsetForHome(_ size: V2) -> V2 {
-        // At 1× the physical limb is 0.467 of the short side above centre.
-        // Place it at y = 40% regardless of the aspect ratio.
-        V2(0,0.40 + Projection.orbitRadius*min(size.x,size.y)/max(1,size.y) - 0.50)
+        let view = Projection(pose: matchup,size: size,tilt: true,matchup: 1)
+        // Angle between the forward ray and the upper tangent to the sphere.
+        let halfAngle = asin(1/simd_length(view.eye))
+        let nadir = atan2(dot(view.eye,view.up),-dot(view.eye,view.forward))
+        let rise = view.focal * tan(halfAngle-nadir)
+        return V2(0,horizon + rise/max(1,size.y) - 0.5)
     }
 
     func layout(_ camera: inout GlobeCamera) {
         camera.targetOffset = sheet + (low ? Self.offsetForHome(camera.size) : .zero)
     }
 
-    mutating func moveHome(_ camera: inout GlobeCamera, pose: Pose, low: Bool, at time: Double) {
+    /// The game keeps this lens for interactive zoom, focus and back.
+    /// Explicit look-development presets restore the standard lens.
+    mutating func moveHome(_ camera: inout GlobeCamera, pose: Pose? = nil, at time: Double,
+                           duration: Float = 0.86) {
         saved = nil
-        self.low = low
+        low = pose == nil
+        camera.matchup = low
         sheet = .zero
         layout(&camera)
-        camera.fly(to: pose,at: time)
+        camera.fly(to: pose ?? Self.matchup,at: time,duration: duration)
     }
 
     mutating func focus(_ camera: inout GlobeCamera, target: Pose, at time: Double) {

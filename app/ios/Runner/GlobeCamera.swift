@@ -174,6 +174,8 @@ struct GlobeCamera {
 
     private var yaw, north, lens: CameraAxis
     private var pitch = CameraAxis(1)
+    private var framing = CameraAxis(0)
+    var matchup = false
     private var shiftX = CameraAxis(0), shiftY = CameraAxis(0)
     private var previous: Double?
     private var lastTouch: Double
@@ -243,16 +245,25 @@ struct GlobeCamera {
     var zoomSpeed: Double { exp(lens.position)*lens.velocity }
     var zoomTarget: Double { exp(lens.goal) }
     var tiltWeight: Float { Float(pitch.position) }
-    var tiltDegrees: Double { Projection.tiltDegrees(zoom: exp(lens.position))*pitch.position }
+    var tiltDegrees: Double {
+        let z = exp(lens.position), a = Projection.tiltDegrees(zoom: z)
+        let b = Projection.tiltDegrees(zoom: z, matchup: true)
+        return (a + framing.position*(b-a))*pitch.position
+    }
     var tiltSpeed: Double {
-        let z = exp(lens.position)
-        return Projection.tiltSlope(zoom: z)*zoomSpeed*pitch.position
-            + Projection.tiltDegrees(zoom: z)*pitch.velocity
+        let z = exp(lens.position), a = Projection.tiltDegrees(zoom: z)
+        let b = Projection.tiltDegrees(zoom: z, matchup: true)
+        let da = Projection.tiltSlope(zoom: z), db = Projection.tiltSlope(zoom: z, matchup: true)
+        let speed = (da+framing.position*(db-da))*zoomSpeed + (b-a)*framing.velocity
+        return speed*pitch.position + (a+framing.position*(b-a))*pitch.velocity
     }
     var offset: V2 { V2(Float(shiftX.position),Float(shiftY.position)) }
 
-    var projection: Projection {
-        Projection(pose: pose, size: size, tilt: tilt, offset: offset, tiltWeight: tiltWeight)
+    var projection: Projection { projection(for: pose, size: size) }
+
+    func projection(for pose: Pose, size: V2) -> Projection {
+        Projection(pose: pose, size: size, tilt: tilt, offset: offset, tiltWeight: tiltWeight,
+                   matchup: framing.position)
     }
 
     var labelsMoving: Bool { moving || idleRate != 0 }
@@ -267,6 +278,7 @@ struct GlobeCamera {
     var moving: Bool {
         held || flight != nil || simd_distance_squared(offset,targetOffset)>0.000001 ||
             abs(yaw.velocity)+abs(north.velocity)+abs(lens.velocity)+abs(pitch.velocity)>0.0002 ||
+            abs(framing.velocity)>0.0002 ||
             !Self.zoomRange.contains(lens.position) && abs(lens.velocity)>0.000001
     }
 
@@ -439,10 +451,12 @@ struct GlobeCamera {
             shiftX = CameraAxis(Double(targetOffset.x))
             shiftY = CameraAxis(Double(targetOffset.y))
             pitch = CameraAxis(tilt ? 1 : 0)
+            framing = CameraAxis(matchup ? 1 : 0)
         } else {
             shiftX.settle(to: Double(targetOffset.x), over: dt, omega: 28)
             shiftY.settle(to: Double(targetOffset.y), over: dt, omega: 28)
             pitch.settle(to: tilt ? 1 : 0, over: dt, omega: 16)
+            framing.settle(to: matchup ? 1 : 0, over: dt, omega: 21)
         }
         if let path = flight {
             let t = max(0,time-path.start)
@@ -485,7 +499,7 @@ struct GlobeCamera {
         if let focus, abs(lens.position-old) > 0.0000002 {
             var before = pose
             before.zoom = Float(exp(old))
-            let p = Projection(pose: before, size: size, tilt: tilt, offset: offset, tiltWeight: tiltWeight)
+            let p = projection(for: before, size: size)
             if let anchor = p.hit(focus) {
                 let change = correction(anchor, to: focus, fallback: .zero, bound: 0.13)
                 yaw.translate(Double(change.x))

@@ -23,7 +23,7 @@ The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` i
 | --- | --- | --- |
 | `attach` | Existing observation map | The existing configuration also contains `rosters`. |
 | `rosters` | null | `{mine: [0,1,2,3,4,5,6,7], opponent: [8,9,10,11,12,13,14,15]}`, also in `controller.rosters` |
-| `pose` | `"home"` | Clear selection and temporary shifts. Set the 1× view with the upper limb at 40% of height. |
+| `pose` | `"home"` | Clear selection and temporary shifts. Frame North America at 1.92× with the upper limb at 41.8% of height. |
 | `focus` | int from 0 through 15 | Save the current pose, select that city and fly in. |
 | `back` | null | Clear the selection. Fly back to the saved pose, consuming it. Without a saved pose the camera stays put. |
 | `home` | null | Original centered view. |
@@ -50,6 +50,14 @@ Map<String, Offset>? labelPositions(GlobeController controller) {
   };
 }
 ```
+
+## Matchup framing
+
+The first game view follows the close, tilted North American composition of H1. Its five-column Gulf crop excludes much of the West Coast and Northeast. To keep all sixteen stations in frame the camera instead looks toward 36° N, 97.45° W at 1.92×. The 40° tilt leaves a band of sky between the limb and the score card. The tangent to the sphere sets the vertical shift for the current aspect ratio. The surface continues behind the metric selector and tab bar.
+
+The matchup lens begins tilting at 1×, easing toward 62° at high zoom. It stays in effect during pan, pinch, focus and return, so interrupting a flight does not replace the lens. Choosing a separate look preset eases back to the standard tilt curve. Both picking and Metal draw from the same projection.
+
+The [native tests](../ios/RunnerTests/RunnerTests.swift) load the bundled scoring snapshot. They check both rosters, all three metrics and both periods on five portrait phone sizes from 320 to 440 points wide. Every station must have a visible anchor. For a column the base, cap and normal tick must clear the screen edges, and a ray along the column must pick that station.
 
 ## Simulator integration
 

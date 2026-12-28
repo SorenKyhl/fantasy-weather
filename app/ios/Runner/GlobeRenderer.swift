@@ -251,8 +251,7 @@ final class GlobeRenderer {
         resize(w,h)
         guard let hdr else { slots.signal(); return }
         let pose = camera.pose
-        let p = Projection(pose: pose, size: V2(Float(w), Float(h)), tilt: camera.tilt,
-                           offset: camera.offset, tiltWeight: camera.tiltWeight)
+        let p = camera.projection(for: pose, size: V2(Float(w), Float(h)))
         var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
         // Screen-space light kernels were designed at 3 pixels per point.
         // Track the real drawable density independently of cloud quality.

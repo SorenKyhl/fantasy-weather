@@ -601,27 +601,108 @@ struct GlobeNavigationTests {
         var navigation = GlobeNavigation()
         camera.rotation = false
         camera.step(at: 0)
-        navigation.moveHome(&camera,pose: CityBars.orbit,low: true,at: 0)
+        navigation.moveHome(&camera,at: 0)
         for (i,size) in [V2(393,852),V2(852,393),V2(430,932)].enumerated() {
             camera.size = size
             navigation.layout(&camera)
             for j in 1...120 { camera.step(at: Double(i)+Double(j)/120) }
             let p = camera.projection
-            let top = p.center.y-p.focal/sqrt(dot(p.eye,p.eye)-1)
-            #expect(abs(top-0.4*size.y)<0.02)
+            let limb = V2(size.x/2,GlobeNavigation.horizon*size.y)
+            #expect(p.hit(limb-V2(0,0.2)) == nil)
+            #expect(p.hit(limb+V2(0,0.2)) != nil)
+            #expect(camera.tiltDegrees>30 && camera.tiltDegrees<60)
         }
         let home = camera.pose
         navigation.focus(&camera,target: other.target,at: 3)
         for j in 1...30 { camera.step(at: 3+Double(j)/120) }
-        let velocity = camera.velocity, lens = camera.zoomSpeed
-        #expect(abs(lens)>0.1)
+        let velocity = camera.velocity, lens = camera.zoomSpeed, tilt = camera.tiltSpeed
+        #expect(abs(lens)>0.1 && abs(tilt)>0.1)
         navigation.back(&camera,at: 3.25)
-        #expect(camera.velocity == velocity && camera.zoomSpeed == lens)
+        #expect(camera.velocity == velocity && camera.zoomSpeed == lens && camera.tiltSpeed == tilt)
         for j in 1...150 { camera.step(at: 3.25+Double(j)/120) }
         #expect(distance(camera.pose.normal,home.normal)<0.00001)
         #expect(abs(camera.pose.zoom-home.zoom)<0.00001)
         #expect(distance(camera.offset,GlobeNavigation.offsetForHome(camera.size))<0.0001)
         #expect(navigation.low)
+        navigation.moveHome(&camera,pose: CityBars.skyline,at: 4.5)
+        for j in 1...150 { camera.step(at: 4.5+Double(j)/120) }
+        #expect(!navigation.low && !camera.matchup)
+        #expect(abs(camera.tiltDegrees - Projection.tiltDegrees(zoom: 4.97))<0.001)
+    }
+
+    @Test func matchupFitsBothTeamsForEveryComparison() throws {
+        let stations: [(String,Double,Double)] = [
+            ("Buffalo",42.9489,-78.7367),
+            ("Seattle",47.4447,-122.3144),
+            ("Phoenix",33.4278,-112.0036),
+            ("San Antonio",29.5442,-98.4839),
+            ("Miami",25.7881,-80.3169),
+            ("Denver",39.8467,-104.6561),
+            ("Chicago",41.9603,-87.9317),
+            ("New Orleans",29.9975,-90.2778),
+            ("Portland",45.5958,-122.6092),
+            ("Orlando",28.4183,-81.3242),
+            ("Cleveland",41.4133,-81.86),
+            ("Reno",39.5078,-119.7683),
+            ("Kansas City",39.2975,-94.7308),
+            ("Sioux Falls",43.5878,-96.7294),
+            ("Bangor",44.7978,-68.8186),
+            ("Los Angeles",33.9381,-118.3867),
+        ]
+        let cities = try stations.enumerated().map { i, station in
+            try #require(CityPoint(["name":station.0, "latitude":station.1,
+                                    "longitude":station.2, "roster":i < 8 ? "mine" : "opponent"]))
+        }
+        let sample = Bundle.main.bundleURL.appendingPathComponent(
+            "Frameworks/App.framework/flutter_assets/assets/draft/city-bars.json")
+        let decoded = try JSONSerialization.jsonObject(with: Data(contentsOf: sample))
+        let data = try #require(decoded as? [String:Any])
+        let reports = try #require(data["cities"] as? [String:Any])
+        #expect(cities.count == 16 && Set(cities.map(\.name)) == Set(reports.keys))
+        for size in [V2(320,568), V2(375,667), V2(393,852), V2(402,874), V2(440,956)] {
+            var camera = GlobeCamera(pose: Pose(6,-86.5),at: 0)
+            camera.size = size
+            camera.reducedMotion = true
+            var nav = GlobeNavigation()
+            nav.moveHome(&camera,at: 0)
+            camera.step(at: 0)
+            let p = camera.projection
+            for x in [Float.zero,size.x] {
+                #expect(p.hit(V2(x,size.y*0.94)) != nil)
+            }
+            for metric in BarMetric.allCases {
+                for period in [BarPeriod.week,.season] {
+                    var bars = CityBars()
+                    bars.load(reports,metric: metric,period: period)
+                    bars.set(true,metric: metric,period: period,cities: cities,at: 0,immediate: true)
+                    let items = bars.drawables(p,zoom: camera.pose.zoom,selected: nil,time: 0,reduced: true)
+                    let anchors = CityAnchor.project(cities,view: p,bars: items,markers: true)
+                    #expect(anchors.count == 16 && anchors.allSatisfy(\.visible))
+                    for item in items {
+                        let base = try #require(p.project(item.model.axis))
+                        let top = try #require(p.project(item.model.tip))
+                        let tick = try #require(p.project(item.model.axis*(1+item.model.tick)))
+                        for point in [base,top,tick] {
+                            #expect(point.x > size.x*0.018 && point.x < size.x*0.982)
+                            #expect(point.y > size.y*0.30 && point.y < size.y*0.81)
+                        }
+                        let pickable = (0...8).contains { step in
+                            let point = base+(top-base)*Float(step)/8
+                            return CityBar.pick(point,in: items,projection: p) == item.id
+                        }
+                        #expect(pickable)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func matchupSlopeRemainsContinuousThroughZoom() {
+        for z in [0.90,1,1.1,1.5,1.92,2.5,5.8,18,100] {
+            let delta = Projection.tiltDegrees(zoom: z+1e-5,matchup: true)
+                - Projection.tiltDegrees(zoom: z-1e-5,matchup: true)
+            #expect(abs(delta/2e-5-Projection.tiltSlope(zoom: z,matchup: true)) < 1e-6)
+        }
     }
 
     @Test func anchorEventsCoalesceDuringMotionAndGrowth() {

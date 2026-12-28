@@ -70,19 +70,23 @@ struct Projection {
 
     // Zero first and second derivatives where the view leaves nadir. The
     // horizon continues easing toward 62° through elastic overtravel.
-    static func tiltDegrees(zoom: Double) -> Double {
-        let x = max(0, (zoom-1.6)/2.6)
+    // The matchup opens in a shallower orbit. Keep the same smooth
+    // response, starting the tilt earlier to put the horizon above the US.
+    static func tiltDegrees(zoom: Double, matchup: Bool = false) -> Double {
+        let x = max(0, matchup ? (zoom-1)/0.75 : (zoom-1.6)/2.6)
         let cube = x*x*x
         return 62*cube/(1+cube)
     }
 
-    static func tiltSlope(zoom: Double) -> Double {
-        let x = max(0, (zoom-1.6)/2.6)
+    static func tiltSlope(zoom: Double, matchup: Bool = false) -> Double {
+        let range = matchup ? 0.75 : 2.6
+        let x = max(0, (zoom-(matchup ? 1 : 1.6))/range)
         let d = 1+x*x*x
-        return (186/2.6)*x*x/(d*d)
+        return (186/range)*x*x/(d*d)
     }
 
-    init(pose: Pose, size: V2, tilt: Bool, offset: V2 = .zero, tiltWeight: Float? = nil) {
+    init(pose: Pose, size: V2, tilt: Bool, offset: V2 = .zero, tiltWeight: Float? = nil,
+         matchup: Double = 0) {
         center = size*(V2(repeating: 0.5)+offset)
         self.size = size
         let short = min(size.x, size.y)
@@ -93,7 +97,10 @@ struct Projection {
         let n = pose.normal
         right = V3(cos(pose.longitude), 0, -sin(pose.longitude))
         let north = cross(n, right)
-        let angle = Float(Self.tiltDegrees(zoom: Double(pose.zoom))) * radians * (tiltWeight ?? (tilt ? 1 : 0))
+        let zoom = Double(pose.zoom)
+        let standard = Self.tiltDegrees(zoom: zoom)
+        let degrees = standard + matchup*(Self.tiltDegrees(zoom: zoom, matchup: true)-standard)
+        let angle = Float(degrees) * radians * (tiltWeight ?? (tilt ? 1 : 0))
         forward = sin(angle)*north - cos(angle)*n
         up = cos(angle)*north + sin(angle)*n
         eye = n - distance*forward
