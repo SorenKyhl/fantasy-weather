@@ -1,5 +1,6 @@
 #!/bin/bash
-# Compare the two atmosphere paths on the same native drawable.
+# Compare the two paths on the same native drawable. The distant pair
+# exercises the combined pass. The metro pair forces native terrain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 sim=${1:?Usage: bash tool/capture-quality.sh SIMULATOR_UDID}
@@ -20,3 +21,5 @@ pair sf '37.77,-122.42,100' 2026-06-21T17:00:00Z network ''
 pair ny '40.735,-73.98,100' 2026-12-27T03:15:00Z network ''
 pair orbit '24,-81,1' 2026-12-27T22:36:00Z '' network
 pair ground '37.77,-122.42,100' 2026-06-21T17:00:00Z network 'atmosphere,clouds'
+pair day-bars '32,-99,4.9' 2026-06-21T17:00:00Z cityBars,network ''
+pair night-bars '35,-92,5.4' 2026-12-27T03:15:00Z cityBars,network ''

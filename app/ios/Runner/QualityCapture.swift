@@ -4,7 +4,7 @@ import CoreText
 import ImageIO
 import Metal
 
-/// Two readbacks in a diagnostic launch. Copy the actual tone-mapped
+/// Two readbacks per transition in a diagnostic launch. Copy the actual tone-mapped
 /// Metal layer before presentation. Never read the Flutter view or screen.
 final class QualityCapture {
     let label: String

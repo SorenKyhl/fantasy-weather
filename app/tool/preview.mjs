@@ -10,7 +10,7 @@ const captures = [
   ...['day','night','snow','temp','bangor','back'].map(view => `globe/home/${view}.jpg`),
   ...['orbit','gulf','snow','temp','home','la','la-back','game-home','game-bangor','game-back'].map(view => `globe/teams/${view}.jpg`),
   'globe/quality/camera.jpg', 'globe/lightning/panel.jpg', 'globe/lightning/footer.jpg',
-  ...['sf','ny','orbit'].flatMap(view =>
+  ...['sf','ny','orbit','day-bars','night-bars'].flatMap(view =>
     ['full','efficient'].map(quality => `globe/quality/${view}-${quality}.jpg`)),
   ...['sf','ny'].flatMap(place => ['6.35','30','100'].flatMap(zoom =>
     ['a','b'].map(side => `globe/sharpness/${place}-${zoom}-${side}.jpg`))),

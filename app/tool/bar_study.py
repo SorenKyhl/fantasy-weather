@@ -83,13 +83,28 @@ def sky_history(report, rows):
         if row['capture'] in ('before', 'after') and weight != int(row['capture']=='after'):
             raise ValueError("Snapshot taken during the blend")
         stage = 'full' if weight == 0 else ('efficient' if weight == 1 else 'fade')
+        if 'ground_mix' in row:
+            ground = float(row['ground_mix'])
+            extent = (int(row['ground_width']), int(row['ground_height']))
+            if not 0 <= ground <= 1 or (ground > 0 and weight != 1):
+                raise ValueError("Unexpected ground blend or overlapping fades")
+            if extent != (air if ground else target):
+                raise ValueError("Unexpected ground extent")
+            if float(row['quality_zoom']) >= 11 and ground != 0:
+                raise ValueError("Reduced surface at close range")
+            if row['capture'] in ('ground-before', 'ground-after'):
+                if weight != 1 or ground != int(row['capture'] == 'ground-after'):
+                    raise ValueError("Ground capture missed the endpoint")
+            if ground:
+                stage = 'landscape' if ground == 1 else 'ground fade'
         if not stages or stages[-1][1] != stage:
             stages.append((int(row['draw_us'])/1e6, stage))
     if len(sizes) != 1 or not stages:
         raise ValueError("The surface extent changed or the quality trace is missing")
     captures = [r['capture'] for r in rows if r['capture']]
-    if captures and captures != ['before', 'after']:
-        raise ValueError("Incomplete quality capture pair")
+    pairs = (['before', 'after'], ['ground-before', 'ground-after'])
+    if captures and captures not in (*pairs, pairs[0]+pairs[1]):
+        raise ValueError("Incomplete or out-of-order quality capture pair")
     if ['globe-sky-'+c+'.jpg' for c in captures] != report.get('skyCaptures', []):
         raise ValueError("Exported files do not match the recorded frames")
     return stages
@@ -182,14 +197,18 @@ def draw_timeline(output, report, slow, thermal, rates, columns, sky):
         svg.append(f'<rect x="{x(start):.2f}" y="281" width="{x(end)-x(start):.2f}" height="20" '
                    f'fill="{colors.get(state, muted)}"/>')
     if sky:
-        first = next((t for t, state in sky if state == 'efficient'), None)
+        first = next((t for t, state in sky if state in ('efficient', 'ground fade', 'landscape')), None)
+        land = next((t for t, state in sky if state == 'landscape'), None)
         note = "Full sky throughout" if first is None else f"2× sky from {first:.2f} s"
+        if land is not None:
+            note += f"   ·   2× ground from {land:.2f} s"
         text(40, 326, note, blue, 21, 600)
         for i, (start, state) in enumerate(sky):
             if state == 'full':
                 continue
             end = sky[i+1][0] if i+1 < len(sky) else 300
-            line([(x(start),308), (x(end),308)], blue if state == 'efficient' else muted, 4)
+            color = {'landscape': teal, 'efficient': blue}.get(state, muted)
+            line([(x(start),308), (x(end),308)], color, 4)
     text(40, 367, "Requested refresh rate", ink, 28, 650)
     text(756, 359, "Hz", blue, 26, 600, 'end')
     def rate_y(rate):

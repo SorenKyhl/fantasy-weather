@@ -39,7 +39,7 @@ async def main():
 
         if os.getenv("GLOBE_GESTURES") == "quality":
             # Start with SIMCTL_CHILD_GLOBE_ENABLE=cityBars. Select the
-            # reduced sky and then full quality using the real panel.
+            # reduced landscape and then full quality using the real panel.
             async def toggle(step):
                 await client.tap(359, 92)
                 await asyncio.sleep(.62)
@@ -72,8 +72,8 @@ async def main():
             # Exercise both limits and a mid-flight catch through UIKit.
             await at(.25, client.pinch, 201, 437, .34, 1.30, 146)
             await at(3.10, client.pinch, 201, 437, 2.77, 1.18, 56)
-            for start in (4.95, 6.80, 8.65):
-                await at(start, client.pinch, 201, 437, 3.9, 1.15, 40)
+            for second in (4.95, 6.80, 8.65):
+                await at(second, client.pinch, 201, 437, 3.9, 1.15, 40)
             await at(11.60, client.swipe, (292, 445), (95, 445), .73, 2)
             await at(12.70, client.multi_tap, 174, 432, 2)
             await at(13.40, client.swipe, (170, 413), (270, 464), .56, 2)

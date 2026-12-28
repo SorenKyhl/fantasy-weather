@@ -33,13 +33,17 @@ final class FrameSample {
 }
 
 struct QualityReading {
-    static let columns = ["quality","sky_mix","surface_width","surface_height","sky_width","sky_height","capture"]
+    static let columns = ["quality","sky_mix","surface_width","surface_height","sky_width","sky_height",
+                          "ground_mix","ground_width","ground_height","quality_zoom","capture"]
     let mode: RenderQuality
     let weight: Float
     let width, height, skyWidth, skyHeight: Int
+    let ground, zoom: Float
     var capture = ""
     var fields: [String] {
-        [mode.rawValue,String(weight),String(width),String(height),String(skyWidth),String(skyHeight),capture]
+        [mode.rawValue,String(weight),String(width),String(height),String(skyWidth),String(skyHeight),
+         String(ground),String(ground > 0 ? skyWidth : width),String(ground > 0 ? skyHeight : height),
+         String(zoom),capture]
     }
 }
 
@@ -228,17 +232,25 @@ final class FrameProbe {
     private var inputCount = 0
     private var beforeRequested = false
     private var afterRequested = false
+    private var groundBefore = false
+    private var groundAfter = false
     var photos: [QualityCapture] { samples.compactMap { $0.photo } }
     let rehearsing: Bool
 
-    func markTransition(_ sample: FrameSample, began: Bool, sky: SkyQuality) {
+    func markTransition(_ sample: FrameSample, began: Bool, quality: AdaptiveQuality) {
         guard mode == "sustained" || rehearsing else { return }
-        if !beforeRequested, began, sky.destination == 1, sky.blend == 0 {
+        if !beforeRequested, began, quality.destination == 1, quality.blend == 0 {
             sample.requestedCapture = "before"
             beforeRequested = true
-        } else if beforeRequested, !afterRequested, sky.blend == 1 {
+        } else if beforeRequested, !afterRequested, quality.blend == 1 {
             sample.requestedCapture = "after"
             afterRequested = true
+        } else if !groundBefore, began, quality.groundDestination == 1, quality.groundBlend == 0 {
+            sample.requestedCapture = "ground-before"
+            groundBefore = true
+        } else if groundBefore, !groundAfter, quality.groundBlend == 1 {
+            sample.requestedCapture = "ground-after"
+            groundAfter = true
         }
     }
 

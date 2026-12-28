@@ -425,24 +425,24 @@ struct RunnerTests {
         #expect(missing["presented"] as? Int == 0)
     }
 
-    @Test func automaticStartsFullAndChangesOnlyTheSky() {
+    @Test func automaticStartsFullAndChangesTheSkyFirst() {
         #expect(!Look.allowed.contains("efficient"))
         let points = CGSize(width: 393,height: 852)
         for scale: CGFloat in [1,2,3] {
             let output = CGSize(width: points.width*scale,height: points.height*scale)
-            let sky = SkyQuality.pixels(points,drawable: output)
+            let sky = AdaptiveQuality.pixels(points,drawable: output)
             #expect(sky.width == points.width*min(2,scale))
             #expect(sky.height == points.height*min(2,scale))
         }
-        var state = SkyQuality()
+        var state = AdaptiveQuality()
         #expect(state.blend == 0)
         let warmed = state.update(at: 1,heat: .fair,mode: .automatic)
         #expect(warmed)
         #expect(state.blend == 0 && state.destination == 1)
-        state.update(at: 1+SkyQuality.fade/2,heat: .fair,mode: .automatic)
+        state.update(at: 1+AdaptiveQuality.fade/2,heat: .fair,mode: .automatic)
         #expect(abs(state.blend-0.5)<0.0001)
         state.update(at: 2,heat: .nominal,mode: .automatic)
-        state.update(at: 2+SkyQuality.cooldown-0.1,heat: .nominal,mode: .automatic)
+        state.update(at: 2+AdaptiveQuality.cooldown-0.1,heat: .nominal,mode: .automatic)
         #expect(state.blend == 1 && state.destination == 1)
         state.update(at: 47,heat: .fair,mode: .automatic)
         state.update(at: 48,heat: .nominal,mode: .automatic)
@@ -455,7 +455,7 @@ struct RunnerTests {
     }
 
     @Test func overridesCanReverseMidFadeWithoutJumping() {
-        var state = SkyQuality(.efficient)
+        var state = AdaptiveQuality(.efficient,zoom: 100)
         #expect(state.blend == 1)
         state.update(at: 1,heat: .fair,mode: .full)
         state.update(at: 1.18,heat: .fair,mode: .automatic)
@@ -466,6 +466,89 @@ struct RunnerTests {
         state.update(at: 4,heat: .nominal,mode: .efficient)
         state.update(at: 5,heat: .nominal,mode: .efficient)
         #expect(state.blend == 1)
+    }
+
+    @Test func twoStepPressureAndRecoveryKeepOneFractionalMix() {
+        var state = AdaptiveQuality()
+        var skyEnd: Double?, groundStart: Double?, groundEnd: Double?
+        var terrainRestored: Double?, skyReturned: Double?
+        var lastAir: Float = 0, lastGround: Float = 0
+        var ordered = true, smooth = true
+        for tick in 0...6200 {
+            let time = Double(tick)/120
+            state.update(at: time, heat: time < 4 ? .fair : .nominal, mode: .automatic, zoom: 5.8)
+            let air = state.blend, ground = state.groundBlend
+            if ground > 0 && air != 1 { ordered = false }
+            if abs(air-lastAir) > 0.035 || abs(ground-lastGround) > 0.042 { smooth = false }
+            if air == 1 && skyEnd == nil { skyEnd = time }
+            if ground > 0 && groundStart == nil { groundStart = time }
+            if ground == 1 && groundEnd == nil { groundEnd = time }
+            if time > 4 && ground == 0 && terrainRestored == nil { terrainRestored = time }
+            if time > 4 && air < 1 && skyReturned == nil { skyReturned = time }
+            lastAir = air
+            lastGround = ground
+        }
+        #expect(ordered && smooth)
+        #expect((groundStart ?? 0)-(skyEnd ?? 5) >= AdaptiveQuality.groundDelay)
+        #expect((groundEnd ?? 5) < 1.72)
+        #expect((terrainRestored ?? 0) >= 49.30)
+        #expect((skyReturned ?? 0) > (terrainRestored ?? 60))
+        #expect(!state.fading && lastAir == 0 && lastGround == 0)
+    }
+
+    @Test func distantGroundWaitsForContinuingPressureAndRestoresBeforeMetro() {
+        var state = AdaptiveQuality()
+        state.update(at: 0,heat: .nominal,mode: .automatic,pressure: true)
+        state.update(at: 0.4,heat: .nominal,mode: .automatic)
+        state.update(at: 2,heat: .nominal,mode: .automatic)
+        #expect(state.blend == 1 && state.groundDestination == 0)
+        state.update(at: 3,heat: .nominal,mode: .automatic,pressure: true)
+        state.update(at: 4,heat: .nominal,mode: .automatic)
+        #expect(state.groundBlend == 1)
+        for (zoom,weight) in [(Float(7),Float(1)),(9,0.5),(11,0),(100,0)] {
+            state.update(at: 4,heat: .fair,mode: .automatic,zoom: zoom)
+            #expect(abs(state.groundBlend-weight) < 0.001)
+        }
+        state.update(at: 5,heat: .fair,mode: .automatic,zoom: 6.8)
+        #expect(state.groundBlend == 0 && state.groundDestination == 0)
+        state.update(at: 6,heat: .fair,mode: .automatic,zoom: 6.3)
+        state.update(at: 7,heat: .fair,mode: .automatic,zoom: 6.8)
+        #expect(state.groundBlend == 1 && state.groundDestination == 1)
+        #expect(AdaptiveQuality(.efficient,zoom: 100).groundBlend == 0)
+    }
+
+    @Test func changingManualQualityDoesNotStepEitherLayer() {
+        var state = AdaptiveQuality(.efficient)
+        state.update(at: 1,heat: .nominal,mode: .full)
+        state.update(at: 1.15,heat: .nominal,mode: .full)
+        let partial = state.groundBlend
+        #expect(abs(partial-0.5)<0.001 && state.blend == 1)
+        state.update(at: 1.15,heat: .nominal,mode: .efficient)
+        #expect(partial == state.groundBlend)
+        state.update(at: 2,heat: .nominal,mode: .efficient)
+        #expect(state.groundBlend == 1 && !state.fading)
+        for tick in 0...120 {
+            state.update(at: 3+Double(tick)/120,heat: .fair,mode: .full)
+        }
+        #expect(state.blend == 0 && state.groundBlend == 0)
+    }
+
+    @Test func aStationaryHomeAndPassiveRecorderDoNotHoldTheInteractiveClock() {
+        var clock = InteractionClock()
+        let pacing = FramePacing(heat: .nominal,lowPower: false)
+        func rate(_ time: Double, moving: Bool = false, animating: Bool = false, scripted: Bool = false) -> Int {
+            let active = clock.active(at: time,moving: moving,animating: animating,scripted: scripted)
+            return pacing.rate(maximum: 120,interacting: active)
+        }
+        #expect(rate(0,moving: true) == 120)
+        #expect(rate(1,animating: true) == 120)
+        #expect(rate(1.7) == 120)
+        #expect(rate(1.81) == 30)
+        clock.wake(at: 5)
+        #expect(rate(5) == 120)
+        #expect(rate(6) == 30)
+        #expect(rate(7,scripted: true) == 120)
+        #expect(rate(307,scripted: true) == 120)
     }
 
     @Test func coldClockRampCannotStrandTheDisplayAtSixty() {
@@ -485,14 +568,13 @@ struct RunnerTests {
         for _ in 0..<8 { policy.observe(milliseconds: 15.9) }
         for _ in 0..<40 { policy.observe(milliseconds: 7.2) }
         #expect(policy.rate(maximum: 120,interacting: true) == 120)
-        for heat in [ProcessInfo.ThermalState.serious,.critical] {
-            #expect(FramePacing(heat: heat,lowPower: false).rate(maximum: 120,interacting: true) == 30)
-        }
+        #expect(FramePacing(heat: .serious,lowPower: false).rate(maximum: 120,interacting: true) == 60)
+        #expect(FramePacing(heat: .critical,lowPower: false).rate(maximum: 120,interacting: true) == 30)
         #expect(FramePacing(heat: .fair,lowPower: true).rate(maximum: 120,interacting: true) == 60)
     }
 
     @Test func sustainedGpuDemandFadesSkyBeforeBackingOff() {
-        var sky = SkyQuality()
+        var sky = AdaptiveQuality()
         var policy = FramePacing(heat: .nominal,lowPower: false)
         for _ in 0..<10 { policy.observe(milliseconds: 8.5) }
         #expect(!policy.pressure)

@@ -4,21 +4,57 @@ enum RenderQuality: String {
     case automatic, full, efficient
 }
 
-/// Only the cloud and atmosphere targets change size. The drawable,
-/// projection, surface footprint, labels and picking always stay native.
-struct SkyQuality {
-    static let cooldown = 45.0
-    static let fade = 0.36
-    private var warm = false
-    private var nominalSince: Double?
-    private var from: Float = 0
+/// Keep both ends exact. At a reversal, take the current mix as the
+/// starting point so that a manual override can't step the image.
+private struct QualityFade {
+    private var from: Float
     private var start = -Double.infinity
     private(set) var destination: Float
     private(set) var blend: Float
 
-    init(_ mode: RenderQuality = .automatic) {
-        blend = mode == .efficient ? 1 : 0
-        destination = blend
+    init(_ reduced: Bool) {
+        from = reduced ? 1 : 0
+        destination = from
+        blend = from
+    }
+
+    mutating func advance(_ reduced: Bool, at time: Double, duration: Double) -> Bool {
+        let elapsed = Float((time-start)/duration)
+        if elapsed >= 1 { blend = destination }
+        else { blend = from + (destination-from)*ramp(0,1,elapsed) }
+        let request: Float = reduced ? 1 : 0
+        guard request != destination else { return false }
+        start = time
+        from = blend
+        destination = request
+        return true
+    }
+}
+
+/// Lower the cost of the sky first. If the device still needs relief,
+/// shade the distant ground on the same grid. Restore terrain before air.
+/// Projection, streaming, the limb, depth tests and overlays stay native.
+struct AdaptiveQuality {
+    static let cooldown = 45.0
+    static let fade = 0.36
+    static let groundDelay = 1.0
+    static let groundFade = 0.30
+    private var warm = false
+    private var nominalSince, skyReady: Double?
+    private var reduceGround = false
+    private var distant: Bool
+    private var air, terrain: QualityFade
+    var destination: Float { air.destination }
+    var blend: Float { air.blend }
+    var groundDestination: Float { terrain.destination }
+    private(set) var groundBlend: Float
+    var fading: Bool { blend != destination || terrain.blend != groundDestination }
+
+    init(_ mode: RenderQuality = .automatic, zoom: Float = 1) {
+        distant = zoom <= 7
+        air = QualityFade(mode == .efficient)
+        terrain = QualityFade(mode == .efficient && zoom <= 7)
+        groundBlend = terrain.blend
     }
 
     static func pixels(_ points: CGSize, drawable: CGSize) -> CGSize {
@@ -26,11 +62,9 @@ struct SkyQuality {
                height: min(drawable.height, (points.height*2).rounded()))
     }
 
-    /// Start every automatic launch at full detail. A new warm notification
-    /// restarts the nominal dwell even after 44 seconds of cooling.
     @discardableResult
     mutating func update(at time: Double, heat: ProcessInfo.ThermalState, mode: RenderQuality,
-                         pressure: Bool = false) -> Bool {
+                         pressure: Bool = false, zoom: Float = 1) -> Bool {
         if heat != .nominal || pressure {
             warm = true
             nominalSince = nil
@@ -39,16 +73,48 @@ struct SkyQuality {
             nominalSince = since
             if time-since >= Self.cooldown { warm = false }
         }
+        let reduceSky = mode == .efficient || (mode == .automatic && warm)
+        // Never need two independent fractional resolutions in a draw.
+        // On the way back let the ground finish first.
+        let skyChanged = air.advance(reduceSky || terrain.blend > 0, at: time, duration: Self.fade)
+        if reduceSky && blend == 1 && destination == 1 {
+            // A brief thermal notification does not qualify the ground.
+            // The GPU signal already requires three consecutive windows.
+            if heat == .nominal { skyReady = nil }
+            else if skyReady == nil { skyReady = time }
+            let sustained = skyReady.map { time-$0 >= Self.groundDelay } ?? false
+            if mode == .efficient || heat == .serious || heat == .critical || sustained || pressure {
+                reduceGround = true
+            }
+        } else {
+            skyReady = nil
+            reduceGround = false
+        }
 
-        let request: Float = mode == .efficient || (mode == .automatic && warm) ? 1 : 0
-        let elapsed = Float((time-start)/Self.fade)
-        if elapsed >= 1 { blend = destination }
-        else { blend = from + (destination-from)*ramp(0,1,elapsed) }
-        guard request != destination else { return false }
-        start = time
-        from = blend
-        destination = request
-        return true
+        // At 7× a native pixel is still over a kilometre wide. Use a
+        // deadband to avoid running two passes at a stationary zoom, and
+        // a spatial envelope for pinches faster than the temporal fade.
+        if zoom >= 7 { distant = false }
+        if zoom <= 6.4 { distant = true }
+        let groundChanged = terrain.advance(reduceGround && distant, at: time, duration: Self.groundFade)
+        groundBlend = min(terrain.blend,1-ramp(7,11,zoom))
+        return skyChanged || groundChanged
+    }
+}
+
+/// Ambient drift, radar and wind can tick slowly when the camera rests.
+/// Move back to the interactive request on contact, before the first delta.
+struct InteractionClock {
+    static let tail = 0.8
+    private var lastMotion = -Double.infinity
+
+    mutating func wake(at time: Double) {
+        lastMotion = time
+    }
+
+    mutating func active(at time: Double, moving: Bool, animating: Bool, scripted: Bool) -> Bool {
+        if moving || animating || scripted { wake(at: time) }
+        return time-lastMotion < Self.tail
     }
 }
 
@@ -151,7 +217,7 @@ struct FramePacing {
         // frames or one UI transition cannot strand the display at 60.
         pressureWindows = value > 7.60 && milliseconds > 7.60 ? min(3,pressureWindows+1) : 0
         healthyWindows = milliseconds <= 8.33 ? min(30,healthyWindows+1) : 0
-        if healthyWindows == 30 { retryDelay = 4 }
+        if healthyWindows == 30 && heat == .nominal { retryDelay = 4 }
         lateWindows = milliseconds > 9.6 ? lateWindows+1 : max(0,lateWindows-2)
         if lateWindows >= 16 {
             boost = false
@@ -175,7 +241,8 @@ struct FramePacing {
     var hot: Bool { heat == .critical || heat == .serious }
 
     func rate(maximum: Int, interacting: Bool) -> Int {
-        if hot { return interacting ? 30 : 15 }
+        if heat == .critical { return interacting ? 30 : 15 }
+        if heat == .serious { return interacting ? 60 : 15 }
         if !interacting { return lowPower ? 20 : 30 }
         return maximum >= 120 && boost && !lowPower ? 120 : 60
     }

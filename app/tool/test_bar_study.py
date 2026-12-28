@@ -24,6 +24,25 @@ class FrameAnalysis(unittest.TestCase):
         with self.assertRaises(ValueError):
             sky_history(report, rows)
 
+    def test_ground_requires_reduced_sky_and_restores_native_detail(self):
+        report = dict(environment='iOS device', renderQuality='automatic',
+                      skyCaptures=['globe-sky-ground-before.jpg','globe-sky-ground-after.jpg'])
+        rows = [dict(draw_us=i*100000, submitted_us=1, quality='automatic', quality_zoom=5.4,
+                     surface_width=1179, surface_height=2556, sky_mix=1,
+                     sky_width=786, sky_height=1704, ground_mix=weight,
+                     ground_width=786 if weight else 1179, ground_height=1704 if weight else 2556,
+                     capture=label) for i,(weight,label) in enumerate([
+                         (0,'ground-before'), (.4,''), (1,'ground-after'), (.4,''), (0,'')])]
+        rows[-1]['quality_zoom'] = 100
+        self.assertEqual(sky_history(report, rows), [(0,'efficient'), (.1,'ground fade'),
+                         (.2,'landscape'), (.3,'ground fade'), (.4,'efficient')])
+        for name, value in [('sky_mix',.9), ('quality_zoom',11), ('ground_width',1179),
+                            ('capture','ground-after')]:
+            original, rows[1][name] = rows[1][name], value
+            with self.assertRaises(ValueError):
+                sky_history(report, rows)
+            rows[1][name] = original
+
     def test_rate_label_uses_the_first_actual_request(self):
         self.assertEqual(request_label([(0.005, '120')]), '120 Hz requested throughout')
         self.assertEqual(request_label([(0.01, '60')]), '60 Hz requested from the start')

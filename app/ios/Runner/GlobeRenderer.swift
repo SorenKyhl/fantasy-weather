@@ -34,6 +34,7 @@ final class GlobeRenderer {
     private let commands: MTLCommandQueue
     private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
+    private let landscapePipeline, transitionPipeline: MTLRenderPipelineState
     private var skyTargets: [MTLTexture] = []
     private let recordDepth, testDepth, readDepth: MTLDepthStencilState
     private var sceneDepth: MTLTexture?
@@ -65,9 +66,9 @@ final class GlobeRenderer {
         }.joined(separator: "\n")
         let library = try device.makeLibrary(source: source, options: nil)
         func pipeline(_ fragment: String, _ format: MTLPixelFormat, vertex: String = "fullscreen",
-                      geometry: Bool = false) throws -> MTLRenderPipelineState {
+                      geometry: Bool = false, landscape: Bool = false, fading: Bool = false) throws -> MTLRenderPipelineState {
             let spec = MTLRenderPipelineDescriptor()
-            spec.label = fragment
+            spec.label = fading ? "Ground transition" : (landscape ? "Distant landscape" : fragment)
             spec.vertexFunction = library.makeFunction(name: vertex)
             if geometry { spec.depthAttachmentPixelFormat = .depth32Float }
             if vertex != "fullscreen", fragment != "barSolid", let blend = spec.colorAttachments[0] {
@@ -81,10 +82,16 @@ final class GlobeRenderer {
                 blend.sourceAlphaBlendFactor = .one
                 blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
-            if fragment == "planet" {
+            if fragment == "planet" || fragment == "skyPass" {
                 let options = MTLFunctionConstantValues()
-                var enabled = geometry
-                options.setConstantValue(&enabled, type: .bool, index: 0)
+                if fragment == "planet" {
+                    var enabled = geometry
+                    options.setConstantValue(&enabled, type: .bool, index: 0)
+                } else {
+                    var ground = landscape, deck = fading
+                    options.setConstantValue(&ground, type: .bool, index: 1)
+                    options.setConstantValue(&deck, type: .bool, index: 2)
+                }
                 spec.fragmentFunction = try library.makeFunction(name: fragment, constantValues: options)
             } else {
                 spec.fragmentFunction = library.makeFunction(name: fragment)
@@ -92,11 +99,14 @@ final class GlobeRenderer {
             if fragment == "skyPass" {
                 spec.colorAttachments[1].pixelFormat = .rgba16Float
                 spec.colorAttachments[2].pixelFormat = .rgba8Unorm
+                if fading { spec.colorAttachments[3].pixelFormat = .rgba16Float }
             }
             spec.colorAttachments[0].pixelFormat = format
             return try device.makeRenderPipelineState(descriptor: spec)
         }
         skyPipeline = try pipeline("skyPass", .rgba16Float)
+        landscapePipeline = try pipeline("skyPass", .rgba16Float, landscape: true)
+        transitionPipeline = try pipeline("skyPass", .rgba16Float, landscape: true, fading: true)
         planet = try pipeline("planet", .rgba16Float)
         globeDepth = try pipeline("planet", .rgba16Float, geometry: true)
         windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
@@ -183,12 +193,14 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
-    // Keep air separate from the surface until the final ray is known.
-    // A texture allocation failure leaves the inline full-resolution path
-    // available. The layer and its presented drawables never change size.
-    private func skyPass(_ cmd: MTLCommandBuffer, frame: inout FrameUniforms, size: CGSize,
-                         blend: Float) {
-        guard blend > 0, (frame.surface.w > 0 || frame.clouds.x > 0),
+    // Allocate the fourth target only for the brief ground transition.
+    // The two steady reduced modes share the same three allocations.
+    // Failure at any point leaves inline shading at native resolution.
+    private func distantPass(_ cmd: MTLCommandBuffer, frame: inout FrameUniforms, size: CGSize,
+                             quality: AdaptiveQuality) {
+        let distant = quality.groundBlend > 0
+        let fading = distant && quality.groundBlend < 1
+        guard quality.blend > 0, (distant || frame.surface.w > 0 || frame.clouds.x > 0),
               Float(size.width) < frame.screen.x else {
             if !skyTargets.isEmpty { skyTargets = [] }
             return
@@ -196,16 +208,19 @@ final class GlobeRenderer {
         let width = Int(size.width), height = Int(size.height)
         if skyTargets.first?.width != width || skyTargets.first?.height != height {
             skyTargets = []
-            for (i,label) in ["Cloud light and shadow", "Scattering and cover", "Transmission and height"].enumerated() {
-                let spec = MTLTextureDescriptor.texture2DDescriptor(
-                    pixelFormat: i == 2 ? .rgba8Unorm : .rgba16Float,
-                    width: width, height: height, mipmapped: false)
-                spec.storageMode = .private
-                spec.usage = [.renderTarget, .shaderRead]
-                guard let texture = store.device.makeTexture(descriptor: spec) else { skyTargets = []; return }
-                texture.label = label
-                skyTargets.append(texture)
-            }
+        }
+        let count = fading ? 4 : 3
+        if skyTargets.count > count { skyTargets.removeLast() }
+        while skyTargets.count < count {
+            let i = skyTargets.count
+            let spec = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: i == 2 ? .rgba8Unorm : .rgba16Float,
+                width: width, height: height, mipmapped: false)
+            spec.storageMode = .private
+            spec.usage = [.renderTarget, .shaderRead]
+            guard let texture = store.device.makeTexture(descriptor: spec) else { skyTargets = []; return }
+            texture.label = ["Light", "Scattering and cover", "Transmission and height", "Cloud light and shadow"][i]
+            skyTargets.append(texture)
         }
         let pass = MTLRenderPassDescriptor()
         for (i,texture) in skyTargets.enumerated() {
@@ -214,12 +229,18 @@ final class GlobeRenderer {
             pass.colorAttachments[i].storeAction = .store
         }
         guard let encoder = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
-        frame.quality = V4(Float(width),Float(height),blend,0)
-        encoder.label = "Clouds and air at 2×"
-        encoder.setRenderPipelineState(skyPipeline)
+        frame.quality = V4(Float(width),Float(height),quality.blend,quality.groundBlend)
+        let pipeline = fading ? transitionPipeline : (distant ? landscapePipeline : skyPipeline)
+        encoder.label = pipeline.label
+        encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
         encoder.setFragmentSamplerState(sampler,index: 0)
-        encoder.setFragmentTextures([sunlight,cover,regional,variation],range: 0..<4)
+        encoder.setFragmentTextures([day,relief,depth,night,sunlight,cover,variation],range: 0..<7)
+        encoder.setFragmentTexture(regional,index: 14)
+        if distant {
+            tiles.encode(encoder)
+            stream.encode(encoder)
+        }
         encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
         encoder.endEncoding()
     }
@@ -240,7 +261,7 @@ final class GlobeRenderer {
     }
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
-              skyBlend: Float, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
+              quality: AdaptiveQuality, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
               sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
@@ -265,12 +286,13 @@ final class GlobeRenderer {
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
         let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
         let points = CGSize(width: CGFloat(camera.size.x),height: CGFloat(camera.size.y))
-        let skySize = SkyQuality.pixels(points,drawable: CGSize(width: w,height: h))
-        skyPass(cmd,frame: &frame,size: skySize,blend: skyBlend)
+        let skySize = AdaptiveQuality.pixels(points,drawable: CGSize(width: w,height: h))
+        distantPass(cmd,frame: &frame,size: skySize,quality: quality)
         if let sample, sample.conditions != nil {
             let sky = frame.quality.z > 0 ? skySize : CGSize(width: w,height: h)
             sample.quality = QualityReading(mode: look.quality,weight: frame.quality.z,
-                width: w,height: h,skyWidth: Int(sky.width),skyHeight: Int(sky.height))
+                width: w,height: h,skyWidth: Int(sky.width),skyHeight: Int(sky.height),
+                ground: frame.quality.w,zoom: pose.zoom)
         }
         if let sample, look.mode == "metro" || look.mode == "replay" || (look.mode.isEmpty && sample.conditions != nil) {
             let earth = [day,relief,depth,night,sunlight,variation].reduce(0) { $0+$1.allocatedSize }
@@ -307,11 +329,10 @@ final class GlobeRenderer {
                 tiles.encode(encoder)
                 stream.encode(encoder)
                 encoder.setFragmentTexture(regional, index: 14)
-                if frame.quality.z > 0 {
-                    encoder.setFragmentTextures(skyTargets,range: 16..<19)
-                } else {
-                    // The inline path branches before sampling these inputs.
-                    encoder.setFragmentTextures([day,day,day],range: 16..<19)
+                // Unused slots are valid even under Metal API validation.
+                let count = frame.quality.z > 0 ? skyTargets.count : 0
+                for i in 0..<4 {
+                    encoder.setFragmentTexture(i < count ? skyTargets[i] : day,index: 16+i)
                 }
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)

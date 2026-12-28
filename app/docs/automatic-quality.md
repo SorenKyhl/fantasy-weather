@@ -1,35 +1,48 @@
-# Automatic sky quality
+# Adaptive rendering on iPhone
 
-Open **Layers → Camera → Rendering quality**. Automatic starts at full resolution. Full and Efficient lock the sky quality for the session. The image stays the same size and the same city remains under a fingertip throughout.
+Long-press the league mark for the globe controls. Open **Layers → Camera → Rendering quality**. Automatic starts at full detail. Full keeps that detail. Efficient starts with reduced sky and distant terrain, and restores the ground on approach. The map stays under the same finger in all three modes.
 
-| iPhone 15 Pro at native scale | Ground, bars, radar, post | Sky and clouds |
-| --- | --- | --- |
-| Full | 1179 × 2556 | 1179 × 2556 |
-| Efficient | 1179 × 2556 | 786 × 1704 |
-
-[Previously](sustained.md), the whole drawable became softer. Lowering only cloud and atmosphere resolution saves about 56% of the samples in those two layers. Total GPU savings depend on the viewing angle and the cost of the extra render targets.
+| iPhone 15 Pro | Drawable, bars and radar | Ground | Sky and clouds |
+| --- | --- | --- | --- |
+| Full | 1179 × 2556 | 1179 × 2556 | 1179 × 2556 |
+| Automatic, first response | 1179 × 2556 | 1179 × 2556 | 786 × 1704 |
+| Continued pressure, distant | 1179 × 2556 | 786 × 1704 | 786 × 1704 |
+| Continued pressure, close | 1179 × 2556 | 1179 × 2556 | 786 × 1704 |
 
 ## How it changes
 
-- [FramePacing.swift](../ios/Runner/FramePacing.swift) tracks the phone’s thermal state. Leaving nominal or running above the [GPU threshold](game-pacing.md#cause) starts a 360 ms smoothstep cross-fade. Automatic waits for 45 continuous seconds at nominal without renewed pressure before starting the return. A new warm interval restarts that clock. The manual choices bypass the timer and interpolate from the current blend.
-- [Earth.metal](../assets/shaders/Earth.metal) computes the same optical properties in both paths. Full evaluates them inline. Efficient writes cloud radiance and shadow, atmospheric light and cloud cover, and transmission and cloud depth to three offscreen targets. A five-tap cubic filter reconstructs cloud lighting. Rays near the silhouette use the original native result to keep the limb free of bleed. The two paths blend at the current pose in linear light. No old image follows a moving finger.
-- The CPU continues to project ground tiles at the same resolution. Geometry, depth tests, radar, lights, water and the final tone map stay native. A 2× or lower display needs no additional buffers. On a 3× iPhone 15 Pro the two half-float targets and one 8-bit target have a combined payload of about 25.5 MiB during Efficient and transition frames. Full releases them. Allocation failure falls back to inline shading.
-- A fair phone can continue to request 120 Hz. A transition discards the old GPU estimate and allows eight windows of eight submitted frames for clock changes and the fade. A single expensive frame cannot cancel the trial. Low Power Mode caps active motion at 60 Hz. Serious or critical heat requests 30 Hz in motion and 15 Hz at rest. See the [rate policy](rendering-route.md#rendering-quality).
+1. [FramePacing.swift](../ios/Runner/FramePacing.swift) watches the thermal state and the [GPU budget](game-pacing.md#cause). Leaving nominal or exceeding the budget for three consecutive windows starts a 360 ms fade to a 2× sky. A new GPU trial runs with the cheaper sky.
+2. One continuous second of elevated heat after the sky settles, or renewed GPU pressure, triggers a separate 300 ms fade on the ground. Serious heat skips the extra second. At 2×, the sky and distant ground each shade 44% as many pixels as at 3×.
+3. Crossing 7× toward a city restores full terrain. A second limit on blend weight guarantees native ground by 11× even on a fast zoom. Zoom back below 6.4× for the cheaper ground again. This gap prevents a stationary view near 7× from running both paths indefinitely. [Network tile selection](sharpness.md) always follows the native projection.
+4. After 45 continuous nominal seconds free of GPU pressure, ground returns first and the sky follows. A new warm interval restarts the clock. Manual choices bypass the timer. A reversal starts from the displayed blend.
+5. When the camera, sheet, bars and quality transitions settle, a short 800 ms grace period lets a second touch continue at speed. The globe then requests 30 Hz for quiet weather and drift. A touch down, a new sheet offset or a flight command asks for the interactive rate immediately. A passive timing probe leaves this policy in effect. The five-minute route remains an active animation through its scripted pauses.
+
+[Earth.metal](../assets/shaders/Earth.metal) shades both resolutions at the current pose. The sky pass retains linear cloud light, air light and transmittance. Once the ground uses the same grid, one pass shades air and terrain together. A five-tap cubic filter reconstructs the light. Radar, Recent lightning, wind, bar geometry, the depth test, bloom and the final tone map still use the native drawable. A narrow band of analytic rays around the limb keeps bright clouds from crossing the horizon. Changes mix in linear light, before tone mapping.
+
+The two half-float targets and one 8-bit target use about 25.5 MiB on the iPhone 15 Pro. The brief ground transition needs a separate cloud layer of about 10.2 MiB. It is released at either endpoint. Full releases all three remaining targets. A display at 2× or lower needs no additional buffers. Allocation failure falls back to inline shading.
+
+A fair phone can continue to request 120 Hz. A transition allows eight windows of eight submitted frames for clock changes and the fade. Low Power Mode and serious heat cap active motion at 60 Hz. Critical heat requests 30 Hz in motion and 15 Hz at rest. The [rate policy](rendering-route.md#rendering-quality) separates these requests from measured presentations.
 
 ## Simulator checks
 
-All files below are in the [media folder](captures/README.md#media-folder) under `media/globe/quality/`. Run `bash tool/capture-quality.sh "$SIM"` on the iPhone 18 Pro simulator. Compare the original PNG frames in the command output. The gallery contains the full-size JPEGs with credit intact.
+Use `bash tool/capture-quality.sh "$SIM"` on the iPhone 18 Pro simulator. Compare the original PNG frames in the command output. The [media folder](captures/README.md#media-folder) under `globe/quality/` contains the full-size JPEGs with credit intact. Every network-enabled pair finished with 148 pages and zero unavailable pages.
 
-| Pair • Full and Efficient | Mean absolute RGB difference on 0–255 scale | 99th percentile |
+| Full and Efficient at the same pose | Mean absolute RGB difference on 0–255 scale | 99th percentile |
 | --- | ---: | ---: |
 | San Francisco, 100× day • `sf-*.jpg` | 0.1030 | 2 |
 | New York, 100× night • `ny-*.jpg` | 0.0191 | 1 |
-| San Francisco with clouds and air disabled • `ground-*.jpg` | 0 | 0 |
-| Orbit • `orbit-*.jpg` | 0.6010 | 13 |
+| San Francisco without clouds or air • `ground-*.jpg` | 0 | 0 |
+| Orbit • `orbit-*.jpg` | 0.7803 | 15 |
+| Daytime columns, 4.9× • `day-bars-*.jpg` | 1.4985 | 12 |
+| Nighttime columns, 5.4× • `night-bars-*.jpg` | 0.7086 | 14 |
 
-The matched 1206 × 2622 frames use [the same poses and sun](sharpness.md#two-places-three-zooms). The comparison covers all columns and rows 160–2369, excluding the cutout and attribution. The ground-only control had zero changed values. At 100× Full, no color channel changed by more than one code value compared with the signed 719b10a build. The 22-second Efficient metro trace (`efficient-metro`) recorded 1,320 submissions at 60.000 Hz. The longest of 378 intervals next to a tile upload was 18.176 ms. There were no missing pages.
+The matched 1206 × 2622 frames use [the same poses and sun](sharpness.md#two-places-three-zooms) at 100×. The comparison covers all columns and rows 160–2369, excluding the cutout and attribution. The ground-only control had zero changed RGB values. At distance, the difference is most visible in small lights. The silhouettes and the bars retain the same framing.
 
-`SIMCTL_CHILD_GLOBE_REHEARSE_SKY=1 SIMCTL_CHILD_MTL_DEBUG_LAYER=1 bash tool/measure-simulator.sh "$SIM" bars` injects a fair input to the sky policy **only on the simulator**. The report labels this rehearsal and records the real system state independently. The first rehearsal with eight cities (`rehearsal`) recorded 960 draws at 60.000 Hz. The last full sky at 4.354 s and the first fully reduced sky at 4.721 s are `rehearsal-before.jpg` and `rehearsal-after.jpg`. Both surfaces measured 1206 × 2622. The sky changed from 1206 × 2622 to 804 × 1748. The UIKit quality test (`quality-taps`) entered Efficient and Full through the segmented control and selected Buffalo, New Orleans and Buffalo again.
+Run `SIMCTL_CHILD_GLOBE_REHEARSE_SKY=1 SIMCTL_CHILD_MTL_DEBUG_LAYER=1 bash tool/measure-simulator.sh "$SIM" bars` to inject a fair state **on the simulator only**. The report records the synthetic input and the actual system state separately. The 16-city rehearsal (`rehearsal-ground`) submitted all 960 frames at 60.000 fps. Draw intervals were 16.667 ms median, 16.803 ms p95 and 18.382 ms maximum. The sky cross-fade ran from 4.358 to 4.725 s. The ground followed from 5.725 to 6.041 s. Four JPEGs show those exact draws. The native drawable stayed at 1206 × 2622. The reduced passes used 804 × 1748. No command missed its deadline. Simulator timestamps measure submissions only.
+
+On the simulator, direct UIKit touches in Automatic and Efficient both raised the request from 30 to 60 Hz before selecting Bangor. Back restored all 16 projected cities. A second wake on the initial contact preceded the pan. See `globe/quality/touch/` for the screenshots and event order. The simulator screen advertised a 60 Hz maximum.
+
+The real quality picker switched from Automatic to Efficient and then Full (`combined-taps`). The paired Efficient pinch trace (`combined-limits`) includes five UIKit pinches with 339 moving intervals and two limit haptics requested. The measured ground blend began falling at 7.05×. Terrain was fully native by 8.99× and stayed native through the 128.32× overtravel. The slower requests in this trace occurred while stationary at 1× before the first pinch. The gesture driver uses the same start time for every scheduled event.
 
 EOxCloudless [https://cloudless.eox.at](https://cloudless.eox.at) by [EOX IT Services GmbH](https://eox.at) (Contains modified Copernicus Sentinel data 2016 & 2017). Color and lighting adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -37,9 +50,9 @@ EOxCloudless [https://cloudless.eox.at](https://cloudless.eox.at) by [EOX IT Ser
 
 Use a phone with Low Power Mode off. Run `GLOBE_COOL_START=1 bash tool/measure-device.sh "$DEVICE" sustained`. The optional preflight pauses the renderer until 45 consecutive nominal seconds have elapsed. It cancels if the phone has not cooled within six minutes. The rest time is separate from the 1.5 s warmup and 300 s study. Without this flag the test begins immediately. It loops the camera, both periods and three metrics with City bars and the live layers. Use `python3 tool/check-bars.py "$RUN/metrics.json" --timeline "$RUN/thermal.svg"`.
 
-The CSV records requested refresh, actual presentation time, thermal state, power, active quality, mix and surface and sky dimensions. The sustained launch enables readback of the app’s Metal layer for two frames. The last Full draw and first Efficient draw each copy the actual finished target once. These draws are included in the timings. JPEG encoding and the credit footer happen after the run. Normal launches use framebuffer-only drawables. A run with no quality change has no pair. Compare the recorded thermal and sky events, since the GPU budget can also trigger a switch. The device timing uses presentation timestamps, and the simulator can only measure draw cadence.
+The CSV records requested refresh, actual presentation time, thermal state, power, camera zoom, quality, both blend weights and actual dimensions. The original `surface_width` and `surface_height` describe the native drawable. `ground_width` and `ground_height` describe the terrain shading grid. The sustained launch copies the app’s finished Metal layer at both endpoints of each reduction. These draws are included in the timings. JPEG encoding and the credit footer happen after the run. Normal launches use framebuffer-only drawables. A run with no quality change has no pair. Compare the recorded thermal and sky events, since the GPU budget can also trigger a switch. The device timing uses presentation timestamps, and the simulator can only measure draw cadence.
 
-The adaptive iPhone run is pending device access. The [earlier five-minute evidence](sustained.md) covers a different renderer.
+The [earlier five-minute evidence](sustained.md) covers the whole-drawable renderer. The first attempt with a separate sky is recorded below.
 
 ## First automatic run on iPhone 15 Pro
 

@@ -15,7 +15,7 @@ struct Frame {
     float4 post;
     float4 flash;
     float4 geometry;     // projected center, cloud parallax, cloud crests
-    float4 quality;      // reduced sky pixels, cross-fade, reserved
+    float4 quality;      // reduced pixel size, sky mix, ground mix
     float4 optics;       // Rayleigh, Mie, aerial perspective, control contrast
 };
 
@@ -243,8 +243,7 @@ float4 mapLayer(uint source, float2 mercator, float2 dx, float2 dy,
 }
 
 // A ray's cloud and air transport is independent of the ground radiance.
-// Keep the factors uncombined so radar, glint, lights and depth testing can
-// use the exact full-resolution surface even during a quality change.
+// Keep transmittance and cloud depth separate for native weather and occlusion.
 struct Sky {
     float4 cloud;   // premultiplied cloud light, ground visibility
     float4 air;     // scattered light, cloud opacity
@@ -371,100 +370,21 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
             float4(attenuation,cloudDepth*(1.f/0.0026f))};
 }
 
-struct SkyTargets {
-    half4 cloud [[color(0)]];
-    half4 air [[color(1)]];
-    half4 path [[color(2)]];
+struct Ground {
+    float3 color;
+    float3 albedo;
+    float emission;
 };
 
-fragment SkyTargets skyPass(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
-                            texture2d<float> lut [[texture(0)]],
-                            texture2d<float> cover [[texture(1)]],
-                            texture2d<float> regional [[texture(2)]],
-                            texture2d<float> variation [[texture(3)]],
-                            sampler earth [[sampler(0)]]) {
-    float2 p = (pixel.xy*f.screen.xy/f.quality.xy - f.geometry.xy)/f.screen.z;
-    float3 origin = f.eye.xyz;
-    float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
-    float b = -dot(origin,ray);
-    float edge = 1.f-dot(origin,origin)+max(b,0.f)*max(b,0.f);
-    float footprint = max(fwidth(edge),0.000001f);
-    if (edge < -max(footprint,0.032f*f.surface.w)) {
-        return {half4(0,0,0,1),half4(0),half4(1,1,1,0)};
-    }
-    float3 n = normalize(origin + ray*max(0.f,b-sqrt(max(edge,0.f))));
-    float2 uv = lonLat(n);
-    Sky result = skyAt(f,ray,b,edge,footprint,n,seamless(dfdx(uv)),seamless(dfdy(uv)),
-                       lut,cover,regional,variation,earth);
-    return {half4(result.cloud),half4(result.air),half4(result.path)};
-}
-
-constexpr sampler screenSampler(filter::linear, address::clamp_to_edge);
-
-// Five bilinear taps retain a cubic centre and the four side lobes. Omit
-// the tiny corner products and renormalize. Keep the sky in linear HDR.
-float4 reconstructDeck(texture2d<float> image, float2 uv, float2 size) {
-    float2 pixel = uv*size-0.5f;
-    float2 t = fract(pixel), base = floor(pixel)+0.5f;
-    float2 side = -0.35f*t*(1.f-t);
-    float2 neg = side*(1.f-t), pos = side*t, mid = 1.f-side;
-    float2 centre = (base+t*(0.35f+t*(2.3f-1.65f*t))/mid)/size;
-    float4 sum = image.sample(screenSampler,centre)*mid.x*mid.y;
-    sum += image.sample(screenSampler,float2((base.x-1.f)/size.x,centre.y))*neg.x*mid.y;
-    sum += image.sample(screenSampler,float2((base.x+2.f)/size.x,centre.y))*pos.x*mid.y;
-    sum += image.sample(screenSampler,float2(centre.x,(base.y-1.f)/size.y))*neg.y*mid.x;
-    sum += image.sample(screenSampler,float2(centre.x,(base.y+2.f)/size.y))*pos.y*mid.x;
-    sum /= 1.f-side.x*side.y;
-    return float4(max(0.f,sum.rgb),saturate(sum.a));
-}
-
-// Both paths use the same perspective and a 0.001 Earth-radius near plane.
-constant bool withGeometry [[function_constant(0)]];
-constant float clipNear = 0.001f;
-
-struct PlanetOutput {
-    half4 radiance [[color(0)]];
-    float depth [[depth(any), function_constant(withGeometry)]];
-};
-
-fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
-                      texture2d<float> day [[texture(0)]],
-                      texture2d<float> relief [[texture(1)]],
-                      texture2d<float> depth [[texture(2)]],
-                      texture2d<float> night [[texture(3)]],
-                      texture2d<float> airLUT [[texture(4)]],
-                      texture2d<float> cover [[texture(5)]],
-                      texture2d<float> variation [[texture(6)]],
-                      texture2d<float> radar [[texture(7)]],
-                      array<texture2d<float>,6> pages [[texture(8)]],
-                      texture2d<float> regional [[texture(14)]],
-                      texture2d_array<float> atlas [[texture(15)]],
-                      texture2d<float> cloudBuffer [[texture(16)]],
-                      texture2d<float> airBuffer [[texture(17)]],
-                      texture2d<float> pathBuffer [[texture(18)]],
-                      device const uint *table [[buffer(3)]],
-                      constant float4 *atlasPages [[buffer(4)]],
-                      constant float4 *tiles [[buffer(1)]],
-                      sampler earth [[sampler(0)]]) {
-    float2 p = (pixel.xy - f.geometry.xy) / f.screen.z;
-    float3 origin = f.eye.xyz;
-    float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
-    float b = -dot(origin,ray);
-    float edge = 1.f - dot(origin,origin) + max(b,0.f)*max(b,0.f);
-    float footprint = max(fwidth(edge), 0.000001f);
-    PlanetOutput result;
-    if (withGeometry) result.depth = 1.f;
-    if (edge < -max(footprint, 0.032f*f.surface.w)) {
-        result.radiance = half4(0,0,0,-1);
-        return result;
-    }
-
-    float3 n = normalize(origin + ray*max(0.f,b-sqrt(max(edge,0.f))));
-    float3 v = -ray;
+Ground shadeGround(constant Frame &f, float3 n, float3 v, float edge, float footprint,
+                   float2 uv, float2 dx, float2 dy, texture2d<float> day,
+                   texture2d<float> relief, texture2d<float> depth, texture2d<float> night,
+                   texture2d<float> airLUT, texture2d<float> variation,
+                   array<texture2d<float>,6> pages, texture2d_array<float> atlas,
+                   device const uint *table, constant float4 *atlasPages,
+                   constant float4 *tiles, sampler earth) {
     float3 sun = f.sun.xyz;
     float mu = dot(n,sun);
-    float2 uv = lonLat(n);
-    float2 dx = seamless(dfdx(uv)), dy = seamless(dfdy(uv));
     auto grad = gradient2d(dx,dy);
     constexpr sampler repeatNoise(filter::linear,mip_filter::linear,address::repeat);
     float3 base = day.sample(earth,uv,grad).rgb;
@@ -607,24 +527,179 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float threshold = 0.41f*close;
         emission += max(0.f,energy-threshold)*dusk*mix(2.35f,0.40f,close);
     }
-    // Resolve a narrow band of limb rays analytically. No sample from
-    // behind the silhouette can leak into the ground's optical path.
-    float blend = f.quality.z*smoothstep(1.6f,3.25f,abs(edge)/footprint);
+    return {color,albedo,emission};
+}
+
+// Once the two layers share a grid, one pass shades both along the same
+// ray. Preserve the optical path for native weather and depth. Only a
+// fractional ground mix needs the separate deck as well as the lit land.
+constant bool distantGround [[function_constant(1)]];
+constant bool separateDeck [[function_constant(2)]];
+
+struct SkyTargets {
+    half4 light [[color(0)]];
+    half4 air [[color(1)]];
+    half4 path [[color(2)]];
+    half4 deck [[color(3), function_constant(separateDeck)]];
+};
+
+fragment SkyTargets skyPass(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
+                            texture2d<float> day [[texture(0)]],
+                            texture2d<float> relief [[texture(1)]],
+                            texture2d<float> depth [[texture(2)]],
+                            texture2d<float> night [[texture(3)]],
+                            texture2d<float> lut [[texture(4)]],
+                            texture2d<float> cover [[texture(5)]],
+                            texture2d<float> variation [[texture(6)]],
+                            array<texture2d<float>,6> pages [[texture(8)]],
+                            texture2d<float> regional [[texture(14)]],
+                            texture2d_array<float> atlas [[texture(15)]],
+                            device const uint *table [[buffer(3)]],
+                            constant float4 *atlasPages [[buffer(4)]],
+                            constant float4 *tiles [[buffer(1)]],
+                            sampler earth [[sampler(0)]]) {
+    float2 p = (pixel.xy*f.screen.xy/f.quality.xy - f.geometry.xy)/f.screen.z;
+    float3 origin = f.eye.xyz;
+    float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
+    float b = -dot(origin,ray);
+    float edge = 1.f-dot(origin,origin)+max(b,0.f)*max(b,0.f);
+    float footprint = max(fwidth(edge),0.000001f);
+    SkyTargets out;
+    if (edge < -max(footprint,0.032f*f.surface.w)) {
+        out.light = half4(0,0,0,distantGround ? 0 : 1);
+        out.air = half4(0);
+        out.path = half4(1,1,1,0);
+        if (separateDeck) out.deck = half4(0,0,0,1);
+        return out;
+    }
+    float3 n = normalize(origin + ray*max(0.f,b-sqrt(max(edge,0.f))));
+    float2 uv = lonLat(n);
+    float2 dx = seamless(dfdx(uv)), dy = seamless(dfdy(uv));
+    Sky sky = skyAt(f,ray,b,edge,footprint,n,dx,dy,lut,cover,regional,variation,earth);
+    out.air = half4(sky.air);
+    out.path = half4(sky.path);
+    if (separateDeck) out.deck = half4(sky.cloud);
+    if (distantGround) {
+        Ground ground = shadeGround(f,n,-ray,edge,footprint,uv,dx,dy,day,relief,depth,night,
+                                    lut,variation,pages,atlas,table,atlasPages,tiles,earth);
+        float3 light = ground.color*sky.cloud.a + sky.cloud.rgb;
+        float dayEdge = smoothstep(-0.124f,0.156f,dot(n,f.sun.xyz));
+        light += ground.albedo*(0.006f*dayEdge*f.surface.w);
+        out.light = half4(half3(light),half(ground.emission*(1.f-sky.air.a)));
+    } else {
+        out.light = half4(sky.cloud);
+    }
+    return out;
+}
+
+constexpr sampler screenSampler(filter::linear, address::clamp_to_edge);
+
+// Five bilinear taps retain a cubic centre and the four side lobes. Omit
+// the tiny corner products and renormalize. Keep light and emission in linear HDR.
+float4 reconstructLight(texture2d<float> image, float2 uv, float2 size) {
+    float2 pixel = uv*size-0.5f;
+    float2 t = fract(pixel), base = floor(pixel)+0.5f;
+    float2 side = -0.35f*t*(1.f-t);
+    float2 neg = side*(1.f-t), pos = side*t, mid = 1.f-side;
+    float2 centre = (base+t*(0.35f+t*(2.3f-1.65f*t))/mid)/size;
+    float4 sum = image.sample(screenSampler,centre)*mid.x*mid.y;
+    sum += image.sample(screenSampler,float2((base.x-1.f)/size.x,centre.y))*neg.x*mid.y;
+    sum += image.sample(screenSampler,float2((base.x+2.f)/size.x,centre.y))*pos.x*mid.y;
+    sum += image.sample(screenSampler,float2(centre.x,(base.y-1.f)/size.y))*neg.y*mid.x;
+    sum += image.sample(screenSampler,float2(centre.x,(base.y+2.f)/size.y))*pos.y*mid.x;
+    sum /= 1.f-side.x*side.y;
+    return max(0.f,sum);
+}
+
+// Both paths use the same perspective and a 0.001 Earth-radius near plane.
+constant bool withGeometry [[function_constant(0)]];
+constant float clipNear = 0.001f;
+
+struct PlanetOutput {
+    half4 radiance [[color(0)]];
+    float depth [[depth(any), function_constant(withGeometry)]];
+};
+
+fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
+                      texture2d<float> day [[texture(0)]],
+                      texture2d<float> relief [[texture(1)]],
+                      texture2d<float> depth [[texture(2)]],
+                      texture2d<float> night [[texture(3)]],
+                      texture2d<float> airLUT [[texture(4)]],
+                      texture2d<float> cover [[texture(5)]],
+                      texture2d<float> variation [[texture(6)]],
+                      texture2d<float> radar [[texture(7)]],
+                      array<texture2d<float>,6> pages [[texture(8)]],
+                      texture2d<float> regional [[texture(14)]],
+                      texture2d_array<float> atlas [[texture(15)]],
+                      texture2d<float> lightBuffer [[texture(16)]],
+                      texture2d<float> airBuffer [[texture(17)]],
+                      texture2d<float> pathBuffer [[texture(18)]],
+                      texture2d<float> deckBuffer [[texture(19)]],
+                      device const uint *table [[buffer(3)]],
+                      constant float4 *atlasPages [[buffer(4)]],
+                      constant float4 *tiles [[buffer(1)]],
+                      sampler earth [[sampler(0)]]) {
+    float2 p = (pixel.xy - f.geometry.xy) / f.screen.z;
+    float3 origin = f.eye.xyz;
+    float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
+    float b = -dot(origin,ray);
+    float edge = 1.f - dot(origin,origin) + max(b,0.f)*max(b,0.f);
+    float footprint = max(fwidth(edge), 0.000001f);
+    PlanetOutput result;
+    if (withGeometry) result.depth = 1.f;
+    if (edge < -max(footprint, 0.032f*f.surface.w)) {
+        result.radiance = half4(0,0,0,-1);
+        return result;
+    }
+
+    float3 n = normalize(origin + ray*max(0.f,b-sqrt(max(edge,0.f))));
+    float3 v = -ray;
+    float3 sun = f.sun.xyz;
+    float mu = dot(n,sun);
+    float2 uv = lonLat(n);
+    float2 dx = seamless(dfdx(uv)), dy = seamless(dfdy(uv));
+    // A native band of analytic rays on both sides of the limb prevents
+    // the reduced images from bleeding through the silhouette.
+    float field = smoothstep(1.6f,3.25f,abs(edge)/footprint);
+    float blend = f.quality.z*field;
+    float distant = f.quality.w*field;
+    float2 point = pixel.xy/f.screen.xy;
     Sky sky = {float4(0.f),float4(0.f),float4(0.f)};
     if (blend<1.f) {
         sky = skyAt(f,ray,b,edge,footprint,n,dx,dy,airLUT,cover,regional,variation,earth);
     }
     if (blend>0.f) {
-        float2 point = pixel.xy/f.screen.xy;
-        float4 deck = reconstructDeck(cloudBuffer,point,f.quality.xy);
-        sky.cloud = mix(sky.cloud,deck,blend);
+        if (f.quality.w<1.f) {
+            float4 deck = f.quality.w>0.f ? reconstructLight(deckBuffer,point,f.quality.xy)
+                                         : reconstructLight(lightBuffer,point,f.quality.xy);
+            deck.a = saturate(deck.a);
+            // The reduced ground already contains its own cloud light.
+            // Normalize the remaining contribution so the analytic rim
+            // reaches its steady value before the extra deck is released.
+            float weight = blend*(1.f-f.quality.w)/max(1.f-distant,1e-6f);
+            sky.cloud = mix(sky.cloud,deck,weight);
+        }
         sky.air = mix(sky.air,airBuffer.sample(screenSampler,point),blend);
         sky.path = mix(sky.path,pathBuffer.sample(screenSampler,point),blend);
     }
-    color = color*sky.cloud.a + sky.cloud.rgb;
     float cloudOpacity = sky.air.a;
     float cloudDepth = sky.path.a*0.0026f;
-    emission *= 1.f-cloudOpacity;
+    float3 color = 0.f, albedo = 0.f;
+    float emission = 0.f;
+    if (distant<1.f) {
+        Ground ground = shadeGround(f,n,v,edge,footprint,uv,dx,dy,day,relief,depth,night,
+                                    airLUT,variation,pages,atlas,table,atlasPages,tiles,earth);
+        color = ground.color*sky.cloud.a + sky.cloud.rgb;
+        emission = ground.emission*(1.f-cloudOpacity);
+        albedo = ground.albedo*(1.f-distant);
+    }
+    if (distant>0.f) {
+        float4 light = reconstructLight(lightBuffer,point,f.quality.xy);
+        color = mix(color,light.rgb,distant);
+        emission = mix(emission,light.a,distant);
+    }
+    float lit = smoothstep(-0.052f,0.042f,mu);
     float3 litPoint = n;
     if (f.clouds.x > 0.5f && edge > -0.0062f) {
         float height = 0.0026f*f.geometry.z;

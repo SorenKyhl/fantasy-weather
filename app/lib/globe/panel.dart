@@ -293,10 +293,10 @@ class _Effects extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             switch (globe.quality) {
-              RenderQuality.automatic => 'Softens clouds and sky when the phone warms up. The ground stays sharp.',
+              RenderQuality.automatic => 'As the phone warms up, the sky softens first, then distant ground. Zoom in for full terrain detail.',
               RenderQuality.full =>
                 'Draws the entire globe at full resolution.',
-              RenderQuality.efficient => 'Draws clouds and sky at up to 2×. The ground stays at full resolution.',
+              RenderQuality.efficient => 'Draws the sky and distant terrain at up to 2×. City bars and close terrain stay sharp.',
             },
             style: label(
               13,

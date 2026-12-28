@@ -85,7 +85,7 @@ copy_result() {
 }
 copy_result globe-benchmark.json metrics.json
 copy_result globe-frames.csv frames.csv
-for stage in before after; do
+for stage in before after ground-before ground-after; do
   if python3 -c 'import json,sys; sys.exit(sys.argv[2] not in json.load(open(sys.argv[1])).get("skyCaptures", []))' \
       "$run/metrics.json" "globe-sky-$stage.jpg"; then
     copy_result "globe-sky-$stage.jpg" "sky-$stage.jpg"

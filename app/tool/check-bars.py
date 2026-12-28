@@ -48,7 +48,9 @@ def check(path, require_120=False):
         for row in rows:
             if row['capture']:
                 print('Capture', row['capture'], int(row['draw_us'])/1e6, 's',
-                      row['thermal'], row['hz'], 'Hz', row['sky_width'], '×', row['sky_height'])
+                      row['thermal'], row['hz'], 'Hz', 'sky', row['sky_width'], '×', row['sky_height'],
+                      'ground', row.get('ground_width', row['surface_width']), '×',
+                      row.get('ground_height', row['surface_height']))
     if mode in ('bars', 'sustained', 'costs'):
         require(set(phases) == {'draft','approach','snow','season','temperature','totals','return'},
                 'An incomplete study')

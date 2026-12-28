@@ -13,7 +13,7 @@ final class GlobeScene {
     var emit: ((String, Any?) -> Void)?
     var haptic: ((CGFloat?) -> Void)?
     var diagnostic: ((String?) -> Void)?
-    private var sky: SkyQuality
+    private var quality: AdaptiveQuality
     private let cities: [CityPoint]
     private var bars = CityBars()
     private var navigation = GlobeNavigation()
@@ -31,7 +31,7 @@ final class GlobeScene {
     private var renderer: GlobeRenderer?
     private var look: Look
     private var started = CACurrentMediaTime()
-    private var lastActive = CACurrentMediaTime()
+    private var interaction = InteractionClock()
     private var active = true
     private var pacing = FramePacing()
     private var wasInteracting = false
@@ -44,7 +44,7 @@ final class GlobeScene {
 
     init(cities: [CityPoint], display: DisplayLoop, layer: CAMetalLayer, look: Look) {
         self.look = look
-        sky = SkyQuality(look.quality)
+        quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
         self.cities = cities
         self.display = display
         self.layer = layer
@@ -58,7 +58,7 @@ final class GlobeScene {
             let engine = try GlobeRenderer(device: device, assets: assets, display: display)
             renderer = engine
             started = CACurrentMediaTime()
-            lastActive = started
+            interaction.wake(at: started)
             engine.gpuLoad = { [weak self, display] ms, frequency in
                 display.post {
                     guard let self, frequency == display.rate else { return }
@@ -162,7 +162,7 @@ final class GlobeScene {
                 display.input(held: sample.count > 0 && phase != .cancelled, moved: phase == .moved)
             }
         }
-        lastActive = received
+        interaction.wake(at: received)
         if phase == .began {
             if !scripted && (probe?.manual == false || waitingForCool != nil) {
                 if probe?.study == true { previousTouch = nil; tapOrigin = nil }
@@ -256,7 +256,7 @@ final class GlobeScene {
         camera.delayRotation(at: now)
         bars.set(look.on("cityBars"), metric: metric, period: period, cities: cities, at: now,
                  immediate: reducedMotion || look.frame != nil || look.mode == "capture")
-        lastActive = now
+        interaction.wake(at: now)
     }
 
     private var home: Pose { bars.enabled ? CityBars.orbit : look.pose }
@@ -274,7 +274,7 @@ final class GlobeScene {
 
     func resume() {
         active = true
-        lastActive = CACurrentMediaTime()
+        interaction.wake(at: CACurrentMediaTime())
         pacing.updatePower()
         display.pause(!visible || renderer == nil)
     }
@@ -288,7 +288,11 @@ final class GlobeScene {
             pacing.beginMotion(at: CACurrentMediaTime())
         }
         wasInteracting = interacting
-        display.rate = pacing.rate(maximum: maximumHz, interacting: interacting)
+        let request = pacing.rate(maximum: maximumHz, interacting: interacting)
+        #if targetEnvironment(simulator)
+        if traceLabels && request != display.rate { print("Globe refresh request \(request) Hz") }
+        #endif
+        display.rate = request
     }
 
     private func beginProbe(manual: Bool, study: Bool = false, mode: String = "",
@@ -415,6 +419,14 @@ final class GlobeScene {
     }
 
     func command(_ call: FlutterMethodCall, reply: @escaping FlutterResult) {
+        // Flutter can begin a flight or a sheet drag without a globe
+        // touch. Ask for the fast clock here, before the next display tick.
+        switch call.method {
+        case "quality", "effects", "bars", "skyline", "offset", "light", "pose", "back", "home", "focus":
+            interaction.wake(at: CACurrentMediaTime())
+            refreshRate(interacting: true)
+        default: break
+        }
         switch call.method {
         case "attach":
             if let startupError { reply(startupError) }
@@ -449,7 +461,6 @@ final class GlobeScene {
         case "quality":
             if let key = call.arguments as? String, let mode = RenderQuality(rawValue: key) {
                 look.quality = mode
-                lastActive = CACurrentMediaTime()
             }
             reply(nil)
         case "effects":
@@ -589,10 +600,10 @@ final class GlobeScene {
             if pacing.heat == .nominal { nominalSince = nominalSince ?? now }
             else { nominalSince = nil }
             if now-began > 360 { cancelProbe(); return }
-            guard let since = nominalSince, now-since >= SkyQuality.cooldown else { return }
+            guard let since = nominalSince, now-since >= AdaptiveQuality.cooldown else { return }
             waitingForCool = nil
             nominalSince = nil
-            sky = SkyQuality(look.quality)
+            quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
             pacing.changingQuality()
             beginProbe(manual: false,mode: look.mode)
             probe?.restSeconds = now-began
@@ -631,16 +642,19 @@ final class GlobeScene {
             nearRadar = inRange
             emit?("nearRadar", inRange)
         }
-        if camera.moving || probe != nil { lastActive = now }
         var heat = pacing.heat
         #if targetEnvironment(simulator)
         if let probe, probe.rehearsing { heat = now-probe.start < 4.35 ? .nominal : .fair }
         #endif
-        let changed = sky.update(at: now, heat: heat, mode: look.quality, pressure: pacing.pressure)
+        let changed = quality.update(at: now, heat: heat, mode: look.quality,
+                                     pressure: pacing.pressure, zoom: camera.pose.zoom)
         if changed { pacing.changingQuality() }
-        refreshRate(interacting: camera.matchup || now-lastActive < 2.5)
+        let animating = quality.fading || !bars.settled(at: animationTime,reduced: reducedMotion)
+        let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
+                                        scripted: probe?.manual == false)
+        refreshRate(interacting: moving)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
-        if let sample { probe?.markTransition(sample,began: changed,sky: sky) }
+        if let sample { probe?.markTransition(sample,began: changed,quality: quality) }
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
         if let sample, let probe, probe.manual || probe.study {
@@ -661,7 +675,7 @@ final class GlobeScene {
             active.flags.remove(omit)
         }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
-                      look: active, skyBlend: sky.blend, camera: camera, now: look.fixedUTC ?? Date(),
+                      look: active, quality: quality, camera: camera, now: look.fixedUTC ?? Date(),
                       seconds: seconds, markers: markers(),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars, sample: sample)
     }
