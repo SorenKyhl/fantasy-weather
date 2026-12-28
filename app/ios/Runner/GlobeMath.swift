@@ -143,7 +143,8 @@ struct Look {
     static let defaults: Set<String> = [
         "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
         "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "network", "tone", "haptics",
-        "fresnel", "parallax", "crests", "fineClouds", "goes", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
+        "fresnel", "parallax", "crests", "fineClouds", "goes", "rayleigh", "mie", "limb", "aerial",
+        "twilight", "sunset", "inertia", "flight", "elastic",
     ]
 
     static let allowed = defaults.union(["wind", "cityBars"])

@@ -25,7 +25,8 @@ VIEWS = [
 
 
 def capture(sim, pose, efficient=False):
-    env = dict(os.environ, SIMCTL_CHILD_GLOBE_ENABLE="efficient" if efficient else "",
+    env = dict(os.environ, SIMCTL_CHILD_GLOBE_ENABLE="",
+               SIMCTL_CHILD_GLOBE_QUALITY="efficient" if efficient else "full",
                SIMCTL_CHILD_GLOBE_DISABLE="radar,lightning,clouds,night,stars,water")
     result = subprocess.check_output(
         ['tool/capture-simulator.sh', sim, '6', pose, '2026-09-22T13:26:00Z', '0.30'],
@@ -58,7 +59,7 @@ def measure(frame, pose, start, end):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('simulator', type=UUID)
-    parser.add_argument('--efficient', action='store_true', help='test the 2× drawable')
+    parser.add_argument('--efficient', action='store_true', help='test 2× sky and distant terrain')
     args = parser.parse_args()
     sim = str(args.simulator).upper()
     results = [measure(capture(sim, view[0], args.efficient), *view) for view in VIEWS]

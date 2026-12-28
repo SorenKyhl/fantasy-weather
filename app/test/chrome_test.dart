@@ -203,6 +203,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('twilight and sunset can be isolated on a small phone', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Earth'));
+    await tester.pumpAndSettle();
+    final original = globe.effects.toSet();
+    for (final effect in [Effect.twilight, Effect.sunset]) {
+      expect(original, contains(effect));
+      final control = find.text(effect.label);
+      await tester.scrollUntilVisible(
+        control,
+        110,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(globe.effects, original.difference({effect}));
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(globe.effects, original);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'satellite tiles can be disabled while the bundled detail stays on',
     (tester) async {

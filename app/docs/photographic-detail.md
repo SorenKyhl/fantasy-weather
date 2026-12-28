@@ -23,3 +23,21 @@ For this contrast check, take the mean absolute difference of adjacent horizonta
 Run `bash tool/capture-polish.sh "$SIM" clouds` from `app/` to regenerate the pairs. The script requires the selected simulator to be booted with the build installed and checks that Metal validation is enabled.
 
 With Metal validation and both quality transitions enabled on the simulator, the 16-second City bars loop submitted all 960 frames. Draw intervals measured 16.667 ms median, 16.778 ms p95 and 17.868 ms maximum. None missed the submission deadline. See `globe/polish/clouds-rehearsal` in the media folder. A separate UIKit tap on Bangor, Back and a 100 pt pan exercised the live layers through the game.
+
+## Twilight and sunset
+
+Compare [06, the day and night boundary](reference/06-iss-twilight.jpg) with `twilight-fresh`, and [07, the blue and amber rim](reference/07-iss-limb.jpg) with `sunset` and `sunset-ridge`. The ISS photos show cloud texture through the warm light and a bright, almost white strip between the warm air and the high blue arc.
+
+**Layers → Earth → Twilight color** adds the last direct light to high cloud crests, with a softer lilac haze over the sunlit side. **Sunset limb** warms a much shorter section of the sight line when looking toward the sun. Both use solar elevation at the point being shaded. The existing scattering calculation supplies the optical depth. The added light is an artistic approximation. It rolls off at grazing angles, on the dark side and toward noon. The sunset treatment ramps in on approach above 1.2× and reaches its full strength at 3.5×. It leaves the color of the upper atmosphere intact.
+
+The first trial filled the entire horizon with orange. Narrowing the sunset by viewing angle and solar elevation, letting brighter cloud tops break it up and brightening the sliver above it brought back the layered horizon. The Atlantic comparison uses the evening side of the orbit at 00:42 UTC on May 24. The dawn view looking north from the Gulf of Alaska shows the effect through heavier cloud. All observations are held fixed for these lighting studies.
+
+| Clear Pacific check | Max brightness step, Full / Efficient | Largest dip in red, Full / Efficient |
+| --- | ---: | ---: |
+| 1.05× | 0.928 / 0.928 | 0 / 0 |
+| 2.70× | 0.715 / 0.715 | 0 / 0 |
+| 6.35× | 0.066 / 0.078 | 0.019 / 0.019 |
+
+Run `python3 tool/check-twilight.py "$SIM"`, then repeat with `--efficient`. The test averages 54 rows across the clear Pacific on a 0–255 scale. These six runs showed no brightness step above one level. At the ends of the terminator red exceeded green by at most 5 levels in Full and 4 in Efficient. The guard allows 6. The raw readings are in `globe/polish/twilight-{full,efficient}.json`. Run `bash tool/capture-polish.sh "$SIM" light` to reproduce all five comparisons with the clouds back on, including the entire disc in `twilight-orbit` and the close equatorial pass in `twilight`.
+
+The corresponding 16-second simulator rehearsal submitted all 960 frames, including both quality changes. Median, p95 and longest intervals were 16.667, 16.857 and 17.927 ms. No submissions missed the deadline. The trace is in `globe/polish/light-rehearsal`. A separate UIKit session selected Bangor, went back and dragged Home 100 pt. The simulator runs at 60 Hz. A 120 Hz measurement needs the phone.

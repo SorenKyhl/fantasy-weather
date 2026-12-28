@@ -17,7 +17,7 @@ struct Frame {
     float4 geometry;     // projected center, cloud parallax, cloud crests
     float4 quality;      // reduced pixel size, sky mix, ground mix
     float4 optics;       // Rayleigh, Mie, aerial perspective, control contrast
-    float4 layers;       // fine cloud structure
+    float4 layers;       // fine clouds, twilight color, sunset limb
 };
 
 vertex float4 fullscreen(uint i [[vertex_id]]) {
@@ -354,6 +354,18 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
             float crestSun = exp(-1050.f*(topDay+0.016f)*(topDay+0.016f));
             cloudLight += float3(0.17f,0.090f,0.030f)*crestSun*
                           (0.11f*field*f.geometry.w + max(loft,0.f));
+            // The cloud tops see a longer sunset than the water below.
+            // Use local solar elevation and the illuminated fraction of
+            // the column. Keep the falloff continuous on both sides.
+            if (f.layers.y*f.surface.w > 0.f) {
+                float twilight = smoothstep(-0.12f,-0.026f,topDay)*
+                                 (1.f-smoothstep(0.018f,0.17f,topDay));
+                float skyView = 1.f-saturate(dot(top,v));
+                float litCrest = saturate(0.39f+0.38f*field+0.76f*loft);
+                float3 tint = mix(float3(0.058f,0.021f,0.012f),float3(0.103f,0.072f,0.036f),
+                                  smoothstep(-0.065f,0.09f,topDay));
+                cloudLight += tint*twilight*litCrest*(0.74f+0.63f*skyView);
+            }
             cloudLight *= extinction;
             if (f.layers.x > 0.5f) {
                 // An occluded valley sees more diffuse skylight than
@@ -391,6 +403,31 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
         float depthWeight = 1.f-air.transmission.g;
         float3 duskLight = twilight*forwardSun*depthWeight*depthWeight
                            *float3(0.132f,0.067f,0.024f);
+        // At low angles the long path through the lower atmosphere
+        // reddens diffuse light. Retain the cool layer above it. Both
+        // terms vanish at the tangent and on the unlit side.
+        if (mu > -0.17f && mu < 0.18f && viewCos < 0.72f) {
+            float layer = smoothstep(0.016f,0.14f,viewCos)*
+                          (1.f-smoothstep(0.26f,0.72f,viewCos));
+            float afterglow = smoothstep(-0.17f,-0.040f,mu)*(1.f-smoothstep(0.025f,0.18f,mu));
+            duskLight += f.layers.y*layer*afterglow*depthWeight*float3(0.035f,0.019f,0.021f);
+            float approach = smoothstep(1.2f,3.5f,f.clouds.w);
+            float highSun = smoothstep(-0.06f,0.09f,mu)*(1.f-smoothstep(0.11f,0.18f,mu));
+            float3 mist = mix(float3(0.063f,0.060f,0.100f),float3(0.21f,0.19f,0.21f),cloudOpacity);
+            duskLight += f.layers.y*approach*layer*highSun*depthWeight*mist;
+            float sunset = smoothstep(-0.17f,-0.035f,mu)*(1.f-smoothstep(-0.016f,0.102f,mu));
+            float beam = smoothstep(0.39f,0.91f,dot(ray,sun))*approach;
+            float3 tint = mix(float3(0.076f,0.028f,0.004f),float3(0.099f,0.051f,0.017f),
+                              smoothstep(-0.08f,0.052f,mu));
+            float grazing = layer*(1.f-smoothstep(0.21f,0.401f,viewCos));
+            // At the sunlit edge, blend the reddened light up through
+            // a brighter, less saturated band of forward scattering.
+            float peak = (viewCos-0.068f)*15.f;
+            float silver = exp(-peak*peak)*smoothstep(0.f,0.049f,viewCos)*highSun;
+            float3 low = grazing*tint*sunset*(1.f-0.73f*cloudOpacity);
+            duskLight += f.layers.z*beam*saturate(depthWeight*2.85f)*
+                         (low+silver*float3(0.225f,0.215f,0.188f));
+        }
         inscattering += scatterLight + duskLight +
                  (1.f-air.transmission)*float3(0.005f,0.009f,0.021f);
         // Compress the angular thickness of this high-altitude fringe as the

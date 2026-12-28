@@ -22,7 +22,7 @@ private struct FrameUniforms {
         clouds = V4(enabled("clouds", 4), enabled("shadows"), enabled("drift"), pose.zoom)
         weather = V4(enabled("radar", 5), enabled("lightning", 5), enabled("fresnel"), enabled("limb"))
         geometry = V4(p.center.x, p.center.y, enabled("parallax"), enabled("crests"))
-        layers = V4(enabled("fineClouds"), 0, 0, 0)
+        layers = V4(enabled("fineClouds"), enabled("twilight"), enabled("sunset"), 0)
         let controls = look.clean || look.mode == "capture" ? Float(0)
             : ramp(1.18,1.65,pose.zoom)*(1-ramp(0,0.17,simd_length(p.center/p.size-V2(repeating: 0.5))))
         optics = V4(enabled("rayleigh"), enabled("mie"), enabled("aerial"), controls)

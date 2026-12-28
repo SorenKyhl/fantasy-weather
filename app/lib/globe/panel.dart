@@ -33,6 +33,8 @@ enum Section {
     Effect.mie,
     Effect.aerial,
     Effect.limb,
+    Effect.twilight,
+    Effect.sunset,
   ]),
   camera('Camera', [
     Effect.tone,

@@ -31,6 +31,8 @@ enum Effect {
   mie('Mie scattering', parent: atmosphere),
   aerial('Aerial perspective', parent: atmosphere),
   limb('Blue limb glow', parent: atmosphere),
+  twilight('Twilight color', parent: atmosphere),
+  sunset('Sunset limb', parent: atmosphere),
   tone('ACES tone mapping'),
   bloom('Bloom'),
   stars('Stars'),
