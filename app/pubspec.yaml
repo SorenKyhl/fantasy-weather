@@ -17,6 +17,7 @@ dev_dependencies:
 flutter:
   assets:
     - assets/draft/city-bars.json
+    - assets/ui/sample-league.json
     - assets/earth/
     - assets/tiles/
     - assets/weather/

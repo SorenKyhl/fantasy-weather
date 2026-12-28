@@ -3,11 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
-import 'globe/city.dart';
+import 'game/game_controller.dart';
+import 'game/globe_link.dart';
+import 'game/repository.dart';
+import 'game/shell.dart';
 import 'globe/chrome.dart';
+import 'globe/city.dart';
 import 'globe/controller.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
   for (final face in ['Nunito', 'Inter']) {
@@ -16,61 +20,82 @@ void main() {
       yield LicenseEntryWithLineBreaks([face], text);
     });
   }
+  final repository = await SampleLeagueRepository.load();
   runApp(
-    const CupertinoApp(
+    CupertinoApp(
       debugShowCheckedModeBanner: false,
-      theme: CupertinoThemeData(
+      theme: const CupertinoThemeData(
         brightness: Brightness.dark,
         primaryColor: Color(0xff3be6d2),
       ),
-      home: GlobeScreen(),
+      home: GameScreen(repository: repository),
     ),
   );
 }
 
-class GlobeScreen extends StatefulWidget {
-  const GlobeScreen({super.key});
+/// The live globe with the game above it.
+class GameScreen extends StatefulWidget {
+  const GameScreen({super.key, required this.repository});
+
+  final LeagueRepository repository;
 
   @override
-  State<GlobeScreen> createState() => _GlobeScreenState();
+  State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GlobeScreenState extends State<GlobeScreen> {
-  final globe = GlobeController();
+class _GameScreenState extends State<GameScreen> {
+  final controller = GlobeController();
+  // One platform view for the life of the screen, wherever it is mounted.
+  final _earth = GlobalKey();
+  late final globe = NativeGlobe(controller);
+  late final game = GameController(
+    repository: widget.repository,
+    globe: globe,
+  );
 
   @override
   void dispose() {
+    game.dispose();
     globe.dispose();
+    controller.dispose();
+    widget.repository.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xff000000),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          UiKitView(
-            viewType: 'earth',
-            onPlatformViewCreated: globe.attach,
-            creationParamsCodec: const StandardMessageCodec(),
-            creationParams: sampleDraft.map((city) => city.toMap()).toList(),
-            gestureRecognizers: {
-              Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-            },
-          ),
-          ListenableBuilder(
-            listenable: globe,
-            builder: (context, _) {
-              if (globe.error != null) return Center(child: Text(globe.error!));
-              if (!globe.ready) {
-                return const Center(child: CupertinoActivityIndicator());
-              }
-              return GlobeChrome(globe: globe);
-            },
-          ),
-        ],
+    // The globe's capture and benchmark modes own the whole screen.
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, earth) {
+        final tooling = controller.ready && controller.mode.isNotEmpty;
+        return ColoredBox(
+          color: const Color(0xff000000),
+          child: tooling
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [earth!, GlobeChrome(globe: controller)],
+                )
+              : GameShell(
+                  game: game,
+                  background: earth!,
+                  route: launchRoute,
+                  lookDevelopment: (context) => ListenableBuilder(
+                    listenable: controller,
+                    builder: (context, _) => GlobeChrome(globe: controller),
+                  ),
+                ),
+        );
+      },
+      child: UiKitView(
+        key: _earth,
+        viewType: 'earth',
+        onPlatformViewCreated: controller.attach,
+        creationParamsCodec: const StandardMessageCodec(),
+        creationParams: sampleDraft.map((city) => city.toMap()).toList(),
+        gestureRecognizers: {
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
       ),
     );
   }

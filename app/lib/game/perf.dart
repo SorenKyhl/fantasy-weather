@@ -1,0 +1,167 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
+
+/// Frame times of the Flutter layer for one scripted route. The globe's own
+/// presented frames are measured natively and attached as [globe].
+class FrameReport {
+  FrameReport(this.route, this.frames, this.globe);
+
+  final String route;
+  final List<FrameTiming> frames;
+  final Map<String, dynamic>? globe;
+
+  static double _ms(Duration d) => d.inMicroseconds / 1000;
+
+  static Map<String, num> _spread(List<double> values) {
+    if (values.isEmpty) return {'count': 0};
+    final sorted = [...values]..sort();
+    double at(double q) => sorted[((sorted.length - 1) * q).round()];
+    double round(double v) => (v * 1000).round() / 1000;
+    return {
+      'count': sorted.length,
+      'p50': round(at(0.5)),
+      'p95': round(at(0.95)),
+      'p99': round(at(0.99)),
+      'worst': round(sorted.last),
+      'over17': sorted.where((v) => v > 17).length,
+    };
+  }
+
+  /// Time between one frame's vsync and the next while Flutter kept drawing.
+  /// A gap of more than 100 ms is a pause between animations, not a frame.
+  List<double> get intervals {
+    final gaps = <double>[];
+    for (var i = 1; i < frames.length; i++) {
+      final gap =
+          (frames[i].timestampInMicroseconds(FramePhase.vsyncStart) -
+              frames[i - 1].timestampInMicroseconds(FramePhase.vsyncStart)) /
+          1000;
+      if (gap < 100) gaps.add(gap);
+    }
+    return gaps;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'route': route,
+    'scripted': true,
+    'flutter': {
+      'frames': frames.length,
+      'intervalMS': _spread(intervals),
+      'buildMS': _spread([for (final f in frames) _ms(f.buildDuration)]),
+      'rasterMS': _spread([for (final f in frames) _ms(f.rasterDuration)]),
+      'totalMS': _spread([for (final f in frames) _ms(f.totalSpan)]),
+    },
+    'globe': globe,
+  };
+
+  String get summary {
+    final gap = _spread(intervals);
+    final raster = _spread([for (final f in frames) _ms(f.rasterDuration)]);
+    return '$route · ${frames.length} Flutter frames · interval p50 '
+        '${gap['p50'] ?? '—'} worst ${gap['worst'] ?? '—'} ms · over 17 ms: '
+        '${gap['over17'] ?? 0} · raster worst ${raster['worst'] ?? '—'} ms';
+  }
+
+  /// Beside the globe lane's report, where the device script can read it.
+  Future<File> save() async {
+    final caches = Directory(
+      '${Directory.systemTemp.parent.path}/Library/Caches',
+    );
+    final folder = caches.existsSync() ? caches : Directory.systemTemp;
+    final file = File('${folder.path}/screens-$route.json');
+    await file.writeAsString(jsonEncode(toJson()));
+    return file;
+  }
+}
+
+/// Collects Flutter's frame timings while [body] runs.
+Future<FrameReport> recordFrames(
+  String route,
+  Future<void> Function() body, {
+  Future<Map<String, dynamic>?> Function()? globe,
+}) async {
+  final frames = <FrameTiming>[];
+  void collect(List<FrameTiming> batch) => frames.addAll(batch);
+  // The globe clears its selection and warms up for 1.5 s when it starts.
+  final native = globe?.call();
+  if (native != null) await Future<void>.delayed(const Duration(seconds: 2));
+  SchedulerBinding.instance.addTimingsCallback(collect);
+  Map<String, dynamic>? measured;
+  try {
+    await body();
+    // Timings arrive in batches up to a second late.
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    measured = await native?.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () => null,
+    );
+  } finally {
+    SchedulerBinding.instance.removeTimingsCallback(collect);
+  }
+  final report = FrameReport(route, frames, measured);
+  debugPrint('Screens measurement: ${report.summary}');
+  return report;
+}
+
+/// A scripted finger. The events enter Flutter where real touches do, so hit
+/// testing, the drag recognizer and the sheet's physics all run. One move per
+/// displayed frame.
+class ScriptedFinger {
+  ScriptedFinger(this._at);
+
+  static int _next = 900;
+  final int _pointer = _next++;
+  Offset _at;
+  final _clock = Stopwatch()..start();
+
+  void _send(PointerEvent event) =>
+      GestureBinding.instance.handlePointerEvent(event);
+
+  void down() => _send(
+    PointerDownEvent(pointer: _pointer, position: _at, timeStamp: _clock.elapsed),
+  );
+
+  void up() => _send(
+    PointerUpEvent(pointer: _pointer, position: _at, timeStamp: _clock.elapsed),
+  );
+
+  /// Moves to [target] in [time]. Eased like a hand that stops, or at a
+  /// steady speed for a flick that leaves the screen moving.
+  Future<void> move(Offset target, Duration time, {bool ease = true}) {
+    final from = _at;
+    final done = Completer<void>();
+    final start = _clock.elapsed;
+    void frame(Duration _) {
+      final t = ((_clock.elapsed - start).inMicroseconds / time.inMicroseconds)
+          .clamp(0.0, 1.0);
+      final eased = ease ? t * t * (3 - 2 * t) : t;
+      final next = Offset.lerp(from, target, eased)!;
+      _send(
+        PointerMoveEvent(
+          pointer: _pointer,
+          position: next,
+          delta: next - _at,
+          timeStamp: _clock.elapsed,
+        ),
+      );
+      _at = next;
+      if (t >= 1) {
+        done.complete();
+      } else {
+        SchedulerBinding.instance.scheduleFrameCallback(frame);
+      }
+    }
+
+    SchedulerBinding.instance.scheduleFrameCallback(frame);
+    return done.future;
+  }
+}
+
+Future<void> pause(int milliseconds) =>
+    Future<void>.delayed(Duration(milliseconds: milliseconds));

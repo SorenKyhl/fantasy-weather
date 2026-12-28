@@ -1,0 +1,727 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:cupertino_ui/cupertino_ui.dart';
+
+import 'city_sheet.dart';
+import 'game_controller.dart';
+import 'home.dart';
+import 'icons.dart';
+import 'model.dart';
+import 'perf.dart';
+import 'sheet_motion.dart';
+import 'theme.dart';
+
+/// The game above the globe. [background] is the live Earth: it fills the
+/// screen behind the status bar and the tab bar, and every touch that does not
+/// land on a real control falls through to it.
+class GameShell extends StatefulWidget {
+  const GameShell({
+    super.key,
+    required this.game,
+    required this.background,
+    this.lookDevelopment,
+    this.route,
+  });
+
+  final GameController game;
+  final Widget background;
+
+  /// The globe lane's prototype controls, reachable from the debug entry.
+  final WidgetBuilder? lookDevelopment;
+
+  /// A measurement to run once at launch: idle, drag, fly or tabs.
+  final String? route;
+
+  @override
+  State<GameShell> createState() => GameShellState();
+}
+
+class GameShellState extends State<GameShell> with TickerProviderStateMixin {
+  late final sheet = SheetMotion(this)..onClosing = widget.game.closeCity;
+  late final _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  );
+  bool _lookDevelopment = false;
+  bool _reduced = false;
+  String? _card;
+  // The page a tab last opened, kept while it fades out.
+  GameTab _page = GameTab.matchup;
+  String? _measured;
+  Size _size = Size.zero;
+
+  GameController get game => widget.game;
+
+  @override
+  void initState() {
+    super.initState();
+    game.addListener(_sync);
+    final route = widget.route;
+    if (route != null && route.isNotEmpty) {
+      unawaited(_whenReady().then((_) => measure(route)));
+    }
+  }
+
+  Future<void> _whenReady() async {
+    while (mounted && !(game.globe.ready && game.league != null)) {
+      await pause(200);
+    }
+    // Let the first bars grow and the weather maps arrive.
+    await pause(4000);
+  }
+
+  void _sync() {
+    if (!mounted) return;
+    if (game.tab != GameTab.home) _page = game.tab;
+    final open = game.city;
+    if (open != null) {
+      _card = open;
+      if (!sheet.isOpen) {
+        sheet.open(animate: !_reduced);
+        if (_reduced) unawaited(_fade.forward(from: 0));
+      }
+    } else if (sheet.isOpen) {
+      sheet.close(animate: !_reduced);
+    }
+    _place();
+    setState(() {});
+  }
+
+  /// Home keeps the planet low, under the matchup card. The city card lifts
+  /// it so the city sits in the clear half above the sheet.
+  void _place() {
+    if (_size.isEmpty) return;
+    final lift = game.city == null
+        ? 0.12
+        : -(sheet.height - 150) / 2 / _size.height;
+    game.globe.shift(Offset(0, lift));
+  }
+
+  @override
+  void dispose() {
+    game.removeListener(_sync);
+    sheet.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  // ---- Scripted measurement routes ----------------------------------------
+
+  /// Runs one scripted route and saves its frame times. The globe cannot take
+  /// scripted touches from Flutter, so a city is opened by the same call a
+  /// tap on its bar makes.
+  Future<FrameReport> measure(String route) async {
+    final names = [for (final c in game.league!.home.cities) c.name];
+    final w = _size.width, h = _size.height;
+    Future<void> body() async {
+      switch (route) {
+        case 'drag':
+          game.openCity(names.first, haptic: false);
+          await pause(1800);
+          final top = h - sheet.height + 24;
+          for (var i = 0; i < 2; i++) {
+            final finger = ScriptedFinger(Offset(w / 2, top))..down();
+            const slow = Duration(milliseconds: 700);
+            await finger.move(Offset(w / 2, top + 190), slow);
+            await finger.move(Offset(w / 2, top - 170), slow);
+            await finger.move(Offset(w / 2, top + 60), slow);
+            finger.up();
+            await pause(900);
+          }
+          final flick = ScriptedFinger(Offset(w / 2, top))..down();
+          await flick.move(
+            Offset(w / 2, top + 150),
+            const Duration(milliseconds: 160),
+            ease: false,
+          );
+          flick.up();
+          await pause(1500);
+        case 'fly':
+          for (final name in [names[2], names[1], names[0]]) {
+            game.openCity(name, haptic: false);
+            await pause(2600);
+            game.closeCity();
+            await pause(1900);
+          }
+        case 'tabs':
+          for (final tab in [...GameTab.values.skip(1), GameTab.home]) {
+            game.show(tab);
+            await pause(700);
+          }
+        default:
+          await pause(12000);
+      }
+    }
+
+    final report = await recordFrames(route, body, globe: game.globe.measure);
+    final file = await report.save();
+    if (mounted) setState(() => _measured = '${report.summary}\n${file.path}');
+    return report;
+  }
+
+  void _debugMenu() {
+    unawaited(
+      showCupertinoModalPopup<void>(
+        context: context,
+        builder: (sheet) {
+          Widget item(String text, VoidCallback action) =>
+              CupertinoActionSheetAction(
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  action();
+                },
+                child: Text(text),
+              );
+          return CupertinoActionSheet(
+            title: const Text('Debug'),
+            actions: [
+              if (widget.lookDevelopment != null)
+                item('Look development controls', () {
+                  game.closeCity();
+                  game.globe.shift(Offset.zero);
+                  setState(() => _lookDevelopment = true);
+                }),
+              item('Measure idle Home', () => unawaited(measure('idle'))),
+              item('Measure sheet drag', () => unawaited(measure('drag'))),
+              item('Measure city fly-to', () => unawaited(measure('fly'))),
+              item('Measure tab change', () => unawaited(measure('tabs'))),
+            ],
+            cancelButton: CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(sheet).pop(),
+              child: const Text('Cancel'),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ---- Layout -------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    _reduced = media.disableAnimations;
+    final inset = media.padding;
+    final size = media.size;
+    final bottom = math.max(inset.bottom, 16.0);
+    final sheetHeight = CitySheet.contentHeight + bottom;
+    if (size != _size || sheetHeight != sheet.height) {
+      _size = size;
+      sheet.height = sheetHeight;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _place());
+    }
+    // The boards are an iPhone without a Dynamic Island: 47 + 11 = 58.
+    final top = inset.top + (inset.top > 50 ? 3 : 11);
+    final tabHeight = 50 + bottom;
+    final league = game.league;
+    final error = game.globe.error;
+
+    if (_lookDevelopment) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.background,
+          widget.lookDevelopment!(context),
+          Positioned(
+            top: top + 52,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: _PillButton(
+                'Back to the game',
+                () {
+                  setState(() => _lookDevelopment = false);
+                  _place();
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final card = game.find(_card);
+    final home = game.tab == GameTab.home;
+    final quick = Duration(milliseconds: _reduced ? 0 : 160);
+    return PopScope(
+      canPop: game.city == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) game.closeCity();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.background,
+          if (error != null)
+            Center(child: Text(error, style: nunito(15, 20, color: Ink.soft))),
+          // Space above and a scrim below keep the type readable. Neither
+          // takes touches.
+          IgnorePointer(
+            child: AnimatedBuilder(
+              animation: sheet.position,
+              builder: (context, _) {
+                final t = sheet.progress;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: lerpDouble(top + 204, top + 92, t),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: const [
+                              Ink.space,
+                              Ink.space,
+                              Color(0x00000000),
+                            ],
+                            stops: [0, lerpDouble(0.88, 0.82, t)!, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: tabHeight,
+                      height: 140,
+                      child: Opacity(
+                        opacity: 1 - t,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0x00000000), Color(0x99000000)],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          if (league != null) ...[
+            // Home: header, matchup, switch and legend. They fade as the
+            // city card rises, on the sheet's own position.
+            _Fading(
+              sheet: sheet,
+              shownWhenOpen: false,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ..._labels(league),
+                  Positioned(
+                    top: top,
+                    left: 20,
+                    right: 20,
+                    child: LeagueHeader(league, onLongPressMark: _debugMenu),
+                  ),
+                  Positioned(
+                    top: top + 54,
+                    left: 16,
+                    right: 16,
+                    child: MatchupCard(
+                      league,
+                      onTap: () => game.show(GameTab.matchup),
+                    ),
+                  ),
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: tabHeight + 16,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        MetricSwitch(
+                          metric: game.metric,
+                          onChanged: game.setMetric,
+                        ),
+                        IgnorePointer(child: BarLegend(game.metric)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // City card: back and the day of the week.
+            _Fading(
+              sheet: sheet,
+              shownWhenOpen: true,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ..._callouts(card),
+                  Positioned(
+                    top: top,
+                    left: 16,
+                    right: 16,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _BackButton(game.closeCity),
+                        IgnorePointer(
+                          child: WeekPill(
+                            'Week ${league.week} · Day ${league.day} of 7',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // The other tabs, above the globe and under the tab bar.
+            IgnorePointer(
+              ignoring: home,
+              child: AnimatedOpacity(
+                opacity: home ? 0 : 1,
+                duration: quick,
+                curve: Curves.easeOut,
+                child: _ComingSoon(_page),
+              ),
+            ),
+            AnimatedBuilder(
+              animation: sheet.position,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(0, tabHeight * sheet.progress),
+                child: child,
+              ),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: _TabBar(
+                  height: tabHeight,
+                  current: game.tab,
+                  onChanged: game.show,
+                ),
+              ),
+            ),
+            if (card != null) _sheet(league, card, sheetHeight, bottom),
+          ],
+          if (_measured != null)
+            Positioned(
+              top: top + 180,
+              left: 16,
+              right: 16,
+              child: GestureDetector(
+                onTap: () => setState(() => _measured = null),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: const BoxDecoration(
+                    color: Ink.pill,
+                    borderRadius: BorderRadius.all(Radius.circular(16)),
+                  ),
+                  child: Text(_measured!, style: inter(11, 15, weight: 600)),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Labels only for the selected city and the top movers, and only where
+  /// the globe says the bar is.
+  List<Widget> _labels(League league) {
+    final anchors = game.globe.anchors;
+    if (anchors == null) return const [];
+    final shown = <RosterCity>{
+      ...topMovers(league.home, game.metric),
+      ?game.find(game.globe.selected),
+    };
+    return [
+      for (final city in shown)
+        if (anchors[city.name] case final at?)
+          _Anchored(
+            at: at,
+            width: _size.width,
+            child: CityLabel(
+              name: city.name,
+              value: points(city.shown?.points),
+              mine: game.isMine(city.name),
+              onTap: () => game.openCity(city.name),
+            ),
+          ),
+    ];
+  }
+
+  /// The open city's amount, beside the top of its bar.
+  List<Widget> _callouts(RosterCity? city) {
+    final at = city == null ? null : game.globe.anchors?[city.name];
+    if (city == null || at == null) return const [];
+    final metric = city.metricFor(game.metric);
+    return [
+      _Anchored(
+        at: at,
+        width: _size.width,
+        child: IgnorePointer(
+          child: Container(
+            height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Ink.teal,
+              borderRadius: BorderRadius.all(Radius.circular(999)),
+            ),
+            child: Text(
+              amount(metric, city.weather(metric)?.actual),
+              style: inter(13, 16, weight: 900, color: Ink.bar),
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _sheet(League league, RosterCity city, double height, double bottom) {
+    final mine = game.isMine(city.name);
+    // Taller than it shows, so a pull past the top never opens a gap below.
+    const slack = 420.0;
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: -slack,
+      height: height + slack,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([sheet.position, _fade]),
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, height - sheet.position.value),
+          child: Opacity(opacity: _reduced ? _fade.value : 1, child: child),
+        ),
+        child: GestureDetector(
+          key: const ValueKey('city-sheet'),
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragDown: (_) => sheet.hold(),
+          onVerticalDragUpdate: (drag) => sheet.drag(drag.delta.dy),
+          onVerticalDragEnd: (drag) => sheet.release(
+            drag.velocity.pixelsPerSecond.dy,
+            animate: !_reduced,
+          ),
+          onVerticalDragCancel: () => sheet.release(0, animate: !_reduced),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Ink.ground,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                height: CitySheet.contentHeight,
+                child: CitySheet(
+                  city: city,
+                  team: mine ? league.home : league.away,
+                  mine: mine,
+                  metric: city.metricFor(game.metric),
+                  day: league.day,
+                  notice: game.notice,
+                  onStart: () => game.setStarting(true),
+                  onBench: () => game.setStarting(false),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fades with the sheet and stops taking touches while it is hidden.
+class _Fading extends StatelessWidget {
+  const _Fading({
+    required this.sheet,
+    required this.shownWhenOpen,
+    required this.child,
+  });
+
+  final SheetMotion sheet;
+  final bool shownWhenOpen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: sheet.position,
+    builder: (context, child) {
+      final t = shownWhenOpen ? sheet.progress : 1 - sheet.progress;
+      // The outgoing layer is gone by the halfway point.
+      final opacity = ((t - 0.5) * 2).clamp(0.0, 1.0);
+      return IgnorePointer(
+        ignoring: opacity < 0.5,
+        child: Opacity(opacity: opacity, child: child),
+      );
+    },
+    child: child,
+  );
+}
+
+/// Puts [child] beside a point on the globe: to its left when there is room.
+class _Anchored extends StatelessWidget {
+  const _Anchored({required this.at, required this.width, required this.child});
+
+  final Offset at;
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = at.dx > width * 0.42;
+    return Positioned(
+      top: at.dy - 4,
+      left: left ? null : at.dx + 14,
+      right: left ? width - at.dx + 14 : null,
+      child: child,
+    );
+  }
+}
+
+class _BackButton extends StatelessWidget {
+  const _BackButton(this.action);
+
+  final VoidCallback action;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Back',
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: action,
+      child: Container(
+        width: 44,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          color: Ink.card,
+          shape: BoxShape.circle,
+        ),
+        child: const GameIconView(GameIcon.back, color: Ink.text),
+      ),
+    ),
+  );
+}
+
+class _PillButton extends StatelessWidget {
+  const _PillButton(this.text, this.action);
+
+  final String text;
+  final VoidCallback action;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: action,
+    child: Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: Ink.teal,
+        borderRadius: BorderRadius.all(Radius.circular(999)),
+      ),
+      child: Text(text, style: nunito(14, 18, weight: 900, color: Ink.bar)),
+    ),
+  );
+}
+
+class _ComingSoon extends StatelessWidget {
+  const _ComingSoon(this.tab);
+
+  final GameTab tab;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Ink.ground,
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(tab.label, style: nunito(26, 28, weight: 900)),
+          const SizedBox(height: 6),
+          Text(
+            'Coming soon',
+            style: nunito(15, 22, weight: 700, color: Ink.soft),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _TabBar extends StatelessWidget {
+  const _TabBar({
+    required this.height,
+    required this.current,
+    required this.onChanged,
+  });
+
+  final double height;
+  final GameTab current;
+  final ValueChanged<GameTab> onChanged;
+
+  static const _icons = {
+    GameTab.home: GameIcon.home,
+    GameTab.matchup: GameIcon.matchup,
+    GameTab.team: GameIcon.team,
+    GameTab.cities: GameIcon.cities,
+    GameTab.league: GameIcon.league,
+  };
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: height,
+    color: Ink.bar,
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+    alignment: Alignment.topCenter,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (final tab in GameTab.values)
+          Semantics(
+            button: true,
+            selected: tab == current,
+            label: tab.label,
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChanged(tab),
+              child: SizedBox(
+                width: 68,
+                height: 48,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    GameIconView(
+                      _icons[tab]!,
+                      color: tab == current ? Ink.teal : Ink.dim,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      tab.label,
+                      style: nunito(
+                        11,
+                        14,
+                        color: tab == current ? Ink.teal : Ink.dim,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The measurement to run at launch, from the process environment.
+String? get launchRoute => Platform.environment['SCREENS_ROUTE'];

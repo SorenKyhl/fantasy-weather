@@ -1,0 +1,102 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fantasy_weather/game/globe_link.dart';
+import 'package:fantasy_weather/game/model.dart';
+import 'package:fantasy_weather/game/repository.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The bundled league, read from disk so tests need no asset bundle.
+SampleLeagueRepository sampleRepository() => SampleLeagueRepository.decode(
+  File('assets/ui/sample-league.json').readAsStringSync(),
+);
+
+League sampleLeague() =>
+    League.fromJson(_json(File('assets/ui/sample-league.json')));
+
+Map<String, dynamic> _json(File file) =>
+    const JsonCodec().decode(file.readAsStringSync()) as Map<String, dynamic>;
+
+Map<String, dynamic> barSample() =>
+    _json(File('assets/draft/city-bars.json'));
+
+Future<void> loadFonts() async {
+  for (final family in ['Inter', 'Nunito']) {
+    final loader = FontLoader(family)
+      ..addFont(rootBundle.load('assets/fonts/$family.ttf'));
+    await loader.load();
+  }
+}
+
+/// A 390 × 844 phone at 2×, with the boards' status bar and home indicator.
+void usePhone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(780, 1688);
+  tester.view.devicePixelRatio = 2;
+  tester.view.padding = const FakeViewPadding(top: 94, bottom: 68);
+  addTearDown(tester.view.reset);
+}
+
+Widget inApp(Widget child) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: MediaQuery(
+    data: const MediaQueryData(size: Size(390, 844)),
+    child: Center(child: child),
+  ),
+);
+
+/// Stands in for the native globe and records what the screens ask of it.
+class FakeGlobe extends ChangeNotifier implements GlobeLink {
+  final calls = <String>[];
+
+  @override
+  bool ready = true;
+
+  @override
+  String? error;
+
+  @override
+  String? selected;
+
+  @override
+  Metric metric = Metric.rain;
+
+  @override
+  Map<String, Offset>? anchors;
+
+  /// What a finger on a bar does: the globe selects the city and says so.
+  void tap(String? city) {
+    selected = city;
+    notifyListeners();
+  }
+
+  @override
+  void setMetric(Metric next) {
+    if (next == metric) return;
+    metric = next;
+    calls.add('metric ${next.name}');
+    notifyListeners();
+  }
+
+  @override
+  void focus(String city) {
+    calls.add('focus $city');
+    selected = city;
+    notifyListeners();
+  }
+
+  @override
+  void release() {
+    calls.add('release');
+    selected = null;
+    notifyListeners();
+  }
+
+  @override
+  void shift(Offset fraction) =>
+      calls.add('shift ${fraction.dy.toStringAsFixed(2)}');
+
+  @override
+  Future<Map<String, dynamic>?> measure() async => null;
+}
