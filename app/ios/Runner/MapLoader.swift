@@ -98,7 +98,8 @@ final class MapLoader {
     private var generation = 0
     private let cacheOnly = ProcessInfo.processInfo.environment["GLOBE_TILE_MODE"] == "cache"
     private var nextRequest: Double = 0
-    private var retryAfter: Double = 0
+    // A failure of one provider must leave the other source available.
+    private var retryAfter: [String:Double] = [:]
     private lazy var cache = MapCache(root: FileManager.default.urls(for: .cachesDirectory,
         in: .userDomainMask)[0].appendingPathComponent("surface-v1"))
 
@@ -138,15 +139,16 @@ final class MapLoader {
         }
     }
 
-    // Even on a fast Wi-Fi connection start at most 20 network requests/s.
-    // Hits in the disk cache never consume this budget.
+    // Share a queue across hosts. A GIBS tile reserves 50 ms and an EOX
+    // tile reserves 100 ms. Hits in the disk cache never consume this budget.
     private func download(_ tile: MapTile, token: Int, completion: @escaping Response) {
         let now = CACurrentMediaTime()
-        guard !cacheOnly, now >= retryAfter, token == generation else { completion(nil,false); return }
+        guard !cacheOnly, let host = tile.url.host, now >= retryAfter[host,default: 0],
+              token == generation else { completion(nil,false); return }
         let start = max(now,nextRequest)
-        nextRequest = start+0.05
+        nextRequest = start+(tile.sentinel ? 0.10 : 0.05)
         io.asyncAfter(deadline: .now()+(start-now)) { [self] in
-            guard token == generation, CACurrentMediaTime() >= retryAfter else {
+            guard token == generation, CACurrentMediaTime() >= retryAfter[host,default: 0] else {
                 completion(nil,false); return
             }
             var request = URLRequest(url: tile.url)
@@ -160,7 +162,8 @@ final class MapLoader {
                           let data, (1...Self.maximumBytes).contains(data.count) else {
                         if error != nil || status?.statusCode == 429 || (status?.statusCode ?? 0) >= 500 {
                             let delay = Double(status?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 60
-                            retryAfter = CACurrentMediaTime()+max(60,delay)
+                            retryAfter[host] = max(retryAfter[host,default: 0],
+                                                   CACurrentMediaTime()+max(60,delay))
                         }
                         completion(nil,false)
                         return

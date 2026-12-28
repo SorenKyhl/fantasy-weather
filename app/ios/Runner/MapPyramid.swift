@@ -36,7 +36,8 @@ struct MapTile: Hashable {
     // tiles which alias this window can never display one another's pixels.
     var address: Int { ((layer.rawValue*6+z-6)*256) + (y & 15)*16 + (x & 15) }
     var tag: UInt32 { UInt32((x << 11) | y) }
-    var name: String { "\(layer.rawValue)-\(z)-\(x)-\(y)" }
+    var sentinel: Bool { layer == .color && z >= 8 }
+    var name: String { (sentinel ? "s2-2016-" : "")+"\(layer.rawValue)-\(z)-\(x)-\(y)" }
     var metres: Float {
         let latitudeScale = 1/cosh(Float.pi*(1-2*(Float(y)+0.5)/Float(1 << z)))
         return (2*Float.pi*6371000/Float(Self.side << z))*latitudeScale
@@ -49,8 +50,9 @@ struct MapTile: Hashable {
             product = "BlueMarble_NextGeneration/default"
             limit = 8; ext = "jpeg"
         case .color:
-            product = "Landsat_WELD_CorrectedReflectance_TrueColor_Global_Annual/default/2000-12-01"
-            limit = 12; ext = "jpeg"
+            // The unversioned WMTS identifier is the 2016 CC BY vintage.
+            // Never substitute a newer noncommercial mosaic.
+            return URL(string: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/\(z)/\(y)/\(x).jpg")!
         case .terrain:
             product = "ASTER_GDEM_Color_Index/default"
             limit = 12; ext = "png"

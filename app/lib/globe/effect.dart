@@ -1,5 +1,11 @@
 import '../weather/source.dart';
 
+const satelliteCredit =
+    'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH '
+    '(Contains modified Copernicus Sentinel data 2016 & 2017)';
+const satelliteLicense =
+    'Color and lighting adapted under CC BY 4.0\nhttps://creativecommons.org/licenses/by/4.0/';
+
 /// Each name is also a key in the native Look configuration.
 enum Effect {
   clouds('Clouds', layer: WeatherLayer.clouds),

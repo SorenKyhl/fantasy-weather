@@ -119,9 +119,27 @@ void main() {
       await tester.scrollUntilVisible(credit, 120, scrollable: scrollable);
       await tester.pumpAndSettle();
       expect(credit, findsOneWidget);
+      expect(find.textContaining(satelliteCredit), findsOneWidget);
+      expect(find.textContaining(satelliteLicense), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('streamed exports carry the credit on the frame', (tester) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.mode = 'capture';
+    globe.toggle(Effect.network, true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('EOxCloudless'), findsOneWidget);
+    expect(
+      find.textContaining('https://creativecommons.org/licenses/by/4.0/'),
+      findsOneWidget,
+    );
+    globe.toggle(Effect.network, false);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('EOxCloudless'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('efficient rendering preserves every active layer', (
     tester,

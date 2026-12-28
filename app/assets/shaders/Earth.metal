@@ -232,7 +232,8 @@ float4 mapLayer(uint source, float2 mercator, float2 dx, float2 dy,
             weight *= smoothstep(0.024f,0.115f,max(raw.r,max(raw.g,raw.b)));
             // Polynomial sRGB EOTF for the photography in this mixed atlas.
             raw = raw*(raw*(raw*0.305306f+0.682171f)+0.012523f);
-            if (z>=8) raw *= float3(0.83f,0.92f,0.91f);
+            // White-balance the summer Sentinel mosaic against Blue Marble.
+            if (z>=8) raw *= float3(0.81f,1.05f,1.01f);
         }
         result += float4(raw,1.f)*weight*(1.f-result.a);
         if (result.a>=0.9999f) break;
@@ -356,8 +357,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float shoal = smoothstep(0.97f,1.f,seabed) * (1.f-smoothstep(0.30f,0.75f,abs(n.y)));
     float3 ocean = float3(0.008f,0.019f,0.039f) + float3(0.003f,0.011f,0.017f)*seabed;
     ocean += float3(0.001f,0.016f,0.015f)*shelf + float3(0.001f,0.020f,0.012f)*shoal;
-    // The global Landsat mosaic stops at the coast. Its dark ocean
-    // padding and bright scene boundaries have no physical meaning.
+    // Avoid baking historical waves, haze and glint into the water.
     // Keep water in the bathymetric model as these levels come in.
     float waterDetail = atlasBlend*smoothstep(5.f,10.f,f.clouds.w);
     ocean += min(float3(0.04f,0.14f,0.18f),base)*(0.47f*(1.f-waterDetail));
@@ -410,8 +410,8 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
             float variationLight = variation.sample(repeatNoise,uv*district,
                 gradient2d(dx*district,dy*district)).r;
             float reflectance = dot(base,float3(0.29f,0.57f,0.14f));
-            float core = smoothstep(0.065f,0.345f,reflectance);
-            float blocks = (0.046f+1.16f*core*core) * (0.31f+1.46f*variationLight);
+            float core = smoothstep(0.040f,0.278f,reflectance);
+            float blocks = (0.028f+1.11f*core*core) * (0.20f+1.62f*variationLight);
             // Isolated beaches and snow are highly reflective by day. Keep
             // bright, low-texture ground from outshining dense urban cores.
             blocks *= 1.f-0.82f*smoothstep(0.39f,0.61f,reflectance);

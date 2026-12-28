@@ -43,6 +43,33 @@ class _GlobeChromeState extends State<GlobeChrome> {
         if (mounted) globe.center(_shift);
       });
     }
+    if (globe.mode == 'capture' &&
+        globe.effects.contains(Effect.network) &&
+        globe.effects.contains(Effect.detail)) {
+      // A static export must carry the source directly on the image.
+      // In the interactive map the same credit is available in Earth.
+      return IgnorePointer(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ColoredBox(
+            color: const Color(0xCA05080E),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Text(
+                '$satelliteCredit\n$satelliteLicense',
+                textAlign: TextAlign.center,
+                style: label(
+                  11,
+                  color: const Color(0xFFE1E9F4),
+                  number: true,
+                  weight: 500,
+                ).copyWith(height: 1.25),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (globe.clean || globe.mode == 'capture') return const SizedBox.shrink();
     return Stack(
       fit: StackFit.expand,

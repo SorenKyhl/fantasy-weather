@@ -10,7 +10,7 @@ let output = URL(fileURLWithPath:CommandLine.arguments[2])
 let color = CGColorSpace(name: CGColorSpace.sRGB)!
 let mint = NSColor(srgbRed:0.29,green:0.90,blue:0.82,alpha:1)
 let gray = NSColor(srgbRed:0.74,green:0.80,blue:0.87,alpha:1)
-let w: CGFloat = 1024, h: CGFloat = 1280
+let w: CGFloat = 1024, h: CGFloat = 1356
 for (city,title) in [("sf","San Francisco  ·  Day"),("ny","New York  ·  Night")] {
     let ctx = CGContext(data: nil,width: Int(w),height: Int(h),bitsPerComponent: 8,
         bytesPerRow: 0,space: color,bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -41,6 +41,9 @@ for (city,title) in [("sf","San Francisco  ·  Day"),("ny","New York  ·  Night"
                      in:CGRect(x:CGFloat(28+492*column),y:h-y-352,width:476,height:312))
         }
     }
+    label("EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH",28,1255,22,gray)
+    label("(Contains modified Copernicus Sentinel data 2016 & 2017)",28,1283,22,gray)
+    label("Color and lighting adapted under CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/",28,1313,20,gray)
     NSGraphicsContext.restoreGraphicsState()
     let path = output.appendingPathComponent("zoom-\(city).jpg")
     let file = CGImageDestinationCreateWithURL(path as CFURL,UTType.jpeg.identifier as CFString,1,nil)!
