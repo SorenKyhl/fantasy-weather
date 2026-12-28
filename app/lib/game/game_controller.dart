@@ -108,8 +108,26 @@ class GameController extends ChangeNotifier {
     if (name == null || !isMine(name)) return;
     unawaited(HapticFeedback.lightImpact());
     final done = await repository.setStarting(name, starting: starting);
-    notice = done ? null : 'Lineup full. Bench a starter first.';
+    notice = done ? null : _refusal(name);
     notifyListeners();
+  }
+
+  /// Why Start did nothing, as the next step: a city takes only a place it
+  /// can score in, so it names the places that a bench would open for it.
+  String _refusal(String name) {
+    final readings = league?.home.city(name)?.readings ?? const {};
+    final places = [
+      for (final slot in Slot.values)
+        if (slot.starts && readings[slot]?.points != null) slot.label,
+    ];
+    return switch (places.length) {
+      0 => 'This city can’t score this week',
+      4 => 'Bench another city first',
+      1 => 'Bench the ${places.single} city first',
+      _ =>
+        'Bench a ${places.sublist(0, places.length - 1).join(', ')} '
+            'or ${places.last} city first',
+    };
   }
 
   @override

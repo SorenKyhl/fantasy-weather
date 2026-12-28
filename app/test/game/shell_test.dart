@@ -75,7 +75,7 @@ void main() {
     expect(tester.getRect(find.byType(MetricSwitch)).top, 696);
     expect(tester.getRect(find.byType(MetricSwitch)).height, 48);
     expect(tester.getTopLeft(find.text('Home')).dy, greaterThan(760));
-    expect(find.text('Week 4 · Live'.toUpperCase()), findsOneWidget);
+    expect(find.text('WEEK 4'), findsOneWidget);
     // Home adds no shift to the globe's own home pose.
     expect(globe.calls, contains('shift 0.00'));
     expect(tester.takeException(), isNull);
@@ -114,7 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(sheetTop(tester), closeTo(844 - 336, 0.01));
     expect(find.text('Buffalo'), findsOneWidget);
-    expect(find.text('WEEK 4 · DAY 6 OF 7'), findsOneWidget);
+    expect(find.text('DAY 6 OF 7'), findsOneWidget);
     // The tab bar is below the screen and Home's controls take no touch.
     expect(tester.getTopLeft(find.text('Home')).dy, greaterThan(844));
     // The space above the card still belongs to the globe.
@@ -180,11 +180,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bench'));
     await tester.pumpAndSettle();
-    expect(find.text('Bench · Lake Effect Mob'), findsOneWidget);
+    expect(find.text('BENCH'), findsOneWidget);
     expect(game.league!.home.score, closeTo(70.4, 0.001));
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-    expect(find.text('Starting · Lake Effect Mob'), findsOneWidget);
+    expect(find.text('BENCH'), findsNothing);
     expect(game.league!.home.score, closeTo(106.9, 0.001));
 
     // The bench city has no open slot.
@@ -194,7 +194,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-    expect(find.text('Lineup full. Bench a starter first.'), findsOneWidget);
+    expect(find.text('Bench a Rain, Temp or Flex city first'), findsOneWidget);
   });
 
   testWidgets('Reduce Motion places the card without a slide', (tester) async {

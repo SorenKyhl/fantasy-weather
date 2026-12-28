@@ -8,9 +8,12 @@ const _pill = BorderRadius.all(Radius.circular(999));
 
 /// "WEEK 4 · LIVE": the teal pill on both screens.
 class WeekPill extends StatelessWidget {
-  const WeekPill(this.text, {super.key});
+  const WeekPill(this.text, {super.key, this.live = true});
 
   final String text;
+
+  /// The dot says the week is in progress.
+  final bool live;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -20,13 +23,18 @@ class WeekPill extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox.square(
-          dimension: 7,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: Ink.mint, shape: BoxShape.circle),
+        if (live) ...[
+          const SizedBox.square(
+            dimension: 7,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Ink.mint,
+                shape: BoxShape.circle,
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 7),
+          const SizedBox(width: 7),
+        ],
         Text(
           text.toUpperCase(),
           maxLines: 1,
@@ -92,9 +100,7 @@ class LeagueHeader extends StatelessWidget {
           ),
         ),
         IgnorePointer(
-          child: WeekPill(
-            'Week ${league.week} · ${league.live ? 'Live' : 'Final'}',
-          ),
+          child: WeekPill('Week ${league.week}', live: league.live),
         ),
       ],
     ),
@@ -108,16 +114,19 @@ class MatchupCard extends StatelessWidget {
   final League league;
   final VoidCallback? onTap;
 
-  /// The lead now, and the expected finals that set the odds: a team can be
-  /// ahead today and still be the less likely winner.
-  String get status {
+  /// The expected finals that set the odds: a team can be ahead today and
+  /// still be the less likely winner. The two scores already show the lead.
+  String get status => league.live
+      ? 'Projected ${points(league.home.expected)}'
+            ' vs ${points(league.away.expected)}'
+      : 'Final';
+
+  /// The odds while the week runs, then the result.
+  String get outcome {
+    if (league.live) return '${league.winChance}% to win';
     final margin = league.margin;
-    final lead = margin.abs() < 0.05
-        ? 'Tied'
-        : '${margin > 0 ? 'Up' : 'Down'} ${margin.abs().toStringAsFixed(1)}';
-    if (!league.live) return '$lead · Final';
-    return '$lead · projected ${points(league.home.expected)}'
-        '–${points(league.away.expected)}';
+    if (margin.abs() < 0.05) return 'Tied';
+    return margin > 0 ? 'Won' : 'Lost';
   }
 
   @override
@@ -153,7 +162,7 @@ class MatchupCard extends StatelessWidget {
       label:
           '${league.home.name} ${points(league.home.score)}, '
           '${league.away.name} ${points(league.away.score)}. '
-          '$chance percent to win. $status',
+          '$outcome. $status',
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -171,10 +180,7 @@ class MatchupCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(child: side(league.home, mine: true)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text('vs', style: nunito(12, 16, color: Ink.dim)),
-                  ),
+                  const SizedBox(width: 16),
                   Expanded(child: side(league.away, mine: false)),
                 ],
               ),
@@ -203,10 +209,7 @@ class MatchupCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '$chance% to win',
-                    style: nunito(13, 16, color: Ink.mint),
-                  ),
+                  Text(outcome, style: nunito(13, 16, color: Ink.mint)),
                   const SizedBox(width: 12),
                   Flexible(
                     child: FittedBox(
@@ -247,7 +250,7 @@ class MetricSwitch extends StatelessWidget {
     );
     return Semantics(
       container: true,
-      label: 'Bar metric',
+      label: 'Weather type',
       child: Container(
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 4),

@@ -56,13 +56,13 @@ void main() {
     expect(find.text('New Orleans'), findsOneWidget);
     expect(find.text('RAIN'), findsOneWidget);
     expect(tag(tester), Ink.metric(Metric.rain));
-    expect(find.text('Starting · Lake Effect Mob'), findsOneWidget);
+    expect(find.textContaining('Lake Effect Mob'), findsNothing);
     expect(find.text('27.0'), findsOneWidget);
     expect(pointsColor(tester), Ink.mint);
     expect(find.text('2.67 in'), findsOneWidget);
     expect(find.text('0.63 in'), findsOneWidget);
     expect(find.text('4.2×'), findsOneWidget);
-    expect(find.text('10.3'), findsOneWidget);
+    expect(find.text('28.3'), findsOneWidget);
     expect(find.text('Projected'), findsOneWidget);
     // Start carries the check while the city starts.
     expect(
@@ -103,7 +103,8 @@ void main() {
     expect(find.text('FLEX'), findsOneWidget);
     expect(tag(tester), Ink.metric(Metric.rain));
     expect(find.text('0.16 in'), findsOneWidget);
-    expect(find.text('2.0'), findsOneWidget);
+    // All 7 days are reported, so the projection equals the points.
+    expect(find.text('2.0'), findsNWidgets(2));
   });
 
   testWidgets('a bench city shows flex value that does not count', (
@@ -112,7 +113,6 @@ void main() {
     await tester.pumpWidget(sheet(sampleLeague(), 'Miami'));
     expect(find.text('BENCH'), findsOneWidget);
     expect(tag(tester), Ink.line);
-    expect(find.text('Bench · Lake Effect Mob'), findsOneWidget);
     expect(find.text('0.8'), findsOneWidget);
     expect(pointsColor(tester), Ink.soft);
     expect(
@@ -132,7 +132,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(sheet(sampleLeague(), 'Portland'));
-    expect(find.text('Starting · Dew Point Dynasty'), findsOneWidget);
+    expect(find.textContaining('Starting'), findsNothing);
     expect(pointsColor(tester), Ink.text);
     expect(find.text('Start'), findsNothing);
     expect(find.text('Bench'), findsNothing);
@@ -147,12 +147,12 @@ void main() {
       sheet(
         sampleLeague(),
         'Miami',
-        notice: 'Lineup full. Bench a starter first.',
+        notice: 'No open place for this city',
         onStart: () => taps.add('start'),
         onBench: () => taps.add('bench'),
       ),
     );
-    expect(find.text('Lineup full. Bench a starter first.'), findsOneWidget);
+    expect(find.text('No open place for this city'), findsOneWidget);
     await tester.tap(find.text('Start'));
     await tester.tap(find.text('Bench'));
     expect(taps, ['start', 'bench']);

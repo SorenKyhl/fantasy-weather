@@ -377,7 +377,8 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                         _BackButton(game.closeCity),
                         IgnorePointer(
                           child: WeekPill(
-                            'Week ${league.week} · Day ${league.day} of 7',
+                            'Day ${league.day} of 7',
+                            live: league.live,
                           ),
                         ),
                       ],
@@ -832,16 +833,9 @@ class _ComingSoon extends StatelessWidget {
   Widget build(BuildContext context) => ColoredBox(
     color: Ink.ground,
     child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(tab.label, style: nunito(26, 28, weight: 900)),
-          const SizedBox(height: 6),
-          Text(
-            'Coming soon',
-            style: nunito(15, 22, weight: 700, color: Ink.soft),
-          ),
-        ],
+      child: Text(
+        'Coming soon',
+        style: nunito(15, 22, weight: 700, color: Ink.soft),
       ),
     ),
   );

@@ -17,7 +17,8 @@ Rebuild them with `test/game/tool/compare-boards.sh <paper exports folder> [home
 | Difference | Reason |
 | --- | --- |
 | Scores, points and day bars are other numbers (106.9 to 104.6, 43% to win, New Orleans 27.0). | The board's numbers were invented. The app shows the repository's real week 4 from the game's own scorer. |
-| The matchup status line is "Up 2.3 · projected 109.6–111.3". The board has "Up 5.4 · 1 day left". | With real data the team that leads now is not the likely winner (43%). The line shows the expected finals behind the odds. The day count is in the city card's week pill. |
+| The matchup status line is "Projected 109.6 vs 111.3". The board has "Up 5.4 · 1 day left". | With real data the team that leads now is not the likely winner (43%). The line shows the expected finals behind the odds; the two scores already show the lead. The day count is in the city card's pill ("Day 6 of 7"). |
+| No "vs" between the names, no "Live" in the week pill, and no "Starting · team" line under the city name. | Copy pass of December 28: each said what the screen already shows (two sides, the dot, the check on Start or Bench). The card's "Projected" is the expected finish, as on Home. |
 | No drawn status bar in the middle column. | iOS draws the status bar. The right column shows it. |
 | Teal looks more saturated than in the export. | The widgets use the board's computed value #00CEB8. The export file carries a display colour profile that mutes it. |
 | Some Nunito lines sit up to 1 point lower (week pill, tab labels, switch labels). | The browser and Flutter round a font's line box differently. Sizes and line heights are the board's values. |

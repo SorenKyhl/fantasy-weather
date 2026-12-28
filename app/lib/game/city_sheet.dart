@@ -59,18 +59,13 @@ class CitySheet extends StatelessWidget {
           const SizedBox(height: 14),
           _Header(
             city: city,
-            team: team,
             mine: mine,
             metric: metric,
             points: scored?.points,
             notice: notice,
           ),
           const SizedBox(height: 14),
-          _Stats(
-            metric: metric,
-            weather: weather,
-            projected: scored?.projected,
-          ),
+          _Stats(metric: metric, weather: weather, projected: scored?.expected),
           const SizedBox(height: 14),
           DayBars(
             metric: metric,
@@ -107,7 +102,6 @@ class CitySheet extends StatelessWidget {
 class _Header extends StatelessWidget {
   const _Header({
     required this.city,
-    required this.team,
     required this.mine,
     required this.metric,
     required this.points,
@@ -115,7 +109,6 @@ class _Header extends StatelessWidget {
   });
 
   final RosterCity city;
-  final Team team;
   final bool mine;
   final Metric metric;
   final double? points;
@@ -160,16 +153,17 @@ class _Header extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      notice ??
-                          '${bench ? 'Bench' : 'Starting'} · ${team.name}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: nunito(13, 16, weight: 700, color: Ink.soft),
+                  if (notice case final notice?) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        notice,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: nunito(13, 16, weight: 700, color: Ink.soft),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],
