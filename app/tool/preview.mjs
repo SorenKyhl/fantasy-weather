@@ -7,7 +7,8 @@ import {resolve} from 'node:path'
 
 const captures = [
   'study-home.jpg', 'study-orbit.jpg', 'study-skyline.jpg', 'study-weather.jpg',
-  'iphone-motion-look-fair.svg', 'iphone-bars.svg', 'iphone-bars-sustained.svg', 'iphone-bars-full.svg', 'compare/contact-sheet.jpg',
+  'iphone-motion-look-fair.svg', 'iphone-bars.svg', 'iphone-bars-sustained.svg', 'iphone-bars-full.svg',
+  'iphone-bars-efficient.svg', 'iphone-motion-optical.svg', 'compare/contact-sheet.jpg',
   'efficient-control.jpg', 'quality-homeA.jpg', 'quality-homeB.jpg', 'quality-gulfA.jpg', 'quality-gulfB.jpg',
   'compare/01-blue-marble.jpg', 'compare/02-black-marble.jpg', 'compare/03-iss-night.jpg', 'compare/04-iss-clouds.jpg',
   'compare/05-iss-glint.jpg', 'compare/06-iss-twilight.jpg', 'compare/07-iss-limb.jpg', 'compare/08-epic.jpg',

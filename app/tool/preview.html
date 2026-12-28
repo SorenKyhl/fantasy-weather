@@ -157,20 +157,23 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     <p>Watch the simulator pass both zoom limits. The chart shows the same scripted gestures on an iPhone 15 Pro at 120 Hz. The dots mark lift-off.</p>
     <div class="grid">
       <video src="/motion.mp4" poster="/live-home.jpg" aria-label="Pinch, coast, spring return and camera flight on the simulator" controls playsinline muted preload="metadata"></video>
-      <figure><a href="/iphone-motion.svg"><img loading="lazy" src="/iphone-motion.svg" alt="Three graphs show continuous zoom speed at release">Open the iPhone measurements</a></figure>
+      <figure><a href="/iphone-motion-optical.svg"><img loading="lazy" src="/iphone-motion-optical.svg" alt="Three graphs show continuous zoom speed at release">Open the iPhone measurements</a></figure>
     </div>
-    <p class="result">On a warm phone, the same route held 60 Hz. The orange curve measures zoom speed before and after each lift.</p>
-    <p class="result"><a href="/iphone-motion-look-fair.svg">60 Hz pinch and release</a> &nbsp; · &nbsp; <a href="/iphone-bars.svg">City bars frame times</a></p>
+    <p class="result">The orange curve shows zoom speed through each lift. All 507 moving pinch intervals advanced. On a warm phone, the same route held 60 Hz.</p>
+    <p class="result"><a href="/iphone-motion.svg">First pinch trace</a> &nbsp; · &nbsp; <a href="/iphone-motion-look-fair.svg">60 Hz pinch and release</a> &nbsp; · &nbsp; <a href="/iphone-bars.svg">City bars frame times</a></p>
   </section>
   <section id="timing">
     <h2>Five minutes on iPhone</h2>
-    <p>The iPhone 15 Pro ran the City bars route with the default weather layers. At full resolution, it switched from 120 to 60 Hz in <strong>minute two</strong> when iOS reported more heat. It displayed all 23,548 frames.</p>
+    <p>At full resolution with City bars and the default weather, the iPhone 15 Pro warmed up. The app switched from 120 to 60 Hz in <strong>minute two</strong>, at 92.54 seconds.</p>
+    <p>At 2×, it requested 120 Hz for <strong>all five minutes</strong>. The phone displayed 35,992 frames at 119.972 fps. Two intervals reached 12.503 ms.</p>
     <div class="grid">
       <figure><a href="/iphone-bars-full.svg"><img loading="lazy" src="/iphone-bars-full.svg" alt="Rate drops to 60 Hz at 92.54 seconds when the thermal state changes to fair">Full resolution · 1179 × 2556</a></figure>
+      <figure><a href="/iphone-bars-efficient.svg"><img loading="lazy" src="/iphone-bars-efficient.svg" alt="Thermal state stays nominal at a 120 Hz request. Two intervals reach 12.503 ms.">Efficient · 786 × 1704</a></figure>
     </div>
     <a class="jump" href="/iphone-bars-sustained.svg">Earlier full-resolution run · 60 Hz at 79.35 s</a>
     <h3>Efficient rendering</h3>
-    <p>On a 3× iPhone, this limits the globe to 2×. It softens fine textures and keeps the layers, controls and city selections in place.</p>
+    <p>For longer sessions, try 2×. It softens fine textures and keeps the same layers, controls and city selections.</p>
+    <p>Atmosphere and clouds took the most GPU time, about 1.21 ms each at 120 Hz. At 60 Hz on a warm phone, atmosphere cost 2.45 ms and clouds cost 1.89 ms.</p>
     <a class="jump" href="/efficient-control.jpg">Find it in Layers → Camera</a>
     <div class="pairs">
       <div class="pair">
