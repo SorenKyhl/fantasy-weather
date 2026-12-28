@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${2:-benchmark}
-if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|bars|sustained|costs|gestures|read)$ ]]; then
-  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|bars|sustained|costs|gestures|read]" >&2
+if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|bars|sustained|costs|gestures|read)$ ]]; then
+  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|metro|bars|sustained|costs|gestures|read]" >&2
   exit 2
 fi
 device=$1
@@ -33,6 +33,9 @@ if [[ $mode != read ]]; then
 import json, os, sys
 mode = sys.argv[1]
 env = {"GLOBE_MODE": mode}
+if mode == "metro":
+    env["GLOBE_UTC"] = os.getenv("GLOBE_UTC","2026-06-21T17:00:00Z")
+    env["GLOBE_POSE"] = os.getenv("GLOBE_POSE","37.77,-122.42,100")
 if mode == "benchmark":
     env["GLOBE_UTC"] = "2026-12-27T22:36:00Z"
 for key in ["GLOBE_ENABLE", "GLOBE_DISABLE", "GLOBE_CLOCK"]:
@@ -51,6 +54,8 @@ PY
   if [[ $mode == sustained ]]; then
     echo "Looping the City bars route for 5 minutes. Keep the app in front and untouched."
     sleep 303
+  elif [[ $mode == metro ]]; then
+    sleep 25
   else
     sleep 19
   fi

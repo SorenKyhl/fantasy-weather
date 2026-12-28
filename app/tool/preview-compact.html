@@ -17,10 +17,18 @@ a { color:#58e6d3; text-decoration:none; font-weight:600; font-size:.91rem }
 a:focus-visible { outline:3px solid #58e6d3; outline-offset:3px }
 @media(min-width:720px) { div {grid-template-columns:repeat(4,minmax(0,1fr))} .graphs {grid-template-columns:repeat(3,minmax(0,1fr))} }
 @media(max-width:590px) { .graphs {grid-template-columns:minmax(0,1fr)} }
+.zoom { grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr)) }
+.zoom img { aspect-ratio:4/5; object-fit:contain }
 </style>
 <main>
   <h1>Fantasy Snowfall</h1>
   <p>Selected simulator views and iPhone measurements. Tap an image to see it at full size.</p>
+  <h2 id="zoom">From orbit to 100×</h2>
+  <div class="zoom">
+    <a href="/zoom-sf.jpg"><img src="/zoom-sf.jpg" alt="San Francisco satellite detail at three zooms">San Francisco · Day</a>
+    <a href="/zoom-ny.jpg"><img src="/zoom-ny.jpg" alt="New York lights at three zooms">New York · Night</a>
+  </div>
+  <h2>City bars</h2>
   <div id="bars">
     <a href="/hero-live.jpg"><img src="/hero-live.jpg" alt="Cloud systems over the Americas">The globe</a>
     <a href="/bars-orbit.jpg"><img src="/bars-orbit.jpg" alt="Eight rain columns from orbit">The draft</a>

@@ -125,7 +125,7 @@ struct Look {
     var flags = Look.defaults
     static let defaults: Set<String> = [
         "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
-        "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "tone", "haptics",
+        "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "network", "tone", "haptics",
         "fresnel", "parallax", "crests", "goes", "rayleigh", "mie", "limb", "aerial", "inertia", "flight", "elastic",
     ]
 
@@ -138,10 +138,16 @@ struct Look {
         mode = env["GLOBE_MODE"] ?? ""
         if let str = env["GLOBE_UTC"] { fixedUTC = ISO8601DateFormatter().date(from: str) }
         let coords = (env["GLOBE_POSE"] ?? "").split(separator: ",").compactMap { Float($0) }
+        if mode == "metro" { pose = Pose(37.77,-122.42,GlobeCamera.maxZoom) }
         if coords.count == 3 { pose = Pose(coords[0], coords[1], coords[2]) }
         frame = Float(env["GLOBE_FRAME"] ?? "")
         func keys(_ name: String) -> [String] {
             (env[name] ?? "").split(separator: ",").map(String.init)
+        }
+        // Fixed comparisons stay reproducible unless a capture explicitly
+        // requests the dated network layer. Normal play opts in by default.
+        if ["offline","capture","benchmark","motion","gestures"].contains(mode) {
+            flags.remove("network")
         }
         flags.formUnion(Self.allowed.intersection(keys("GLOBE_ENABLE")))
         flags.subtract(keys("GLOBE_DISABLE"))

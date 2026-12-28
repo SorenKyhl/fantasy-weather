@@ -7,6 +7,8 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  ...['sf','ny'].flatMap(place => ['6.35','30','100'].flatMap(zoom =>
+    ['a','b'].map(side => `globe/sharpness/${place}-${zoom}-${side}.jpg`))),
   'study-home.jpg', 'study-orbit.jpg', 'study-skyline.jpg', 'study-weather.jpg',
   'iphone-motion-look-fair.svg', 'iphone-bars.svg', 'iphone-bars-sustained.svg', 'iphone-bars-full.svg',
   'iphone-bars-efficient.svg', 'iphone-motion-optical.svg', 'compare/contact-sheet.jpg',
@@ -30,6 +32,7 @@ const captures = [
 // A clone alone can show a compact review. Only an explicit list of media
 // from the external archive is ever addressable, even on a trusted LAN.
 const compact = [
+  'zoom-sf.jpg', 'zoom-ny.jpg',
   'hero-live.jpg', 'bars-overview.jpg', 'bars-skyline.jpg', 'bars-night.jpg',
   'bars-orbit.jpg', 'city-selected.jpg', 'layers-earth.jpg', 'compare/contact-sheet.jpg',
   'look/06-twilight-b.jpg', 'iphone-bars-full.svg', 'iphone-bars-efficient.svg',

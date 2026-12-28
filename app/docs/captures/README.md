@@ -6,11 +6,15 @@ Originals are 1206 × 2622 pixels from an iPhone 18 Pro simulator. This director
 
 ## Media folder
 
-The full review lives in `~/orchestrate/fantasy-weather/media/` on the host Mac. Paths starting with `media/` below refer to that folder. It contains the original JPEGs, recordings, simulator measurements and copies of the iPhone reports. The [local gallery](../../tool/preview.mjs) reads from that directory. A fresh checkout shows the 12 previews.
+The full review lives in `~/orchestrate/fantasy-weather/media/` on the host Mac. Paths starting with `media/` below refer to that folder. It contains the original JPEGs, recordings, simulator measurements and copies of the iPhone reports. The [local gallery](../../tool/preview.mjs) reads from that directory. A fresh checkout shows the selected previews and the two zoom comparisons.
 
 From `app/`, run `HOST=0.0.0.0 PORT=4317 npm start` on a trusted network. Set `GLOBE_MEDIA` to use a different archive. The directory must contain `globe.mp4`, `bars.mp4` and `motion.mp4` at the top level. Restart the gallery after changing it.
 
 The iPhone CSV and JSON files here are compressed individually with gzip. The [bar checker](../../tool/check-bars.py) and [motion checker](../../tool/check-motion.py) accept gzip or plain text. To read a report without extracting it, run `gzip -dc docs/captures/iphone-bars-full.json.gz` from `app/`.
+
+## Satellite detail
+
+The [San Francisco day](zoom-sf.jpg) and [New York night](zoom-ny.jpg) plates compare the bundled and streamed images at 6.35×, 30× and 100×. Each plate shows equal centre crops. Full-height originals, including the sky, are under `media/globe/sharpness/`. See the [lens notes](../sharpness.md) for the exact poses and timing procedure.
 
 ## City bars
 

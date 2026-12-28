@@ -16,6 +16,7 @@ enum Effect {
   night('City lights'),
   terrain('Terrain relief'),
   detail('Surface detail'),
+  network('Stream satellite detail', parent: detail),
   water('Ocean glint'),
   fresnel('Water Fresnel', parent: water),
   atmosphere('Atmosphere'),

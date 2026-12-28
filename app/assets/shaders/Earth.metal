@@ -200,8 +200,47 @@ float cloudField(texture2d<float> world, texture2d<float> regional, sampler eart
     return mix(world.sample(earth,uv,gradient2d(dx,dy)).r,detail,weight);
 }
 
-// Enable tile-local depth only for geometry drawn with the planet. Both
-// paths use the same perspective mapping with a 0.03 Earth-radius near plane.
+// Finest available page first. A fully blended child needs no parent reads.
+// The same world gradients drive every mip choice, including at tile edges.
+float4 mapLayer(uint source, float2 mercator, float2 dx, float2 dy,
+                texture2d_array<float> atlas, device const uint *table, constant float4 *pages) {
+    constexpr sampler tileSampler(address::clamp_to_edge,filter::linear,mip_filter::linear,max_anisotropy(4));
+    int low = int(pages[0][source]);
+    float4 result = 0.f;
+    for (int z=int(pages[1][source]); z>=low; --z) {
+        float scale = float(1u<<z);
+        float2 coord = mercator*scale;
+        uint2 tile = uint2(coord);
+        uint index = (source*6u+uint(z-6))*256u+(tile.y&15u)*16u+(tile.x&15u);
+        uint key = table[index];
+        uint slice = key >> 22;
+        if (!slice || (key&0x3fffffu) != ((tile.x<<11)|tile.y)) continue;
+        float4 bounds = pages[1+slice];
+        float2 uv = fract(coord);
+        float weight = bounds.x;
+        if (as_type<uint>(bounds.y) != 0xffffffffu) {
+            float4 edge = float4(uv.x,1.f-uv.x,uv.y,1.f-uv.y);
+            float4 adjacent = unpack_unorm4x8_to_float(as_type<uint>(bounds.y));
+            float4 mask = mix(adjacent,float4(1.f),smoothstep(0.f,0.10f,edge));
+            weight = min(weight,min(min(mask.x,mask.y),min(mask.z,mask.w)));
+        }
+        float4 sample = atlas.sample(tileSampler,uv,slice-1,gradient2d(dx*scale,dy*scale));
+        float3 raw = sample.rgb;
+        if (source == 1) weight *= sample.a;
+        if (source == 0) {
+            // A black mosaic gap (especially at sea) keeps its parent.
+            weight *= smoothstep(0.024f,0.115f,max(raw.r,max(raw.g,raw.b)));
+            // Polynomial sRGB EOTF for the photography in this mixed atlas.
+            raw = raw*(raw*(raw*0.305306f+0.682171f)+0.012523f);
+            if (z>=8) raw *= float3(0.83f,0.92f,0.91f);
+        }
+        result += float4(raw,1.f)*weight*(1.f-result.a);
+        if (result.a>=0.9999f) break;
+    }
+    return result;
+}
+
+// Both paths use the same perspective and a 0.001 Earth-radius near plane.
 constant bool withGeometry [[function_constant(0)]];
 constant float clipNear = 0.001f;
 
@@ -221,6 +260,9 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
                       texture2d<float> radar [[texture(7)]],
                       array<texture2d<float>,6> pages [[texture(8)]],
                       texture2d<float> regional [[texture(14)]],
+                      texture2d_array<float> atlas [[texture(15)]],
+                      device const uint *table [[buffer(3)]],
+                      constant float4 *atlasPages [[buffer(4)]],
                       constant float4 *tiles [[buffer(1)]],
                       sampler earth [[sampler(0)]]) {
     float2 p = (pixel.xy - f.geometry.xy) / f.screen.z;
@@ -278,18 +320,35 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         }
     }
     float3 packed = relief.sample(earth,uv,grad).rgb;
+    float detailLand = 0.f;
+    float4 remoteLight = 0.f;
+    float atlasBlend = atlasPages[0].w*(1.f-smoothstep(0.994f,0.9962f,abs(n.y)));
+    if (atlasBlend > 0.f && edge > 0.f) {
+        float2 merc = float2(fract(uv.x),0.5f-atanh(n.y)/(2.f*M_PI_F));
+        float2 stretch = float2(1.f,0.5f*rsqrt(1.f-n.y*n.y));
+        float2 mx = dx*stretch, my = dy*stretch;
+        float4 surface = mapLayer(0,merc,mx,my,atlas,table,atlasPages)*atlasBlend;
+        float4 ground = mapLayer(1,merc,mx,my,atlas,table,atlasPages)*atlasBlend;
+        if (mu < 0.f && f.surface.z > 0.5f) {
+            remoteLight = mapLayer(2,merc,mx,my,atlas,table,atlasPages)*atlasBlend;
+        }
+        base = base*(1.f-surface.a) + surface.rgb;
+        packed = packed*(1.f-ground.a) + ground.rgb;
+        detailLand = ground.a;
+    }
     float seabed = depth.sample(earth,uv,grad).r;
     // Some of the original monthly mosaic has black water along coasts.
     float signal = max(base.r,base.g);
     float shore = smoothstep(0.f,0.28f,packed.b);
     float darkWater = 1.f - smoothstep(0.004f,0.013f+0.015f*shore,signal);
-    float sea = max(darkWater, smoothstep(0.12f,0.88f,packed.b));
+    float sea = max(darkWater*(1.f-detailLand), smoothstep(0.12f,0.88f,packed.b));
     float3 east = float3(n.z,0,-n.x) * rsqrt(max(0.000001f,1.f-n.y*n.y));
     float3 north = cross(n,east);
     // Let the finer albedo take over when the relief map reaches its limit.
     float strength = mix(0.25f,0.83f,smoothstep(0.05f,0.57f,mu));
     strength *= 1.f-0.43f*smoothstep(1.8f,5.4f,f.clouds.w);
-    float2 slope = (packed.rg-0.5f)*strength;
+    strength = mix(strength,1.7f*mix(0.60f,1.f,smoothstep(0.f,0.4f,mu)),detailLand);
+    float2 slope = (packed.rg-0.5f-detailLand*(0.5f/255.f))*strength;
     float3 normal = normalize(n + (slope.x*east+slope.y*north)*f.surface.x*(1.f-sea));
     float3 land = powr(base, float3(0.86f)) * float3(1.19f,1.04f,1.13f);
     land = mix(land, float3(dot(land, float3(0.23f,0.68f,0.09f))),0.15f);
@@ -297,7 +356,12 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float shoal = smoothstep(0.97f,1.f,seabed) * (1.f-smoothstep(0.30f,0.75f,abs(n.y)));
     float3 ocean = float3(0.008f,0.019f,0.039f) + float3(0.003f,0.011f,0.017f)*seabed;
     ocean += float3(0.001f,0.016f,0.015f)*shelf + float3(0.001f,0.020f,0.012f)*shoal;
-    ocean += min(float3(0.04f,0.14f,0.18f),base)*0.47f;
+    // The global Landsat mosaic stops at the coast. Its dark ocean
+    // padding and bright scene boundaries have no physical meaning.
+    // Keep water in the bathymetric model as these levels come in.
+    float waterDetail = atlasBlend*smoothstep(5.f,10.f,f.clouds.w);
+    ocean += min(float3(0.04f,0.14f,0.18f),base)*(0.47f*(1.f-waterDetail));
+    ocean += waterDetail*float3(0.f,0.006f,0.008f)*shelf;
     // A dark mixed texel at the shoreline already includes the black
     // background of the mosaic. Restore the missing water contribution.
     float mixed = (1.f-smoothstep(0.007f,0.035f,signal))*(0.41f+0.59f*shore);
@@ -328,11 +392,37 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float dusk = 1.f - smoothstep(-0.105f,-0.008f,mu);
     if (f.surface.z > 0.5f && dusk > 0.f) {
         float energy = mix(night.sample(earth,uv,grad).r,sharpLight.x,sharpLight.y);
+        // Black Marble includes a blue cartographic background. Recover
+        // warm light, retaining only a little of its cool white core.
+        float measured = saturate(1.12f*remoteLight.r-0.29f*remoteLight.b+0.14f*remoteLight.g);
+        energy = saturate(energy*(1.f-remoteLight.a)+measured);
         // Preserve the light network at orbit. As its individual sources
         // resolve, admit only the brightest cores into the shared bloom pass.
         float close = smoothstep(1.35f,5.35f,f.clouds.w);
         float resolved = energy*mix(1.f,0.23f+0.24f*energy*energy,close);
         float3 tungsten = mix(float3(1.f,0.41f,0.12f),float3(1.f,0.64f,0.32f),energy*energy*(1.f-0.18f*close));
+        // VIIRS cannot locate individual streets. Resolve the broad glow
+        // into a stable texture of illuminated blocks, following local land
+        // reflectance. The measured radiance controls the envelope.
+        float metro = smoothstep(7.f,32.f,f.clouds.w);
+        if (metro>0.f) {
+            float2 district = float2(174,87);
+            float variationLight = variation.sample(repeatNoise,uv*district,
+                gradient2d(dx*district,dy*district)).r;
+            float reflectance = dot(base,float3(0.29f,0.57f,0.14f));
+            float core = smoothstep(0.065f,0.345f,reflectance);
+            float blocks = (0.046f+1.16f*core*core) * (0.31f+1.46f*variationLight);
+            // Isolated beaches and snow are highly reflective by day. Keep
+            // bright, low-texture ground from outshining dense urban cores.
+            blocks *= 1.f-0.82f*smoothstep(0.39f,0.61f,reflectance);
+            // On a first offline visit the coarser bundled day map can miss
+            // a whole neighbourhood. Keep the VIIRS network intelligible.
+            float fallback = 0.23f+0.72f*variationLight*variationLight;
+            float signal = mix(fallback,blocks*(1.f-sea),min(detailLand,remoteLight.a));
+            resolved *= mix(1.f,signal,metro);
+            energy *= mix(1.f,min(1.f,signal),metro);
+            tungsten *= mix(float3(1.f),float3(0.98f,1.12f,1.32f),core*metro);
+        }
         color += 1.54f*tungsten*resolved*dusk;
         float threshold = 0.41f*close;
         emission += max(0.f,energy-threshold)*dusk*mix(2.35f,0.40f,close);
@@ -353,12 +443,15 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float3 lowN = normalize(origin + ray*(b-sqrt(max(0.f,edge+lowH*(2.f+lowH)))));
         float lowDeck = cloudField(cover,regional,earth,cloudUV(lowN,drift*0.70f),cx,cy,f.sun.w);
         float column = mix(lowDeck,field,0.27f+0.61f*field);
+        // Modelled IR structure is kilometre scale. Let the view through
+        // the column open up progressively as the lens enters the air.
+        float deck = 1.f-0.81f*smoothstep(9.f,70.f,f.clouds.w);
         if (mu>0.f && f.clouds.y>0.5f) {
             float path = sqrt(mu*mu+height*(2.f+height))-mu;
             float3 projected = normalize(n+sun*path);
             float2 st = cloudUV(projected,drift);
             float shadow = cloudField(cover,regional,earth,st,dx*1.65f,dy*1.65f,f.sun.w);
-            color *= (1.f - shadow*0.86f*smoothstep(0.f,0.15f,mu));
+            color *= (1.f - shadow*deck*0.86f*smoothstep(0.f,0.15f,mu));
         }
         // At most |granularity| = (0.61 + 0.97)/2. Below 0.012 even
         // its largest possible contribution cannot reach the 0.030 opacity
@@ -374,7 +467,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
             float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
             float granularity = 0.61f*fine + 0.97f*ridge;
             float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
-            float alpha = smoothstep(0.030f,1.015f,broken)*0.97f;
+            float alpha = smoothstep(0.030f,1.015f,broken)*0.97f*deck;
             float topDay = dot(top,sun);
             float3 tangent = sun-top*topDay;
             float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);

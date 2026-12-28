@@ -44,6 +44,10 @@ strong { color: #f8fbff }
 #look img[src*="11-gulf"] { object-position: 50% 42% }
 .jump { display:inline-flex; align-items:center; min-height:44px; margin:6px 0 12px }
 .comparisons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); gap:25px 20px }
+#zoom .comparisons { margin-top:22px }
+#zoom figcaption { margin-block:14px 6px; font-weight:680 }
+.original { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; border-bottom:1px solid #22303d; font-variant-numeric:tabular-nums }
+.original a { min-height:46px; display:flex; align-items:center; justify-content:flex-end; color:#58e6d3 }
 .comparisons img { height:auto; object-fit:contain }
 #motion .result { margin-block:18px 0 }
 #motion .result a { display:inline-block; padding:10px 0; min-height:44px }
@@ -83,10 +87,31 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>In the app, open <strong>Layers → Earth → City&nbsp;bars</strong>. Tap a column for details or the buildings for the skyline.</p>
-      <nav aria-label="Review"><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
+
+  <section id="zoom">
+    <h2>From orbit to the city</h2>
+    <p>The 100× view spans 100 km. Each row compares the same lens, sun and weather. Tap a plate to compare centre crops or open an original frame below it.</p>
+    <div class="comparisons">
+      <figure>
+        <a href="/zoom-sf.jpg"><img src="/zoom-sf.jpg" alt="San Francisco with and without streamed satellite detail at three zooms"></a>
+        <figcaption>San Francisco · Day</figcaption>
+        <div class="original"><span>6.35×</span><a href="/globe/sharpness/sf-6.35-a.jpg">Bundled</a><a href="/globe/sharpness/sf-6.35-b.jpg">Streamed</a></div>
+        <div class="original"><span>30×</span><a href="/globe/sharpness/sf-30-a.jpg">Bundled</a><a href="/globe/sharpness/sf-30-b.jpg">Streamed</a></div>
+        <div class="original"><span>100×</span><a href="/globe/sharpness/sf-100-a.jpg">Bundled</a><a href="/globe/sharpness/sf-100-b.jpg">Streamed</a></div>
+      </figure>
+      <figure>
+        <a href="/zoom-ny.jpg"><img src="/zoom-ny.jpg" alt="New York with and without streamed satellite detail at three zooms"></a>
+        <figcaption>New York · Night</figcaption>
+        <div class="original"><span>6.35×</span><a href="/globe/sharpness/ny-6.35-a.jpg">Bundled</a><a href="/globe/sharpness/ny-6.35-b.jpg">Streamed</a></div>
+        <div class="original"><span>30×</span><a href="/globe/sharpness/ny-30-a.jpg">Bundled</a><a href="/globe/sharpness/ny-30-b.jpg">Streamed</a></div>
+        <div class="original"><span>100×</span><a href="/globe/sharpness/ny-100-a.jpg">Bundled</a><a href="/globe/sharpness/ny-100-b.jpg">Streamed</a></div>
+      </figure>
+    </div>
+  </section>
 
   <section id="bars">
     <h2>Above or below normal?</h2>

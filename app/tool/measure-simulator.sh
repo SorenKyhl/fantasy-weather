@@ -4,15 +4,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ ! ${1:-} =~ ^[0-9A-Fa-f-]{36}$ ]]; then
-  echo "Usage: $0 SIMULATOR_UDID [benchmark|motion|bars|sustained|costs|gestures] [gesture-driver]" >&2
+  echo "Usage: $0 SIMULATOR_UDID [benchmark|motion|metro|bars|sustained|costs|gestures] [gesture-driver]" >&2
   exit 2
 fi
 sim="$1"
 mode=${2:-benchmark}
 case $mode in
   benchmark) export SIMCTL_CHILD_GLOBE_UTC=2026-12-27T22:36:00Z ;;
+  metro) export SIMCTL_CHILD_GLOBE_UTC="${SIMCTL_CHILD_GLOBE_UTC:-2026-06-21T17:00:00Z}" ;;
   gestures|motion|bars|sustained|costs) export SIMCTL_CHILD_GLOBE_UTC="" ;;
-  *) echo "Expected benchmark, motion, bars, sustained, costs or gestures" >&2; exit 2 ;;
+  *) echo "Expected benchmark, motion, metro, bars, sustained, costs or gestures" >&2; exit 2 ;;
 esac
 mkdir -p .cache
 run=$(mktemp -d "$PWD/.cache/frames.XXXXXXXX")

@@ -37,6 +37,7 @@ final class GlobeRenderer {
     private let sampler: MTLSamplerState
     private let day, relief, depth, night, sunlight: MTLTexture
     let tiles: DetailTiles
+    let stream: SurfaceStream
     let weatherMaps: WeatherMaps
     private let variation: MTLTexture
     var cover, regional, radar: MTLTexture
@@ -123,6 +124,7 @@ final class GlobeRenderer {
         self.sampler = sampler
         day = try store.load("day", .rgba8Unorm_srgb)
         tiles = DetailTiles(store: store, fallback: day, display: display)
+        stream = try SurfaceStream(store: store, display: display)
         relief = try store.load("relief", .rgba8Unorm)
         depth = try store.load("depth", .r8Unorm)
         night = try store.load("night", .r8Unorm)
@@ -208,8 +210,21 @@ final class GlobeRenderer {
         frame.forward.w = min(1, Float(w)/(3*camera.size.x))
 
         tiles.update(pose: pose, enabled: look.on("detail"))
+        let light = V3(frame.sun.x,frame.sun.y,frame.sun.z)
+        let startNetwork = look.mode != "metro" || (sample != nil && sample?.phase != "bundle")
+        stream.update(MapPyramid(view: p,sun: light,night: frame.surface.z > 0,zoom: pose.zoom),
+                      enabled: startNetwork && look.on("network") && look.on("detail"),command: cmd)
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
         let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
+        if let sample, look.mode == "metro" {
+            let earth = [day,relief,depth,night,sunlight,variation].reduce(0) { $0+$1.allocatedSize }
+            let weather = cover.allocatedSize+regional.allocatedSize+radar.allocatedSize+(wind?.allocatedSize ?? 0)
+            let targets = hdr.allocatedSize+(glow?.allocatedSize ?? 0)+(scratch?.allocatedSize ?? 0)
+            sample.surface = SurfaceReading(lens: pose.zoom,pages: stream.count,uploads: stream.uploaded,
+                downloads: stream.downloads,hits: stream.diskHits,unavailable: stream.errors,earth: earth,
+                local: tiles.textureBytes,weather: weather,atlas: stream.allocated,staging: stream.staging,
+                targets: targets,device: store.device.currentAllocatedSize)
+        }
         func pass(_ target: MTLTexture, _ pipeline: MTLRenderPipelineState,
                   _ textures: [MTLTexture]) {
             let d = MTLRenderPassDescriptor()
@@ -233,6 +248,7 @@ final class GlobeRenderer {
             encoder.setFragmentTextures(textures, range: 0..<textures.count)
             if earth {
                 tiles.encode(encoder)
+                stream.encode(encoder)
                 encoder.setFragmentTexture(regional, index: 14)
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -290,7 +306,8 @@ final class GlobeRenderer {
             pass(output.texture, finish, [hdr, hdr])
         }
         #if targetEnvironment(simulator)
-        if look.mode == "capture", !announcedCapture, tiles.captureSettled {
+        if look.mode == "capture", !announcedCapture, tiles.captureSettled, stream.settled {
+            print("Earth detail \(stream.count) pages, \(stream.downloads) fetched, \(stream.diskHits) cached, \(stream.errors) unavailable")
             announcedCapture = true
             cmd.addCompletedHandler { buffer in
                 if buffer.status == .completed { print("Earth capture settled") }

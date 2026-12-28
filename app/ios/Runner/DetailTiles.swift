@@ -17,6 +17,7 @@ final class DetailTiles {
     private let display: DisplayLoop
     private let decode = DispatchQueue(label: "earth.tiles", qos: .utility)
     private var resident = [Int: Tile]()
+    var textureBytes: Int { resident.values.reduce(0) { $0+$1.map.allocatedSize } }
     private var unavailable = Set<Int>()
     private var pending = false
     private var requested = [Int]()

@@ -24,6 +24,7 @@ enum Section {
     Effect.night,
     Effect.terrain,
     Effect.detail,
+    Effect.network,
     Effect.water,
     Effect.fresnel,
     Effect.atmosphere,
@@ -298,7 +299,7 @@ class _Effects extends StatelessWidget {
         Text(
           switch (section) {
             Section.weather => 'NOAA global infrared and US radar. US satellite blends finer, more recent GOES cloud detail into the global image. Surface wind follows the GFS 10 m forecast at an accelerated speed. Times are in UTC. For play only.',
-            Section.earth => 'City bars compare the draft with local normals. The white tick marks normal. Tap a column for its numbers, or the buildings for a skyline view. Day, dusk and night move the camera with the real UTC sun. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.',
+            Section.earth => 'City bars compare the draft with local normals. The white tick marks normal. Tap a column for its numbers, or the buildings for a skyline view. Day, dusk and night move the camera with the real UTC sun. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.\n\nSatellite detail uses map tiles for the area in view. NASA GIBS • Blue Marble, Landsat WELD (2000, USGS and NASA), VIIRS Black Marble (2016). ASTER GDEM is a product of METI and NASA.',
             Section.camera => 'Drag to spin, pinch to zoom or double-tap to fly. Hide controls with the crossed eye. Tap the globe to bring them back.',
           },
           style: label(

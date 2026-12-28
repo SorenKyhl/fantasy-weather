@@ -629,3 +629,98 @@ struct CityBarTests {
         #expect(CityBars.rise(0.26) > 1 && CityBars.rise(0.26) < 1.04)
     }
 }
+
+struct SatelliteTests {
+    func scene(_ pose: Pose, daylight: Bool = true, width: Float = 1179) -> MapPyramid {
+        let p = Projection(pose: pose,size: V2(width,width*2.165),tilt: true)
+        return MapPyramid(view: p,sun: daylight ? pose.normal : -pose.normal,night: true,zoom: pose.zoom)
+    }
+
+    @Test func mercatorAndTileMatrixMatchGIBS() {
+        let uv = MapTile.mercator(Pose(37.78,-122.4).normal)
+        let coast = MapTile(.color,11,uv: uv)
+        #expect(coast.x == 327 && coast.y == 791)
+        #expect(coast.url.host == "gibs.earthdata.nasa.gov")
+        #expect(coast.url.path.hasSuffix("/2000-12-01/GoogleMapsCompatible_Level12/11/791/327.jpeg"))
+        #expect(coast.metres > 60 && coast.metres < 61)
+        #expect(coast.parent == MapTile(.color,10,uv: uv))
+        #expect(MapTile(.color,7,uv: uv).url.path.contains("BlueMarble_NextGeneration"))
+        #expect(MapTile(.lights,8,uv: uv).url.path.hasSuffix("/2016-01-01/GoogleMapsCompatible_Level8/8/98/40.png"))
+        let left = MapTile(.terrain,9,0,60)
+        #expect(left.neighbor(-1,0).x == 511)
+        let distant = left.neighbor(16,0)
+        #expect(left.address == distant.address && left.tag != distant.tag)
+    }
+
+    @Test func levelFollowsProjectedPixelSizeAndNight() {
+        let pose = Pose(37.78,-122.4,100)
+        let view = scene(pose)
+        let uv = MapTile.mercator(pose.normal)
+        let high = MapTile(.color,11,uv: uv)
+        let plan = view.plan()
+        #expect(plan.contains(high))
+        #expect(plan.contains(high.parent))
+        #expect(plan.contains(high.parent.parent))
+        #expect(plan.contains(MapTile(.terrain,10,uv: uv)))
+        #expect(!plan.contains(where: { $0.layer == .lights }))
+        #expect(scene(pose,daylight: false).plan().contains(MapTile(.lights,8,uv: uv)))
+        #expect(scene(Pose(0,80,1.3)).plan().isEmpty)
+        #expect(!scene(Pose(37.78,-122.4,25)).plan().contains(high))
+        let low = scene(pose,width: 1179/2)
+        #expect(abs(view.level(pose.normal,depth: view.view.distance)
+                   - low.level(pose.normal,depth: low.view.distance)-1) < 0.0001)
+    }
+
+    @Test func quadtreeWrapsWithoutAmbiguousAddresses() {
+        for lat: Float in [-85,-63,0,41,84] {
+            for zoom: Float in [4,8,30,100,151] {
+                let pages = scene(Pose(lat,179.99,zoom),daylight: false).plan()
+                #expect(pages.count <= MapPyramid.workingSet)
+                #expect(Set(pages.map(\.address)).count == pages.count)
+                #expect(pages.allSatisfy { tile in
+                    tile.address >= 0 && tile.address < MapTile.tableLength &&
+                    tile.y >= 0 && tile.y < 1 << tile.z && tile.x >= 0 && tile.x < 1 << tile.z &&
+                    (tile.layer != .lights || tile.z <= 8)
+                })
+                #expect(pages.contains { $0.x == 0 })
+                #expect(pages.contains { $0.x == (1 << $0.z)-1 })
+            }
+        }
+    }
+
+    @Test func cacheTouchesReopensAndBoundsCompressedBytes() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let cache = MapCache(root: path,limit: 100)
+        let a = MapTile(.color,6,10,10), b = MapTile(.terrain,6,10,10), c = a.neighbor(1,0)
+        let data = Data(repeating: 73,count: 40)
+        cache.put(data,for: a)
+        cache.put(data,for: b)
+        #expect(cache.get(a) == data)
+        cache.put(data,for: c)
+        #expect(cache.bytes == 80)
+        #expect(cache.get(b) == nil)
+        cache.put(Data(repeating: 1,count: 110),for: c)
+        let reopened = MapCache(root: path,limit: 100)
+        #expect(reopened.get(a) == data)
+        #expect(reopened.get(c) == data)
+        reopened.discard(c)
+        #expect(reopened.bytes == 40)
+        #expect(throws: EarthError.self) { _ = try MapPixels.decode(data,tile: a) }
+    }
+
+    @Test func terrainSobelOrientationAndWater() {
+        #expect(MapPixels.height(0) == 0 && MapPixels.height(50) == 248)
+        #expect(MapPixels.height(101) == 763 && MapPixels.height(249) == 7350.5)
+        let n = MapTile.side
+        var height = [UInt8](repeating: 20,count: n*n)
+        var rgb = [UInt8](repeating: 0,count: n*n*4)
+        for y in 0..<n {
+            for x in 0..<n { height[y*n+x] = UInt8(min(49,x+y)) }
+        }
+        MapPixels.normals(height,metres: 100,into: &rgb)
+        let i = (10*n+10)*4
+        #expect(rgb[2] == 255)
+        #expect(rgb[i] < 128 && rgb[i+1] > 128 && rgb[i+2] == 0 && rgb[i+3] == 255)
+    }
+}

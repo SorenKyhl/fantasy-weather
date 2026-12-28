@@ -96,6 +96,33 @@ void main() {
     });
   }
 
+  testWidgets(
+    'satellite tiles can be disabled while the bundled detail stays on',
+    (tester) async {
+      final globe = await mount(tester, const Size(393, 852));
+      globe.show(ControlPanel.layers);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Earth'));
+      await tester.pumpAndSettle();
+      expect(globe.effects, contains(Effect.network));
+      final control = find.text('Stream satellite detail');
+      final scrollable = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(control, 120, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(globe.effects, isNot(contains(Effect.network)));
+      expect(globe.effects, contains(Effect.detail));
+      final credit = find.textContaining(
+        'ASTER GDEM is a product of METI and NASA.',
+      );
+      await tester.scrollUntilVisible(credit, 120, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      expect(credit, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('efficient rendering preserves every active layer', (
     tester,
   ) async {

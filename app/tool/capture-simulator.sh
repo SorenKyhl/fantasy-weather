@@ -15,7 +15,8 @@ export SIMCTL_CHILD_NSUnbufferedIO=YES SIMCTL_CHILD_GLOBE_MODE=capture
 export SIMCTL_CHILD_GLOBE_STAGE="${2:-6}" SIMCTL_CHILD_GLOBE_POSE="${3:-24,-81,1}"
 export SIMCTL_CHILD_GLOBE_UTC="${4:-2026-12-27T22:36:00Z}" SIMCTL_CHILD_GLOBE_FRAME="${5:-0.05}"
 xcrun simctl launch --terminate-running-process --stdout="$run/out" --stderr="$run/err" "$sim" "$app"
-for _ in {1..200}; do
+# A cold metro view can request multiple levels and up to three products.
+for _ in {1..600}; do
   if grep -q "Earth ready" "$run/out" 2>/dev/null &&
      grep -q "Earth capture settled" "$run/out"; then
     # The GPU has finished a frame with all visible pages at full weight.

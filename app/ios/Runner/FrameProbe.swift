@@ -19,12 +19,29 @@ final class FrameSample {
     var motion: MotionRecord?
     var bars: BarSample?
     var conditions: FrameConditions?
+    var surface: SurfaceReading?
 
     init(tick: Double, phase: String, target: Int, input: Double?) {
         self.tick = tick
         self.phase = phase
         self.target = target
         self.input = input
+    }
+}
+
+/// Live texture allocations retained by this renderer, in bytes. The final
+/// device column includes other allocations and may include in-flight work.
+struct SurfaceReading {
+    static let columns = ["lens","pages","uploads","network_pages","cached_pages","unavailable",
+                          "earth_bytes","local_bytes","weather_bytes","atlas_bytes","staging_bytes",
+                          "targets_bytes","resident_bytes","device_bytes"]
+    let lens: Float
+    let pages, uploads, downloads, hits, unavailable: Int
+    let earth, local, weather, atlas, staging, targets, device: Int
+    var resident: Int { earth+local+weather+atlas+staging+targets }
+    var fields: [String] {
+        [String(lens)] + [pages,uploads,downloads,hits,unavailable,earth,local,weather,
+                          atlas,staging,targets,resident,device].map(String.init)
     }
 }
 
@@ -64,9 +81,11 @@ struct FrameSummary {
         let capturesMotion = frames.contains { $0.motion != nil }
         let capturesBars = frames.contains { $0.bars != nil }
         let conditions = frames.contains { $0.conditions != nil }
+        let surface = frames.contains { $0.surface != nil }
         let suffix = (capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : "")
             + (capturesBars ? ",metric,period,instances,on_screen" : "")
             + (conditions ? ",thermal,low_power,gpu_boost,omit" : "")
+            + (surface ? "," + SurfaceReading.columns.joined(separator: ",") : "")
         var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
@@ -77,7 +96,9 @@ struct FrameSummary {
                           offset(f.presented.flatMap { $0 > 0 ? $0 : nil }), gpu]
             let barFields = capturesBars ? (f.bars?.fields ?? ["","","",""]) : []
             let details = conditions ? (f.conditions?.fields ?? ["","","",""]) : []
-            lines.append((cells + (f.motion?.fields ?? []) + barFields + details).joined(separator: ","))
+            let map = surface ? (f.surface?.fields ?? Array(repeating: "",count: SurfaceReading.columns.count)) : []
+            let row = cells + (f.motion?.fields ?? []) + barFields + details
+            lines.append((row+map).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -167,7 +188,7 @@ final class FrameProbe {
         self.study = study
         self.mode = mode
         initialThermal = thermal
-        duration = mode == "sustained" ? 300 : (study ? 18 : Self.cycle)
+        duration = mode == "sustained" ? 300 : (mode == "metro" ? 22 : (study ? 18 : Self.cycle))
         initial = home
         samples.reserveCapacity(Int(duration*120)+80)
     }
@@ -211,7 +232,7 @@ final class FrameProbe {
         guard time >= start else { return nil }
         let sample = FrameSample(tick: time, phase: phase, target: target, input: lastInput)
         let state = pacing.thermalName
-        if mode == "sustained" || mode == "costs" {
+        if mode == "sustained" || mode == "costs" || mode == "metro" {
             sample.conditions = FrameConditions(thermal: state, lowPower: pacing.lowPower, boost: pacing.boost,
                 omit: mode == "costs" ? Self.omission(index: samples.count) : "")
         }
@@ -233,6 +254,24 @@ final class FrameProbe {
         func delta(_ value: Float) -> Float {
             defer { previousAmount = value }
             return value-previousAmount
+        }
+        if mode == "metro" {
+            // Start the network work inside the measured window. Observe a
+            // cold fill, then pan through new tiles with the lens at 100×.
+            if t < 1 { phase = "bundle" }
+            else if t < 12 { phase = "stream" }
+            else if t < 20 {
+                if phase != "metroPan" {
+                    phase = "metroPan"
+                    camera.begin(at: now)
+                }
+                let dx = delta(0.7*(1-cos((t-12)*Float.pi/4)))
+                camera.pan(from: center,to: center+V2(dx*w,0),at: now)
+            } else if phase != "metroSettle" {
+                phase = "metroSettle"
+                camera.end(at: now)
+            }
+            return
         }
         if t < 3 {
             if phase != "orbit" {
@@ -309,7 +348,7 @@ final class FrameProbe {
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
             "hardwareModel": hardware, "deviceModel": Self.modelName(for: hardware),
             "displayLink": clock, "launchMode": mode,
-            "route": route, "maximumZoom": GlobeCamera.maxZoom,
+            "route": mode == "metro" ? "metro-tiles-pan" : route, "maximumZoom": GlobeCamera.maxZoom,
             "durationSeconds": duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
             "thermalBeforeWarmup": initialThermal,
             "warmupGPUWindows": warmup,

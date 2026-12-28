@@ -353,7 +353,10 @@ final class GlobeScene {
         }
     }
 
-    func memoryWarning() { renderer?.tiles.releaseForMemoryPressure() }
+    func memoryWarning() {
+        renderer?.tiles.releaseForMemoryPressure()
+        renderer?.stream.releaseForMemoryPressure()
+    }
 
     private func failure(_ message: String) {
         print("Earth startup: \(message)")
@@ -370,7 +373,7 @@ final class GlobeScene {
                           metric: BarMetric(rawValue: env["GLOBE_METRIC"] ?? "") ?? .rain,
                           period: BarPeriod(rawValue: env["GLOBE_PERIOD"] ?? "") ?? .week)
                 setBars(bars.metric,bars.period)
-                if ["benchmark","liveRoute","gestures","motion"].contains(look.mode)
+                if ["benchmark","liveRoute","gestures","motion","metro"].contains(look.mode)
                     || Look.barRoutes.contains(look.mode) {
                     beginProbe(manual: look.mode == "gestures", study: look.mode == "motion", mode: look.mode)
                 }

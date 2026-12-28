@@ -21,7 +21,7 @@ async function mediaFixture(t) {
   return dir
 }
 
-test('an absent media folder offers only the 12 bundled previews', async t => {
+test('an absent media folder offers only the bundled previews', async t => {
   const server = viewer(join(tmpdir(), 'missing-globe-review')).listen(0, '127.0.0.1')
   t.after(() => server.close())
   await once(server, 'listening')
@@ -29,7 +29,8 @@ test('an absent media folder offers only the 12 bundled previews', async t => {
   const html = await (await get('/')).text()
   assert.ok(html.includes('~/orchestrate/fantasy-weather/media/'))
   const pictures = new Set([...html.matchAll(/src="(\/[^"]+)"/g)].map(x => x[1]))
-  assert.equal(pictures.size, 12)
+  assert.equal(pictures.size, 14)
+  assert.ok(pictures.has('/zoom-sf.jpg') && pictures.has('/zoom-ny.jpg'))
   for (const url of pictures) {
     const response = await get(url)
     assert.equal(response.status, 200, url)
@@ -49,6 +50,7 @@ test('only the review, stills and seekable video are available', async t => {
   const html = await page.text()
   const links = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
   assert.ok(links.size >= 66)
+  assert.equal([...links].filter(url => url.startsWith('/globe/sharpness/')).length, 12)
   assert.equal([...links].filter(url => url.startsWith('/look/')).length, 12)
   assert.equal([...links].filter(url => url.startsWith('/quality-')).length, 4)
   assert.ok(links.has('/efficient-control.jpg'))
