@@ -53,6 +53,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   String? _measured;
   // The last positions the globe reported, kept for the fade out.
   Map<String, Offset> _anchors = const {};
+  final _leaders = _Leaders();
   Size _size = Size.zero;
 
   GameController get game => widget.game;
@@ -107,6 +108,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     game.removeListener(_sync);
     sheet.dispose();
     _fade.dispose();
+    _leaders.dispose();
     super.dispose();
   }
 
@@ -452,27 +454,31 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           milliseconds: _reduced ? 0 : (anchors == null ? 120 : 220),
         ),
         curve: Curves.easeOut,
-        child: CustomMultiChildLayout(
-          delegate: _LabelLayout(
-            [for (final city in shown) _anchors[city.name]!],
-            [
-              for (final entry in _anchors.entries)
-                if (!names.contains(entry.key)) entry.value,
-            ],
-            EdgeInsets.fromLTRB(8, clearTop, 8, clearBottom),
-          ),
-          children: [
-            for (final (i, city) in shown.indexed)
-              LayoutId(
-                id: i,
-                child: CityLabel(
-                  name: city.name,
-                  value: points(city.shown?.points),
-                  mine: game.isMine(city.name),
-                  onTap: () => game.openCity(city.name),
+        child: CustomPaint(
+          painter: _LeaderPainter(_leaders),
+          child: CustomMultiChildLayout(
+            delegate: _LabelLayout(
+              _leaders,
+              [for (final city in shown) _anchors[city.name]!],
+              [
+                for (final entry in _anchors.entries)
+                  if (!names.contains(entry.key)) entry.value,
+              ],
+              EdgeInsets.fromLTRB(8, clearTop, 8, clearBottom),
+            ),
+            children: [
+              for (final (i, city) in shown.indexed)
+                LayoutId(
+                  id: i,
+                  child: CityLabel(
+                    name: city.name,
+                    value: points(city.shown?.points),
+                    mine: game.isMine(city.name),
+                    onTap: () => game.openCity(city.name),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -593,7 +599,10 @@ class _Fading extends StatelessWidget {
 /// upper corners, right, left, below), and a label with no free side is not
 /// shown. A label has 9 points of touch padding above and below its pill.
 class _LabelLayout extends MultiChildLayoutDelegate {
-  _LabelLayout(this.anchors, this.others, this.clear);
+  _LabelLayout(this.leaders, this.anchors, this.others, this.clear);
+
+  /// Where the painter learns which roof each placed pill points at.
+  final _Leaders leaders;
 
   /// The roofs of the labelled cities, in rank order.
   final List<Offset> anchors;
@@ -617,6 +626,7 @@ class _LabelLayout extends MultiChildLayoutDelegate {
   void performLayout(Size size) {
     final area = clear.deflateRect(Offset.zero & size);
     final pills = <Rect>[];
+    final lines = <(Offset, Rect)>[];
     for (var i = 0; i < anchors.length; i++) {
       final box = layoutChild(i, BoxConstraints.loose(size));
       final at = anchors[i];
@@ -648,15 +658,38 @@ class _LabelLayout extends MultiChildLayoutDelegate {
         return !roofs.any((roof) => pill.inflate(_roof).contains(roof));
       }
 
-      final corner = options.where(free).firstOrNull;
+      // Of the free sides, the one furthest from the nearest other bar, so
+      // the pill reads as this bar's. Earlier sides win a near tie.
+      double room(Offset corner) {
+        final centre = _pill(corner, box).center;
+        var nearest = 80.0;
+        for (final roof in others) {
+          final d = (roof - centre).distance;
+          if (d < nearest) nearest = d;
+        }
+        return nearest;
+      }
+
+      Offset? corner;
+      var best = double.negativeInfinity;
+      for (final (rank, option) in options.indexed) {
+        if (!free(option)) continue;
+        final score = room(option) - 5.0 * rank;
+        if (score > best) {
+          best = score;
+          corner = option;
+        }
+      }
       if (corner == null) {
         // Out of sight and out of reach.
         positionChild(i, Offset(0, -2 * size.height - h));
         continue;
       }
+      lines.add((at, _pill(corner, box)));
       pills.add(_pill(corner, box));
       positionChild(i, corner);
     }
+    leaders.set(lines);
   }
 
   @override
@@ -672,6 +705,43 @@ class _LabelLayout extends MultiChildLayoutDelegate {
     }
     return true;
   }
+}
+
+/// The placed pills and their roofs, from layout to paint.
+class _Leaders extends ChangeNotifier {
+  List<(Offset, Rect)> lines = const [];
+
+  void set(List<(Offset, Rect)> next) {
+    lines = next;
+    notifyListeners();
+  }
+}
+
+/// A dot on the roof and a hairline to the pill, so each label has one owner.
+class _LeaderPainter extends CustomPainter {
+  _LeaderPainter(this.leaders) : super(repaint: leaders);
+
+  final _Leaders leaders;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = Ink.text
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round;
+    for (final (roof, pill) in leaders.lines) {
+      final end = Offset(
+        roof.dx.clamp(pill.left + 10, pill.right - 10),
+        roof.dy.clamp(pill.top, pill.bottom),
+      );
+      canvas
+        ..drawLine(roof, end, line)
+        ..drawCircle(roof, 2.5, line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LeaderPainter old) => old.leaders != leaders;
 }
 
 /// Puts [child] beside a point on the globe: to its right when there is room.
