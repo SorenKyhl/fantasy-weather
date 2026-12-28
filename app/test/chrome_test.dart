@@ -176,6 +176,33 @@ void main() {
     });
   }
 
+  testWidgets('cloud relief is optional independently of the IR deck', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(375, 812));
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    final control = find.text('Fine cloud structure');
+    await tester.scrollUntilVisible(
+      control,
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(globe.effects, contains(Effect.fineClouds));
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(globe.effects, isNot(contains(Effect.fineClouds)));
+    expect(
+      globe.effects,
+      containsAll([Effect.clouds, Effect.shadows, Effect.crests]),
+    );
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(globe.effects, contains(Effect.fineClouds));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'satellite tiles can be disabled while the bundled detail stays on',
     (tester) async {

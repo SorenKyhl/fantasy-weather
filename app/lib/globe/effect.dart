@@ -16,6 +16,7 @@ enum Effect {
   shadows('Cloud shadows', parent: clouds),
   parallax('Cloud parallax', parent: clouds),
   crests('Sunlit cloud edges', parent: clouds),
+  fineClouds('Fine cloud structure', parent: clouds),
   drift('Cloud drift', parent: clouds),
   cities('City markers'),
   cityBars('City bars'),

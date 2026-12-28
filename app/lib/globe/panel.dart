@@ -16,6 +16,7 @@ enum Section {
     Effect.shadows,
     Effect.parallax,
     Effect.crests,
+    Effect.fineClouds,
     Effect.drift,
   ]),
   earth('Earth', [

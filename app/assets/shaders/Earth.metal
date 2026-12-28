@@ -17,6 +17,7 @@ struct Frame {
     float4 geometry;     // projected center, cloud parallax, cloud crests
     float4 quality;      // reduced pixel size, sky mix, ground mix
     float4 optics;       // Rayleigh, Mie, aerial perspective, control contrast
+    float4 layers;       // fine cloud structure
 };
 
 vertex float4 fullscreen(uint i [[vertex_id]]) {
@@ -252,7 +253,8 @@ struct Sky {
 
 Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, float3 n,
           float2 dx, float2 dy, texture2d<float> airLUT, texture2d<float> cover,
-          texture2d<float> regional, texture2d<float> variation, sampler earth) {
+          texture2d<float> regional, texture2d<float> variation,
+          texture2d<float> cloudRelief, sampler earth) {
     float3 origin = f.eye.xyz, v = -ray, sun = f.sun.xyz;
     float mu = dot(n,sun);
     float3 east = float3(n.z,0,-n.x) * rsqrt(max(0.000001f,1.f-n.y*n.y));
@@ -285,9 +287,8 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
             float shadow = cloudField(cover,regional,earth,st,dx*1.65f,dy*1.65f,f.sun.w);
             visibility = (1.f - shadow*deck*0.86f*smoothstep(0.f,0.15f,mu));
         }
-        // At most |granularity| = (0.61 + 0.97)/2. Below 0.012 even
-        // its largest possible contribution cannot reach the 0.030 opacity
-        // threshold. Keep projected shadows and radar in the clear gaps.
+        // Permit small-scale relief only within the measured deck. Keep
+        // the projection of neighbouring shadows across the clear gaps.
         if (column > 0.012f) {
             // Two overlapping scales travel on the upper shell. The first
             // column of each transform is integral for a seamless date line.
@@ -298,6 +299,40 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
             auto cellGrad = gradient2d(cells*cx,cells*cy);
             float ridge = variation.sample(repeatNoise,cells*ct,cellGrad).r-0.5f;
             float granularity = 0.61f*fine + 0.97f*ridge;
+            float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
+            float face = 0.f, billow = 0.f;
+            if (f.layers.x > 0.5f) {
+                // A second, smaller optical field follows the IR front.
+                // Integral east-west repeats close the longitude seam.
+                float2x2 rolls = float2x2(float2(106,41),float2(-26,61));
+                float2 uv = rolls*ct + float2(fine,ridge)*0.011f;
+                auto grad = gradient2d(rolls*cx,rolls*cy);
+                float height = cloudRelief.sample(repeatNoise,uv,grad).r - 0.5f;
+                float2 sunStep = sunOffset * float2(rsqrt(max(0.08f,1.f-n.y*n.y)),1.f);
+                float sunward = cloudRelief.sample(repeatNoise,uv+rolls*sunStep*0.34f,grad).r-0.5f;
+                // Short sun-facing slopes are independent of the
+                // kilometre-scale shadow underneath the whole deck.
+                face = height-sunward;
+                billow = height;
+                if (f.clouds.w>13.f) {
+                    // Let finer undulations resolve on approach. Their
+                    // weight vanishes smoothly as the lens widens.
+                    float2x2 folds = float2x2(float2(481,-203),float2(163,236));
+                    float2 cell = folds*ct + float2(ridge,height)*0.007f;
+                    auto footprint = gradient2d(folds*cx,folds*cy);
+                    float tuft = cloudRelief.sample(repeatNoise,cell,footprint).r;
+                    float litSide = cloudRelief.sample(repeatNoise,cell+folds*sunStep*0.068f,footprint).r;
+                    float close = smoothstep(13.f,46.f,f.clouds.w);
+                    height += 0.77f*close*(tuft-0.5f);
+                    face = mix(face,0.46f*face+0.68f*(tuft-litSide),close);
+                    billow = mix(billow,height,close);
+                }
+                float dense = smoothstep(0.44f,0.92f,column);
+                float breaks = 0.53f*fine + 0.59f*ridge + 0.86f*height;
+                // A deep overcast reflects nearly uniformly. Sunward
+                // ridges can cast shadows without opening blue holes.
+                granularity = breaks*(1.f-0.42f*dense);
+            }
             float broken = column+granularity*min(0.56f,1.77f*column)*(1.f-0.21f*column);
             float alpha = smoothstep(0.030f,1.015f,broken)*0.97f*deck;
             float topDay = dot(top,sun);
@@ -305,11 +340,11 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
             float crest = cloudField(cover,regional,earth,cloudUV(normalize(top+tangent*0.0036f),drift),cx,cy,f.sun.w);
             // Approximate local self-shadowing over 3 km in the sun direction,
             // in addition to the IR slope over the broader cloud front.
-            float2 sunOffset = float2(dot(east,sun),-dot(north,sun))*float2(0.000075f,0.00015f);
             float lee = variation.sample(repeatNoise,cells*(ct+sunOffset),cellGrad).r-0.5f;
-            float loft = clamp((field-crest)*1.10f+(ridge-lee)*0.37f,-0.43f,0.46f)*f.geometry.w;
+            float slope = (field-crest)*1.10f+(ridge-lee)*0.37f+face*1.08f;
+            float loft = clamp(slope,-0.43f,0.46f)*f.geometry.w;
             float extinction = clamp(0.63f + 0.14f*field + 0.51f*loft +
-                                     0.33f*granularity + 0.23f*ridge,0.22f,1.25f);
+                                     0.33f*granularity + (0.23f-0.10f*f.layers.x)*ridge,0.22f,1.25f);
             // The last direct sunlight at 4–13 km reaches only 2–4 degrees
             // beyond the surface terminator. The curved LUT handles occlusion.
             float softSky = smoothstep(-0.101f,0.080f,topDay);
@@ -320,6 +355,14 @@ Sky skyAt(constant Frame &f, float3 ray, float b, float edge, float footprint, f
             cloudLight += float3(0.17f,0.090f,0.030f)*crestSun*
                           (0.11f*field*f.geometry.w + max(loft,0.f));
             cloudLight *= extinction;
+            if (f.layers.x > 0.5f) {
+                // An occluded valley sees more diffuse skylight than
+                // direct warm sun. Preserve a readable blue-grey floor.
+                float leeSide = smoothstep(0.03f,0.45f,-face-0.26f*billow);
+                float shade = leeSide*softSky*f.geometry.w;
+                cloudLight *= 1.f-float3(0.29f,0.21f,0.12f)*shade;
+                cloudLight += float3(0.005f,0.010f,0.021f)*shade;
+            }
             deckLight = cloudLight * alpha;
             visibility *= 1.f-alpha;
             cloudOpacity = alpha;
@@ -553,6 +596,7 @@ fragment SkyTargets skyPass(float4 pixel [[position]], constant Frame &f [[buffe
                             texture2d<float> variation [[texture(6)]],
                             array<texture2d<float>,6> pages [[texture(8)]],
                             texture2d<float> regional [[texture(14)]],
+                            texture2d<float> cloudRelief [[texture(20)]],
                             texture2d_array<float> atlas [[texture(15)]],
                             device const uint *table [[buffer(3)]],
                             constant float4 *atlasPages [[buffer(4)]],
@@ -575,7 +619,7 @@ fragment SkyTargets skyPass(float4 pixel [[position]], constant Frame &f [[buffe
     float3 n = normalize(origin + ray*max(0.f,b-sqrt(max(edge,0.f))));
     float2 uv = lonLat(n);
     float2 dx = seamless(dfdx(uv)), dy = seamless(dfdy(uv));
-    Sky sky = skyAt(f,ray,b,edge,footprint,n,dx,dy,lut,cover,regional,variation,earth);
+    Sky sky = skyAt(f,ray,b,edge,footprint,n,dx,dy,lut,cover,regional,variation,cloudRelief,earth);
     out.air = half4(sky.air);
     out.path = half4(sky.path);
     if (separateDeck) out.deck = half4(sky.cloud);
@@ -636,6 +680,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
                       texture2d<float> airBuffer [[texture(17)]],
                       texture2d<float> pathBuffer [[texture(18)]],
                       texture2d<float> deckBuffer [[texture(19)]],
+                      texture2d<float> cloudRelief [[texture(20)]],
                       device const uint *table [[buffer(3)]],
                       constant float4 *atlasPages [[buffer(4)]],
                       constant float4 *tiles [[buffer(1)]],
@@ -667,7 +712,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float2 point = pixel.xy/f.screen.xy;
     Sky sky = {float4(0.f),float4(0.f),float4(0.f)};
     if (blend<1.f) {
-        sky = skyAt(f,ray,b,edge,footprint,n,dx,dy,airLUT,cover,regional,variation,earth);
+        sky = skyAt(f,ray,b,edge,footprint,n,dx,dy,airLUT,cover,regional,variation,cloudRelief,earth);
     }
     if (blend>0.f) {
         if (f.quality.w<1.f) {

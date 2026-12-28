@@ -6,7 +6,7 @@ private struct FrameUniforms {
     var flash: V4 = .zero
     var geometry: V4
     var quality: V4 = .zero
-    var optics: V4
+    var optics, layers: V4
 
     init(projection p: Projection, pose: Pose, look: Look, now: Date, seconds: Float) {
         func enabled(_ key: String, _ stage: Int = 1) -> Float {
@@ -22,6 +22,7 @@ private struct FrameUniforms {
         clouds = V4(enabled("clouds", 4), enabled("shadows"), enabled("drift"), pose.zoom)
         weather = V4(enabled("radar", 5), enabled("lightning", 5), enabled("fresnel"), enabled("limb"))
         geometry = V4(p.center.x, p.center.y, enabled("parallax"), enabled("crests"))
+        layers = V4(enabled("fineClouds"), 0, 0, 0)
         let controls = look.clean || look.mode == "capture" ? Float(0)
             : ramp(1.18,1.65,pose.zoom)*(1-ramp(0,0.17,simd_length(p.center/p.size-V2(repeating: 0.5))))
         optics = V4(enabled("rayleigh"), enabled("mie"), enabled("aerial"), controls)
@@ -43,7 +44,7 @@ final class GlobeRenderer {
     let tiles: DetailTiles
     let stream: SurfaceStream
     let weatherMaps: WeatherMaps
-    private let variation: MTLTexture
+    private let variation, cloudRelief: MTLTexture
     var cover, regional, radar: MTLTexture
     var wind: MTLTexture?
     var lightning: [V3]
@@ -147,6 +148,7 @@ final class GlobeRenderer {
         depth = try store.load("depth", .r8Unorm)
         night = try store.load("night", .r8Unorm)
         variation = try store.load("variation", .r8Unorm)
+        cloudRelief = try store.load("cloud-relief", .r8Unorm)
         weatherMaps = try WeatherMaps(store: store, library: library)
         cover = try weatherMaps.clouds(assets.load("weather/infrared.jpg"))
         regional = try weatherMaps.clouds(assets.load("weather/goes.jpg"), regional: true)
@@ -237,6 +239,7 @@ final class GlobeRenderer {
         encoder.setFragmentSamplerState(sampler,index: 0)
         encoder.setFragmentTextures([day,relief,depth,night,sunlight,cover,variation],range: 0..<7)
         encoder.setFragmentTexture(regional,index: 14)
+        encoder.setFragmentTexture(cloudRelief,index: 20)
         if distant {
             tiles.encode(encoder)
             stream.encode(encoder)
@@ -295,7 +298,7 @@ final class GlobeRenderer {
                 ground: frame.quality.w,zoom: pose.zoom)
         }
         if let sample, look.mode == "metro" || look.mode == "replay" || (look.mode.isEmpty && sample.conditions != nil) {
-            let earth = [day,relief,depth,night,sunlight,variation].reduce(0) { $0+$1.allocatedSize }
+            let earth = [day,relief,depth,night,sunlight,variation,cloudRelief].reduce(0) { $0+$1.allocatedSize }
             let weather = cover.allocatedSize+regional.allocatedSize+radar.allocatedSize+(wind?.allocatedSize ?? 0)
             let targets = hdr.allocatedSize+(glow?.allocatedSize ?? 0)+(scratch?.allocatedSize ?? 0)
                 + skyTargets.reduce(0) { $0+$1.allocatedSize }
@@ -329,6 +332,7 @@ final class GlobeRenderer {
                 tiles.encode(encoder)
                 stream.encode(encoder)
                 encoder.setFragmentTexture(regional, index: 14)
+                encoder.setFragmentTexture(cloudRelief, index: 20)
                 // Unused slots are valid even under Metal API validation.
                 let count = frame.quality.z > 0 ? skyTargets.count : 0
                 for i in 0..<4 {
