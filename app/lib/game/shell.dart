@@ -740,6 +740,11 @@ class _LeaderPainter extends CustomPainter {
     }
   }
 
+  // The painter fills Home. Without this answer the render object counts
+  // every point as a hit, and the globe under it gets no touch.
+  @override
+  bool hitTest(Offset position) => false;
+
   @override
   bool shouldRepaint(_LeaderPainter old) => old.leaders != leaders;
 }

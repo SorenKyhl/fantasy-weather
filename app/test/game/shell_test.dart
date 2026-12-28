@@ -18,6 +18,7 @@ void main() {
   late FakeGlobe globe;
   late GameController game;
   var globeTaps = 0;
+  var globePans = 0;
 
   Future<void> start(
     WidgetTester tester, {
@@ -28,6 +29,7 @@ void main() {
     globe = FakeGlobe();
     game = GameController(repository: sampleRepository(), globe: globe);
     globeTaps = 0;
+    globePans = 0;
     addTearDown(game.dispose);
     await tester.pumpWidget(
       Directionality(
@@ -46,6 +48,7 @@ void main() {
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => globeTaps++,
+                      onPanUpdate: (_) => globePans++,
                       child: const ColoredBox(color: Color(0xff000000)),
                     ),
               ),
@@ -241,6 +244,58 @@ void main() {
     expect(find.byType(CitySheet), findsOneWidget);
     // The open city's amount sits at its bar.
     expect(find.text('0.16 in'), findsNWidgets(2));
+  });
+
+  testWidgets('with labels on screen the globe still gets taps and pans', (
+    tester,
+  ) async {
+    await start(tester);
+    globe.anchors = {
+      for (final (i, city) in game.league!.home.cities.indexed)
+        city.name: Offset(40.0 + 45 * i, 290.0 + 48 * i),
+    };
+    globe.tap(null);
+    await tester.pumpAndSettle();
+    expect(find.byType(CityLabel), findsNWidgets(2));
+
+    // Everywhere on the map that is not a pill: over bars, beside a pill,
+    // on a pointer line, in open space.
+    final pills = [
+      for (final label in find.byType(CityLabel).evaluate())
+        tester.getRect(find.byWidget(label.widget)),
+    ];
+    var expected = 0;
+    for (var y = 250.0; y <= 680; y += 43) {
+      for (var x = 12.0; x <= 380; x += 46) {
+        final at = Offset(x, y);
+        if (pills.any((pill) => pill.inflate(2).contains(at))) continue;
+        await tester.tapAt(at);
+        expected++;
+      }
+    }
+    expect(expected, greaterThan(70));
+    expect(globeTaps, expected);
+
+    await tester.dragFrom(const Offset(60, 600), const Offset(100, 0));
+    await tester.dragFrom(const Offset(300, 320), const Offset(-80, 60));
+    expect(globePans, greaterThan(0));
+    expect(game.city, isNull);
+
+    // The same holds above an open card, with its callout on screen.
+    await tester.tap(find.text('New Orleans'));
+    await tester.pumpAndSettle();
+    final before = globeTaps;
+    for (final at in const [
+      Offset(40, 200),
+      Offset(200, 300),
+      Offset(350, 450),
+    ]) {
+      await tester.tapAt(at);
+    }
+    expect(globeTaps, before + 3);
+    final pans = globePans;
+    await tester.dragFrom(const Offset(200, 250), const Offset(90, 40));
+    expect(globePans, greaterThan(pans));
   });
 
   testWidgets('a label never covers another roof or another label', (
