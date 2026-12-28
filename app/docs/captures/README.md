@@ -27,7 +27,7 @@ Open [Layers → Camera → Efficient rendering](efficient-control.jpg) to cap t
 
 To repeat from `app/`, use `SIMCTL_CHILD_GLOBE_ENABLE=cityBars tool/capture-simulator.sh "$SIM" 6 6,-86.5,1 2026-12-27T21:16:00Z 1`. For the second view use `29,-92.6,4.97 2026-12-27T23:20:00Z 1`. Change `cityBars` to `cityBars,efficient` for the other column.
 
-### Earlier City bars studies
+### Clean backgrounds and City bars studies
 
 | Orbit | Tilted skyline | Night |
 | --- | --- | --- |
@@ -35,7 +35,16 @@ To repeat from `app/`, use `SIMCTL_CHILD_GLOBE_ENABLE=cityBars tool/capture-simu
 | **Buffalo this week** | **Buffalo this season** | **Temperature** |
 | [![Snow above normal](bars-snow.jpg)](bars-snow.jpg) | [![Snow below normal](bars-season.jpg)](bars-season.jpg) | [![Phoenix temperature departure](bars-temperature.jpg)](bars-temperature.jpg) |
 
-The [five-city skyline](bars-overview.jpg) and daytime stills use live maps and UTC on December 27. The two night studies use saved observations and a fixed sun at 01:46 UTC for the skyline and 03:40 UTC for [season rain from orbit](bars-night-orbit.jpg). The numerical comparisons always use the same bundled draft.
+The four clean backgrounds and the [Earth tab](layers-earth.jpg) use the final simulator build `b698264` at 3×. The camera matches each original. The [bundled maps](../data-sources.md#verification) and a fixed sun on December 27 keep lighting and weather steady. Use [capture mode](../../tool/capture-simulator.sh) with elapsed time 1 s. For the bars, enable `cityBars` and use weekly rain.
+
+| View | Latitude, longitude, zoom | UTC |
+| --- | --- | --- |
+| [Five-city skyline](bars-overview.jpg) and [New Orleans selected](bars-skyline.jpg) | 29, −92.6, 4.97× | 22:05:25 |
+| [Globe](hero-live.jpg) | 25, −73, 1× | 19:55:40 |
+| [Draft in orbit](bars-orbit.jpg) | 6, −86.5, 1× | 22:05:11 |
+| [Layers → Earth](layers-earth.jpg) | 25.5636, −82.7644, 1× | 19:54:30 |
+
+For New Orleans, tap its column at (248, 331) points after capturing the unselected skyline. For the panel, use `GLOBE_MODE=offline` and open Layers → Earth. The sheet shifts the camera upward. The two night studies use saved observations and a fixed sun at 01:46 UTC for the skyline and 03:40 UTC for [season rain from orbit](bars-night-orbit.jpg). The numerical comparisons always use the same bundled draft.
 
 | Off | On |
 | --- | --- |
@@ -84,7 +93,7 @@ The [capture script](../../tool/reference-study.sh) records each camera pose and
 
 ## Six layers
 
-The [comparison script](../../tool/compare-layers.sh) reproduces this sequence with the bundled observations. Run `tool/compare-layers.sh "$SIM"` from `app/`. It saves new files in an ignored directory.
+Both sides of the six pairs below use `b698264`. The [comparison script](../../tool/compare-layers.sh) reproduces this sequence with the bundled observations. Run `tool/compare-layers.sh "$SIM"` from `app/`. It saves new files in an ignored directory.
 
 | Stage | A | B | Change |
 | --- | --- | --- | --- |
