@@ -54,4 +54,30 @@ The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe
 
 `test/game/tool/measure-screens.sh <device id> idle|drag|fly|tabs` runs one route on an installed build and prints Flutter's frame timings and the globe's own presentation probe. **The routes are scripted.** A Dart finger sends pointer events through Flutter's normal path for the drag. A city opens through the same call a tap on its bar makes, because Flutter cannot inject a touch into the native view.
 
-iPhone 15 Pro results: pending. The phone was offline during this work. Simulator numbers say nothing about the phone and are not listed.
+### iPhone 15 Pro, 27 December 2026
+
+Release build `fe47eee`, iOS 27.2.1, thermal state nominal, Low Power Mode off, native 1179 × 2556 drawable. One run of each route. All four routes are scripted. Raw reports: [idle](iphone-idle.json.gz), [drag](iphone-drag.json.gz), [fly](iphone-fly.json.gz), [tabs](iphone-tabs.json.gz).
+
+Flutter layer (the game screens). Interval is the time from one frame's vsync to the next while Flutter draws.
+
+| Route | Frames | Interval p50 / p99 / worst | Over 17 ms | Build worst | Raster p99 / worst |
+| --- | ---: | --- | ---: | ---: | --- |
+| Idle Home, 12 s | 0 | Flutter draws nothing at rest | 0 | | |
+| Sheet drag: two slow drags past both limits, one flick to close | 772 | 8.34 / 8.46 / 9.17 ms | 0 | 5.87 ms | 8.15 / 10.55 ms |
+| City fly-to: three cities, open and close | 480 | 8.33 / 8.46 / 8.54 ms | 0 | 9.10 ms | 10.26 / 11.50 ms |
+| Tab change: five changes | 45 | 8.34 / 9.16 / 9.16 ms | 0 | 5.11 ms | 5.15 / 5.15 ms |
+
+The screens run at 120 Hz, and no frame is longer than 17 ms in the drag, the fly-to or the tab change.
+
+Globe (its own probe of presented frames, 16 s around each route).
+
+| Route | Requested | Presented | Presentation interval max | Over 25 ms | GPU p50 / p95 / max | GPU frames over budget |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| Idle Home | 60 Hz | 59.99 fps | 16.67 ms | 0 | 6.1 / 10.1 / 10.6 ms | 0 |
+| Sheet drag | 60 Hz | 59.99 fps | 16.67 ms | 0 | 12.4 / 15.2 / 18.6 ms | 14 |
+| City fly-to | 60 Hz | 59.99 fps | 16.67 ms | 0 | 13.3 / 16.3 / 24.4 ms | 43 |
+| Tab change | 120 Hz | 119.98 fps | 8.34 ms | 0 | 6.2 / 6.8 / 8.5 ms | 3 |
+
+No presented globe frame is longer than 16.67 ms. The globe did not hold 120 Hz above the game shell in three of the four routes: its frame-rate governor chose 60 Hz, because a frame of the close city view with 16 bars at native resolution costs 12 to 13 ms of GPU time. These numbers cannot separate the cost of Flutter's layers above the platform view from the cost of the bars. That measurement is the globe lane's (its Efficient rendering mode and its costs route).
+
+Simulator numbers say nothing about the phone and are not listed.

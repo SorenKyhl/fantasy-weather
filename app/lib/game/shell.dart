@@ -232,7 +232,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             top: top + 52,
             left: 0,
             right: 0,
-            child: Center(
+            child: UnconstrainedBox(
               child: _PillButton(
                 'Back to the game',
                 () {
