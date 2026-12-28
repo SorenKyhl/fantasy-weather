@@ -88,20 +88,20 @@ final class EarthView: NSObject, FlutterPlatformView {
     // Test launches only. Never expose alternating layers as flashes, and
     // restore the idle policy on completion, touch cancellation or suspension.
     private func setDiagnostic(_ mode: String?) {
-        if mode == "sustained" {
-            previousIdlePolicy = UIApplication.shared.isIdleTimerDisabled
+        if mode == "sustained" || mode == "rest" {
+            if previousIdlePolicy == nil { previousIdlePolicy = UIApplication.shared.isIdleTimerDisabled }
             UIApplication.shared.isIdleTimerDisabled = true
         } else if let previousIdlePolicy {
             UIApplication.shared.isIdleTimerDisabled = previousIdlePolicy
             self.previousIdlePolicy = nil
         }
-        if mode == "costs" {
+        if mode == "costs" || mode == "rest" {
             let cover = UILabel(frame: metal.bounds)
             cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             cover.backgroundColor = UIColor(red: 0.02, green: 0.05, blue: 0.09, alpha: 1)
             cover.textColor = .white
             cover.textAlignment = .center
-            cover.text = "Measuring GPU time · 16 s"
+            cover.text = mode == "rest" ? "Cooling before the 5-minute test" : "Measuring GPU time · 16 s"
             metal.addSubview(cover)
             studyCover = cover
         } else if let cover = studyCover {

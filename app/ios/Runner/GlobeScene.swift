@@ -37,6 +37,8 @@ final class GlobeScene {
     private var wasInteracting = false
     private var probe: FrameProbe?
     private var report: FlutterResult?
+    private var waitingForCool: Double?
+    private var nominalSince: Double?
     private var startupError: FlutterError?
     private let assetWorker = DispatchQueue(label: "weather.images", qos: .utility)
 
@@ -60,7 +62,7 @@ final class GlobeScene {
             engine.gpuLoad = { [weak self, display] ms, frequency in
                 display.post {
                     guard let self, frequency == display.rate else { return }
-                    self.pacing.observe(milliseconds: ms, requestedHz: frequency)
+                    self.pacing.observe(milliseconds: ms, requestedHz: frequency, at: CACurrentMediaTime())
                     self.probe?.recordWarmup(ms, hz: frequency, at: CACurrentMediaTime())
                 }
             }
@@ -162,7 +164,7 @@ final class GlobeScene {
         }
         lastActive = received
         if phase == .began {
-            if !scripted && probe?.manual == false {
+            if !scripted && (probe?.manual == false || waitingForCool != nil) {
                 if probe?.study == true { previousTouch = nil; tapOrigin = nil }
                 cancelProbe()
             }
@@ -283,7 +285,7 @@ final class GlobeScene {
 
     private func refreshRate(interacting: Bool) {
         if interacting && !wasInteracting && maximumHz >= 120 {
-            pacing.beginMotion(at: CACurrentMediaTime(), zoom: camera.pose.zoom)
+            pacing.beginMotion(at: CACurrentMediaTime())
         }
         wasInteracting = interacting
         display.rate = pacing.rate(maximum: maximumHz, interacting: interacting)
@@ -351,7 +353,9 @@ final class GlobeScene {
     }
 
     private func cancelProbe() {
-        if probe != nil { diagnostic?(nil) }
+        if probe != nil || waitingForCool != nil { diagnostic?(nil) }
+        waitingForCool = nil
+        nominalSince = nil
         probe = nil
         report?(nil)
         report = nil
@@ -383,6 +387,7 @@ final class GlobeScene {
             let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             DispatchQueue.global(qos: .utility).async {
                 do {
+                    try run.writeComparison()
                     let file = cache.appendingPathComponent("globe-benchmark.json")
                     var published = payload
                     published["draftCount"] = draftCount
@@ -423,7 +428,13 @@ final class GlobeScene {
                 if env["GLOBE_POSE"] == "home" {
                     navigation.moveHome(&camera,at: CACurrentMediaTime())
                 }
-                if ["benchmark","liveRoute","gestures","motion","metro"].contains(look.mode)
+                if look.mode == "sustained", env["GLOBE_COOL_START"] == "1" {
+                    // Opt-in hardware protocol. Keep the device at rest and
+                    // require a continuous nominal interval before warming up.
+                    waitingForCool = CACurrentMediaTime()
+                    display.rate = 15
+                    diagnostic?("rest")
+                } else if ["benchmark","liveRoute","gestures","motion","metro","replay"].contains(look.mode)
                     || Look.barRoutes.contains(look.mode) {
                     beginProbe(manual: look.mode == "gestures", study: look.mode == "motion", mode: look.mode)
                 }
@@ -574,6 +585,18 @@ final class GlobeScene {
     func draw() {
         guard active, visible, let renderer else { return }
         let now = CACurrentMediaTime()
+        if let began = waitingForCool {
+            if pacing.heat == .nominal { nominalSince = nominalSince ?? now }
+            else { nominalSince = nil }
+            if now-began > 360 { cancelProbe(); return }
+            guard let since = nominalSince, now-since >= SkyQuality.cooldown else { return }
+            waitingForCool = nil
+            nominalSince = nil
+            sky = SkyQuality(look.quality)
+            pacing.changingQuality()
+            beginProbe(manual: false,mode: look.mode)
+            probe?.restSeconds = now-began
+        }
         // Motion and lighting follow the scheduled presentation time, even
         // when a drag has changed the instant at which this frame is encoded.
         let animationTime = max(now,display.presentation)
@@ -596,6 +619,11 @@ final class GlobeScene {
             probe?.step(camera: &camera, at: now)
         }
         camera.step(at: animationTime)
+        if let view = probe?.viewpoint(at: now) {
+            camera.restore(view)
+            selected = view.selected.flatMap { cities.indices.contains($0) ? $0 : nil }
+        }
+        probe?.record(camera,selected: selected,at: now)
         let limitTap = camera.takeLimitFeedback() && look.on("haptics")
         if limitTap { haptic?(0.50) }
         let inRange = camera.pose.nearRadar(retaining: nearRadar)
@@ -608,9 +636,9 @@ final class GlobeScene {
         #if targetEnvironment(simulator)
         if let probe, probe.rehearsing { heat = now-probe.start < 4.35 ? .nominal : .fair }
         #endif
-        let changed = sky.update(at: now, heat: heat, mode: look.quality)
+        let changed = sky.update(at: now, heat: heat, mode: look.quality, pressure: pacing.pressure)
         if changed { pacing.changingQuality() }
-        refreshRate(interacting: now-lastActive < 2.5)
+        refreshRate(interacting: camera.matchup || now-lastActive < 2.5)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
         if let sample { probe?.markTransition(sample,began: changed,sky: sky) }
         sample?.displayCallback = display.callback

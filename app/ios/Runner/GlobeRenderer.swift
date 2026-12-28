@@ -272,7 +272,7 @@ final class GlobeRenderer {
             sample.quality = QualityReading(mode: look.quality,weight: frame.quality.z,
                 width: w,height: h,skyWidth: Int(sky.width),skyHeight: Int(sky.height))
         }
-        if let sample, look.mode == "metro" {
+        if let sample, look.mode == "metro" || look.mode == "replay" || (look.mode.isEmpty && sample.conditions != nil) {
             let earth = [day,relief,depth,night,sunlight,variation].reduce(0) { $0+$1.allocatedSize }
             let weather = cover.allocatedSize+regional.allocatedSize+radar.allocatedSize+(wind?.allocatedSize ?? 0)
             let targets = hdr.allocatedSize+(glow?.allocatedSize ?? 0)+(scratch?.allocatedSize ?? 0)

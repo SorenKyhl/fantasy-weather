@@ -184,10 +184,39 @@ final class FrameProbe {
     let mode: String
     let duration: Double
     let initialThermal: String
+    var restSeconds = 0.0
     let start: Double
     let manual: Bool
     let study: Bool
     var handoff: CameraEvent?
+    // Explicit device comparison only. Record a synthetic camera on one
+    // launch, then replay its rendered viewpoints without any Flutter UI.
+    private static let trackFile = FileManager.default.urls(for: .cachesDirectory,
+        in: .userDomainMask)[0].appendingPathComponent("globe-comparison.json")
+    private var track = [GlobeCamera.Viewpoint]()
+    private var cursor = 0
+    let recording: Bool
+
+    func record(_ camera: GlobeCamera, selected: Int?, at time: Double) {
+        guard recording, time >= start else { return }
+        track.append(camera.snapshot(at: time-start,selected: selected))
+    }
+
+    func writeComparison() throws {
+        guard recording else { return }
+        try JSONEncoder().encode(track).write(to: Self.trackFile,options: .atomic)
+    }
+
+    func viewpoint(at time: Double) -> GlobeCamera.Viewpoint? {
+        guard mode == "replay", !track.isEmpty else { return nil }
+        let elapsed = time-start
+        while cursor+1 < track.count && abs(track[cursor+1].time-elapsed) < abs(track[cursor].time-elapsed) {
+            cursor += 1
+        }
+        return track[cursor]
+    }
+
+    var comparisonCount: Int { track.count }
     private let initial: Pose
     private var phase = ""
     private var previousAmount: Float = 0
@@ -216,7 +245,13 @@ final class FrameProbe {
     init(now: Double, home: Pose, manual: Bool, study: Bool = false,
          mode: String = "", thermal: String = "unknown", rehearsing: Bool = false) {
         self.rehearsing = rehearsing
-        start = now + 1.5
+        recording = manual && mode.isEmpty && ProcessInfo.processInfo.environment["GLOBE_RECORD_ROUTE"] == "1"
+        start = now + (mode == "replay" ? 5.5 : 1.5)
+        if mode == "replay",
+           let data = try? Data(contentsOf: Self.trackFile), data.count < 1_000_000,
+           let recorded = try? JSONDecoder().decode([GlobeCamera.Viewpoint].self,from: data) {
+            track = recorded
+        }
         self.manual = manual
         self.study = study
         self.mode = mode
@@ -265,7 +300,7 @@ final class FrameProbe {
         guard time >= start else { return nil }
         let sample = FrameSample(tick: time, phase: phase, target: target, input: lastInput)
         let state = pacing.thermalName
-        if mode == "sustained" || mode == "costs" || mode == "metro" || mode == "bars" {
+        if manual || mode == "replay" || mode == "sustained" || mode == "costs" || mode == "metro" || mode == "bars" {
             sample.conditions = FrameConditions(thermal: state, lowPower: pacing.lowPower, boost: pacing.boost,
                 omit: mode == "costs" ? Self.omission(index: samples.count) : "")
         }
@@ -281,6 +316,7 @@ final class FrameProbe {
     func step(camera: inout GlobeCamera, at now: Double) {
         let t = Float(now-start)
         guard t >= 0 else { return }
+        if mode == "replay" { phase = "bare"; return }
         if manual { phase = "touch"; return }
         let center = camera.size*0.5
         let w = min(camera.size.x,camera.size.y)
@@ -381,9 +417,10 @@ final class FrameProbe {
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
             "hardwareModel": hardware, "deviceModel": Self.modelName(for: hardware),
             "displayLink": clock, "launchMode": mode,
-            "route": mode == "metro" ? "metro-tiles-pan" : route, "maximumZoom": GlobeCamera.maxZoom,
-            "durationSeconds": duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
-            "thermalBeforeWarmup": initialThermal,
+            "route": mode == "metro" ? "metro-tiles-pan" : (mode == "replay" ? "bare-camera" : route),
+            "maximumZoom": GlobeCamera.maxZoom, "comparisonFrames": comparisonCount,
+            "durationSeconds": duration, "warmupSeconds": mode == "replay" ? 5.5 : 1.5, "drawablePixels": sizes.sorted(),
+            "thermalBeforeWarmup": initialThermal, "coolStartRestSeconds": FrameSummary.round3(restSeconds),
             "renderQuality": samples.first?.quality?.mode.rawValue ?? "unsampled",
             "simulatedSkyInput": rehearsing,
             "warmupGPUWindows": warmup,

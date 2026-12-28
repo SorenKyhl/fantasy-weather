@@ -70,7 +70,9 @@ class _GlobeChromeState extends State<GlobeChrome> {
         ),
       );
     }
-    if (globe.clean || globe.mode == 'capture') return const SizedBox.shrink();
+    if (globe.clean || globe.mode == 'capture' || globe.mode == 'replay') {
+      return const SizedBox.shrink();
+    }
     return Stack(
       fit: StackFit.expand,
       children: [

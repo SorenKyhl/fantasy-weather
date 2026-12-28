@@ -173,6 +173,7 @@ struct Look {
         quality = RenderQuality(rawValue: env["GLOBE_QUALITY"] ?? "")
             ?? (keys("GLOBE_ENABLE").contains("efficient") ? .efficient : .automatic)
         flags.formUnion(Self.allowed.intersection(keys("GLOBE_ENABLE")))
+        if mode == "replay" { flags.insert("cityBars") }
         flags.subtract(keys("GLOBE_DISABLE"))
         if Self.barRoutes.contains(mode) { flags.insert("cityBars") }
         if flags.contains("cityBars"), coords.count != 3 { pose = CityBars.orbit }

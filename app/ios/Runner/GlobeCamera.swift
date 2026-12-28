@@ -237,6 +237,34 @@ struct GlobeCamera {
         return p
     }
 
+    // Only used to compare scripted game routes with and without the Flutter
+    // overlay. No touch positions, gesture events or user identifiers.
+    struct Viewpoint: Codable {
+        var time: Double
+        var longitude, latitude, logZoom, pitch, framing, x, y: Double
+        var selected: Int?
+    }
+
+    func snapshot(at time: Double, selected: Int?) -> Viewpoint {
+        Viewpoint(time: time,longitude: yaw.position,latitude: north.position,
+                  logZoom: lens.position,pitch: pitch.position,framing: framing.position,
+                  x: shiftX.position,y: shiftY.position,selected: selected)
+    }
+
+    mutating func restore(_ view: Viewpoint) {
+        flight = nil
+        matchup = true
+        yaw = CameraAxis(view.longitude)
+        north = CameraAxis(view.latitude)
+        rawLog = view.logZoom
+        lens = CameraAxis(rawLog)
+        pitch = CameraAxis(view.pitch)
+        framing = CameraAxis(view.framing)
+        shiftX = CameraAxis(view.x)
+        shiftY = CameraAxis(view.y)
+        targetOffset = offset
+    }
+
     var velocity: V2 {
         let beyond = max(0,abs(north.position)-Double(Self.poleLimit))*19
         return V2(Float(yaw.velocity + anchorRate.x + idleRate),

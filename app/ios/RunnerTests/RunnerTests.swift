@@ -468,46 +468,59 @@ struct RunnerTests {
         #expect(state.blend == 1)
     }
 
-    @Test func fairRetainsProMotionWithPowerAndHeatProtection() {
-        var policy = FramePacing(heat: .fair,lowPower: false)
-        policy.observe(milliseconds: 11)
-        policy.changingQuality()
-        #expect(policy.rate(maximum: 120,interacting: true) == 120)
-        for _ in 0..<7 { policy.observe(milliseconds: 8.7) }
-        policy.observe(milliseconds: 6)
-        #expect(policy.rate(maximum: 120,interacting: true) == 120)
-        policy.observe(milliseconds: 14)
-        #expect(policy.rate(maximum: 120,interacting: true) == 60)
-        #expect(FramePacing(heat: .serious,lowPower: false).rate(maximum: 120,interacting: true) == 30)
-        #expect(FramePacing(heat: .fair,lowPower: true).rate(maximum: 120,interacting: true) <= 60)
+    @Test func coldClockRampCannotStrandTheDisplayAtSixty() {
+        var policy = FramePacing(heat: .nominal,lowPower: false)
+        for ms in [47.8,32,27,17,14,8.8,7.8,6.3,6.1,6.3] {
+            policy.observe(milliseconds: ms)
+            #expect(policy.rate(maximum: 120,interacting: true) == 120)
+            #expect(!policy.pressure)
+        }
+        #expect(policy.rate(maximum: 60,interacting: true) == 60)
+        #expect(policy.rate(maximum: 120,interacting: false) == 30)
     }
 
-    @Test func frameRateHysteresis() {
-        var policy = FramePacing()
-        policy.observe(milliseconds: 8)
-        #expect(!policy.boost)
-        for _ in 0..<20 { policy.observe(milliseconds: 6) }
-        #expect(!policy.boost)
-        for _ in 0..<20 { policy.observe(milliseconds: 4) }
-        #expect(policy.boost)
-        #expect(policy.rate(maximum: 60,interacting: true) <= 60)
-        #expect(policy.rate(maximum: 120,interacting: false) <= 30)
+    @Test func fairRetainsProMotionWithPowerAndHeatProtection() {
+        var policy = FramePacing(heat: .fair,lowPower: false)
+        policy.changingQuality()
+        for _ in 0..<8 { policy.observe(milliseconds: 15.9) }
+        for _ in 0..<40 { policy.observe(milliseconds: 7.2) }
+        #expect(policy.rate(maximum: 120,interacting: true) == 120)
+        for heat in [ProcessInfo.ThermalState.serious,.critical] {
+            #expect(FramePacing(heat: heat,lowPower: false).rate(maximum: 120,interacting: true) == 30)
+        }
+        #expect(FramePacing(heat: .fair,lowPower: true).rate(maximum: 120,interacting: true) == 60)
+    }
+
+    @Test func sustainedGpuDemandFadesSkyBeforeBackingOff() {
+        var sky = SkyQuality()
+        var policy = FramePacing(heat: .nominal,lowPower: false)
+        for _ in 0..<10 { policy.observe(milliseconds: 8.5) }
+        #expect(!policy.pressure)
+        policy.observe(milliseconds: 8.5)
+        #expect(policy.pressure && policy.boost)
+        sky.update(at: 1,heat: .nominal,mode: .automatic,pressure: policy.pressure)
+        #expect(sky.destination == 1 && sky.blend == 0)
+        policy.changingQuality()
+        for _ in 0..<6 { policy.observe(milliseconds: 15.8) }
+        #expect(!policy.pressure && policy.boost)
+        sky.update(at: 2,heat: .nominal,mode: .automatic)
+        #expect(sky.blend == 1)
+        sky.update(at: 46,heat: .nominal,mode: .automatic)
+        #expect(sky.destination == 1)
+        sky.update(at: 47,heat: .nominal,mode: .automatic)
+        #expect(sky.destination == 0)
     }
 
     @Test func skylineHasRoomForNormalProMotionVariation() {
-        var policy = FramePacing()
+        var policy = FramePacing(heat: .nominal,lowPower: false)
         for _ in 0..<40 {
             for ms in [7.092,7.249,7.099,7.389,7.190,7.401,7.527,6.937] {
                 policy.observe(milliseconds: ms)
-                #expect(policy.boost)
+                #expect(policy.boost && !policy.pressure)
             }
         }
-        for _ in 0..<4 { policy.observe(milliseconds: 8.1) }
-        #expect(!policy.boost)
-        var overloaded = FramePacing()
-        overloaded.observe(milliseconds: 6)
-        overloaded.observe(milliseconds: 13)
-        #expect(!overloaded.boost)
+        policy.observe(milliseconds: 13)
+        #expect(policy.boost && !policy.pressure)
     }
 
     @Test func timingWindowCoversAllFramesAndSeparatesRates() {
@@ -522,7 +535,9 @@ struct RunnerTests {
             for _ in 0..<7 { #expect(window.add(6.0, hz: 120) == nil) }
             #expect(window.add(6.0, hz: 120) == 6.0)
         }
-        #expect(window.add(12.5, hz: 120) == 12.5)
+        #expect(window.add(14, hz: 120) == nil)
+        for _ in 0..<6 { #expect(window.add(6, hz: 120) == nil) }
+        #expect(window.add(6, hz: 120) == 7)
         #expect(window.add(.nan, hz: 120) == nil)
         for _ in 0..<7 { #expect(window.add(5.0, hz: 60) == nil) }
         #expect(window.add(5.0, hz: 60) == 5.0)
@@ -546,35 +561,62 @@ struct RunnerTests {
                 if let mean = window.add(ms, hz: 120) { policy.observe(milliseconds: mean) }
                 #expect(policy.boost)
             }
-            for _ in 0..<8 {
-                if let mean = window.add(8.5, hz: 120) { policy.observe(milliseconds: mean) }
+            for _ in 0..<(16*8) {
+                if let mean = window.add(10.5, hz: 120) { policy.observe(milliseconds: mean) }
             }
             #expect(!policy.boost)
         }
     }
 
-    @Test func motionCanReenterProMotionAfterIdle() {
-        var policy = FramePacing()
-        policy.observe(milliseconds: 13, requestedHz: 60)
-        #expect(!policy.boost)
-        policy.beginMotion(at: 10, zoom: 5)
-        #expect(!policy.boost)
-        policy.beginMotion(at: 11, zoom: 1)
-        guard policy.heat == .nominal && !policy.lowPower else {
-            #expect(policy.rate(maximum: 120, interacting: true) <= 60)
-            return
+    @Test func aRepeatedFailedTrialWaitsLongerButACheaperSkyResetsIt() {
+        var policy = FramePacing(heat: .fair,lowPower: false)
+        for time in [0.0,5.0] {
+            for _ in 0..<24 { policy.observe(milliseconds: 14,at: time) }
+            #expect(!policy.boost)
+            policy.observe(milliseconds: 12,requestedHz: 60,at: time+4)
         }
-        policy.observe(milliseconds: 18, requestedHz: 30)
-        for _ in 0..<3 { policy.observe(milliseconds: 9) }
-        #expect(policy.rate(maximum: 120, interacting: true) == 120)
-        policy.observe(milliseconds: 8)
         #expect(!policy.boost)
-        policy.beginMotion(at: 14, zoom: 1)
-        #expect(!policy.boost)
-        policy.beginMotion(at: 18, zoom: 1)
-        #expect(policy.boost)
-        policy.observe(milliseconds: 14)
-        #expect(!policy.boost)
+        policy.changingQuality()
+        #expect(policy.boost && !policy.pressure)
+    }
+
+    @Test func recordedCameraMatchesDuringShiftAndFlight() throws {
+        var camera = GlobeCamera(pose: GlobeNavigation.matchup,at: 0)
+        camera.matchup = true
+        camera.step(at: 0)
+        camera.targetOffset = V2(0.03,-0.2)
+        camera.fly(to: Pose(45,-85,5.8),at: 0)
+        camera.step(at: 0.38)
+        let view = camera.snapshot(at: 0.38,selected: 2)
+        let saved = try JSONEncoder().encode(view)
+        var bare = GlobeCamera(pose: CityBars.orbit,at: 0)
+        bare.restore(try JSONDecoder().decode(GlobeCamera.Viewpoint.self,from: saved))
+        #expect(bare.projection.eye == camera.projection.eye)
+        #expect(bare.projection.center == camera.projection.center)
+        #expect(bare.projection.forward == camera.projection.forward)
+        #expect(bare.pose.zoom == camera.pose.zoom)
+    }
+
+    @Test func retryDoesNotDependOnZoomOrOnDownclockedGpuTiming() {
+        for idle in [false,true] {
+            var policy = FramePacing(heat: .nominal,lowPower: false)
+            for _ in 0..<24 { policy.observe(milliseconds: 12, at: 10) }
+            #expect(!policy.boost)
+            policy.beginMotion(at: 13)
+            #expect(!policy.boost)
+            policy.observe(milliseconds: 13,requestedHz: 60,at: 13.99)
+            #expect(!policy.boost)
+            if idle {
+                policy.beginMotion(at: 14)
+            } else {
+                policy.observe(milliseconds: 13,requestedHz: 60,at: 14)
+            }
+            #expect(policy.boost)
+            policy.observe(milliseconds: 18,requestedHz: 30)
+            for _ in 0..<8 { policy.observe(milliseconds: 11) }
+            for _ in 0..<40 { policy.observe(milliseconds: 7.2) }
+            #expect(policy.boost && !policy.pressure)
+        }
     }
 }
 

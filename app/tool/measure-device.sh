@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${2:-benchmark}
-if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|bars|sustained|costs|gestures|read)$ ]]; then
-  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|metro|bars|sustained|costs|gestures|read]" >&2
+if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|gestures|read)$ ]]; then
+  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|gestures|read]" >&2
   exit 2
 fi
 device=$1
@@ -38,7 +38,7 @@ if mode == "metro":
     env["GLOBE_POSE"] = os.getenv("GLOBE_POSE","37.77,-122.42,100")
 if mode == "benchmark":
     env["GLOBE_UTC"] = "2026-12-27T22:36:00Z"
-for key in ["GLOBE_ENABLE", "GLOBE_DISABLE", "GLOBE_CLOCK", "GLOBE_QUALITY"]:
+for key in ["GLOBE_ENABLE", "GLOBE_DISABLE", "GLOBE_CLOCK", "GLOBE_QUALITY", "GLOBE_COOL_START"]:
     if os.getenv(key):
         env[key] = os.environ[key]
 print(json.dumps(env))
@@ -54,15 +54,21 @@ PY
   if [[ $mode == sustained ]]; then
     echo "Looping the City bars route for 5 minutes. Keep the app in front and untouched."
     sleep 303
-  elif [[ $mode == metro ]]; then
+  elif [[ $mode == metro || $mode == replay ]]; then
     sleep 25
   else
     sleep 19
   fi
-  for _ in {1..12}; do
+  checks=12
+  delay=1
+  if [[ $mode == sustained && ${GLOBE_COOL_START:-} == 1 ]]; then
+    checks=76
+    delay=5
+  fi
+  for ((attempt=0; attempt<checks; attempt++)); do
     current=$(report_time)
     if [[ -n $current && $current != "$previous" ]]; then break; fi
-    sleep 1
+    sleep "$delay"
   done
   if [[ -z $current || $current == "$previous" ]]; then
     echo "No new measurement. Keep the app visible and leave the automatic route untouched." >&2
@@ -103,6 +109,8 @@ if (len(rows) != data["totals"]["drawCallbacks"]
         or sum(bool(r["submitted_us"]) for r in rows) != data["totals"]["submitted"]
         or sum(bool(r["presented_us"]) for r in rows) != data["totals"].get("presented", len(rows))):
     raise SystemExit("Incomplete trace. Copy both files again with read.")
+if mode == "replay" and not data.get("comparisonFrames"):
+    raise SystemExit("No saved camera. Run tool/compare-shell.sh with a scripted game route first.")
 if mode != "read":
     if (data.get("launchMode", mode) != mode
             or (data["route"] == "touch") != (mode == "gestures")):

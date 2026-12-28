@@ -29,8 +29,9 @@ struct SkyQuality {
     /// Start every automatic launch at full detail. A new warm notification
     /// restarts the nominal dwell even after 44 seconds of cooling.
     @discardableResult
-    mutating func update(at time: Double, heat: ProcessInfo.ThermalState, mode: RenderQuality) -> Bool {
-        if heat != .nominal {
+    mutating func update(at time: Double, heat: ProcessInfo.ThermalState, mode: RenderQuality,
+                         pressure: Bool = false) -> Bool {
+        if heat != .nominal || pressure {
             warm = true
             nominalSince = nil
         } else if warm {
@@ -59,7 +60,6 @@ final class GPUWindow {
     private var rate = 0
     private var count = 0
     private var total = 0.0
-    private var rampFrames = 0
 
     func add(_ milliseconds: Double, hz: Int) -> Double? {
         guard milliseconds > 0 && milliseconds.isFinite else { return nil }
@@ -69,19 +69,10 @@ final class GPUWindow {
             rate = hz
             count = 0
             total = 0
-            rampFrames = hz == 120 ? 24 : 0
         }
         guard hz >= 60 else { return nil }
-        // During the initial clock ramp, report whole windows so a cold
-        // first drawable cannot cancel the trial. A sustained 12 ms window
-        // still backs off. After ramp-up a single 12 ms frame is sufficient.
-        if rampFrames > 0 {
-            rampFrames -= 1
-        } else if hz == 120 && milliseconds > 12 {
-            total = 0
-            count = 0
-            return milliseconds
-        }
+        // Let each window cover eight actual frames, even when one of
+        // them includes a cold pipeline, page upload or overlay transaction.
         total += milliseconds
         count += 1
         guard count == 8 else { return nil }
@@ -99,8 +90,15 @@ struct FramePacing {
     private(set) var boost = true
     private(set) var heat: ProcessInfo.ThermalState
     private(set) var lowPower: Bool
-    private var warming = 0
-    private var lastTrial = -Double.infinity
+    // Cold shader work and low clocks can fill the first window at 40+ ms.
+    // Only estimate steady state after the display has run up to speed.
+    private var warming = 8
+    private var pressureWindows = 0
+    private var lateWindows = 0
+    private var retry = Double.infinity
+    private var retryDelay = 4.0
+    private var healthyWindows = 0
+    var pressure: Bool { pressureWindows >= 3 }
 
     init(heat: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState,
          lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
@@ -108,14 +106,20 @@ struct FramePacing {
         self.lowPower = lowPower
     }
 
-    // A fair phone can still deliver 120 Hz with the smaller sky targets.
-    // Reset the previous load estimate during the 360 ms fade. A serious
-    // thermal state, Low Power Mode or a severe GPU overrun still wins.
     mutating func changingQuality() {
+        retryDelay = 4
+        startTrial()
+    }
+
+    private mutating func startTrial() {
         guard !hot, !lowPower else { return }
         boost = true
         recentGPU = nil
-        warming = 7
+        warming = 8
+        lateWindows = 0
+        healthyWindows = 0
+        pressureWindows = 0
+        retry = .infinity
     }
 
     mutating func updatePower() {
@@ -123,34 +127,38 @@ struct FramePacing {
         lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
-    // At 30 or 60 Hz the phone can lower GPU clocks. Those timings alone
-    // must not prevent the next drag at orbit from ever trying ProMotion.
-    mutating func beginMotion(at time: Double, zoom: Float) {
-        guard zoom <= 1.25, time-lastTrial >= 6, !lowPower, !hot else { return }
-        lastTrial = time
-        boost = true
-        recentGPU = nil
-        // One observation per eight frames. Allow up to 200 ms to ramp.
-        warming = 3
+    // An idle or resumed display is a new trial, at every magnification.
+    // A 60 Hz GPU can stay downclocked even with plenty of headroom.
+    mutating func beginMotion(at time: Double) {
+        if boost || time >= retry { startTrial() }
     }
 
-    mutating func observe(milliseconds: Double, requestedHz: Int = 120) {
+    mutating func observe(milliseconds: Double, requestedHz: Int = 120, at time: Double = 0) {
         guard milliseconds > 0 && milliseconds.isFinite else { return }
-        guard requestedHz >= 60 else { return }
-        if requestedHz == 120 && warming > 0 && milliseconds < 12 {
+        if requestedHz == 60, !boost, time >= retry {
+            startTrial()
+            return
+        }
+        guard requestedHz == 120, boost else { return }
+        if warming > 0 {
             warming -= 1
             return
         }
-        warming = 0
-        let value = recentGPU.map { $0*0.8 + milliseconds*0.2 } ?? milliseconds
+        let value = recentGPU.map { $0*0.7 + milliseconds*0.3 } ?? milliseconds
         recentGPU = value
-        // A steady 7.1–7.3 ms still presented on time at 120 Hz in the
-        // skyline run. Reserve 9% of the refresh for variation. Keep the
-        // separate thermal, low-power and immediate overrun protections.
-        if value > 1000.0/120*0.91 || milliseconds > 1000.0/120 {
+        // Try the smaller cloud/air buffers before reducing refresh. Give
+        // clock changes and the cross-fade room to complete. Isolated late
+        // frames or one UI transition cannot strand the display at 60.
+        pressureWindows = value > 7.60 && milliseconds > 7.60 ? min(3,pressureWindows+1) : 0
+        healthyWindows = milliseconds <= 8.33 ? min(30,healthyWindows+1) : 0
+        if healthyWindows == 30 { retryDelay = 4 }
+        lateWindows = milliseconds > 9.6 ? lateWindows+1 : max(0,lateWindows-2)
+        if lateWindows >= 16 {
             boost = false
-        } else if value < 5.3 {
-            boost = true
+            // A warm device forced to Full may actually need 60. Space
+            // failed trials apart instead of hitching every four seconds.
+            retry = time+retryDelay
+            retryDelay = min(60,retryDelay*3)
         }
     }
 
