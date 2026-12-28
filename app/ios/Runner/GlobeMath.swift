@@ -62,6 +62,7 @@ struct Pose {
 
 // One projection for the GPU, city markers and finger picking.
 struct Projection {
+    static let orbitRadius: Float = 0.467
     let eye, right, up, forward: V3
     let size, center: V2
     let focal: Float
@@ -86,7 +87,7 @@ struct Projection {
         self.size = size
         let short = min(size.x, size.y)
         focal = 1.48 * short
-        let radius: Float = 0.467
+        let radius = Self.orbitRadius
         let height = sqrt(1 + pow(1.48 / radius, 2)) - 1
         distance = height / pose.zoom
         let n = pose.normal

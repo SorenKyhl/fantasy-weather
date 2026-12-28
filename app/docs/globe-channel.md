@@ -1,0 +1,54 @@
+# Globe channel
+
+Use [GlobeController](../lib/globe/controller.dart) as a Listenable. It owns the platform view's MethodChannel `earth/<viewId>`. All offsets and anchor positions are relative to the platform view. Keep the label stack in the same coordinate space, with any safe area applied to the controls separately.
+
+## Stable city indices
+
+The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` into `sampleDraft`. The [snapshot](../assets/draft/city-bars.json) contains the same rosters by name and observations from the same scorer. Index identity never changes with visibility, a missing report or a different metric.
+
+| Index | Mine · teal | Index | Opponent · white |
+| --- | --- | --- | --- |
+| 0 | Buffalo | 8 | Portland |
+| 1 | Seattle | 9 | Orlando |
+| 2 | Phoenix | 10 | Cleveland |
+| 3 | San Antonio | 11 | Reno |
+| 4 | Miami | 12 | Kansas City |
+| 5 | Denver | 13 | Sioux Falls |
+| 6 | Chicago | 14 | Bangor |
+| 7 | New Orleans | 15 | Los Angeles |
+
+## Flutter to native
+
+| Method | Argument | Result |
+| --- | --- | --- |
+| `attach` | Existing observation map | The existing configuration also contains `rosters`. |
+| `rosters` | null | `{mine: [0,1,2,3,4,5,6,7], opponent: [8,9,10,11,12,13,14,15]}`, also in `controller.rosters` |
+| `pose` | `"home"` | Clear selection and temporary shifts. Set the 1× view with the upper limb at 40% of height. |
+| `focus` | int from 0 through 15 | Save the current pose, select that city and fly in. |
+| `back` | null | Clear the selection. Fly back to the saved pose, consuming it. Without a saved pose the camera stays put. |
+| `home` | null | Original centered view. |
+| `offset` | `[dx, dy]` as fractions of width and height | Apply a temporary sheet shift, positive downward. |
+
+Use `controller.pose('home')` once the globe is ready. Remove the earlier `0.13` vertical shift. `controller.center(Offset.zero)` clears only the temporary shift. `back()` restores the saved home layout even across a resize. It does not reopen a sheet. Calls acknowledge scheduling, so wait for the next anchor list to position labels.
+
+## Native to Flutter
+
+| Event | Payload | Controller |
+| --- | --- | --- |
+| `city` | `{index: int, roster: "mine"}` or `{index: int, roster: "opponent"}`. Clearing sends `{index: -1, roster: null}`. | `selected`, `selectedRoster` and `city` are nullable. |
+| `moving` | null, once on motion start, including idle rotation | `moving == true` |
+| `anchors` | List of 16 maps `{index: int, x: double, y: double, visible: bool}` | `anchors` contains `CityAnchor` objects. `moving` returns to false. |
+
+The renderer projects each solid roof, or its marker when the bar is absent. Points use logical pixels from the top left. Skip hidden and off-screen anchors, including those on the far side. A new list arrives after the view settles, the size changes or the bars finish growing for a metric, period or visibility change. A flight or drag sends no per-frame positions. Reduce Motion skips the flight and still publishes the final list.
+
+```dart
+Map<String, Offset>? labelPositions(GlobeController controller) {
+  if (controller.moving || controller.anchors.isEmpty) return null;
+  return {
+    for (final a in controller.anchors)
+      if (a.visible) sampleDraft[a.index].name: Offset(a.x, a.y),
+  };
+}
+```
+
+On the simulator set `GLOBE_TRACE_LABELS=1` to log counts and indices. See `media/globe/teams/anchors.log` for flights and `metrics-and-pan.log` for two metric changes, a period change and one pan. The [media folder](captures/README.md#media-folder) also contains the matching simulator views.

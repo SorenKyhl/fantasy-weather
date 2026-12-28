@@ -7,8 +7,13 @@ import {createScorer} from '../../public/scoring/index.js'
 import {dates, history} from '../../public/scoring/replay.js'
 
 const output = new URL('../assets/draft/city-bars.json', import.meta.url)
-const draft = ['Buffalo', 'Seattle', 'Phoenix', 'San Antonio',
-  'Miami', 'Denver', 'Chicago', 'New Orleans']
+export const rosters = {
+  mine: ['Buffalo', 'Seattle', 'Phoenix', 'San Antonio',
+    'Miami', 'Denver', 'Chicago', 'New Orleans'],
+  opponent: ['Portland', 'Orlando', 'Cleveland', 'Reno',
+    'Kansas City', 'Sioux Falls', 'Bangor', 'Los Angeles'],
+}
+const draft = [...rosters.mine, ...rosters.opponent]
 export const metrics = ['rain', 'snow', 'temperature']
 
 // Keep reported zeros. An unscored week, absent normal or incomplete past
@@ -46,7 +51,7 @@ export function sample() {
   }
   return {
     seasonStart: weeks[0], weekStart: weeks.at(-1), week: weeks.length,
-    asOf: scorer.today, baseline: scorer.config.baseline, cities,
+    asOf: scorer.today, baseline: scorer.config.baseline, rosters, cities,
   }
 }
 

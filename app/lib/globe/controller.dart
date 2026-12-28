@@ -22,6 +22,19 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   int? selected;
+  DraftRoster? get selectedRoster => city?.roster;
+  Map<String, List<int>> rosters = Map.unmodifiable({
+    for (final roster in DraftRoster.values)
+      roster.name: List<int>.unmodifiable([
+        for (final (index, city) in sampleDraft.indexed)
+          if (city.roster == roster) index,
+      ]),
+  });
+
+  /// Coordinates in logical points from the top left of the platform view.
+  /// Hide pills while moving. The next anchor list restores them at rest.
+  List<CityAnchor> anchors = const [];
+  bool moving = false;
   int? _destination;
   bool get atCity => selected != null && _destination == selected;
   City? get city => selected == null ? null : sampleDraft[selected!];
@@ -152,7 +165,16 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> clear() async => _channel?.invokeMethod<void>('clear');
   Future<void> home() async => _channel?.invokeMethod<void>('home');
+  Future<void> back() async {
+    _destination = null;
+    await _channel?.invokeMethod<void>('back');
+  }
+
+  Future<void> pose(String name) async =>
+      _channel?.invokeMethod<void>('pose', name);
+
   Future<void> focus(int index) async {
+    RangeError.checkValidIndex(index, sampleDraft, 'index');
     _destination = index;
     if (!showingBars && !effects.contains(Effect.cities)) {
       toggle(Effect.cities, true);
@@ -188,8 +210,25 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
         _systemBars(true);
         if (!_disposed) notifyListeners();
       }
+      if (call.method == 'moving' && !moving) {
+        moving = true;
+        if (!_disposed) notifyListeners();
+      }
+      if (call.method == 'anchors' && call.arguments is List) {
+        anchors = List<CityAnchor>.unmodifiable(
+          (call.arguments as List)
+              .map(CityAnchor.parse)
+              .whereType<CityAnchor>(),
+        );
+        moving = false;
+        if (!_disposed) notifyListeners();
+      }
       if (call.method == 'city') {
-        final id = call.arguments as int;
+        final id = switch (call.arguments) {
+          {'index': int index} => index,
+          int index => index, // Pre-roster builds.
+          _ => -1,
+        };
         selected = id >= 0 && id < sampleDraft.length ? id : null;
         if (selected != _destination) _destination = null;
         if (!_disposed) notifyListeners();
@@ -208,6 +247,13 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
         bars?.cities,
       );
       _barState(configuration);
+      if (configuration?['rosters'] case Map indices) {
+        rosters = Map.unmodifiable({
+          for (final team in DraftRoster.values)
+            if (indices[team.name] case List values)
+              team.name: List<int>.unmodifiable(values.cast<int>()),
+        });
+      }
       quality = RenderQuality.values.firstWhere(
         (q) => q.name == configuration?['quality'],
         orElse: () => RenderQuality.automatic,

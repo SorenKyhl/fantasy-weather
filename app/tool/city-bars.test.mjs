@@ -3,16 +3,22 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createScorer} from '../../public/scoring/index.js'
 import {dates, history} from '../../public/scoring/replay.js'
-import {compare, metrics, sample} from './build-city-bars.mjs'
+import {compare, metrics, rosters, sample} from './build-city-bars.mjs'
 
 const bundled = JSON.parse(await readFile(new URL('../assets/draft/city-bars.json', import.meta.url)))
 const source = await readFile(new URL('../lib/globe/city.dart', import.meta.url), 'utf8')
-const draft = [...source.matchAll(/City\('([^']+)', '([A-Z]+)', ([\d.-]+), ([\d.-]+)\)/g)]
+const draft = [...source.matchAll(/City(?:\.opponent)?\('([^']+)', '([A-Z]+)', ([\d.-]+), ([\d.-]+)\)/g)]
 const scorer = createScorer(history)
 
 test('bundled observations match the draft, stations, week and scoring normals', () => {
   assert.deepEqual(bundled, sample())
-  assert.equal(draft.length, 8)
+  assert.equal(draft.length, 16)
+  assert.deepEqual(draft.slice(0,8).map(row => row[1]), rosters.mine)
+  assert.deepEqual(draft.slice(8).map(row => row[1]), rosters.opponent)
+  assert.ok(draft.slice(8).every(row => row[0].startsWith('City.opponent(')))
+  assert.equal(new Set(draft.map(row => row[1])).size,16)
+  assert.deepEqual(rosters.opponent, ['Portland','Orlando','Cleveland','Reno',
+    'Kansas City','Sioux Falls','Bangor','Los Angeles'])
   assert.deepEqual(Object.keys(bundled.cities), draft.map(row => row[1]))
   assert.equal(bundled.weekStart, dates.filter(d => d <= scorer.currentWeek).at(-1))
   for (const [, name, state, lat, lon] of draft) {

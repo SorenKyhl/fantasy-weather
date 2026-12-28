@@ -255,6 +255,15 @@ struct GlobeCamera {
         Projection(pose: pose, size: size, tilt: tilt, offset: offset, tiltWeight: tiltWeight)
     }
 
+    var labelsMoving: Bool { moving || idleRate != 0 }
+
+    // Give a resized view or new set of bar tips a stationary interval.
+    // Carry any existing idle velocity into the same eased flight as a retarget.
+    mutating func delayRotation(at time: Double) {
+        if idleRate != 0 && !moving { fly(to: pose,at: time,duration: 0.30) }
+        lastTouch = time
+    }
+
     var moving: Bool {
         held || flight != nil || simd_distance_squared(offset,targetOffset)>0.000001 ||
             abs(yaw.velocity)+abs(north.velocity)+abs(lens.velocity)+abs(pitch.velocity)>0.0002 ||

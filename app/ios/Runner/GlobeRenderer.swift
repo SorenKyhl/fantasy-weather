@@ -349,7 +349,8 @@ final class GlobeRenderer {
             if pipeline === finish && !markers.isEmpty {
                 let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y
                 let points = markers.prefix(64).map { m in
-                    V4(m.center.x*sx,m.center.y*sy,sx,m.selected ? 1 : 0)
+                    let flags: Float = (m.roster == .opponent ? 2 : 0) + (m.selected ? 1 : 0)
+                    return V4(m.center.x*sx,m.center.y*sy,sx,flags)
                 }
                 encoder.setRenderPipelineState(marker)
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)

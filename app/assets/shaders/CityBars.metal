@@ -4,7 +4,7 @@ struct Tower {
     float4 axisHeight;
     float4 eastWidth;
     float4 pigmentGlow;
-    float4 reference;
+    float4 reference; // normal tick, selected, visibility, opponent
 };
 
 struct BarVertex {
@@ -63,7 +63,7 @@ vertex BarVertex barVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
         uint index = corners[vid%6];
         p = float2(index&1,index>>1)*2.f-1.f;
         part = vid < 102 ? tick : groundRing;
-        height = part == tick ? bar.reference.x : 0.00018f;
+        height = part == tick ? bar.reference.x : min(0.0027f,0.24f*r);
         r *= part == tick ? 1.39f : 2.55f;
     }
     float2 xy = rotatePlan(p)*r;
@@ -145,10 +145,15 @@ fragment half4 barReference(BarVertex v [[stage_in]], constant Tower *cities [[b
     if (v.part == groundRing) {
         float r = length(xy);
         float aa = max(0.006f,0.6f*fwidth(r));
-        float halo = contour(r,0.046f,aa); // center is covered by the column
-        float edge = contour(r-0.68f,0.035f+0.012f*selected,aa);
-        alpha = max(0.58f*(1.f-smoothstep(0.38f,1.f,r)),edge*0.92f);
-        color = mix(float3(0.001f,0.003f,0.008f),tint*(0.82f+0.55f*selected),max(edge,halo));
+        // Teal #00CEB8 and neutral white, compensated for ACES exposure.
+        // A dark underlay separates the team color from day clouds.
+        float3 team = mix(float3(0.f,0.3714f,0.2491f),float3(1.65f),b.reference.w);
+        float edge = contour(r-0.695f,0.071f+0.02f*selected,aa);
+        float outer = selected*contour(r-0.90f,0.032f,aa);
+        float rim = contour(r-0.695f,0.134f+0.11f*selected,aa);
+        float line = max(edge,outer);
+        alpha = max(0.60f*(1.f-smoothstep(0.43f,0.85f,r)),max(0.82f*rim,line));
+        color = mix(float3(0.001f,0.003f,0.008f),team,line);
     } else {
         float top = b.reference.x;
         float z = (top-v.local.z)/b.eastWidth.w;
@@ -169,7 +174,7 @@ fragment half4 barReference(BarVertex v [[stage_in]], constant Tower *cities [[b
             alpha = max(alpha,shade*0.54f);
             border *= 1.f-0.18f*shade;
         }
-        float3 line = mix(float3(0.96f,1.10f,1.30f),float3(0.3f,1.15f,1.f),selected*0.45f);
+        float3 line = float3(0.96f,1.10f,1.30f)*(1.f+0.25f*selected);
         color = mix(v.part == cage && z < 0.51f ? float3(0.002f,0.008f,0.027f)
                                                 : mix(tint,line,0.38f),line,border);
     }

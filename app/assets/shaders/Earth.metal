@@ -770,7 +770,7 @@ fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
 struct CityVertex {
     float4 pos [[position]];
     float2 pt;
-    float selected;
+    float selected, opponent;
 };
 
 vertex CityVertex cityVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -781,7 +781,8 @@ vertex CityVertex cityVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     CityVertex v;
     v.pos = float4((point/f.screen.xy-0.5f)*float2(2,-2),0,1);
     v.pt = local*16.f;
-    v.selected = city.w;
+    v.opponent = step(2.f,city.w);
+    v.selected = city.w-2.f*v.opponent;
     return v;
 }
 
@@ -795,10 +796,11 @@ fragment half4 cityFragment(CityVertex v [[stage_in]]) {
     float key = 1.f-smoothstep(radius+0.96f-aa,radius+0.96f+aa,r);
     float halo = exp(-r*r*0.018f);
     float outer = s*(1.f-smoothstep(0.54f-aa,0.54f+aa,abs(r-9.5f)));
-    float3 teal = float3(0.003f,0.62f,0.52f);
-    float3 col = mix(float3(0.001f,0.013f,0.03f),float3(1.f),ring);
-    col = mix(col,teal,fill);
-    col = mix(col,teal,outer);
+    // Already past ACES. This linear triplet encodes #00CEB8 on sRGB.
+    float3 team = mix(float3(0.f,0.617207f,0.47932f),float3(1.f),v.opponent);
+    float3 col = mix(float3(0.001f,0.013f,0.03f),team,ring);
+    col = mix(col,team,fill);
+    col = mix(col,team,outer);
     float alpha = saturate(key+halo*(0.48f+0.32f*s)+outer);
     return half4(half3(col*alpha),half(alpha));
 }

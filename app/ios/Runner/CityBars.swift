@@ -12,7 +12,6 @@ enum BarMetric: String, CaseIterable {
         case .temperature: return Self.linear(0xFF8E6B)
         }
     }
-    static let selection = linear(0x00CEB8)
     private static func linear(_ hex: Int) -> V3 {
         func channel(_ shift: Int) -> Float {
             let x = Float((hex >> shift) & 255) / 255
@@ -119,6 +118,7 @@ struct CityBars {
     private struct Tower {
         let id: Int
         let axis, east, pigment: V3
+        let roster: DraftRoster
         let value: BarComparison
     }
     private var rows: [String: Any] = [:]
@@ -126,6 +126,7 @@ struct CityBars {
     private var outgoing: [(tower: Tower, height: Float)] = []
     private var start = -Double.infinity
     private var transition = 0.0
+    private var pairedDraft = false
     private var lastDeparture = -Double.infinity
     private static let retract = 0.135
     private static let stagger = 0.026
@@ -153,6 +154,7 @@ struct CityBars {
         start = immediate ? -Double.infinity : now + (outgoing.isEmpty ? 0 : Self.retract)
         lastDeparture = start + Self.stagger*Double(current.map { $0.0.id }.max() ?? 0)
         enabled = visible
+        pairedDraft = cities.count > 8
         metric = next
         period = span
         towers = []
@@ -168,8 +170,15 @@ struct CityBars {
             else { continue }
             let lon = city.target.longitude
             towers.append(Tower(id: id, axis: city.target.normal, east: V3(cos(lon),0,-sin(lon)),
-                                pigment: pigment, value: value))
+                                pigment: pigment, roster: city.roster, value: value))
         }
+    }
+
+    func settled(at time: Double, reduced: Bool) -> Bool {
+        if reduced { return true }
+        if time < lastDeparture { return false }
+        guard let last = towers.last else { return true }
+        return time >= start + Self.stagger*Double(last.id) + 0.9
     }
 
     static func rise(_ seconds: Double) -> Float {
@@ -207,7 +216,10 @@ struct CityBars {
         let ratio = max(1,zoom/6)
         let transition = ramp(6,11,zoom)
         let size = 0.144 / (pow(zoom,0.61)*pow(ratio,0.39*transition))
-        let halfWidth = 0.0176 / (pow(zoom,0.66)*pow(ratio,0.34*transition))
+        // Portland and Seattle are only 1.85° apart. Give both rings room at
+        // orbit and return to full thickness before reaching the skyline.
+        let widthScale: Float = pairedDraft ? 0.73+0.27*ramp(1.25,3.6,zoom) : 1
+        let halfWidth = 0.0176*widthScale / (pow(zoom,0.66)*pow(ratio,0.34*transition))
         var result: [CityBar] = []
         result.reserveCapacity(max(towers.count,outgoing.count))
         visit(at: time, reduced: reduced) { item, growth in
@@ -221,11 +233,11 @@ struct CityBars {
             let highlighted = item.id == selected
             let w = halfWidth * (highlighted ? 1.14 : 1) * ramp(0,0.18,visibility)
             let h = size * visibility
-            let tint = highlighted ? BarMetric.selection : item.pigment
             let model = BarInstance(
                 axisHeight: V4(n, h*item.value.actual), eastWidth: V4(item.east, w),
-                pigmentGlow: V4(tint, item.value.glow*min(visibility,1)),
-                reference: V4(h*item.value.normal, highlighted ? 1 : 0, min(visibility,1), 0))
+                pigmentGlow: V4(item.pigment, item.value.glow*min(visibility,1)),
+                reference: V4(h*item.value.normal, highlighted ? 1 : 0, min(visibility,1),
+                              item.roster == .opponent ? 1 : 0))
             result.append(CityBar(id: item.id, model: model))
         }
         return result

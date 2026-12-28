@@ -319,7 +319,7 @@ class _Selection extends StatelessWidget {
           Expanded(
             child: CupertinoButton(
               onPressed: globe.atCity
-                  ? globe.home
+                  ? globe.back
                   : () => globe.focus(globe.selected!),
               alignment: Alignment.centerLeft,
               padding: EdgeInsets.zero,
@@ -338,7 +338,9 @@ class _Selection extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          globe.atCity ? 'Back to orbit' : 'Fly to city',
+                          globe.atCity
+                              ? 'Back to previous view'
+                              : 'Fly to city',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: label(13, color: mint),

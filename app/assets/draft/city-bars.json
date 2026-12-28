@@ -9,6 +9,28 @@
     "windowWeeks": 2,
     "minWeeks": 20
   },
+  "rosters": {
+    "mine": [
+      "Buffalo",
+      "Seattle",
+      "Phoenix",
+      "San Antonio",
+      "Miami",
+      "Denver",
+      "Chicago",
+      "New Orleans"
+    ],
+    "opponent": [
+      "Portland",
+      "Orlando",
+      "Cleveland",
+      "Reno",
+      "Kansas City",
+      "Sioux Falls",
+      "Bangor",
+      "Los Angeles"
+    ]
+  },
   "cities": {
     "Buffalo": {
       "rain": {
@@ -282,6 +304,282 @@
         "season": {
           "actual": 57.1963,
           "normal": 57.2515,
+          "days": 27
+        }
+      }
+    },
+    "Portland": {
+      "rain": {
+        "week": {
+          "actual": 1.64,
+          "normal": 1.22,
+          "days": 6
+        },
+        "season": null
+      },
+      "snow": {
+        "week": {
+          "actual": 0,
+          "normal": 0,
+          "days": 6
+        },
+        "season": null
+      },
+      "temperature": {
+        "week": {
+          "actual": 43,
+          "normal": 39.7,
+          "days": 6
+        },
+        "season": {
+          "actual": 45.1519,
+          "normal": 40.3456,
+          "days": 27
+        }
+      }
+    },
+    "Orlando": {
+      "rain": {
+        "week": {
+          "actual": 1.07,
+          "normal": 0.18,
+          "days": 6
+        },
+        "season": {
+          "actual": 3.97,
+          "normal": 0.72,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": null,
+        "season": null
+      },
+      "temperature": {
+        "week": {
+          "actual": 62.7,
+          "normal": 63.44,
+          "days": 6
+        },
+        "season": {
+          "actual": 66.5889,
+          "normal": 64.8011,
+          "days": 27
+        }
+      }
+    },
+    "Cleveland": {
+      "rain": {
+        "week": {
+          "actual": 0.39,
+          "normal": 0.65,
+          "days": 6
+        },
+        "season": {
+          "actual": 3.14,
+          "normal": 2.66,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 0.1,
+          "normal": 1.5,
+          "days": 6
+        },
+        "season": {
+          "actual": 1.3,
+          "normal": 4.4,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 41.2,
+          "normal": 31.79,
+          "days": 6
+        },
+        "season": {
+          "actual": 41.1481,
+          "normal": 34.0456,
+          "days": 27
+        }
+      }
+    },
+    "Reno": {
+      "rain": {
+        "week": {
+          "actual": 0.2,
+          "normal": 0.06,
+          "days": 6
+        },
+        "season": {
+          "actual": 0.51,
+          "normal": 0.25,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 0.3,
+          "normal": 0,
+          "days": 6
+        },
+        "season": {
+          "actual": 0.5,
+          "normal": 0,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 32.8,
+          "normal": 34.27,
+          "days": 6
+        },
+        "season": {
+          "actual": 37.5444,
+          "normal": 35.4004,
+          "days": 27
+        }
+      }
+    },
+    "Kansas City": {
+      "rain": {
+        "week": {
+          "actual": 1.11,
+          "normal": 0.24,
+          "days": 6
+        },
+        "season": {
+          "actual": 2.56,
+          "normal": 0.82,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 1.5,
+          "normal": 0.1,
+          "days": 6
+        },
+        "season": null
+      },
+      "temperature": {
+        "week": {
+          "actual": 37.4,
+          "normal": 30.2,
+          "days": 6
+        },
+        "season": {
+          "actual": 41.1593,
+          "normal": 32.8522,
+          "days": 27
+        }
+      }
+    },
+    "Sioux Falls": {
+      "rain": {
+        "week": {
+          "actual": 0,
+          "normal": 0.16,
+          "days": 6
+        },
+        "season": {
+          "actual": 1.05,
+          "normal": 0.63,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 0,
+          "normal": 0.6,
+          "days": 6
+        },
+        "season": {
+          "actual": 0.3,
+          "normal": 3,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 27.4,
+          "normal": 17.79,
+          "days": 6
+        },
+        "season": {
+          "actual": 32.3519,
+          "normal": 20.9426,
+          "days": 27
+        }
+      }
+    },
+    "Bangor": {
+      "rain": {
+        "week": {
+          "actual": 4.19,
+          "normal": 0.71,
+          "days": 6
+        },
+        "season": {
+          "actual": 7.85,
+          "normal": 3.23,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": {
+          "actual": 2.3,
+          "normal": 2.3,
+          "days": 6
+        },
+        "season": {
+          "actual": 2.9,
+          "normal": 8.8,
+          "days": 27
+        }
+      },
+      "temperature": {
+        "week": {
+          "actual": 34.7,
+          "normal": 22.55,
+          "days": 6
+        },
+        "season": {
+          "actual": 35.1407,
+          "normal": 25.6144,
+          "days": 27
+        }
+      }
+    },
+    "Los Angeles": {
+      "rain": {
+        "week": {
+          "actual": 0.01,
+          "normal": 0.1,
+          "days": 6
+        },
+        "season": {
+          "actual": 2.95,
+          "normal": 0.49,
+          "days": 27
+        }
+      },
+      "snow": {
+        "week": null,
+        "season": null
+      },
+      "temperature": {
+        "week": {
+          "actual": 56.2,
+          "normal": 57.04,
+          "days": 6
+        },
+        "season": {
+          "actual": 60.4259,
+          "normal": 57.8437,
           "days": 27
         }
       }

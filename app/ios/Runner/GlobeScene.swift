@@ -16,6 +16,12 @@ final class GlobeScene {
     private var sky: SkyQuality
     private let cities: [CityPoint]
     private var bars = CityBars()
+    private var navigation = GlobeNavigation()
+    private var anchorEvents = AnchorEvents()
+    private var attached = false
+    #if targetEnvironment(simulator)
+    private let traceLabels = ProcessInfo.processInfo.environment["GLOBE_TRACE_LABELS"] == "1"
+    #endif
     private var visibleBars: [CityBar] = []
     private var selected: Int?
     private var focused = false
@@ -65,7 +71,12 @@ final class GlobeScene {
     }
 
     func resize(_ size: V2, pixels: CGSize, maximum: Int, visible: Bool) {
-        camera.size = size
+        if camera.size != size {
+            camera.size = size
+            navigation.layout(&camera)
+            camera.delayRotation(at: CACurrentMediaTime())
+            anchorEvents.request()
+        }
         maximumHz = maximum
         drawable = pixels
         self.visible = visible
@@ -76,6 +87,7 @@ final class GlobeScene {
         ["mode": look.mode,
          "nearRadar": nearRadar,
          "quality": look.quality.rawValue,
+         "rosters": CityPoint.rosters(cities),
          "metric": bars.metric.rawValue,
          "period": bars.period.rawValue,
          "name": Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
@@ -100,7 +112,30 @@ final class GlobeScene {
             // markers for cities with no measurement for this period.
             guard !bars.represents(id), !visibleBars.contains(where: { $0.id == id }) else { return nil }
             guard let center = p.project(city.target.normal) else { return nil }
-            return Marker(center: center,id: id,selected: selected == id)
+            return Marker(center: center,id: id,selected: selected == id,roster: city.roster)
+        }
+    }
+
+    private func updateAnchors(_ view: Projection, time: Double) {
+        guard attached, look.mode != "capture",
+              let event = anchorEvents.update(cameraMoving: camera.labelsMoving,
+                  barsSettled: bars.settled(at: time,reduced: reducedMotion)) else { return }
+        switch event {
+        case .moving:
+            emit?("moving", nil)
+            #if targetEnvironment(simulator)
+            if traceLabels { print("Label event moving") }
+            #endif
+        case .anchors:
+            let points = CityAnchor.project(cities,view: view,bars: visibleBars,
+                                            markers: look.on("cities") && !look.clean)
+            emit?("anchors",points.map(\.payload))
+            #if targetEnvironment(simulator)
+            if traceLabels {
+                let visible = points.filter(\.visible)
+                print("Label event anchors \(points.count) total, \(visible.map(\.index)) visible")
+            }
+            #endif
         }
     }
 
@@ -112,7 +147,7 @@ final class GlobeScene {
             if feedback && look.on("haptics") { haptic?(0.65) }
             print("Selected \(cities[id].name)")
         }
-        emit?("city", id ?? -1)
+        emit?("city", CityPoint.selection(id,cities: cities))
     }
 
     func input(_ sample: TouchSample, _ phase: UITouch.Phase, received: Double, scripted: Bool = false) {
@@ -163,10 +198,12 @@ final class GlobeScene {
                 if let last = lastTap, sample.time-last.time < 0.34,
                    simd_distance(point,last.point) < 28 {
                     camera.doubleTap(point, at: sample.time)
+                    anchorEvents.request()
                     lastTap = nil
                 } else {
                     if look.clean {
                         look.clean = false
+                        anchorEvents.request()
                         emit?("showControls", nil)
                     } else {
                         chooseMarker(at: point)
@@ -213,6 +250,8 @@ final class GlobeScene {
 
     private func setBars(_ metric: BarMetric, _ period: BarPeriod) {
         let now = CACurrentMediaTime()
+        anchorEvents.request()
+        camera.delayRotation(at: now)
         bars.set(look.on("cityBars"), metric: metric, period: period, cities: cities, at: now,
                  immediate: reducedMotion || look.frame != nil || look.mode == "capture")
         lastActive = now
@@ -330,6 +369,7 @@ final class GlobeScene {
         #endif
         // Drain the final command buffers and presentation callbacks before
         // reading them. Timing has already stopped.
+        let draftCount = cities.count
         let powerSaving = pacing.lowPower
         let clock = display.source
         let mode = look.mode
@@ -345,6 +385,7 @@ final class GlobeScene {
                 do {
                     let file = cache.appendingPathComponent("globe-benchmark.json")
                     var published = payload
+                    published["draftCount"] = draftCount
                     published["skyCaptures"] = photos.compactMap { $0.save(in: cache) }
                     let data = try JSONSerialization.data(withJSONObject: published, options: [.prettyPrinted,.sortedKeys])
                     try rows.write(to: cache.appendingPathComponent("globe-frames.csv"), atomically: true, encoding: .utf8)
@@ -377,7 +418,11 @@ final class GlobeScene {
                 bars.load(call.arguments as? [String: Any] ?? [:],
                           metric: BarMetric(rawValue: env["GLOBE_METRIC"] ?? "") ?? .rain,
                           period: BarPeriod(rawValue: env["GLOBE_PERIOD"] ?? "") ?? .week)
+                attached = true
                 setBars(bars.metric,bars.period)
+                if env["GLOBE_POSE"] == "home" {
+                    navigation.moveHome(&camera,pose: CityBars.orbit,low: true,at: CACurrentMediaTime())
+                }
                 if ["benchmark","liveRoute","gestures","motion","metro"].contains(look.mode)
                     || Look.barRoutes.contains(look.mode) {
                     beginProbe(manual: look.mode == "gestures", study: look.mode == "motion", mode: look.mode)
@@ -398,6 +443,10 @@ final class GlobeScene {
             reply(nil)
         case "effects":
             if let keys = call.arguments as? [String] {
+                if look.on("cities") != keys.contains("cities") || look.on("tilt") != keys.contains("tilt") {
+                    camera.delayRotation(at: CACurrentMediaTime())
+                    anchorEvents.request()
+                }
                 look.flags = Look.allowed.intersection(keys)
                 if !look.on("cities") && !look.on("cityBars") { select(nil) }
                 configureCamera()
@@ -419,14 +468,18 @@ final class GlobeScene {
         case "skyline":
             select(nil)
             camera.fly(to: CityBars.skyline, at: CACurrentMediaTime(), duration: 1.7)
+            anchorEvents.request()
             reply(nil)
         case "clean":
             look.clean = true
+            anchorEvents.request()
             select(nil)
             reply(nil)
         case "offset":
             if let shift = call.arguments as? [NSNumber], shift.count == 2 {
-                camera.targetOffset = V2(shift[0].floatValue,shift[1].floatValue)
+                navigation.sheet = V2(shift[0].floatValue,shift[1].floatValue)
+                navigation.layout(&camera)
+                anchorEvents.request()
             }
             reply(nil)
         case "light":
@@ -441,13 +494,31 @@ final class GlobeScene {
             }
             select(nil)
             camera.fly(to: Pose(23, wrapped(lon+angle)/radians), at: CACurrentMediaTime())
+            anchorEvents.request()
             reply(nil)
         case "clear":
             select(nil)
             reply(nil)
+        case "rosters":
+            reply(CityPoint.rosters(cities))
+        case "pose":
+            guard call.arguments as? String == "home" else {
+                reply(FlutterError(code: "pose",message: "Unknown pose",details: nil))
+                return
+            }
+            select(nil)
+            navigation.moveHome(&camera,pose: CityBars.orbit,low: true,at: CACurrentMediaTime())
+            anchorEvents.request()
+            reply(nil)
+        case "back":
+            select(nil)
+            navigation.back(&camera,at: CACurrentMediaTime())
+            anchorEvents.request()
+            reply(nil)
         case "home":
             select(nil)
-            camera.fly(to: home, at: CACurrentMediaTime())
+            navigation.moveHome(&camera,pose: home,low: false,at: CACurrentMediaTime())
+            anchorEvents.request()
             reply(nil)
         case "focus":
             if let id = call.arguments as? Int, cities.indices.contains(id) {
@@ -455,7 +526,8 @@ final class GlobeScene {
                 focused = true
                 var target = cities[id].target
                 if bars.enabled { target.zoom = 5.8 }
-                camera.fly(to: target, at: CACurrentMediaTime())
+                navigation.focus(&camera,target: target,at: CACurrentMediaTime())
+                anchorEvents.request()
             }
             reply(nil)
         case "map":
@@ -551,6 +623,7 @@ final class GlobeScene {
         let p = camera.projection
         visibleBars = bars.drawables(p, zoom: camera.pose.zoom, selected: selected,
                                      time: animationTime, reduced: reducedMotion)
+        updateAnchors(p,time: animationTime)
         if look.on("cityBars"), let sample {
             sample.bars = BarSample(metric: bars.metric, period: bars.period, items: visibleBars, view: p)
         }

@@ -45,9 +45,9 @@ strong { color: #f8fbff }
 .jump { display:inline-flex; align-items:center; min-height:44px; margin:6px 0 12px }
 .comparisons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); gap:25px 20px }
 #zoom .comparisons { margin-top:22px }
-#quality .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
-#quality .pairs { margin-block:8px 20px }
-#quality .pair { margin-top:10px }
+#teams .pair img,#quality .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
+#teams .pairs,#quality .pairs { margin-block:8px 20px }
+#teams .pair,#quality .pair { margin-top:10px }
 #zoom figcaption { margin-block:14px 6px; font-weight:680 }
 .original { display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center; border-bottom:1px solid #22303d; font-variant-numeric:tabular-nums }
 .original a { min-height:46px; display:flex; align-items:center; justify-content:flex-end; color:#58e6d3 }
@@ -90,7 +90,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>In the app, open <strong>Layers → Earth → City&nbsp;bars</strong>. Tap a column for details or the buildings for the skyline.</p>
-      <nav aria-label="Review"><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#teams">Teams</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -117,8 +117,25 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     <p>EOxCloudless <a href="https://cloudless.eox.at" rel="noreferrer">https://cloudless.eox.at</a> by <a href="https://eox.at" rel="noreferrer">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017). Color and lighting adapted under <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">CC BY 4.0</a>.</p>
   </section>
 
+  <section id="teams">
+    <h2>Two teams, sixteen cities</h2>
+    <p>Teal rings mark your cities. White rings mark your opponent’s. The column color shows the weather, and the thin line marks each city’s normal.</p>
+    <div class="pairs">
+      <div class="pair">
+        <a href="/globe/teams/orbit.jpg"><img loading="lazy" src="/globe/teams/orbit.jpg" alt="Two rosters over North America">Rain from orbit</a>
+        <a href="/globe/teams/gulf.jpg"><img loading="lazy" src="/globe/teams/gulf.jpg" alt="Teal and white rings at the base of blue rain columns">Gulf Coast</a>
+      </div>
+      <div class="pair">
+        <a href="/globe/teams/snow.jpg"><img loading="lazy" src="/globe/teams/snow.jpg" alt="Ice-blue snow columns in the Northeast">Snow</a>
+        <a href="/globe/teams/temp.jpg"><img loading="lazy" src="/globe/teams/temp.jpg" alt="Coral temperature columns with team rings">Temperature</a>
+      </div>
+    </div>
+    <p class="result">Camera test &nbsp; <a class="jump" href="/globe/teams/home.jpg">Home</a> &nbsp; · &nbsp; <a class="jump" href="/globe/teams/la.jpg">Los Angeles</a> &nbsp; · &nbsp; <a class="jump" href="/globe/teams/la-back.jpg">Back</a></p>
+  </section>
+
   <section id="bars">
     <h2>Above or below normal?</h2>
+    <p>Original single-team study</p>
     <p>The white line is each city’s normal. Buffalo’s 7.3 inches of snow beat its usual 3.2 inches for the week. Across the season, Buffalo is still 2.5 inches behind. The draft uses reports through December 27, 2026.</p>
     <a class="jump" href="/bars.mp4">Open the recording</a>
     <div class="grid">

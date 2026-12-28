@@ -1,15 +1,30 @@
 import MetalKit
 import simd
 
+enum DraftRoster: String, CaseIterable { case mine, opponent }
+
 struct CityPoint {
     let name: String
     let target: Pose
+    let roster: DraftRoster
+
+    static func rosters(_ cities: [CityPoint]) -> [String:[Int]] {
+        Dictionary(uniqueKeysWithValues: DraftRoster.allCases.map { team in
+            (team.rawValue, cities.indices.filter { cities[$0].roster == team })
+        })
+    }
+
+    static func selection(_ id: Int?, cities: [CityPoint]) -> [String:Any] {
+        guard let id, cities.indices.contains(id) else { return ["index":-1,"roster":NSNull()] }
+        return ["index":id,"roster":cities[id].roster.rawValue]
+    }
 
     init?(_ data: [String: Any]) {
         guard let name = data["name"] as? String,
               let lat = data["latitude"] as? NSNumber,
               let lon = data["longitude"] as? NSNumber else { return nil }
         self.name = name
+        roster = DraftRoster(rawValue: data["roster"] as? String ?? "") ?? .mine
         target = Pose(lat.floatValue, lon.floatValue, 3.7)
     }
 }
@@ -18,6 +33,7 @@ struct Marker {
     let center: V2
     let id: Int
     let selected: Bool
+    let roster: DraftRoster
 }
 
 struct TouchSample {

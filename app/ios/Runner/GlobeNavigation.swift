@@ -1,0 +1,91 @@
+import Foundation
+import simd
+
+/// Layout offsets belong to the surrounding screen. Keep a temporary sheet
+/// shift separate from the saved camera so Back cannot restore a closed sheet.
+struct GlobeNavigation {
+    private var saved: (pose: Pose, low: Bool)?
+    private(set) var low = false
+    var sheet = V2.zero
+
+    static func offsetForHome(_ size: V2) -> V2 {
+        // At 1× the physical limb is 0.467 of the short side above centre.
+        // Place it at y = 40% regardless of the aspect ratio.
+        V2(0,0.40 + Projection.orbitRadius*min(size.x,size.y)/max(1,size.y) - 0.50)
+    }
+
+    func layout(_ camera: inout GlobeCamera) {
+        camera.targetOffset = sheet + (low ? Self.offsetForHome(camera.size) : .zero)
+    }
+
+    mutating func moveHome(_ camera: inout GlobeCamera, pose: Pose, low: Bool, at time: Double) {
+        saved = nil
+        self.low = low
+        sheet = .zero
+        layout(&camera)
+        camera.fly(to: pose,at: time)
+    }
+
+    mutating func focus(_ camera: inout GlobeCamera, target: Pose, at time: Double) {
+        saved = (camera.pose,low)
+        low = false
+        layout(&camera)
+        camera.fly(to: target,at: time)
+    }
+
+    mutating func back(_ camera: inout GlobeCamera, at time: Double) {
+        guard let saved else { return }
+        self.saved = nil
+        low = saved.low
+        layout(&camera)
+        camera.fly(to: saved.pose,at: time)
+    }
+}
+
+struct CityAnchor {
+    let index: Int
+    let point: V2
+    let visible: Bool
+
+    var payload: [String:Any] {
+        ["index":index, "x":Double(point.x), "y":Double(point.y), "visible":visible]
+    }
+
+    static func project(_ cities: [CityPoint], view: Projection, bars: [CityBar],
+                        markers: Bool) -> [Self] {
+        cities.enumerated().map { i,city in
+            let axis = city.target.normal
+            let tip = bars.first { $0.id == i }?.model.tip
+            // Test the base separately. A very tall column must never
+            // bring a city from the far side into the label list.
+            guard (markers || tip != nil), view.project(axis) != nil,
+                  let point = view.project(tip ?? axis) else {
+                return Self(index: i,point: .zero,visible: false)
+            }
+            let visible = point.x >= 0 && point.x < view.size.x && point.y >= 0 && point.y < view.size.y
+            return Self(index: i,point: point,visible: visible)
+        }
+    }
+}
+
+/// Edge-triggered only. Native motion can run at 120 Hz without publishing
+/// the projected list on every frame. Coalesce changes while a bar grows.
+struct AnchorEvents {
+    enum Event { case moving, anchors }
+    private var dirty = true
+    private var moving = false
+    mutating func request() { dirty = true }
+
+    mutating func update(cameraMoving: Bool, barsSettled: Bool) -> Event? {
+        if cameraMoving {
+            guard !moving else { return nil }
+            moving = true
+            dirty = true
+            return .moving
+        }
+        guard dirty, barsSettled else { return nil }
+        moving = false
+        dirty = false
+        return .anchors
+    }
+}

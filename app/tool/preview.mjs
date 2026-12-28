@@ -7,6 +7,7 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  ...['orbit','gulf','snow','temp','home','la','la-back'].map(view => `globe/teams/${view}.jpg`),
   'globe/quality/camera.jpg',
   ...['sf','ny','orbit'].flatMap(view =>
     ['full','efficient'].map(quality => `globe/quality/${view}-${quality}.jpg`)),

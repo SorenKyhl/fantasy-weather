@@ -190,7 +190,18 @@ class _Cities extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
     children: [
-      for (final (i, city) in sampleDraft.indexed)
+      for (final (i, city) in sampleDraft.indexed) ...[
+        if (i == 0 || sampleDraft[i - 1].roster != city.roster)
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 3),
+            child: Text(
+              city.roster == DraftRoster.mine ? 'Your cities' : 'Opponent',
+              style: label(
+                13,
+                color: city.roster == DraftRoster.mine ? mint : white,
+              ),
+            ),
+          ),
         CupertinoButton(
           onPressed: () => globe.focus(i),
           padding: EdgeInsets.zero,
@@ -202,7 +213,7 @@ class _Cities extends StatelessWidget {
                     ? CupertinoIcons.checkmark_circle_fill
                     : CupertinoIcons.map_pin,
                 size: 20,
-                color: mint,
+                color: city.roster == DraftRoster.mine ? teal : white,
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -219,6 +230,7 @@ class _Cities extends StatelessWidget {
             ],
           ),
         ),
+      ],
     ],
   );
 }
@@ -327,7 +339,7 @@ class _Effects extends StatelessWidget {
           switch (section) {
             Section.weather => 'NOAA global infrared and US radar. US satellite blends finer, more recent GOES cloud detail into the global image. Surface wind follows the GFS 10 m forecast at an accelerated speed. Times are in UTC. For play only.',
             Section.earth =>
-              'City bars compare the draft with local normals. The white tick marks normal. Tap a column for its numbers, or the buildings for a skyline view. Day, dusk and night move the camera with the real UTC sun. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.\n\nSatellite detail uses map tiles for the area in view. NASA GIBS • Blue Marble and VIIRS Black Marble (2016). ASTER GDEM is a product of METI and NASA.\n\n$satelliteCredit\n$satelliteLicense',
+              'Column colors show rain, snow or temperature. Teal rings mark your cities and white rings mark your opponent’s. The white tick marks normal. Tap a column for its numbers, or the buildings for a skyline view. Day, dusk and night move the camera with the real UTC sun. Imagery by NASA Earth Observatory and NOAA. Relief adapted from GEBCO_08.\n\nSatellite detail uses map tiles for the area in view. NASA GIBS • Blue Marble and VIIRS Black Marble (2016). ASTER GDEM is a product of METI and NASA.\n\n$satelliteCredit\n$satelliteLicense',
             Section.camera => 'Drag to spin, pinch to zoom or double-tap to fly. Hide controls with the crossed eye. Tap the globe to bring them back.',
           },
           style: label(

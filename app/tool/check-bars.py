@@ -30,13 +30,15 @@ def check(path, require_120=False):
     if on_device:
         require(sum(bool(r['presented_us']) for r in rows) == totals['presented'], 'Display count differs')
     require(report['dateUTC'] and report['drawablePixels'], 'Unknown resolution or date')
+    count = report.get('draftCount', 8)
+    require(count in (8, 16), 'Unexpected draft size')
     phases = defaultdict(list)
     for r in rows:
         require(r['metric'] in ('rain','snow','temperature'), 'Unknown metric')
         require(r['period'] in ('week','season'), 'Unknown period')
-        require(0 <= int(r['on_screen']) <= int(r['instances']) <= 8, 'Geometry counters')
+        require(0 <= int(r['on_screen']) <= int(r['instances']) <= count, 'Geometry counters')
         phases[r['phase']].append(r)
-    require(max(int(r['on_screen']) for r in rows) == 8, 'The whole draft was never in view')
+    require(max(int(r['on_screen']) for r in rows) == count, 'The whole draft was never in view')
     mode = report['launchMode']
     if 'sky_mix' in rows[0]:
         from bar_study import sky_history

@@ -1,6 +1,6 @@
 # Fantasy Snowfall
 
-A Flutter iOS study of a weather globe for an eight-city fantasy draft. Tap Buffalo, follow the storm toward the Gulf, then turn across the Atlantic to the night side.
+A Flutter iOS study of a weather globe with two teams of eight cities. Tap Buffalo, follow the storm toward the Gulf, then turn across the Atlantic to the night side.
 
 [Recordings and full-size images](docs/captures/README.md#media-folder) · [Try City bars](docs/city-bars.md) · [See the six lighting changes](docs/captures/look/) · [Compare NASA and the simulator](docs/captures/README.md#photographic-comparisons)
 
@@ -25,13 +25,15 @@ For hardware use `"$FLUTTER" --suppress-analytics run --release -d "$DEVICE"` wi
 
 ## Explore
 
+Long-press the league mark to open the globe controls in the game. The [globe channel](docs/globe-channel.md) also supports a low home view, city label positions and a return flight.
+
 - **Drag or pinch** to rotate and zoom about the midpoint. Let go to coast, or touch again to catch the motion. Close views lean toward the horizon. Stretch past either zoom limit and release for one light tap and a damped return. [See the camera recording and iPhone measurements](docs/camera-motion.md).
 - **Double-tap** the ground to fly toward it. Six double-taps from orbit reach 100×. The next double-tap pulls back. Use the bottom-right globe to return home.
 - **Zoom into a metro area.** The centre row spans about 100 km at 100×. Layers → Earth → Stream satellite detail loads [historical NASA and EOX imagery](docs/data-sources.md#zoomed-satellite-imagery) for the visible map area and keeps up to 80 MiB on disk. Turn it off to use the bundle alone. [Compare San Francisco and New York](docs/sharpness.md).
-- **Tap a teal marker** to select it, then the city name to fly in. The pin button lists all eight drafted cities, including those on the far side. The roster uses the city names and states in the web reference. Its weekly observation file provides the station coordinates missing from the names list. These are hard-coded samples. No web code runs in the app.
+- **Tap a team marker** to select it, then the city name to fly in. Teal marks your roster and white marks your opponent’s. The pin button lists all 16 cities, including those on the far side. The roster uses the city names and states in the web reference. Its weekly observation file provides the station coordinates missing from the names list. These are hard-coded samples. No web code runs in the app.
 - **Open Layers** at the top right, or tap the observation time. Weather has clouds, radar, lightning, regional satellite detail and optional surface wind. Earth has the surface, sky, illumination and city controls. Camera has rendering quality, post-processing, motion, feedback and frame tests. Scroll each section for the remaining switches. The settings reset on launch.
 - **Layers → Camera → Rendering quality** offers Automatic, Full and Efficient. Automatic starts at full resolution. When the phone warms, it fades the sky and cloud layers to 2× while the ground stays native. Full and Efficient lock those settings. [Compare the views](docs/automatic-quality.md).
-- **Turn on Layers → Earth → City bars** and close the sheet. Compare Rain, Snow or Temp across Week and Season. A white line marks each station's normal. Tap a column for the values or the buildings for a tilted skyline. The [22-second tour in the media folder](docs/captures/README.md#media-folder) shows how Buffalo goes from above normal to below normal when you switch periods. The layer starts off.
+- **Check Layers → Earth → City bars** and close the sheet. Compare Rain, Snow or Temp across Week and Season. A white line marks each station's normal. Tap a column for the values or the buildings for a tilted skyline. The [22-second tour in the media folder](docs/captures/README.md#media-folder) shows how Buffalo goes from above normal to below normal when you switch periods. The game switches the layer on. The recording shows the original single team.
 - **Day, Dusk and Night** move the camera around the real UTC sun. Tap the crossed eye for an unobstructed view, then tap to restore controls. The globe also responds to drags with the sheet open.
 - **Reduce Motion** suppresses idle rotation, inertia, animated flights, drifting clouds, flashing and moving wind. The roster remains available as a list.
 
@@ -41,7 +43,7 @@ The live footer favors US radar near its footprint and switches to cloud or wind
 
 - [Rendering decision and spike](docs/rendering-route.md) · [Data rights, cadence and outage behavior](docs/data-sources.md) · [Measured frame times and device procedure](docs/performance.md)
 - [Flutter](lib/globe/) owns the draft, settings and weather status. [The repository](lib/weather/) fetches fixed NOAA regions without sending user information, selections or camera coordinates. Swift and [Metal](assets/shaders/Earth.metal) own the display clock, haptics, projection, direct touch, streamed texture pages and shading. The channel carries discrete commands and new weather buffers. No scene data crosses it every frame.
-- A future authenticated league can supply the roster where [sampleDraft](lib/globe/city.dart) enters [GlobeScreen](lib/main.dart). Keep Google sign-in, league storage and scoring behind Flutter services, separate from the public weather client. This prototype has no Firebase project, cloud backend, sign-in or runtime scoring. The [City bars sample](docs/city-bars.md#which-observations) is built locally from reports through December 27, 2026. Run `npm run build:bars` to refresh it after the source reports change.
+- A future authenticated league can supply the roster where [sampleDraft](lib/globe/city.dart) enters the [game shell](lib/main.dart). Keep Google sign-in, league storage and scoring behind Flutter services, separate from the public weather client. This prototype has no Firebase project, cloud backend, sign-in or runtime scoring. The [City bars sample](docs/city-bars.md#which-observations) is built locally from reports through December 27, 2026. Run `npm run build:bars` to refresh it after the source reports change.
 - The app ships the compressed base maps, a six-slot detail cache fed by local tiles, fonts and five weather samples. No asset build is needed to run it. To regenerate the surface on macOS, run `tool/fetch-sources.sh` followed by `tool/build-textures.sh`. Large originals stay under the ignored `.cache/sources/`. [Credit and sample dates](docs/data-sources.md) are recorded separately.
 - [Simulator media](docs/captures/) and [visual references](docs/reference/) are development material. Only the assets declared in [pubspec.yaml](pubspec.yaml) enter the Flutter bundle.
 

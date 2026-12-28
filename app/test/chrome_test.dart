@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
+import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/effect.dart';
 import 'package:fantasy_weather/globe/panel.dart';
@@ -40,6 +41,84 @@ void main() {
     globe.toggle(Effect.wind, true);
     expect(globe.effects, contains(Effect.wind));
     globe.dispose();
+  });
+
+  test('two complete rosters and a stable channel identity', () {
+    expect(sampleDraft, [...myDraft, ...opponentDraft]);
+    expect(myDraft.length, 8);
+    expect(opponentDraft.length, 8);
+    expect(sampleDraft[7].name, 'New Orleans');
+    expect(sampleDraft[8].name, 'Portland');
+    expect(sampleDraft[15].name, 'Los Angeles');
+    for (final (i, city) in sampleDraft.indexed) {
+      expect(city.toMap()['roster'], i < 8 ? 'mine' : 'opponent');
+    }
+    expect(
+      CityAnchor.parse({'index': 16, 'x': 4, 'y': 4, 'visible': true}),
+      isNull,
+    );
+  });
+
+  test('home, last opponent, back and settled label positions', () async {
+    final globe = GlobeController();
+    const channel = MethodChannel('earth/324');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'attach') {
+        return {
+          'mode': 'offline',
+          'rosters': globe.rosters,
+          'quality': 'automatic',
+        };
+      }
+      return null;
+    });
+    addTearDown(() {
+      globe.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    Future<void> event(String name, Object? value) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall(name, value)),
+        null,
+      );
+    }
+
+    await globe.attach(324);
+    expect(globe.ready, isTrue);
+    expect((calls.first.arguments as Map).length, 16);
+    expect(globe.rosters['mine'], List.generate(8, (i) => i));
+    expect(globe.rosters['opponent'], List.generate(8, (i) => i + 8));
+    await globe.pose('home');
+    expect(calls.last.method, 'pose');
+    expect(calls.last.arguments, 'home');
+    await globe.focus(15);
+    expect(calls.last.method, 'focus');
+    expect(calls.last.arguments, 15);
+    await event('city', {'index': 15, 'roster': 'opponent'});
+    expect(globe.city?.name, 'Los Angeles');
+    expect(globe.selectedRoster, DraftRoster.opponent);
+    expect(globe.atCity, isTrue);
+    await event('moving', null);
+    expect(globe.moving, isTrue);
+    await event('anchors', [
+      for (var i = 0; i < 16; i++)
+        {'index': i, 'x': 201.25, 'y': 437, 'visible': i == 15},
+    ]);
+    expect(globe.moving, isFalse);
+    expect(globe.anchors.length, 16);
+    expect(globe.anchors.where((a) => a.visible).single.index, 15);
+    expect(globe.anchors.last.x, 201.25);
+    await globe.back();
+    expect(calls.last.method, 'back');
+    await event('city', {'index': -1, 'roster': null});
+    expect(globe.selected, isNull);
+    expect(globe.selectedRoster, isNull);
+    await expectLater(globe.focus(16), throwsRangeError);
   });
 
   test('every look control appears once', () {

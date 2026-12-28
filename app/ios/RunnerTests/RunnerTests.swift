@@ -578,6 +578,102 @@ struct RunnerTests {
     }
 }
 
+struct GlobeNavigationTests {
+    private let mine = CityPoint(["name":"Buffalo","latitude":42.9489,"longitude":-78.7367,"roster":"mine"])!
+    private let other = CityPoint(["name":"Cleveland","latitude":41.4133,"longitude":-81.86,"roster":"opponent"])!
+    private let far = CityPoint(["name":"Far","latitude":-42.9489,"longitude":101.2633])!
+
+    @Test func twoRostersAndClearedSelection() {
+        let cities = Array(repeating: mine,count: 8)+Array(repeating: other,count: 8)
+        let rosters = CityPoint.rosters(cities)
+        #expect(rosters["mine"] == Array(0...7))
+        #expect(rosters["opponent"] == Array(8...15))
+        let last = CityPoint.selection(15,cities: cities)
+        #expect(last["index"] as? Int == 15)
+        #expect(last["roster"] as? String == "opponent")
+        #expect(CityPoint.selection(0,cities: cities)["roster"] as? String == "mine")
+        #expect(CityPoint.selection(nil,cities: cities)["roster"] is NSNull)
+        #expect(CityPoint.selection(99,cities: cities)["index"] as? Int == -1)
+    }
+
+    @Test func homeTracksLimbThroughResizeAndBackKeepsMomentum() {
+        var camera = GlobeCamera(pose: Pose(29,-91),at: 0)
+        var navigation = GlobeNavigation()
+        camera.rotation = false
+        camera.step(at: 0)
+        navigation.moveHome(&camera,pose: CityBars.orbit,low: true,at: 0)
+        for (i,size) in [V2(393,852),V2(852,393),V2(430,932)].enumerated() {
+            camera.size = size
+            navigation.layout(&camera)
+            for j in 1...120 { camera.step(at: Double(i)+Double(j)/120) }
+            let p = camera.projection
+            let top = p.center.y-p.focal/sqrt(dot(p.eye,p.eye)-1)
+            #expect(abs(top-0.4*size.y)<0.02)
+        }
+        let home = camera.pose
+        navigation.focus(&camera,target: other.target,at: 3)
+        for j in 1...30 { camera.step(at: 3+Double(j)/120) }
+        let velocity = camera.velocity, lens = camera.zoomSpeed
+        #expect(abs(lens)>0.1)
+        navigation.back(&camera,at: 3.25)
+        #expect(camera.velocity == velocity && camera.zoomSpeed == lens)
+        for j in 1...150 { camera.step(at: 3.25+Double(j)/120) }
+        #expect(distance(camera.pose.normal,home.normal)<0.00001)
+        #expect(abs(camera.pose.zoom-home.zoom)<0.00001)
+        #expect(distance(camera.offset,GlobeNavigation.offsetForHome(camera.size))<0.0001)
+        #expect(navigation.low)
+    }
+
+    @Test func anchorEventsCoalesceDuringMotionAndGrowth() {
+        var events = AnchorEvents()
+        let initial = events.update(cameraMoving: false,barsSettled: true)
+        #expect(initial == .anchors)
+        let start = events.update(cameraMoving: true,barsSettled: true)
+        #expect(start == .moving)
+        for _ in 0..<180 {
+            events.request()
+            let next = events.update(cameraMoving: true,barsSettled: true)
+            #expect(next == nil)
+        }
+        let pending = events.update(cameraMoving: false,barsSettled: false)
+        #expect(pending == nil)
+        let settled = events.update(cameraMoving: false,barsSettled: true)
+        #expect(settled == .anchors)
+        let quiet = events.update(cameraMoving: false,barsSettled: true)
+        #expect(quiet == nil)
+        events.request()
+        let resized = events.update(cameraMoving: false,barsSettled: true)
+        #expect(resized == .anchors)
+    }
+
+    @Test func anchorsMatchRealRoofsAndKeepFarSideIndices() throws {
+        let cities = [mine,other,far]
+        let view = Projection(pose: CityBars.skyline,size: V2(393,852),tilt: true)
+        let markers = CityAnchor.project(cities,view: view,bars: [],markers: true)
+        #expect(markers[0].point == view.project(mine.target.normal))
+        #expect(!markers[2].visible && markers[2].index == 2)
+        #expect(!CityAnchor.project(cities,view: view,bars: [],markers: false)[0].visible)
+        var layer = CityBars()
+        let metric = ["rain":["week":["actual":0.54,"normal":0.68]]]
+        layer.load(["Buffalo":metric,"Cleveland":metric,"Far":metric],metric: .rain,period: .week)
+        layer.set(true,metric: .rain,period: .week,cities: cities,at: 0)
+        #expect(!layer.settled(at: 0.2,reduced: false))
+        #expect(layer.settled(at: 1,reduced: false))
+        let bars = layer.drawables(view,zoom: 4.97,selected: 1,time: 1,reduced: false)
+        #expect(bars.count == 2)
+        let tips = CityAnchor.project(cities,view: view,bars: bars,markers: false)
+        let a = try #require(bars.first?.model)
+        let b = try #require(bars.last?.model)
+        #expect(tips[1].point == view.project(b.tip))
+        #expect(distance(tips[1].point,markers[1].point)>1)
+        #expect(!tips[2].visible && tips[2].index == 2)
+        #expect(a.reference.w == 0 && b.reference.w == 1)
+        #expect(a.reference.y == 0 && b.reference.y == 1)
+        #expect(a.pigmentGlow == b.pigmentGlow)
+        #expect(a.pigmentGlow.x == BarMetric.rain.pigment.x)
+    }
+}
+
 struct CityBarTests {
     private let size = V2(393,852)
     private let cities = [
