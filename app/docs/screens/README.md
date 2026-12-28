@@ -55,30 +55,48 @@ The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe
 
 `test/game/tool/measure-screens.sh <device id> idle|drag|fly|tabs` runs one route on an installed build and prints Flutter's frame timings and the globe's own presentation probe. **The routes are scripted.** A Dart finger sends pointer events through Flutter's normal path for the drag. A city opens through the same call a tap on its bar makes, because Flutter cannot inject a touch into the native view.
 
-### iPhone 15 Pro, 27 December 2026
+### iPhone 15 Pro, 27 December 2026, joint build
 
-Release build `fe47eee`, iOS 27.2.1, thermal state nominal, Low Power Mode off, native 1179 × 2556 drawable. One run of each route. All four routes are scripted. Raw reports: [idle](iphone-idle.json.gz), [drag](iphone-drag.json.gz), [fly](iphone-fly.json.gz), [tabs](iphone-tabs.json.gz).
+Release build `ce4603b` (both lanes), iOS 27.2.1, thermal state nominal, Low Power Mode off, native 1179 × 2556 drawable, quality Automatic. One run of each route. The globe lane ran them with this script, each after 45 seconds of nominal thermal state. All four routes are scripted. Raw reports: [idle](iphone-joint-idle.json.gz), [drag](iphone-joint-drag.json.gz), [fly](iphone-joint-fly.json.gz), [tabs](iphone-joint-tabs.json.gz).
 
-Flutter layer (the game screens). Interval is the time from one frame's vsync to the next while Flutter draws.
+Flutter layer (the game screens). Interval is the time from one frame's vsync to the next while Flutter draws. Total is one frame from its vsync to the end of its raster.
 
-| Route | Frames | Interval p50 / p99 / worst | Over 17 ms | Build worst | Raster p99 / worst |
-| --- | ---: | --- | ---: | ---: | --- |
-| Idle Home, 12 s | 0 | Flutter draws nothing at rest | 0 | | |
-| Sheet drag: two slow drags past both limits, one flick to close | 772 | 8.34 / 8.46 / 9.17 ms | 0 | 5.87 ms | 8.15 / 10.55 ms |
-| City fly-to: three cities, open and close | 480 | 8.33 / 8.46 / 8.54 ms | 0 | 9.10 ms | 10.26 / 11.50 ms |
-| Tab change: five changes | 45 | 8.34 / 9.16 / 9.16 ms | 0 | 5.11 ms | 5.15 / 5.15 ms |
-
-The screens run at 120 Hz, and no frame is longer than 17 ms in the drag, the fly-to or the tab change.
+| Route | Frames | Interval p50 / p99 / worst | Over 17 ms | Total p99 / worst | Build worst | Raster worst |
+| --- | ---: | --- | ---: | --- | ---: | ---: |
+| Idle Home, 12 s | 0 | Flutter draws nothing at rest | 0 | | | |
+| Sheet drag: two slow drags past both limits, one flick to close | 771 | 8.33 / 8.44 / 9.28 ms | 0 | 2.46 / 9.07 ms | 4.89 ms | 7.86 ms |
+| City fly-to: three cities, open and close | 478 | 8.33 / 8.44 / 24.99 ms | 1 | 5.15 / 11.69 ms | 6.35 ms | 3.60 ms |
+| Tab change: five changes | 45 | 8.34 / 8.39 / 8.39 ms | 0 | 8.01 / 8.01 ms | 2.68 ms | 5.29 ms |
 
 Globe (its own probe of presented frames, 16 s around each route).
 
-| Route | Requested | Presented | Presentation interval max | Over 25 ms | GPU p50 / p95 / max | GPU frames over budget |
-| --- | ---: | ---: | ---: | ---: | --- | ---: |
-| Idle Home | 60 Hz | 59.99 fps | 16.67 ms | 0 | 6.1 / 10.1 / 10.6 ms | 0 |
-| Sheet drag | 60 Hz | 59.99 fps | 16.67 ms | 0 | 12.4 / 15.2 / 18.6 ms | 14 |
-| City fly-to | 60 Hz | 59.99 fps | 16.67 ms | 0 | 13.3 / 16.3 / 24.4 ms | 43 |
-| Tab change | 120 Hz | 119.98 fps | 8.34 ms | 0 | 6.2 / 6.8 / 8.5 ms | 3 |
+| Route | Requested | Presented | Presentation interval p99 / max | Over 25 ms | GPU p50 / p95 / max |
+| --- | ---: | ---: | --- | ---: | --- |
+| Idle Home | 120 Hz | 119.975 fps | 8.34 / 8.34 ms | 0 | 6.5 / 6.8 / 7.2 ms |
+| Sheet drag | 120 Hz | 119.975 fps | 8.34 / 8.34 ms | 0 | 6.5 / 7.7 / 9.7 ms |
+| City fly-to | 120 Hz | 119.975 fps | 8.34 / 8.34 ms | 0 | 6.4 / 6.9 / 9.2 ms |
+| Tab change | 120 Hz | 119.975 fps | 8.34 / 8.34 ms | 0 | 6.4 / 6.8 / 8.2 ms |
 
-No presented globe frame is longer than 16.67 ms. The globe did not hold 120 Hz above the game shell in three of the four routes: its frame-rate governor chose 60 Hz, because a frame of the close city view with 16 bars at native resolution costs 12 to 13 ms of GPU time. These numbers cannot separate the cost of Flutter's layers above the platform view from the cost of the bars. That measurement is the globe lane's (its Efficient rendering mode and its costs route).
+The globe and the screens both run at 120 Hz in all four routes. The drag and the tab change have no frame longer than 17 ms.
+
+**One gap of 25.0 ms is in the fly-to route**, between two Flutter frames. It is 1 of 466 intervals. The globe presented every frame through it (its longest interval in that run is 8.34 ms), so the camera did not stop. No Flutter frame in that run took longer than 11.69 ms from vsync to the end of raster, so no single frame was 25 ms of work. The report of this run holds totals only, and it cannot tell these two causes apart:
+
+- A pause between two animations. The sheet's spring ends, and a moment later the globe sends the city positions and the callout draws. The recorder counts any gap under 100 ms as one continuous animation, so such a pause looks like a long frame.
+- One late frame. The frame with the 11.69 ms total missed its refresh. That frame is probably the first build of the card or of the callout.
+
+The first run of the same route (below) had no gap over 8.54 ms, so the gap does not happen on every run. The recorder now writes each gap over 17 ms with the cost of the frames around it (`longGaps` in the report), so the next run on the phone names the cause. That run is not done yet.
+
+### Before: the first run, and the 60 Hz finding
+
+Release build `fe47eee`, same phone, same routes ([idle](iphone-idle.json.gz), [drag](iphone-drag.json.gz), [fly](iphone-fly.json.gz), [tabs](iphone-tabs.json.gz)). The Flutter layer ran at 120 Hz with no interval over 9.17 ms in any route. The globe presented at 60 Hz in three of the four routes:
+
+| Route | Globe before (`fe47eee`) | Globe after (`ce4603b`) |
+| --- | --- | --- |
+| Idle Home | 59.99 fps, GPU p50 6.1 ms | 119.975 fps, GPU p50 6.5 ms |
+| Sheet drag | 59.99 fps, GPU p50 12.4 ms, 14 frames over budget | 119.975 fps, GPU p50 6.5 ms |
+| City fly-to | 59.99 fps, GPU p50 13.3 ms, 43 frames over budget | 119.975 fps, GPU p50 6.4 ms |
+| Tab change | 119.98 fps, GPU p50 6.2 ms | 119.975 fps, GPU p50 6.4 ms |
+
+The globe lane found the cause in its own frame pacing: one cold GPU sample cancelled the 120 Hz request before the route started, and the GPU clock then ran slower at 60 Hz, which made each frame look costly. Its commit `9105a8c` gives ProMotion time to ramp. The globe lane measured the cost of the game shell above the globe at 0.12 to 0.16 ms of GPU time.
 
 Simulator numbers say nothing about the phone and are not listed.

@@ -47,6 +47,33 @@ class FrameReport {
     return gaps;
   }
 
+  /// Every gap over 17 ms with the cost of the frame that ended it. A small
+  /// cost means Flutter had nothing to draw in between (two animations a
+  /// moment apart). A large cost means that frame was late.
+  List<Map<String, num>> get longGaps {
+    final gaps = <Map<String, num>>[];
+    for (var i = 1; i < frames.length; i++) {
+      final start = frames[i].timestampInMicroseconds(FramePhase.vsyncStart);
+      final gap =
+          (start -
+              frames[i - 1].timestampInMicroseconds(FramePhase.vsyncStart)) /
+          1000;
+      if (gap > 17 && gap < 100) {
+        gaps.add({
+          'gapMS': gap,
+          'atSeconds':
+              (start -
+                  frames.first.timestampInMicroseconds(FramePhase.vsyncStart)) /
+              1e6,
+          'previousTotalMS': _ms(frames[i - 1].totalSpan),
+          'nextVsyncOverheadMS': _ms(frames[i].vsyncOverhead),
+          'nextTotalMS': _ms(frames[i].totalSpan),
+        });
+      }
+    }
+    return gaps;
+  }
+
   Map<String, dynamic> toJson() => {
     'route': route,
     'scripted': true,
@@ -56,6 +83,7 @@ class FrameReport {
       'buildMS': _spread([for (final f in frames) _ms(f.buildDuration)]),
       'rasterMS': _spread([for (final f in frames) _ms(f.rasterDuration)]),
       'totalMS': _spread([for (final f in frames) _ms(f.totalSpan)]),
+      'longGaps': longGaps,
     },
     'globe': globe,
   };
