@@ -43,6 +43,36 @@ struct RunnerTests {
         }
     }
 
+    @Test func metroFootprintAndPicking() throws {
+        let pose = Pose(37.78,-122.4,GlobeCamera.maxZoom)
+        let p = Projection(pose: pose, size: V2(1179,2556), tilt: true)
+        let a = try #require(p.hit(V2(0,p.center.y)))
+        let b = try #require(p.hit(V2(1179,p.center.y)))
+        let span = acos(clamp(dot(a,b),-1,1))*6371
+        #expect(abs(span-100) < 0.5)
+        #expect(abs(6371000*p.distance/p.focal - 84.82) < 0.1)
+        #expect(abs((length(p.eye)-1)*6371-70.81) < 0.1)
+        for delta in [V2(-201,-520),V2(0,0),V2(580,950)] {
+            let screen = p.center+delta
+            let n = try #require(p.hit(screen))
+            let projected = try #require(p.project(n))
+            #expect(distance(screen,projected) < 0.05)
+        }
+    }
+
+    @Test func successiveDoubleTapsReachTheNewLimitAndReturn() {
+        var c = GlobeCamera(pose: Pose(37,-122), at: 0)
+        c.step(at: 0)
+        for i in 0..<7 {
+            let prior = c.pose.zoom
+            c.doubleTap(c.projection.center, at: Double(i*2))
+            c.step(at: Double(i*2+2))
+            if i<6 { #expect(c.pose.zoom>prior) }
+            if i==5 { #expect(c.pose.zoom == GlobeCamera.maxZoom) }
+        }
+        #expect(c.pose.zoom == 1)
+    }
+
     @Test func coastAndInterrupt() {
         var camera = GlobeCamera(pose: Pose(20,179),at: 0)
         camera.step(at: 0)
@@ -91,7 +121,7 @@ struct RunnerTests {
     @Test func bothLimitsKeepMovingAndReturnOnce() {
         for frequency in [30,60,120] {
             for direction in [-1.0,1.0] {
-                let initial: Float = direction > 0 ? 3.2 : 1
+                let initial: Float = direction > 0 ? GlobeCamera.maxZoom*0.5 : 1
                 var camera = GlobeCamera(pose: Pose(20,-78,initial), at: 0)
                 camera.step(at: 0)
                 camera.begin(at: 0)
@@ -106,7 +136,7 @@ struct RunnerTests {
                     let tapped = camera.takeLimitFeedback()
                     #expect(!tapped)
                 }
-                #expect(direction < 0 ? camera.pose.zoom < 0.70 : camera.pose.zoom > 8.4)
+                #expect(direction < 0 ? camera.pose.zoom < 0.70 : camera.pose.zoom > GlobeCamera.maxZoom*1.32)
                 let release = CameraReading(camera)
                 camera.endPinch(at: 1)
                 #expect(camera.zoomSpeed == release.speed)
@@ -129,7 +159,8 @@ struct RunnerTests {
                 #expect(taps == 1)
                 #expect(reversed)
                 #expect(abs(camera.pose.zoom-bound)<0.00001)
-                #expect(abs(camera.zoomSpeed)<0.00001)
+                // Compare lens velocity in log space, the same screen speed at either edge.
+                #expect(abs(camera.zoomSpeed/Double(bound))<0.000001)
             }
         }
     }
@@ -218,7 +249,7 @@ struct RunnerTests {
     @Test func tiltIsContinuousThroughTheLimit() {
         #expect(Projection.tiltDegrees(zoom: 1) == 0)
         #expect(Projection.tiltSlope(zoom: 1.6) == 0)
-        for z in [1.6,2.5,5.6,6.35,7,9] {
+        for z in [1.6,2.5,5.6,6.35,7,9,48,100,153] {
             let difference = Projection.tiltDegrees(zoom: z+1e-5) - Projection.tiltDegrees(zoom: z-1e-5)
             #expect(abs(difference/2e-5-Projection.tiltSlope(zoom: z)) < 1e-6)
         }

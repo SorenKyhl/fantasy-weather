@@ -166,7 +166,8 @@ struct CameraAxis {
 
 struct GlobeCamera {
     static let minZoom: Float = 0.87
-    static let maxZoom: Float = 6.35
+    // ~100 km along the centre row, 84.8 m / native pixel on iPhone 15 Pro.
+    static let maxZoom: Float = 100
     static let poleLimit = 85 * radians
     static let zoomRange = log(Double(minZoom))...log(Double(maxZoom))
     private static let latitudes = -Double(poleLimit)...Double(poleLimit)
@@ -412,12 +413,13 @@ struct GlobeCamera {
 
     mutating func doubleTap(_ point: V2, at time: Double) {
         guard let n = projection.hit(point) else { return }
-        let zoom: Float = pose.zoom > 5.5 ? 1 : min(Self.maxZoom, max(2.35,pose.zoom*2.1))
+        let zoom: Float = pose.zoom > Self.maxZoom*0.95 ? 1 : min(Self.maxZoom, max(2.35,pose.zoom*2.35))
         var target = pose
         target.latitude = clamp(asin(n.y),-Self.poleLimit,Self.poleLimit)
         target.longitude = atan2(n.x,n.z)
         target.zoom = zoom
-        fly(to: target, at: time)
+        let octaves = abs(log2(zoom / pose.zoom))
+        fly(to: target, at: time, duration: 0.86+0.14*max(0,octaves-1.5))
     }
 
     mutating func step(at time: Double) {

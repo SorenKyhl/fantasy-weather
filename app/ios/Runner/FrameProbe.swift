@@ -167,7 +167,7 @@ final class FrameProbe {
         self.study = study
         self.mode = mode
         initialThermal = thermal
-        duration = mode == "sustained" ? 300 : Self.cycle
+        duration = mode == "sustained" ? 300 : (study ? 18 : Self.cycle)
         initial = home
         samples.reserveCapacity(Int(duration*120)+80)
     }
@@ -309,7 +309,7 @@ final class FrameProbe {
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
             "hardwareModel": hardware, "deviceModel": Self.modelName(for: hardware),
             "displayLink": clock, "launchMode": mode,
-            "route": route,
+            "route": route, "maximumZoom": GlobeCamera.maxZoom,
             "durationSeconds": duration, "warmupSeconds": 1.5, "drawablePixels": sizes.sorted(),
             "thermalBeforeWarmup": initialThermal,
             "warmupGPUWindows": warmup,

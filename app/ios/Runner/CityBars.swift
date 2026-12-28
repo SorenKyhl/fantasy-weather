@@ -202,8 +202,12 @@ struct CityBars {
     func drawables(_ projection: Projection, zoom: Float, selected: Int?,
                    time: Double, reduced: Bool) -> [CityBar] {
         guard enabled || time < lastDeparture else { return [] }
-        let size = 0.144 / pow(zoom,0.61)
-        let halfWidth = 0.0176 / pow(zoom,0.66)
+        // Continue shrinking in world space at metro scale. This keeps the
+        // cap on screen and in front of the eye through elastic overtravel.
+        let ratio = max(1,zoom/6)
+        let transition = ramp(6,11,zoom)
+        let size = 0.144 / (pow(zoom,0.61)*pow(ratio,0.39*transition))
+        let halfWidth = 0.0176 / (pow(zoom,0.66)*pow(ratio,0.34*transition))
         var result: [CityBar] = []
         result.reserveCapacity(max(towers.count,outgoing.count))
         visit(at: time, reduced: reduced) { item, growth in

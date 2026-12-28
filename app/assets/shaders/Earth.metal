@@ -109,9 +109,11 @@ Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2
     float g = 0.76f;
     float phaseR = 3.f/(16.f*M_PI_F)*(1.f+cosine*cosine);
     float phaseM = (1.f-g*g)/(4.f*M_PI_F*powr(1.f+g*g-2.f*g*cosine,1.5f));
-    float chord = sqrt(max(0.f,edge+H/R*(2.f+H/R)));
-    float start = b-chord;
-    float end = (edge>0.f) ? b-sqrt(edge) : b+chord;
+    // At metro scale the lens enters the atmosphere. Looking up from
+    // inside it still crosses air, but never the far side of the planet.
+    float chord = sqrt(max(0.f,edge+min(b,0.f)*min(b,0.f)+H/R*(2.f+H/R)));
+    float start = max(0.f,b-chord);
+    float end = max(start,(edge>0.f) ? b-sqrt(edge) : b+chord);
     float lengthKm = (end-start)*R;
     Air air = { float3(0), float3(1) };
     // At 100 km the tangent to the solar shadow falls 0.178 R behind
@@ -201,7 +203,7 @@ float cloudField(texture2d<float> world, texture2d<float> regional, sampler eart
 // Enable tile-local depth only for geometry drawn with the planet. Both
 // paths use the same perspective mapping with a 0.03 Earth-radius near plane.
 constant bool withGeometry [[function_constant(0)]];
-constant float clipNear = 0.03f;
+constant float clipNear = 0.001f;
 
 struct PlanetOutput {
     half4 radiance [[color(0)]];
@@ -225,16 +227,16 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float3 origin = f.eye.xyz;
     float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
     float b = -dot(origin,ray);
-    float edge = 1.f - dot(origin,origin) + b*b;
+    float edge = 1.f - dot(origin,origin) + max(b,0.f)*max(b,0.f);
     float footprint = max(fwidth(edge), 0.000001f);
     PlanetOutput result;
     if (withGeometry) result.depth = 1.f;
-    if (edge < -max(footprint, 0.032f*f.surface.w) || b < 0.f) {
+    if (edge < -max(footprint, 0.032f*f.surface.w)) {
         result.radiance = half4(0,0,0,-1);
         return result;
     }
 
-    float3 n = normalize(origin + ray*(b-sqrt(max(edge,0.f))));
+    float3 n = normalize(origin + ray*max(0.f,b-sqrt(max(edge,0.f))));
     float3 v = -ray;
     float3 sun = f.sun.xyz;
     float mu = dot(n,sun);
@@ -459,7 +461,8 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
                  (1.f-air.transmission)*float3(0.005f,0.009f,0.021f);
         // Compress the angular thickness of this high-altitude fringe as the
         // camera moves closer. It compensates for subpixel air at orbital scale.
-        float upper = exp(-abs(edge)*89.f)*smoothstep(-0.032f,-0.016f,edge);
+        float tangent = smoothstep(0.f,0.14f,b);
+        float upper = tangent*exp(-abs(edge)*89.f)*smoothstep(-0.032f,-0.016f,edge);
         color += f.weather.w * upper * dayEdge * float3(0.015f,0.095f,0.255f);
         // A dim nightglow layer along rays tangent to the upper atmosphere.
         // edge = 1 - (impact parameter / R)^2. The shallow shoulder fills the
@@ -469,7 +472,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
             float column = smoothstep(-0.022f,-0.010f,edge)*(1.f-smoothstep(0.f,0.045f,edge));
             float3 glow = float3(0.0025f,0.0065f,0.0125f) +
                           float3(0.012f,0.035f,0.047f)*exp(-shell*shell);
-            color += f.weather.w*(1.f-dayEdge)*column*glow;
+            color += f.weather.w*tangent*(1.f-dayEdge)*column*glow;
         }
     } else {
         color *= saturate(edge/footprint+0.5f);

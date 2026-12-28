@@ -40,24 +40,28 @@ struct CameraStudy {
         case ..<5.65:
             phase = "coast"; action = .rest
         case ..<7.20:
-            phase = "pinchIn"; action = pinch(0.20,0.80,5.65,7.20)
-        case ..<8.85:
+            // Approach the new limit before spreading the fingers. Keep the
+            // measured pinch physically possible on the same phone.
+            phase = "approachMax"; action = .fly(Pose(37.78,-122.4,GlobeCamera.maxZoom*0.48),1.48)
+        case ..<8.75:
+            phase = "pinchIn"; action = pinch(0.20,0.80,7.20,8.75)
+        case ..<10.40:
             phase = "springMax"; action = .rest
-        case ..<9.65:
+        case ..<11.20:
             phase = "pan"
-            let dx = 0.24-0.49*Float(progress(8.85,9.65))
+            let dx = 0.24-0.49*Float(progress(10.40,11.20))
             action = .contact(count: 1, center: center+V2(dx*width,0), span: 0)
-        case ..<10.15:
+        case ..<11.70:
             phase = "panCoast"; action = .rest
-        case ..<10.92:
+        case ..<12.47:
             phase = "flight"; action = .fly(Pose(42,15,1.6),1.9)
-        case ..<11.55:
+        case ..<13.10:
             phase = "retarget"; action = .fly(Pose(39,-95,3.7),1.55)
-        case ..<12.35:
+        case ..<13.90:
             phase = "catch"
-            let dy = Float(progress(11.55,12.35))*0.16
+            let dy = Float(progress(13.10,13.90))*0.16
             action = .contact(count: 1, center: center+V2(0,dy*width), span: 0)
-        case ..<13.00:
+        case ..<14.55:
             phase = "coastNorth"; action = .rest
         default:
             phase = "home"; action = .fly(home,2.3)
