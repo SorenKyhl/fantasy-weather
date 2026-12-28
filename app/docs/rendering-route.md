@@ -1,5 +1,7 @@
 # Rendering route
 
+Paths starting with `media/` refer to the [media folder](captures/README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
+
 **Decision, 27 December 2026.** Use a single native Metal surface hosted by Flutter's iOS platform view. Keep city data, the settings sheet and future account or game state on the Dart side. Keep camera integration, projection, texture upload and drawing together in the view. Only send discrete commands, selection and data status across the channel. No per-frame platform messages.
 
 ## Small experiment before the first commit
@@ -20,7 +22,7 @@ The Xcode installation has the SDK and Metal runtime but `xcrun -sdk iphoneos me
 
 ## Touch and frame scheduling
 
-The first full renderer used MTKView's main-queue callback. The scripted camera test was steady, but [a connected touch trace](captures/first-connected-touch.json) took 951 samples over 16 seconds with eight intervals above 25 ms. Switching to a main-run-loop CADisplayLink in common modes still gave nine. A simultaneous independent display link received all 960 callbacks while the UI thread serviced 950. Command buffer costs were small through these gaps.
+The first full renderer used MTKView's main-queue callback. The scripted camera test was steady, but a connected touch trace (`media/first-connected-touch.json`) took 951 samples over 16 seconds with eight intervals above 25 ms. Switching to a main-run-loop CADisplayLink in common modes still gave nine. A simultaneous independent display link received all 960 callbacks while the UI thread serviced 950. Command buffer costs were small through these gaps.
 
 The final surface uses a UIView backed by CAMetalLayer. UIKit sends touch values, bounds, accessibility changes and scene lifecycle events to a dedicated display run loop. That loop owns camera state, selection, projection and drawing. Image decoding stays on separate workers. Completed maps and detail pages are published between draws. Flutter channel replies and haptics stay on main. The view shuts down its own loop on disposal.
 
@@ -47,8 +49,8 @@ The physical iPhone exposed three longer presentation intervals during flights e
 
 | Target | CADisplayLink | CAMetalDisplayLink |
 | --- | --- | --- |
-| iPhone 18 Pro simulator | [960 submissions](captures/simulator-display-clock.json), 60.00 fps | [728 submissions](captures/simulator-metal-clock.json), 45.49 fps |
-| iPhone 15 Pro | [960 presentations](captures/iphone-initial-camera.json), 59.99 fps, worst 33.34 ms | [1,238 presentations](captures/iphone-metal-camera.json), 77.38 fps across 120 and 60 Hz phases, worst 16.67 ms |
+| iPhone 18 Pro simulator | 960 submissions (`media/simulator-display-clock.json`), 60.00 fps | 728 submissions (`media/simulator-metal-clock.json`), 45.49 fps |
+| iPhone 15 Pro | [960 presentations](captures/iphone-initial-camera.json.gz), 59.99 fps, worst 33.34 ms | [1,238 presentations](captures/iphone-metal-camera.json.gz), 77.38 fps across 120 and 60 Hz phases, worst 16.67 ms |
 
 Use [CAMetalDisplayLink](https://developer.apple.com/documentation/metal/achieving-smooth-frame-rates-with-a-metal-display-link) on physical iOS 17+ and [CADisplayLink](https://developer.apple.com/documentation/quartzcore/cadisplaylink) on the simulator and older systems. The Metal callback provides the drawable, a [submission deadline](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink/update/targettimestamp) and the target presentation time. Camera motion uses the presentation time. The one-frame [latency preference](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink/preferredframelatency) is a request. The observed callback-to-display delay was longer. Both paths use the same camera, motion latch and Metal renderer.
 

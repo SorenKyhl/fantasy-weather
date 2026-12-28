@@ -9,6 +9,8 @@ from pathlib import Path
 import csv
 import json
 
+from evidence import companion, open_text
+
 STUDIES = [
     ("pinchOut", "liftMin", "springMin", "Wide limit", .87, -1),
     ("pinchMiddle", "liftMiddle", "coast", "Free coast", None, 1),
@@ -181,11 +183,14 @@ if __name__ == '__main__':
     mode.add_argument('--plot', type=Path)
     mode.add_argument('--uikit-limits', action='store_true', help='check drive-touch.py limits gestures')
     args=parser.parse_args()
-    with args.csv.open() as raw:
+    with open_text(args.csv) as raw:
         rows=list(csv.DictReader(raw))
     report=uikit_limits(rows) if args.uikit_limits else analyze(rows)
     if args.plot:
-        metadata = args.csv.with_name("metrics.json") if args.csv.name == "frames.csv" else args.csv.with_suffix(".json")
-        info = json.loads(metadata.read_text()) if metadata.exists() else {}
+        try:
+            with open_text(companion(args.csv)) as metadata:
+                info = json.load(metadata)
+        except FileNotFoundError:
+            info = {}
         plot(rows, report, args.plot, info.get('deviceModel', info.get('environment', '')))
     print(json.dumps(report,indent=2))

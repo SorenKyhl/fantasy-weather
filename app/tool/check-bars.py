@@ -2,12 +2,13 @@
 """Cross-check a City bars report against its accompanying raw frame log."""
 import argparse
 import csv
-import gzip
 import json
 from collections import defaultdict
 from html import escape
 from math import ceil
 from pathlib import Path
+
+from evidence import companion, open_text
 
 
 def require(test, message):
@@ -16,11 +17,10 @@ def require(test, message):
 
 
 def check(path, require_120=False):
-    report = json.loads(path.read_text())
+    with open_text(path) as metadata:
+        report = json.load(metadata)
     on_device = report['environment'] == 'iOS device'
-    data = path.with_name('frames.csv') if path.name == 'metrics.json' else path.with_suffix('.csv')
-    trace = data.open() if data.exists() else gzip.open(data.with_suffix('.csv.gz'), 'rt')
-    with trace as file:
+    with open_text(companion(path)) as file:
         rows = list(csv.DictReader(file))
     require('cityBars' in report['effects'], 'The flag was disabled')
     totals = report['totals']

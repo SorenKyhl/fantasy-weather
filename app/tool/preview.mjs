@@ -3,7 +3,8 @@
 import {createServer} from 'node:http'
 import {createReadStream, statSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {resolve} from 'node:path'
+import {join, resolve} from 'node:path'
+import {homedir} from 'node:os'
 
 const captures = [
   'study-home.jpg', 'study-orbit.jpg', 'study-skyline.jpg', 'study-weather.jpg',
@@ -26,10 +27,30 @@ const captures = [
   ...['01-surface', '02-lights', '03-atmosphere', '04-clouds', '05-overlays', '06-post', '07-city-bars']
     .flatMap(id => ['a', 'b'].map(version => 'layers/' + id + '-' + version + '.jpg')),
 ]
-const files = new Map(captures.map(name => [
-  '/' + name, new URL('../docs/captures/' + name, import.meta.url)
-]))
-files.set('/', new URL('./preview.html', import.meta.url))
+// A clone alone can show a compact review. Only an explicit list of media
+// from the external archive is ever addressable, even on a trusted LAN.
+const compact = [
+  'hero-live.jpg', 'bars-overview.jpg', 'bars-skyline.jpg', 'bars-night.jpg',
+  'bars-orbit.jpg', 'city-selected.jpg', 'layers-earth.jpg', 'compare/contact-sheet.jpg',
+  'look/06-twilight-b.jpg', 'iphone-bars-full.svg', 'iphone-bars-efficient.svg',
+  'iphone-motion-optical.svg',
+]
+const archive = process.env.GLOBE_MEDIA || join(homedir(), 'orchestrate', 'fantasy-weather', 'media')
+const bundled = fileURLToPath(new URL('../docs/captures/', import.meta.url))
+
+function gallery(root) {
+  const full = captures.every(name => statSync(join(root, name), {throwIfNoEntry: false})?.isFile())
+  const files = new Map()
+  for (const name of compact) files.set('/' + name, join(bundled, name))
+  if (full) {
+    for (const name of new Set([...captures, ...compact])) {
+      const original = join(root, name)
+      if (statSync(original, {throwIfNoEntry: false})?.isFile()) files.set('/' + name, original)
+    }
+  }
+  files.set('/', new URL(full ? './preview.html' : './preview-compact.html', import.meta.url))
+  return files
+}
 
 // Mobile Safari probes video range support before fetching playback chunks.
 function rangeFor(header, length) {
@@ -41,7 +62,8 @@ function rangeFor(header, length) {
   return {start, end}
 }
 
-export function viewer() {
+export function viewer(root = archive) {
+  const files = gallery(root)
   return createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')

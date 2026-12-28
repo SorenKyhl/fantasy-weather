@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Fantasy Snowfall · Selected captures</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0 auto; padding:36px 18px; max-width:960px; color:#f8fbff; background:#05080e; font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif }
+h1,h2 { line-height:1.1; letter-spacing:-.035em; margin:0 0 12px }
+h2 { border-top:1px solid #26303f; margin-top:30px; padding-top:24px }
+p { max-width:64ch; color:#bac6d9 }
+code { overflow-wrap:anywhere }
+div { display:grid; gap:22px 12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+img { width:100%; display:block; border-radius:14px; border:1px solid #202938; margin-bottom:8px }
+a { color:#58e6d3; text-decoration:none; font-weight:600; font-size:.91rem }
+a:focus-visible { outline:3px solid #58e6d3; outline-offset:3px }
+@media(min-width:720px) { div {grid-template-columns:repeat(4,minmax(0,1fr))} .graphs {grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media(max-width:590px) { .graphs {grid-template-columns:minmax(0,1fr)} }
+</style>
+<main>
+  <h1>Fantasy Snowfall</h1>
+  <p>Selected simulator views and iPhone measurements. Tap an image to see it at full size.</p>
+  <div id="bars">
+    <a href="/hero-live.jpg"><img src="/hero-live.jpg" alt="Cloud systems over the Americas">The globe</a>
+    <a href="/bars-orbit.jpg"><img src="/bars-orbit.jpg" alt="Eight rain columns from orbit">The draft</a>
+    <a href="/bars-overview.jpg"><img src="/bars-overview.jpg" alt="Rain relative to normal above the Gulf">City bars</a>
+    <a href="/bars-skyline.jpg"><img src="/bars-skyline.jpg" alt="Selected column against the skyline">New Orleans</a>
+    <a href="/bars-night.jpg"><img src="/bars-night.jpg" alt="Columns and city lights">At night</a>
+    <a href="/city-selected.jpg"><img src="/city-selected.jpg" alt="Selected city and marker">City selection</a>
+    <a href="/layers-earth.jpg"><img src="/layers-earth.jpg" alt="Earth layer controls">Earth settings</a>
+    <a href="/look/06-twilight-b.jpg"><img src="/look/06-twilight-b.jpg" alt="Dawn over the Pacific">Twilight</a>
+  </div>
+  <h2 id="timing">iPhone 15 Pro</h2>
+  <div class="graphs">
+    <a href="/iphone-bars-full.svg"><img src="/iphone-bars-full.svg" alt="Full resolution over five minutes">Full · 3×</a>
+    <a href="/iphone-bars-efficient.svg"><img src="/iphone-bars-efficient.svg" alt="Efficient rendering over five minutes">Efficient · 2×</a>
+    <a href="/iphone-motion-optical.svg"><img src="/iphone-motion-optical.svg" alt="Zoom speed and position at lift">Pinch and release</a>
+  </div>
+  <h2>NASA comparisons</h2>
+  <a href="/compare/contact-sheet.jpg"><img src="/compare/contact-sheet.jpg" alt="Eight NASA targets next to simulator views">Open the contact sheet</a>
+  <h2>Recordings and full-size images</h2>
+  <p>The full review needs the media folder. Put the archive in <code>~/orchestrate/fantasy-weather/media/</code> or set <code>GLOBE_MEDIA</code> to its directory, then restart the viewer.</p>
+  <p>Imagery and data from NASA Earth Observatory, NOAA and GEBCO_08.</p>
+</main>
+</html>

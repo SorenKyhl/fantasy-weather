@@ -2,9 +2,44 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {viewer} from './preview.mjs'
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
+import {dirname, join} from 'node:path'
+import {tmpdir} from 'node:os'
+
+async function mediaFixture(t) {
+  // Exercise a separately located archive without distributing the recordings.
+  const dir = await mkdtemp(join(tmpdir(), 'globe-review-'))
+  t.after(() => rm(dir, {recursive:true, force:true}))
+  const html = await readFile(new URL('./preview.html', import.meta.url), 'utf8')
+  const files = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
+  for (const name of files) {
+    const file = join(dir, name)
+    await mkdir(dirname(file), {recursive:true})
+    await writeFile(file, Buffer.alloc(1234))
+  }
+  await writeFile(join(dir, 'private.jpg'), 'never served')
+  return dir
+}
+
+test('an absent media folder offers only the 12 bundled previews', async t => {
+  const server = viewer(join(tmpdir(), 'missing-globe-review')).listen(0, '127.0.0.1')
+  t.after(() => server.close())
+  await once(server, 'listening')
+  const get = path => fetch('http://127.0.0.1:' + server.address().port + path)
+  const html = await (await get('/')).text()
+  assert.ok(html.includes('~/orchestrate/fantasy-weather/media/'))
+  const pictures = new Set([...html.matchAll(/src="(\/[^"]+)"/g)].map(x => x[1]))
+  assert.equal(pictures.size, 12)
+  for (const url of pictures) {
+    const response = await get(url)
+    assert.equal(response.status, 200, url)
+    assert.ok((await response.arrayBuffer()).byteLength > 1000)
+  }
+  assert.equal((await get('/bars.mp4')).status, 404)
+})
 
 test('only the review, stills and seekable video are available', async t => {
-  const server = viewer().listen(0, '127.0.0.1')
+  const server = viewer(await mediaFixture(t)).listen(0, '127.0.0.1')
   t.after(() => server.close())
   await once(server, 'listening')
   const get = (path, options) =>
@@ -29,11 +64,11 @@ test('only the review, stills and seekable video are available', async t => {
   for (const url of links) {
     const media = await get(url, {method:'HEAD'})
     assert.equal(media.status, 200, url)
-    assert.ok(Number(media.headers.get('Content-Length')) > 1000)
+    assert.equal(Number(media.headers.get('Content-Length')), 1234, url)
     const types = {jpg:'image/jpeg', mp4:'video/mp4', svg:'image/svg+xml'}
     assert.equal(media.headers.get('Content-Type'), types[url.split('.').pop()])
   }
-  for (const path of ['/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig',
+  for (const path of ['/private.jpg','/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig',
     '/compare/','/look/','/iphone-bars-look.csv','/iphone-bars-sustained.csv.gz','/iphone-bars-efficient.csv.gz',
     '/iphone-bars-full.csv.gz','/iphone-motion-optical.csv','/look/06-final.json']) {
     assert.equal((await get(path)).status, 404)

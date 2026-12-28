@@ -1,12 +1,14 @@
 # City bars
 
+Paths starting with `media/` refer to the [media folder](captures/README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
+
 Open **Layers → Earth → City bars**, then close the sheet. The layer starts off on each normal launch. Switch between **Rain**, **Snow** and **Temp**, or between the scoring **Week** and **Season**. Tap the buildings at the top to see the skyline. The globe button returns to orbit.
 
 | Whole draft | Five-city skyline | Night side |
 | --- | --- | --- |
 | [![The eight draft stations over the Americas](captures/bars-orbit.jpg)](captures/bars-orbit.jpg) | [![Tilted view from the Gulf Coast](captures/bars-skyline.jpg)](captures/bars-skyline.jpg) | [![Rain columns above the night lights](captures/bars-night.jpg)](captures/bars-night.jpg) |
 
-[Watch the simulator recording](captures/bars.mp4) · [Open the layer switch](captures/bars-controls.jpg) · [Five-minute iPhone test](sustained.md) · [Short runs](performance.md#city-bars)
+Watch the simulator recording (`media/bars.mp4`) · [Open the layer switch](captures/layers-earth.jpg) · [Five-minute iPhone test](sustained.md) · [Short runs](performance.md#city-bars)
 
 ## How to read a column
 
@@ -17,7 +19,7 @@ Open **Layers → Earth → City bars**, then close the sheet. The layer starts 
 
 | Scoring week | Season to date | Temperature |
 | --- | --- | --- |
-| [![Buffalo weekly snow](captures/bars-snow.jpg)](captures/bars-snow.jpg) | [![Buffalo season snow](captures/bars-season.jpg)](captures/bars-season.jpg) | [![Temperature above and below normal](captures/bars-temperature.jpg)](captures/bars-temperature.jpg) |
+| `media/bars-snow.jpg` | `media/bars-season.jpg` | `media/bars-temperature.jpg` |
 
 ## Which observations
 

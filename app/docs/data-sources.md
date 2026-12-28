@@ -1,8 +1,10 @@
 # Image and weather provenance
 
+Paths starting with `media/` refer to the [media folder](captures/README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
+
 Sources checked on 27 December 2026. Device observations continued into 28 December UTC. This is an independent, modified visualization for a game. It is unsuitable for navigation, warnings, operational decisions or scoring. The agencies do not endorse it. No API key, paid plan, account, geolocation or cloud project is involved.
 
-The [Weather panel](captures/flash-source.jpg) includes the lightning explanation beside its switch. With lightning alone enabled, the [footer](captures/flash-footer.jpg) labels the density observation and its time. In this capture, 22:15 UTC identifies the NOAA map.
+The Weather panel (`media/flash-source.jpg`) includes the lightning explanation beside its switch. With lightning alone enabled, the footer (`media/flash-footer.jpg`) labels the density observation and its time. In this capture, 22:15 UTC identifies the NOAA map.
 
 ## The Earth
 
@@ -46,17 +48,17 @@ The [National Ocean Service disclaimer](https://oceanservice.noaa.gov/disclaimer
 | Lightning density | 19:45:00 | 19:15:00 |
 | GFS wind | 18:00:00 valid time from the 12 UTC run | Added separately |
 
-At 19:37 UTC the installed simulator app successfully replaced its three original samples. The first layer comparisons used 18:00:00 global IR, 19:17:59 radar and 19:15:00 lightning. In the second pass, the global IR was already more than an hour older than radar. Introducing GOES narrowed that gap to seven minutes over the contiguous US in the bundled example. The first pass remains reproducible with the assets at commit 5f49fe2.
+At 19:37 UTC the installed simulator app successfully replaced its three original samples. The first layer comparisons used 18:00:00 global IR, 19:17:59 radar and 19:15:00 lightning. In the second pass, the global IR was already more than an hour older than radar. Introducing GOES narrowed that gap to seven minutes over the contiguous US in the bundled example. The first pass remains reproducible with the assets at commit 5617b53.
 
-At 20:15 UTC the simulator loaded the four sources independently. The [live layer panel](captures/four-feeds.jpg) shows GOES at 20:13 and radar at 20:09, within four minutes of each other.
+At 20:15 UTC the simulator loaded the four sources independently. The live layer panel (`media/four-feeds.jpg`) shows GOES at 20:13 and radar at 20:09, within four minutes of each other.
 
-At 20:29 UTC the simulator [enabled wind](captures/wind-forecast.jpg) on demand. NOAA returned the 18 UTC forecast and the two wind components matched the independent grid check. Infrared, GOES, radar and lightning maps in the same session carried times of 19:00, 20:23, 20:25:38 and 20:15 UTC respectively.
+At 20:29 UTC the simulator enabled wind (`media/wind-forecast.jpg`) on demand. NOAA returned the 18 UTC forecast and the two wind components matched the independent grid check. Infrared, GOES, radar and lightning maps in the same session carried times of 19:00, 20:23, 20:25:38 and 20:15 UTC respectively.
 
 The signed release build on the iPhone 15 Pro also loaded all four default layers at 21:09 UTC. The renderer confirmed each upload. The app's cache recorded the global cloud observation at 20:00, regional GOES at 21:03, MRMS at 21:05:56 and lightning density at 20:45 UTC. [Device timings](performance.md#initial-hardware-tests) include the live update window.
 
-The phone refreshed MRMS to 21:12:09 without relaunching. After the [final live route](captures/iphone-live.json), its cache held the 21:17:54 radar map and the 21:13 GOES image. The hourly global IR and 15-minute lightning products retained their earlier times.
+The phone refreshed MRMS to 21:12:09 without relaunching. After the [final live route](captures/iphone-live.json.gz), its cache held the 21:17:54 radar map and the 21:13 GOES image. The hourly global IR and 15-minute lightning products retained their earlier times.
 
-The phone's cache contained these observations during the [final build tests](sustained.md) on `b698264`. The second readback followed the efficient run and the three short tests. Dates and times are UTC.
+The phone's cache contained these observations during the [final build tests](sustained.md) on `beb8f82`. The second readback followed the efficient run and the three short tests. Dates and times are UTC.
 
 | Readback | Global IR | Regional GOES | US MRMS | NOAA lightning density |
 | --- | --- | --- | --- | --- |

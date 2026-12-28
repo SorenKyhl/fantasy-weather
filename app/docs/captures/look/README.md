@@ -1,5 +1,7 @@
 # Lighting and detail
 
+Paths starting with `media/` refer to the [media folder](../README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
+
 Each row compares two shader treatments on the iPhone 18 Pro simulator. The camera pose, UTC illumination, weather, motion time and layer switches stay fixed within a row. Select a frame to inspect its full 1206 × 2622 pixels. These are JPEGs of the ungraded simulator output. Later changes accumulate in the [eight NASA comparisons](../compare/contact-sheet.jpg).
 
 The [capture script](../../../tool/capture-look.sh) lists every pose and switch. From `app/` run `tool/capture-look.sh "$SIM" 06-twilight` for one view or omit the name to make the entire set in an ignored directory. It captures whichever build is installed.
@@ -10,21 +12,21 @@ In [ISS twilight](../../reference/06-iss-twilight.jpg) and the [orbital sunset](
 
 | View | Before | After |
 | --- | --- | --- |
-| Equinox, 1.05× | [![Before Equinox, 1.05×](06-twilight-a.jpg)](06-twilight-a.jpg) | [![After Equinox, 1.05×](06-twilight-b.jpg)](06-twilight-b.jpg) |
-| Pacific dawn, 6.35× | [![Before Pacific dawn, 6.35×](06-cloudtops-a.jpg)](06-cloudtops-a.jpg) | [![After Pacific dawn, 6.35×](06-cloudtops-b.jpg)](06-cloudtops-b.jpg) |
+| Equinox, 1.05× | `media/look/06-twilight-a.jpg` | [![After Equinox, 1.05×](06-twilight-b.jpg)](06-twilight-b.jpg) |
+| Pacific dawn, 6.35× | `media/look/06-cloudtops-a.jpg` | `media/look/06-cloudtops-b.jpg` |
 
-The first two rows compare the original treatment with `8a992ae` after all six changes. The first narrow band had a colored stripe and two orange marks on the Pacific limb. The next two pairs isolate that correction with the cloud shader held fixed. Warm forward scattering now follows the view toward the sun. A broad, monotonic skylight gradient replaces the warm surface stripe. The sun still colors elevated cloud edges.
+The first two rows compare the original treatment with `0f2c19a` after all six changes. The first narrow band had a colored stripe and two orange marks on the Pacific limb. The next two pairs isolate that correction with the cloud shader held fixed. Warm forward scattering now follows the view toward the sun. A broad, monotonic skylight gradient replaces the warm surface stripe. The sun still colors elevated cloud edges.
 
 | View | Before | After |
 | --- | --- | --- |
-| Clear Pacific, 1.05× | [![Stripe and ticks](06-falloff-a.jpg)](06-falloff-a.jpg) | [![Continuous transition](06-falloff-b.jpg)](06-falloff-b.jpg) |
-| Cloudy Pacific, 6.35× | [![Orange limb at sunrise](06-close-a.jpg)](06-close-a.jpg) | [![Light on cloud crests](06-close-b.jpg)](06-close-b.jpg) |
+| Clear Pacific, 1.05× | `media/look/06-falloff-a.jpg` | `media/look/06-falloff-b.jpg` |
+| Cloudy Pacific, 6.35× | `media/look/06-close-a.jpg` | `media/look/06-close-b.jpg` |
 
-Run `python3 tool/check-twilight.py "$SIM"` with Pillow and NumPy. This measures raw simulator PNGs with clouds, glint, city lights and weather overlays off. In a 54-row transect across the Pacific from night into day, the [initial red channel](06-falloff-a.json) fell by 7.0, 7.0 and 13.7 levels after a local peak at 1.05×, 2.70× and 6.35×. The [new red channel](06-falloff-b.json) had zero reversal in each test. The maximum red excess over green in the two limb crops dropped from 48 levels to 1 on the 8-bit scale.
+Run `python3 tool/check-twilight.py "$SIM"` with Pillow and NumPy. This measures raw simulator PNGs with clouds, glint, city lights and weather overlays off. In a 54-row transect across the Pacific from night into day, the initial red channel (`media/look/06-falloff-a.json`) fell by 7.0, 7.0 and 13.7 levels after a local peak at 1.05×, 2.70× and 6.35×. The new red channel (`media/look/06-falloff-b.json`) had zero reversal in each test. The maximum red excess over green in the two limb crops dropped from 48 levels to 1 on the 8-bit scale.
 
-A [repeat on the rebuilt app](06-final.json) retained zero red reversal at all three magnifications. The largest adjacent luma step was 0.928 levels. With the clouds, lights and glint back on, the [full Pacific view](06-twilight-b.jpg) shows no orange marks where the terminator crosses the rim.
+A repeat on the rebuilt app (`media/look/06-final.json`) retained zero red reversal at all three magnifications. The largest adjacent luma step was 0.928 levels. With the clouds, lights and glint back on, the [full Pacific view](06-twilight-b.jpg) shows no orange marks where the terminator crosses the rim.
 
-The final quality controls were checked with the same frames. The native output repeated those numbers. The [2× rendering test](06-efficient.json) also measured zero red reversal at every zoom and a maximum red minus green of zero on the sampled limb. The [check](../../../tool/check-twilight.py) accepts `--efficient` to repeat at 2×.
+The final quality controls were checked with the same frames. The native output repeated those numbers. The 2× rendering test (`media/look/06-efficient.json`) also measured zero red reversal at every zoom and a maximum red minus green of zero on the sampled limb. The [check](../../../tool/check-twilight.py) accepts `--efficient` to repeat at 2×.
 
 ## 07 · Cloud detail
 
@@ -34,9 +36,9 @@ Satellite observations determine coverage. The subpixel structure is synthesized
 
 | View | Before | After |
 | --- | --- | --- |
-| Americas, 0.90× | [![Before Americas, 0.90×](07-orbit-a.jpg)](07-orbit-a.jpg) | [![After Americas, 0.90×](07-orbit-b.jpg)](07-orbit-b.jpg) |
-| Pacific front, 6.33× | [![Before Pacific front, 6.33×](07-clouds-a.jpg)](07-clouds-a.jpg) | [![After Pacific front, 6.33×](07-clouds-b.jpg)](07-clouds-b.jpg) |
-| Gulf and City bars, 4.97× | [![Before Gulf and City bars, 4.97×](07-gulf-a.jpg)](07-gulf-a.jpg) | [![After Gulf and City bars, 4.97×](07-gulf-b.jpg)](07-gulf-b.jpg) |
+| Americas, 0.90× | `media/look/07-orbit-a.jpg` | `media/look/07-orbit-b.jpg` |
+| Pacific front, 6.33× | `media/look/07-clouds-a.jpg` | `media/look/07-clouds-b.jpg` |
+| Gulf and City bars, 4.97× | `media/look/07-gulf-a.jpg` | `media/look/07-gulf-b.jpg` |
 
 ## 08 · Ocean reflection
 
@@ -46,8 +48,8 @@ Across the South Pacific image the reflection grew from **327 to 420 pixels** at
 
 | View | Before | After |
 | --- | --- | --- |
-| Eastern Pacific, 1.25× | [![Before Eastern Pacific, 1.25×](08-ocean-a.jpg)](08-ocean-a.jpg) | [![After Eastern Pacific, 1.25×](08-ocean-b.jpg)](08-ocean-b.jpg) |
-| South Pacific, 4.35× | [![Before South Pacific, 4.35×](08-glint-a.jpg)](08-glint-a.jpg) | [![After South Pacific, 4.35×](08-glint-b.jpg)](08-glint-b.jpg) |
+| Eastern Pacific, 1.25× | `media/look/08-ocean-a.jpg` | `media/look/08-ocean-b.jpg` |
+| South Pacific, 4.35× | `media/look/08-glint-a.jpg` | `media/look/08-glint-b.jpg` |
 
 ## 09 · Land detail
 
@@ -57,9 +59,9 @@ In the southwest scene, mean two-axis luma gradient rose from **5.55 to 8.63** w
 
 | View | Before | After |
 | --- | --- | --- |
-| Southwest, 6.28× | [![Before Southwest, 6.28×](09-land-a.jpg)](09-land-a.jpg) | [![After Southwest, 6.28×](09-land-b.jpg)](09-land-b.jpg) |
-| Low sun over Utah, 5.9× | [![Before Low sun over Utah, 5.9×](09-terrain-a.jpg)](09-terrain-a.jpg) | [![After Low sun over Utah, 5.9×](09-terrain-b.jpg)](09-terrain-b.jpg) |
-| Alps and Mediterranean, 5.8× | [![Before Alps and Mediterranean, 5.8×](09-alps-a.jpg)](09-alps-a.jpg) | [![After Alps and Mediterranean, 5.8×](09-alps-b.jpg)](09-alps-b.jpg) |
+| Southwest, 6.28× | `media/look/09-land-a.jpg` | `media/look/09-land-b.jpg` |
+| Low sun over Utah, 5.9× | `media/look/09-terrain-a.jpg` | `media/look/09-terrain-b.jpg` |
+| Alps and Mediterranean, 5.8× | `media/look/09-alps-a.jpg` | `media/look/09-alps-b.jpg` |
 
 ## 10 · Night limb
 
@@ -69,9 +71,9 @@ The nearly backlit pose also exposed a pink patch in space at the right edge. Sw
 
 | View | Before | After |
 | --- | --- | --- |
-| Americas, 0.87× | [![Before Americas, 0.87×](10-crescent-a.jpg)](10-crescent-a.jpg) | [![After Americas, 0.87×](10-crescent-b.jpg)](10-crescent-b.jpg) |
-| Europe, 1.03× | [![Before Europe, 1.03×](10-orbit-a.jpg)](10-orbit-a.jpg) | [![After Europe, 1.03×](10-orbit-b.jpg)](10-orbit-b.jpg) |
-| Northern horizon, 6.22× | [![Before Northern horizon, 6.22×](10-atmosphere-a.jpg)](10-atmosphere-a.jpg) | [![After Northern horizon, 6.22×](10-atmosphere-b.jpg)](10-atmosphere-b.jpg) |
+| Americas, 0.87× | `media/look/10-crescent-a.jpg` | `media/look/10-crescent-b.jpg` |
+| Europe, 1.03× | `media/look/10-orbit-a.jpg` | `media/look/10-orbit-b.jpg` |
+| Northern horizon, 6.22× | `media/look/10-atmosphere-a.jpg` | `media/look/10-atmosphere-b.jpg` |
 
 ## 11 · City light bloom
 
@@ -81,6 +83,6 @@ On the Gulf Coast, pixels above 170 in display luma fell from **9.68% to 3.17%**
 
 | View | Before | After |
 | --- | --- | --- |
-| Gulf Coast with City bars, 4.97× | [![Before Gulf Coast with City bars, 4.97×](11-gulf-a.jpg)](11-gulf-a.jpg) | [![After Gulf Coast with City bars, 4.97×](11-gulf-b.jpg)](11-gulf-b.jpg) |
-| European cities, 6.24× | [![Before European cities, 6.24×](11-cities-a.jpg)](11-cities-a.jpg) | [![After European cities, 6.24×](11-cities-b.jpg)](11-cities-b.jpg) |
-| Eastern Mediterranean, 6.35× | [![Before Eastern Mediterranean, 6.35×](11-lights-a.jpg)](11-lights-a.jpg) | [![After Eastern Mediterranean, 6.35×](11-lights-b.jpg)](11-lights-b.jpg) |
+| Gulf Coast with City bars, 4.97× | `media/look/11-gulf-a.jpg` | `media/look/11-gulf-b.jpg` |
+| European cities, 6.24× | `media/look/11-cities-a.jpg` | `media/look/11-cities-b.jpg` |
+| Eastern Mediterranean, 6.35× | `media/look/11-lights-a.jpg` | `media/look/11-lights-b.jpg` |

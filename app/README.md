@@ -2,13 +2,13 @@
 
 A Flutter iOS study of a weather globe for an eight-city fantasy draft. Tap Buffalo, follow the storm toward the Gulf, then turn across the Atlantic to the night side.
 
-[Watch the latest recording](docs/captures/bars.mp4) · [Try City bars](docs/city-bars.md) · [See the six lighting changes](docs/captures/look/) · [Compare NASA and the simulator](docs/captures/README.md#photographic-comparisons)
+[Recordings and full-size images](docs/captures/README.md#media-folder) · [Try City bars](docs/city-bars.md) · [See the six lighting changes](docs/captures/look/) · [Compare NASA and the simulator](docs/captures/README.md#photographic-comparisons)
 
 In the [five-minute iPhone 15 Pro comparison](docs/sustained.md), the full-resolution globe switched from 120 to 60 Hz in **minute two** when the thermal state changed to fair. **Efficient rendering** stayed nominal and presented at 119.972 fps over five minutes, with two 12.503 ms intervals. The [camera report](docs/camera-motion.md) covers pinch velocity and both zoom limits. Human touch latency remains unmeasured.
 
-| Live weather | This week’s rain | New Orleans |
+| Clouds and radar | This week’s rain | New Orleans |
 | --- | --- | --- |
-| [![Opening view with city markers](docs/captures/study-home.jpg)](docs/captures/study-home.jpg) | [![Rain against each city's normal](docs/captures/study-orbit.jpg)](docs/captures/study-orbit.jpg) | [![Selected rain column at the Gulf Coast](docs/captures/study-skyline.jpg)](docs/captures/study-skyline.jpg) |
+| [![The Americas with atmospheric and weather layers](docs/captures/hero-live.jpg)](docs/captures/hero-live.jpg) | [![Rain against each city's normal](docs/captures/bars-orbit.jpg)](docs/captures/bars-orbit.jpg) | [![Selected rain column at the Gulf Coast](docs/captures/bars-skyline.jpg)](docs/captures/bars-skyline.jpg) |
 
 ## Run on iOS
 
@@ -30,7 +30,7 @@ For hardware use `"$FLUTTER" --suppress-analytics run --release -d "$DEVICE"` wi
 - **Tap a teal marker** to select it, then the city name to fly in. The pin button lists all eight drafted cities, including those on the far side. The roster uses the city names and states in the web reference. Its weekly observation file provides the station coordinates missing from the names list. These are hard-coded samples. No web code runs in the app.
 - **Open Layers** at the top right, or tap the observation time. Weather has clouds, radar, lightning, regional satellite detail and optional surface wind. Earth has the surface, sky, illumination and city controls. Camera has rendering quality, post-processing, motion, feedback and frame tests. Scroll each section for the remaining switches. There are 32 switches in total. The settings reset on launch.
 - **Layers → Camera → Efficient rendering** caps the globe at 2× on a 3× screen. The full-resolution default shows finer cloud and coastline detail. Both keep every weather layer and the same touch targets. [Compare the views](docs/captures/README.md#rendering-quality).
-- **Turn on Layers → Earth → City bars** and close the sheet. Compare Rain, Snow or Temp across Week and Season. A white line marks each station's normal. Tap a column for the values or the buildings for a tilted skyline. The [22-second tour](docs/captures/bars.mp4) shows how Buffalo goes from above normal to below normal when you switch periods. The layer starts off.
+- **Turn on Layers → Earth → City bars** and close the sheet. Compare Rain, Snow or Temp across Week and Season. A white line marks each station's normal. Tap a column for the values or the buildings for a tilted skyline. The [22-second tour in the media folder](docs/captures/README.md#media-folder) shows how Buffalo goes from above normal to below normal when you switch periods. The layer starts off.
 - **Day, Dusk and Night** move the camera around the real UTC sun. Tap the crossed eye for an unobstructed view, then tap to restore controls. The globe also responds to drags with the sheet open.
 - **Reduce Motion** suppresses idle rotation, inertia, animated flights, drifting clouds, flashing and moving wind. The roster remains available as a list.
 
@@ -61,4 +61,4 @@ The [simulator scripts](tool/) expect an installed build. `tool/capture-simulato
 
 To recreate the globe tour, run `IDB_SOCKET=/path/to/companion.sock tool/record-simulator.py "$SIM"` using a Python environment with fb-idb and an existing local companion for the same portrait simulator. Append `bars` to record the City bars walkthrough. This writes the original QuickTime file and recorder PID to an ignored folder. It uses real UI gestures on the 402 × 874 point screen. The [camera study](docs/camera-motion.md) has its own reproducible route.
 
-For a phone review of the saved recording and stills, run `HOST=0.0.0.0 PORT=4317 npm start` from this folder on a trusted network. Open the Mac's LAN address and that port over the same Wi-Fi. The small Node viewer serves a fixed list of captured media with video seeking. It has no dependencies. `npm test` here checks the viewer, including its file allowlist and byte-range handling. The interactive globe runs in the iOS app.
+For a phone review, run `HOST=0.0.0.0 PORT=4317 npm start` from this folder on a trusted network. Open the Mac's LAN address and that port over the same Wi-Fi. The Node viewer reads full-size stills and seekable recordings from `~/orchestrate/fantasy-weather/media/` on the host Mac. To use a different copy, set `GLOBE_MEDIA` to the directory containing `bars.mp4`. Without the archive the viewer shows 12 selected visuals from the checkout. Only the listed review images and films are served. It has no dependencies. `npm test` here checks the viewer, including its file allowlist and byte-range handling. The interactive globe runs in the iOS app.
