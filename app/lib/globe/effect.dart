@@ -11,7 +11,7 @@ enum Effect {
   clouds('Clouds', layer: WeatherLayer.clouds),
   goes('US satellite', parent: clouds, layer: WeatherLayer.goes),
   radar('US radar', layer: WeatherLayer.radar),
-  lightning('Lightning', layer: WeatherLayer.lightning),
+  lightning(recentLightningLabel, layer: WeatherLayer.lightning),
   wind('Surface wind', layer: WeatherLayer.wind),
   shadows('Cloud shadows', parent: clouds),
   parallax('Cloud parallax', parent: clouds),

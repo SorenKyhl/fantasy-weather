@@ -122,7 +122,7 @@ The surface pair uses 25° N, 73° W at 19:50 UTC. The light pair uses 35° N, 8
 
 | Comparison | A | B | Reading |
 | --- | --- | --- | --- |
-| Flash | Off (`media/lightning-off.jpg`) | On (`media/lightning.jpg`) | At 26° N, 77° W and 6.2× the light spreads through the surrounding cloud. Flash locations come from NOAA’s 15-minute strike density map. Flash times are simulated. |
+| Recent lightning | Off (`media/lightning-off.jpg`) | On (`media/lightning.jpg`) | At 26° N, 77° W and 6.2× the light spreads through the surrounding cloud. Flash locations come from NOAA’s 15-minute strike density map. Flash times are simulated. |
 | Global wind | Off (`media/wind-a.jpg`) | On (`media/wind-b.jpg`) | At 19:50 UTC the Atlantic circulation is legible on both the day and night sides. |
 | Day detail | Base (`media/detail-a.jpg`) | Streamed (`media/detail-b.jpg`) | Inspect river and coastline edges in the focus area. |
 | Night detail | Base (`media/night-detail-a.jpg`) | Streamed (`media/night-detail-b.jpg`) | The extra channel resolves individual pools of light. See Europe (`media/europe.jpg`). |

@@ -257,8 +257,14 @@ class _WeatherStatus extends StatelessWidget {
     final description = switch (feed) {
       null => 'Weather off',
       Effect.radar => outside ? 'US radar' : '$state US radar',
-      Effect.lightning => '$state strike density',
+      Effect.lightning => recentLightningLabel,
       _ => '$state ${feed.label.toLowerCase()}',
+    };
+    final timestamp = switch (feed) {
+      Effect.lightning when observation != null =>
+        '$state · ${observation.utc}',
+      Effect.radar when outside => 'Outside US view',
+      _ => observation?.utc ?? 'Show layers',
     };
     return Align(
       alignment: Alignment.centerLeft,
@@ -295,7 +301,8 @@ class _WeatherStatus extends StatelessWidget {
             ),
             const SizedBox(height: 3),
             Text(
-              outside ? 'Outside US view' : observation?.utc ?? 'Show layers',
+              timestamp,
+              overflow: TextOverflow.ellipsis,
               style: label(12, number: true, weight: 600, color: secondary),
             ),
           ],

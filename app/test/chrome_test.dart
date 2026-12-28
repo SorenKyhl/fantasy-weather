@@ -5,6 +5,7 @@ import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/effect.dart';
 import 'package:fantasy_weather/globe/panel.dart';
 import 'package:fantasy_weather/weather/source.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -266,16 +267,35 @@ void main() {
     expect(find.text('Outside US view'), findsOneWidget);
   });
 
+  testWidgets('The layer and sample time fit a 320 pt footer', (tester) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.toggle(Effect.clouds, false);
+    globe.toggle(Effect.radar, false);
+    await tester.pumpAndSettle();
+    for (final name in [
+      'Recent lightning',
+      'Sample · ${globe.observations[WeatherLayer.lightning]!.utc}',
+    ]) {
+      final title = find.text(name).hitTestable();
+      expect(title, findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+        isFalse,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'lightning reports density and distinguishes simulated flash times',
+    'Recent lightning marks map time, data state and simulated flashes',
     (tester) async {
       final globe = await mount(tester, const Size(390, 844));
       globe.toggle(Effect.clouds, false);
       globe.toggle(Effect.radar, false);
       for (final (source, expected) in [
-        (SourceState.current, 'Latest strike density'),
-        (SourceState.saved, 'Saved strike density'),
-        (SourceState.sample, 'Sample strike density'),
+        (SourceState.current, 'Latest · 00:00 UTC'),
+        (SourceState.saved, 'Saved · 00:00 UTC'),
+        (SourceState.sample, 'Sample · 00:00 UTC'),
       ]) {
         globe.observations[WeatherLayer.lightning] = Observation(
           WeatherLayer.lightning,
@@ -285,12 +305,22 @@ void main() {
         globe.closePanel();
         await tester.pumpAndSettle();
         expect(find.text(expected), findsOneWidget);
+        expect(find.text('Recent lightning').hitTestable(), findsOneWidget);
+        expect(WeatherLayer.lightning.label, 'Recent lightning');
+        expect(find.text('Lightning'), findsNothing);
         expect(find.textContaining('Live'), findsNothing);
       }
       await tester.tap(find.byIcon(CupertinoIcons.layers));
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ControlSheet),
+          matching: find.text('Recent lightning'),
+        ),
+        findsOneWidget,
+      );
       final explanation = find.textContaining(
-        'NOAA’s 15-minute strike density',
+        'NOAA’s 15-minute density map shows active areas.',
       );
       expect(explanation, findsOneWidget);
       expect(

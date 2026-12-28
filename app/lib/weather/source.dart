@@ -5,6 +5,8 @@ import 'package:xml/xml.dart';
 
 import 'wind.dart';
 
+const recentLightningLabel = 'Recent lightning';
+
 /// Fixed public rasters. No user, league, position or camera state enters a URL.
 enum WeatherLayer {
   clouds(
@@ -35,7 +37,7 @@ enum WeatherLayer {
     '2026-12-27T20:09:57Z',
   ),
   lightning(
-    'Lightning',
+    recentLightningLabel,
     'nowcoast.noaa.gov',
     '/geoserver/observations/lightning_detection/ows',
     'ldn_lightning_strike_density',

@@ -478,7 +478,7 @@ class _Switch extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          'NOAA’s 15-minute strike density map sets flash locations. Flash times are simulated.',
+                          'NOAA’s 15-minute density map shows active areas. Flash times are simulated.',
                           style: label(
                             12,
                             color: secondary,
@@ -509,10 +509,12 @@ class _Switch extends StatelessWidget {
       SourceState.sample => 'Sample',
     };
     final date = frame.time.toIso8601String().split('T').first;
-    final kind =
-        frame.layer == WeatherLayer.wind && frame.source == SourceState.current
-        ? 'Forecast'
-        : state;
+    final kind = switch (frame.layer) {
+      WeatherLayer.wind when frame.source == SourceState.current => 'Forecast',
+      WeatherLayer.lightning when frame.source == SourceState.current =>
+        'Latest',
+      _ => state,
+    };
     return '$kind · $date · ${frame.utc}';
   }
 }
