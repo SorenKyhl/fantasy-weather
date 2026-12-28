@@ -1,6 +1,6 @@
 # Matching the view from orbit
 
-Each pair in the [media folder](captures/README.md#media-folder) under `globe/polish/` uses one camera, a fixed UTC sun, a 0.30 s animation phase and the bundled weather. The simulator is an iPhone 18 Pro at 1206 × 2622. The `a` images have the named effect disabled. The `b` images have it enabled. Tap the images under **A/B** in the gallery to open the full frames.
+Each pair in the [media folder](captures/README.md#media-folder) under `globe/polish/` uses one camera, a fixed UTC sun, a 0.30 s animation phase and the bundled weather. The simulator is an iPhone 18 Pro at 1206 × 2622. For lighting and clouds, the `a` images have the named effect disabled and the `b` images have it enabled. Texture pairs compare two builds. The gallery has **A/B** for lighting and clouds, and **Detail** for texture comparisons.
 
 ## Cloud tops
 
@@ -41,3 +41,33 @@ The first trial filled the entire horizon with orange. Narrowing the sunset by v
 Run `python3 tool/check-twilight.py "$SIM"`, then repeat with `--efficient`. The test averages 54 rows across the clear Pacific on a 0–255 scale. These six runs showed no brightness step above one level. At the ends of the terminator red exceeded green by at most 5 levels in Full and 4 in Efficient. The guard allows 6. The raw readings are in `globe/polish/twilight-{full,efficient}.json`. Run `bash tool/capture-polish.sh "$SIM" light` to reproduce all five comparisons with the clouds back on, including the entire disc in `twilight-orbit` and the close equatorial pass in `twilight`.
 
 The corresponding 16-second simulator rehearsal submitted all 960 frames, including both quality changes. Median, p95 and longest intervals were 16.667, 16.857 and 17.927 ms. No submissions missed the deadline. The trace is in `globe/polish/light-rehearsal`. A separate UIKit session selected Bangor, went back and dragged Home 100 pt. The simulator runs at 60 Hz. A 120 Hz measurement needs the phone.
+
+## Texture compression
+
+The two 4096 × 2048 global maps now stay compressed on the GPU. In the gallery under **Detail**, switch the same patch of the Bahamas or the Himalayas between the JPEG and ASTC builds. The smaller islands have better-defined edges. Look closely at the fjords and the snow line. Day color and relief were both encoded from the original input rasters.
+
+[The offline compiler](../tool/pack-astc.swift) makes all 13 levels from uncompressed samples. It averages sunlight reflectance in linear space, returns color to sRGB for storage, and keeps the tangent normals and ocean coverage linear. It writes KTX with 4×4 ASTC blocks in the Mac SDK, then applies lossless LZFSE to reduce the repeated blocks over water. [The loader](../ios/Runner/TextureStore.swift) removes only the outer compression on an asset worker and asks MetalKit for private, shader-readable textures. A native test checks both formats, both chains and the absence of the old maps in the bundle.
+
+The 63 local tile pairs still stream into six slots. The network atlas stays writable for incoming tiles. Night lights, ocean depth and cloud detail keep their single-channel textures. A 4×4 ASTC block would cost the same eight bits per pixel as each single-channel map, and larger blocks would blur the faintest lights.
+
+### Source and allocation checks
+
+| Encoding of both maps | File bytes | Measured GPU bytes on Apple M3 Ultra | Day PSNR | Relief PSNR | Water classification changes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| JPEG decoded to RGBA8 | 2,907,880 | 90,210,304 | 45.18 dB | 31.52 dB | 42,282 |
+| ASTC 8×8, trial | 1,974,239 | 5,603,328 | 34.88 dB | 31.45 dB | 33,204 |
+| **ASTC 4×4** | **7,475,897** | **22,380,544** | **47.13 dB** | **39.18 dB** | **1,102** |
+
+The 4×4 option costs 4.36 MiB more in packaged assets and saves 64.69 MiB in GPU allocations on the Mac. The app asset directory totals 25.44 MiB by file length. The 8×8 trial softened the ranges and lost color detail across coasts. The 4×4 version kept small land features and beach boundaries much closer to the source.
+
+The GPU measurement uses the sum of the two actual `MTLTexture.allocatedSize` values after loading, including mips and alignment. This measures the two private GPU textures on the **Mac**. It excludes decode buffers and other resources. The simulator reports zeroes for these columns. On iPhone use `earth_bytes` from matched 100× [metro runs](sharpness.md), which also includes the unchanged light, bathymetry and cloud detail maps and the sun lookup table.
+
+For the source check, decode each base level to 8-bit samples. Compare the three stored channels to the inputs to the offline compiler at the same size, before encoding. PSNR uses the mean squared error across all RGB samples with a peak of 255. Count a water change when the blue relief channel crosses 128 in either direction. The files `globe/polish/astc-mac.txt` and `astc-source.txt` in the media folder hold the readings.
+
+### Repeat the comparisons
+
+Run `bash tool/capture-polish.sh "$SIM" astc-a` with the pre-compression app from `c6022d0` installed, then `bash tool/capture-polish.sh "$SIM" astc-b` with the compressed app. Use the current capture script for both. It checks the assets in the installed app and refuses a mixed bundle. The nine `globe/polish/astc-*-{a,b}.jpg` pairs cover the whole planet, Rockies, Himalayas, Bahamas, Greenland, the matchup, Oregon, New York at night and the 100× San Francisco **offline** fallback. The other [100× study](sharpness.md#two-places-three-zooms) includes streamed ground.
+
+The PNGs matched pixel for pixel on a second 4×4 build with both redundant JPEGs removed. In a central 1036 × 900 crop (x = 85, y = 900), the mean absolute per-channel difference from the old renderer was 0.25 of 255 on Home, 1.27 in the Himalayas and 0.0013 in the New York night study. Individual coastal pixels can change much more. `astc-render.csv` includes the maxima.
+
+The 16-second simulator loop submitted all 960 frames through both quality transitions. Intervals were 16.666 ms median, 16.784 ms p95 and 18.025 ms maximum. The separate 22-second San Francisco metro route submitted all 1,320 frames at 60 Hz. Of 513 page uploads, 512 came from cache and one from the network. The 345 intervals adjacent to an upload measured 16.749 ms p95 with a maximum of 18.169 ms. See `globe/polish/astc-rehearsal` and `astc-metro`. A real UIKit tap opened Bangor, Back returned to Home and a drag moved the map.

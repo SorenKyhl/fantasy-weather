@@ -60,7 +60,7 @@ func jpeg(_ bytes: [UInt8], _ file: String, _ w: Int, _ h: Int, _ quality: Doubl
 func clip(_ a: Float) -> Float { max(0, min(1, a)) }
 func pack(_ x: Float) -> UInt8 { UInt8(clip(x) * 255 + 0.5) }
 
-func baseMaps() {
+func baseMaps() throws {
     let width = 4096
     let color = Raster("day.jpg", width: width)
     let height = Raster("elevation.jpg", width: width, mono: true)
@@ -85,8 +85,8 @@ func baseMaps() {
             normals.bytes[4*i+2] = pack(ocean)
         }
     }
-    color.write("earth/day.jpg", quality: 0.89)
-    normals.write("earth/relief.jpg", quality: 0.91)
+    try color.writeSurface("day", sRGB: true)
+    try normals.writeSurface("relief", sRGB: false)
     depth.write("earth/depth.jpg", quality: 0.74)
     Raster("night.jpg", width: 6144, mono: true).write("earth/night.jpg", quality: 0.91)
 }
@@ -152,9 +152,6 @@ func tiles() {
     print("Packed \(ids.count) local tiles")
 }
 
-autoreleasepool { baseMaps() }
-autoreleasepool { tiles() }
-
 // Tileable weather-scale detail for cloud breaks and wind roughness on water.
 // Only local contrast is modulated. The position of weather comes from NOAA.
 func detailMap() {
@@ -207,4 +204,10 @@ func detailMap() {
     jpeg(bytes, "earth/variation.jpg", size, size, 0.89, true)
 }
 
-detailMap()
+@main enum PackTextures {
+    static func main() throws {
+        try autoreleasepool { try baseMaps() }
+        autoreleasepool { tiles() }
+        detailMap()
+    }
+}

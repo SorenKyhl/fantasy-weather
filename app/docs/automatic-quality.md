@@ -25,16 +25,16 @@ A fair phone can continue to request 120 Hz. A transition allows eight windows o
 
 ## Simulator checks
 
-Use `bash tool/capture-quality.sh "$SIM"` on the iPhone 18 Pro simulator. Compare the original PNG frames in the command output. The [media folder](captures/README.md#media-folder) under `globe/quality/` contains the full-size JPEGs with credit intact. Every network-enabled pair finished with 148 pages and zero unavailable pages.
+Use `bash tool/capture-quality.sh "$SIM"` on the iPhone 18 Pro simulator. Compare the original PNG frames in the command output. The [media folder](captures/README.md#media-folder) under `globe/quality/` contains the full-size JPEGs with credit intact. The current pairs include [cloud, light and texture changes](photographic-detail.md), with the prior study under `globe/quality/before-astc/`. Every network-enabled frame finished with 148 pages and zero unavailable pages.
 
 | Full and Efficient at the same pose | Mean absolute RGB difference on 0–255 scale | 99th percentile |
 | --- | ---: | ---: |
-| San Francisco, 100× day • `sf-*.jpg` | 0.1030 | 2 |
-| New York, 100× night • `ny-*.jpg` | 0.0191 | 1 |
+| San Francisco, 100× day • `sf-*.jpg` | 0.1378 | 2 |
+| New York, 100× night • `ny-*.jpg` | 0.0235 | 1 |
 | San Francisco without clouds or air • `ground-*.jpg` | 0 | 0 |
-| Orbit • `orbit-*.jpg` | 0.7803 | 15 |
-| Daytime columns, 4.9× • `day-bars-*.jpg` | 1.4985 | 12 |
-| Nighttime columns, 5.4× • `night-bars-*.jpg` | 0.7086 | 14 |
+| Orbit • `orbit-*.jpg` | 0.7911 | 15 |
+| Daytime columns, 4.9× • `day-bars-*.jpg` | 1.4732 | 12 |
+| Nighttime columns, 5.4× • `night-bars-*.jpg` | 0.7006 | 14 |
 
 The matched 1206 × 2622 frames use [the same poses and sun](sharpness.md#two-places-three-zooms) at 100×. The comparison covers all columns and rows 160–2369, excluding the cutout and attribution. The ground-only control had zero changed RGB values. At distance, the difference is most visible in small lights. The silhouettes and the bars retain the same framing.
 

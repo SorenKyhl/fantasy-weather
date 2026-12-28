@@ -1,6 +1,6 @@
 import Foundation
 import ImageIO
-import Metal
+import MetalKit
 
 enum EarthError: Error {
     case missing(String)
@@ -67,6 +67,26 @@ struct TextureStore {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let assets: Assets
+
+    // Load a complete KTX mip chain on the asset worker. Keeping the
+    // original blocks in private memory avoids a full RGBA allocation.
+    func astc(_ name: String, format: MTLPixelFormat) throws -> MTLTexture {
+        try autoreleasepool {
+            let file = try assets.load("earth/\(name).ktx.lzfse")
+            let data = try (file as NSData).decompressed(using: .lzfse)
+            let loader = MTKTextureLoader(device: device)
+            let map = try loader.newTexture(data: data as Data, options: [
+                .textureStorageMode: NSNumber(value: MTLStorageMode.private.rawValue),
+                .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
+            ])
+            guard map.pixelFormat == format, map.width == 4096, map.height == 2048,
+                  map.mipmapLevelCount == 13, map.textureType == .type2D else {
+                throw EarthError.invalidImage
+            }
+            map.label = name
+            return map
+        }
+    }
 
     func load(_ name: String, _ format: MTLPixelFormat) throws -> MTLTexture {
         try autoreleasepool {

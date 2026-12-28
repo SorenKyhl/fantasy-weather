@@ -1,6 +1,13 @@
 import Flutter
 import MetalKit
 
+extension Assets {
+    static var bundled: Assets {
+        let path = FlutterDartProject.lookupKey(forAsset: "assets")
+        return Assets(root: Bundle.main.bundleURL.appendingPathComponent(path))
+    }
+}
+
 final class EarthFactory: NSObject, FlutterPlatformViewFactory {
     private let messenger: FlutterBinaryMessenger
 
@@ -52,8 +59,7 @@ final class EarthView: NSObject, FlutterPlatformView {
             }
         }
         display.start(layer: layer) { [weak scene] in scene?.draw() }
-        let path = FlutterDartProject.lookupKey(forAsset: "assets")
-        let assets = Assets(root: Bundle.main.bundleURL.appendingPathComponent(path))
+        let assets = Assets.bundled
         let reduced = UIAccessibility.isReduceMotionEnabled
         display.post { [scene] in
             scene.reducedMotion = reduced

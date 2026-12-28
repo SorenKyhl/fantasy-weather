@@ -141,10 +141,10 @@ final class GlobeRenderer {
         guard let sampler = device.makeSamplerState(descriptor: spec)
         else { throw EarthError.gpu("sampler") }
         self.sampler = sampler
-        day = try store.load("day", .rgba8Unorm_srgb)
+        day = try store.astc("day", format: .astc_4x4_srgb)
         tiles = DetailTiles(store: store, fallback: day, display: display)
         stream = try SurfaceStream(store: store, display: display)
-        relief = try store.load("relief", .rgba8Unorm)
+        relief = try store.astc("relief", format: .astc_4x4_ldr)
         depth = try store.load("depth", .r8Unorm)
         night = try store.load("night", .r8Unorm)
         variation = try store.load("variation", .r8Unorm)

@@ -3,15 +3,16 @@
 # Both frames use fixed UTC, motion phase, camera and bundled observations.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-sim=${1:?Usage: bash tool/capture-polish.sh SIMULATOR_UDID clouds|light}
+sim=${1:?Usage: bash tool/capture-polish.sh SIMULATOR_UDID clouds|light|astc-a|astc-b}
 out="${GLOBE_MEDIA:-$HOME/orchestrate/fantasy-weather/media}/globe/polish"
 mkdir -p "$out"
 export SIMCTL_CHILD_GLOBE_QUALITY=full SIMCTL_CHILD_MTL_DEBUG_LAYER=1
+sides=(a b)
 pair() {
   local label=$1 pose=$2 utc=$3 flag=$4 on=${5:-} off=${6-radar,lightning} frame side
-  for side in a b; do
+  for side in "${sides[@]}"; do
     export SIMCTL_CHILD_GLOBE_ENABLE="$on" SIMCTL_CHILD_GLOBE_DISABLE="$off"
-    if [[ $side == a ]]; then
+    if [[ $side == a && -n $flag ]]; then
       export SIMCTL_CHILD_GLOBE_DISABLE="${off:+$off,}$flag"
     fi
     frame=$(bash tool/capture-simulator.sh "$sim" 6 "$pose" "$utc" 0.30 | tail -1)
@@ -36,5 +37,28 @@ case ${2:-clouds} in
     pair sunset 50,-47,6.3 2026-05-24T00:42:00Z sunset
     pair sunset-ridge 55,-132,6.8 2026-06-21T10:42:00Z sunset
     ;;
-  *) echo "Expected clouds or light" >&2; exit 2 ;;
+  astc-a|astc-b)
+    # Storage is part of the build. Refuse to label a frame if the app
+    # has the wrong format or a stale copy of both sets of maps.
+    sides=("${2#astc-}")
+    app=$(awk '/^APP_BUNDLE_ID/ {print $3}' ios/Flutter/Identity.xcconfig)
+    base=$(xcrun simctl get_app_container "$sim" "$app" app)/Frameworks/App.framework/flutter_assets/assets/earth
+    for map in day relief; do
+      if [[ $2 == astc-a ]]; then
+        [[ -s "$base/$map.jpg" && ! -e "$base/$map.ktx.lzfse" ]]
+      else
+        [[ -s "$base/$map.ktx.lzfse" && ! -e "$base/$map.jpg" ]]
+      fi
+    done
+    pair astc-world 23,-92,0.90 2026-04-28T16:49:00Z '' '' clouds,radar,lightning
+    pair astc-rockies 42,-114,1.85 2026-08-30T16:00:00Z '' '' clouds,radar,lightning
+    pair astc-relief 31,85,3.20 2026-09-28T03:24:00Z '' '' clouds,radar,lightning
+    pair astc-islands 23,-78,6.32 2026-06-21T16:18:00Z '' '' clouds,radar,lightning
+    pair astc-frost 62,-38,2.0 2026-06-18T13:33:00Z '' '' clouds,radar,lightning
+    pair astc-home 36,-97.45,1.92 2026-06-21T17:00:00Z '' cityBars ''
+    pair astc-field 43,-122,13 2026-08-14T19:15:00Z '' '' clouds,radar,lightning
+    pair astc-lights 41,-74,8.3 2026-12-27T03:10:00Z '' '' clouds,radar,lightning
+    pair astc-zoom 37.77,-122.42,100 2026-06-21T17:00:00Z '' '' clouds,radar,lightning
+    ;;
+  *) echo "Expected clouds, light, astc-a or astc-b" >&2; exit 2 ;;
 esac

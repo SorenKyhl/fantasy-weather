@@ -39,6 +39,17 @@ strong { color: #f8fbff }
 #motion video { width:min(100%, 38svh, 356px) }
 #orbit img,.pair img { aspect-ratio: 1 }
 #orbit img[src="/pacific.jpg"] { object-position: 50% 94% }
+.texture-swap { min-inline-size:0; border:0; padding:0; margin:24px 0 0; position:relative }
+.texture-swap legend { font-size:1.06rem; font-weight:700; letter-spacing:-.025em; padding:0 0 10px }
+.texture-swap input { position:absolute; opacity:0; width:1px; height:1px }
+.texture-swap label { display:inline-grid; place-items:center; min-height:44px; border-radius:24px; background:#182332; color:#d9e3ef; font-size:.9rem; font-weight:650; padding:0 18px; cursor:pointer }
+.texture-swap input:checked + label { background:#58e6d3; color:#04121b }
+.texture-swap input:focus-visible + label { outline:2px solid #fff; outline-offset:3px }
+.texture-crop { position:relative; margin-top:12px; border-radius:15px; aspect-ratio:1.62; overflow:hidden; background:black }
+.texture-crop img { position:absolute; left:50%; top:50%; transform:translate(-50%,-49.6%); width:218%; max-width:none; border:0; margin:0 }
+.texture-swap input[value="jpeg"]:checked ~ .texture-crop img:last-child { visibility:hidden }
+.texture-links { display:flex; gap:22px; font-size:.88rem }
+.texture-links a { display:inline-flex; align-items:center; min-height:44px }
 #look img[src*="/polish/sunset"] { object-position:50% 26% }
 #look img[src*="/polish/twilight-"] { object-position:50% 40% }
 #look img[src*="/polish/twilight-orbit"] { object-position:center }
@@ -94,7 +105,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Long-press the league mark for globe controls. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -237,6 +248,51 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <article><h3>Gulf coast</h3><div class="pair">
         <a href="/look/11-gulf-a.jpg"><img loading="lazy" src="/look/11-gulf-a.jpg" alt="Gulf coast before">City glow</a>
         <a href="/look/11-gulf-b.jpg"><img loading="lazy" src="/look/11-gulf-b.jpg" alt="Gulf coast after">Tighter highlights</a>
+      </div></article>
+    </div>
+  </section>
+  <section id="textures">
+    <h2>Shorelines and summits</h2>
+    <p>Switch between textures to compare the same patch of ground. Watch the thin islands and the ridges in the snow.</p>
+    <div class="pairs">
+      <fieldset class="texture-swap">
+        <legend>The Bahamas at 6.32×</legend>
+        <input name="islands" id="islands-jpeg" type="radio" value="jpeg"><label for="islands-jpeg">JPEG</label>
+        <input name="islands" id="islands-astc" type="radio" value="astc" checked><label for="islands-astc">ASTC 4×4</label>
+        <div class="texture-crop" role="img" aria-label="Small islands over the turquoise banks north of Cuba">
+          <img loading="lazy" src="/globe/polish/astc-islands-a.jpg" alt="">
+          <img loading="lazy" src="/globe/polish/astc-islands-b.jpg" alt="">
+        </div>
+        <div class="texture-links"><a href="/globe/polish/astc-islands-a.jpg">Full JPEG frame</a><a href="/globe/polish/astc-islands-b.jpg">Full ASTC frame</a></div>
+      </fieldset>
+      <fieldset class="texture-swap">
+        <legend>The Himalayas at 3.2×</legend>
+        <input name="relief" id="relief-jpeg" type="radio" value="jpeg"><label for="relief-jpeg">JPEG</label>
+        <input name="relief" id="relief-astc" type="radio" value="astc" checked><label for="relief-astc">ASTC 4×4</label>
+        <div class="texture-crop" role="img" aria-label="Snow on the southern edge of the Tibetan Plateau">
+          <img loading="lazy" src="/globe/polish/astc-relief-a.jpg" alt="">
+          <img loading="lazy" src="/globe/polish/astc-relief-b.jpg" alt="">
+        </div>
+        <div class="texture-links"><a href="/globe/polish/astc-relief-a.jpg">Full JPEG frame</a><a href="/globe/polish/astc-relief-b.jpg">Full ASTC frame</a></div>
+      </fieldset>
+    </div>
+    <p class="result">On the Mac GPU, the two global maps used <strong>21.34 MiB</strong> with ASTC, down from <strong>86.03 MiB</strong> with JPEG decoded to RGBA. The app assets grew by 4.36 MiB.</p>
+    <div class="pairs">
+      <article><h3>The Americas at 0.9×</h3><div class="pair">
+        <a href="/globe/polish/astc-world-a.jpg"><img loading="lazy" src="/globe/polish/astc-world-a.jpg" alt="Blue Marble with a clear sky before">JPEG</a>
+        <a href="/globe/polish/astc-world-b.jpg"><img loading="lazy" src="/globe/polish/astc-world-b.jpg" alt="Blue Marble with a clear sky after">ASTC 4×4</a>
+      </div></article>
+      <article><h3>The matchup at 1.92×</h3><div class="pair">
+        <a href="/globe/polish/astc-home-a.jpg"><img loading="lazy" src="/globe/polish/astc-home-a.jpg" alt="City bars and weather over North America before">JPEG</a>
+        <a href="/globe/polish/astc-home-b.jpg"><img loading="lazy" src="/globe/polish/astc-home-b.jpg" alt="City bars and weather over North America after">ASTC 4×4</a>
+      </div></article>
+      <article><h3>The Rockies at 1.85×</h3><div class="pair">
+        <a href="/globe/polish/astc-rockies-a.jpg"><img loading="lazy" src="/globe/polish/astc-rockies-a.jpg" alt="Canadian coast and the Rockies before">JPEG</a>
+        <a href="/globe/polish/astc-rockies-b.jpg"><img loading="lazy" src="/globe/polish/astc-rockies-b.jpg" alt="Canadian coast and the Rockies after">ASTC 4×4</a>
+      </div></article>
+      <article><h3>New York at night at 8.3×</h3><div class="pair">
+        <a href="/globe/polish/astc-lights-a.jpg"><img loading="lazy" src="/globe/polish/astc-lights-a.jpg" alt="Light along the Northeast corridor before">JPEG</a>
+        <a href="/globe/polish/astc-lights-b.jpg"><img loading="lazy" src="/globe/polish/astc-lights-b.jpg" alt="Light along the Northeast corridor after">ASTC 4×4</a>
       </div></article>
     </div>
   </section>

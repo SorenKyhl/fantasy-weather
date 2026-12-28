@@ -21,7 +21,8 @@ const captures = [
   'compare/01-blue-marble.jpg', 'compare/02-black-marble.jpg', 'compare/03-iss-night.jpg', 'compare/04-iss-clouds.jpg',
   'compare/05-iss-glint.jpg', 'compare/06-iss-twilight.jpg', 'compare/07-iss-limb.jpg', 'compare/08-epic.jpg',
   ...['sunset', 'sunset-ridge', 'twilight', 'twilight-fresh', 'twilight-orbit',
-    'clouds-close', 'clouds-metro', 'clouds-shelf', 'clouds-gulf']
+    'clouds-close', 'clouds-metro', 'clouds-shelf', 'clouds-gulf',
+    'astc-islands', 'astc-relief', 'astc-world', 'astc-home', 'astc-rockies', 'astc-lights']
     .flatMap(id => ['a', 'b'].map(version => 'globe/polish/' + id + '-' + version + '.jpg')),
   ...['06-twilight', '07-clouds', '08-glint', '09-land', '10-atmosphere', '11-gulf']
     .flatMap(id => ['a', 'b'].map(version => 'look/' + id + '-' + version + '.jpg')),

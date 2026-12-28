@@ -1,4 +1,5 @@
 import Foundation
+import MetalKit
 import simd
 import Testing
 @testable import Runner
@@ -6,6 +7,23 @@ import Testing
 struct RunnerTests {
     private func sun(_ utc: String) -> V3 {
         sunDirection(at: ISO8601DateFormatter().date(from: utc)!)
+    }
+
+    @Test func compressedSurfacePreservesColorSpacesAndMipChains() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(device.makeCommandQueue())
+        let assets = Assets.bundled
+        let store = TextureStore(device: device, queue: queue, assets: assets)
+        let maps: [(String, MTLPixelFormat)] = [("day", .astc_4x4_srgb), ("relief", .astc_4x4_ldr)]
+        for (name, format) in maps {
+            let map = try store.astc(name, format: format)
+            #expect(map.storageMode == .private)
+            #expect(map.pixelFormat == format)
+            #expect(map.usage.contains(.shaderRead))
+            #expect(map.mipmapLevelCount == 13)
+            #expect(map.width == 4096 && map.height == 2048)
+            #expect(!FileManager.default.fileExists(atPath: assets.url("earth/\(name).jpg").path))
+        }
     }
 
     @Test func seasonAndTime() {
