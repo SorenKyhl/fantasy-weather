@@ -14,5 +14,7 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Earth")!
     registrar.register(EarthFactory(registrar.messenger()), withId: "earth")
+    registrar.register(PullDownFactory(registrar.messenger()), withId: "pull-down-menu")
+    ResultShare.register(with: registrar)
   }
 }
