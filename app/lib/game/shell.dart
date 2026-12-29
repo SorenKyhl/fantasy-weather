@@ -38,7 +38,7 @@ class GameShell extends StatefulWidget {
   /// The globe lane's prototype controls, reachable from the review tools.
   final WidgetBuilder? lookDevelopment;
 
-  /// A measurement to run once at launch: idle, drag, fly, rows or tabs.
+  /// A measurement to run once at launch: idle, drag, fly, rows, duel or tabs.
   final String? route;
 
   @override
@@ -166,6 +166,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ('Measure rows sheet', 'rows'),
       ('Measure city sheet drag', 'drag'),
       ('Measure city fly-to', 'fly'),
+      ('Measure duel', 'duel'),
       ('Measure tab change', 'tabs'),
     ])
       (

@@ -262,6 +262,16 @@ Future<void> runRoute(
         game.closeCity();
         await pause(1900);
       }
+    case 'duel':
+      // One tap on the first row, as a finger does it: the row moves to
+      // the caption and the globe shows the pair. Then back to the list.
+      await pause(1000);
+      ScriptedFinger(Offset(w / 2, rowsTop + 50))
+        ..down()
+        ..up();
+      await pause(3300);
+      game.closeDuel();
+      await pause(2500);
     case 'tabs':
       for (final tab in [...GameTab.values.skip(1), GameTab.week]) {
         game.show(tab);

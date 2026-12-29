@@ -115,7 +115,7 @@ A simulator runs a debug build at 60 Hz on the Mac's GPU, so these numbers find 
 
 The glass of the rows and the tab bar (a 24-point blur over the live globe) costs about 2 ms of raster per frame here. The long builds are the first build of a layer in a debug build. Before both tab pages stayed laid out, a tab change took 33 and 50 ms for them.
 
-`test/game/tool/measure-screens.sh <device id> idle|rows|drag|fly|tabs` runs one route on an installed build and prints Flutter's frame timings and the globe's own presentation probe. **The routes are scripted.** A Dart finger sends pointer events through Flutter's normal path for the drag. A city opens through the same call a tap on its bar makes, because Flutter cannot inject a touch into the native view.
+`test/game/tool/measure-screens.sh <device id> idle|rows|drag|fly|duel|tabs` runs one route on an installed build and prints Flutter's frame timings and the globe's own presentation probe. **The routes are scripted.** A Dart finger sends pointer events through Flutter's normal path for the drag. A city opens through the same call a tap on its bar makes, because Flutter cannot inject a touch into the native view.
 
 ### iPhone 15 Pro, 27 December 2026, joint build
 
