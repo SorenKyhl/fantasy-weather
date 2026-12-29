@@ -2,11 +2,6 @@ import 'design/design.dart';
 import 'format.dart';
 import 'model.dart';
 
-/// True when the app's native side has the `pull-down-menu` view. Until
-/// then the week chip opens [WeekMenu], drawn in Flutter with the same
-/// lines. A widget test uses the drawn menu always.
-const nativeWeekMenu = false;
-
 /// The lines of the week menu, newest first: the week in play, then each
 /// week that ended with its result. Weeks to come are not listed.
 List<MenuEntry> weekEntries(League live, int shown) => [

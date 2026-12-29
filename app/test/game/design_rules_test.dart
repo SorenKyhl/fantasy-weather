@@ -114,9 +114,10 @@ List<String> arguments(String code, int open) {
 final _number = RegExp(r'(?<![\w.])\d+(\.\d+)?\b');
 
 /// A number written in place of a token. Zero is not a measurement, and
-/// neither is half or twice of something.
+/// neither is half or twice of something, the rest of a fraction (`1 - t`)
+/// or a field of a record (`pair.\$1`).
 bool hasLiteral(String expression) => _number
-    .allMatches(expression.replaceAll(RegExp(r'[/*] 2\b'), ''))
+    .allMatches(expression.replaceAll(RegExp(r'[/*] 2\b|\b1 - |\.\$\d+'), ''))
     .any((m) => double.parse(m[0]!) != 0);
 
 /// How many lines in a row make a copy.

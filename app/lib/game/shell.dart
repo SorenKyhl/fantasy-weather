@@ -11,12 +11,13 @@ import 'draft.dart';
 import 'format.dart';
 import 'gallery.dart';
 import 'game_controller.dart';
+import 'label_layer.dart';
 import 'league_page.dart';
 import 'model.dart';
 import 'my_cities.dart';
 import 'perf.dart';
 import 'sheet_motion.dart';
-import 'week_picker.dart';
+import 'week_layer.dart';
 
 /// The game above the globe. [background] is the live Earth: on This week it
 /// fills the screen behind the scores and the rows, and every touch that does
@@ -50,14 +51,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     vsync: this,
     duration: Motion.reducedFade,
   );
-  final rows = DraggableScrollableController();
+  // The height of the rows sheet at its last rest.
+  double _rowsRest = WeekRows.tall;
   bool _lookDevelopment = false;
   bool _reduced = false;
   String? _card;
   String? _measured;
-  // The last positions the globe reported, kept for the fade out.
-  Map<String, Offset> _anchors = const {};
-  final _leaders = Leaders();
   Size _size = Size.zero;
   double _tabHeight = 72;
 
@@ -97,13 +96,11 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     setState(() {});
   }
 
-  /// How much of the rows sheet shows, in points.
-  double get _rowsShown => rows.isAttached ? rows.pixels : WeekRows.tall;
-
   /// The globe's home pose already sits low. A sheet lifts the planet so the
   /// cities stay in the clear band above it.
   void _place() {
-    if (_size.isEmpty) return;
+    // In a duel the globe frames the pair itself.
+    if (_size.isEmpty || game.duel != null) return;
     final double covered;
     if (game.city != null) {
       covered = sheet.height;
@@ -113,7 +110,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       // At rest only: the globe moves once, after the finger lets go.
       covered =
           _tabHeight +
-          (_rowsShown > (WeekRows.short + WeekRows.tall) / 2
+          (_rowsRest > (WeekRows.short + WeekRows.tall) / 2
               ? WeekRows.tall
               : WeekRows.short);
     }
@@ -126,9 +123,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   void dispose() {
     game.removeListener(_sync);
     sheet.dispose();
-    rows.dispose();
     _fade.dispose();
-    _leaders.dispose();
     super.dispose();
   }
 
@@ -238,13 +233,19 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final week = game.tab == GameTab.week && game.page == null;
     final bar = game.page != GamePage.draft && !game.fullGlobe;
     return PopScope(
-      canPop: game.city == null && game.page == null && !game.fullGlobe,
+      canPop:
+          game.city == null &&
+          game.page == null &&
+          !game.fullGlobe &&
+          game.duel == null,
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
         if (game.city != null) {
           game.closeCity();
         } else if (game.fullGlobe) {
           game.setFullGlobe(false);
+        } else if (game.duel != null) {
+          game.closeDuel();
         } else {
           game.back();
         }
@@ -283,7 +284,18 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               child: Shown(
                 shown: !game.fullGlobe,
                 time: quick,
-                child: _week(league, top, tabHeight),
+                child: WeekLayer(
+                  game: game,
+                  league: league,
+                  top: top,
+                  tabHeight: tabHeight,
+                  size: size,
+                  reduced: _reduced,
+                  onRows: (shown) {
+                    _rowsRest = shown;
+                    _place();
+                  },
+                ),
               ),
             ),
             // The globe alone: back, the weather switch and the legend.
@@ -297,10 +309,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                   fit: StackFit.expand,
                   children: [
                     if (game.fullGlobe)
-                      _labels(
-                        league,
-                        top + Sizes.underHeader,
-                        bottom + Sizes.switchClear,
+                      LabelLayer(
+                        game: game,
+                        league: league,
+                        clearTop: top + Sizes.underHeader,
+                        clearBottom: bottom + Sizes.switchClear,
+                        reduced: _reduced,
                       ),
                     Positioned(
                       top: top,
@@ -452,192 +466,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     ),
     null => null,
   };
-
-  Widget _week(League league, double top, double tabHeight) {
-    final block = top + ScoreBar.height;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        AnimatedBuilder(
-          animation: rows,
-          builder: (context, _) => _labels(
-            league,
-            block + Sizes.labelsClear,
-            tabHeight + _rowsShown + Space.s12,
-          ),
-        ),
-        // The rows cast a soft shadow up onto the globe, round their own
-        // corners.
-        AnimatedBuilder(
-          animation: rows,
-          builder: (context, child) => Positioned(
-            left: 0,
-            right: 0,
-            bottom: tabHeight,
-            height: _rowsShown + Effects.sheetShadowReach,
-            child: child!,
-          ),
-          child: const IgnorePointer(
-            child: CustomPaint(painter: SheetShadow()),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: tabHeight,
-          child: NotificationListener<DraggableScrollableNotification>(
-            onNotification: (_) {
-              _place();
-              return false;
-            },
-            child: LayoutBuilder(
-              builder: (context, box) => DraggableScrollableSheet(
-                controller: rows,
-                minChildSize: WeekRows.short / box.maxHeight,
-                maxChildSize: WeekRows.tall / box.maxHeight,
-                initialChildSize: WeekRows.tall / box.maxHeight,
-                snap: true,
-                builder: (context, scroll) => WeekRows(
-                  league: league,
-                  scroll: scroll,
-                  onCity: game.openCity,
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          top: top,
-          left: Space.screen,
-          right: Space.screen,
-          child: ScoreBar(
-            mine: league.home.score,
-            theirs: league.away.score,
-            opponent: league.away.name,
-            // The app guesses only about a week that is still in play.
-            onTapScores: league.live ? game.toggleGuess : null,
-            center: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (league.past) ...[
-                  ChipButton(
-                    'Now',
-                    label: 'Week ${game.league!.week}, now',
-                    accent: true,
-                    onTap: () => game.selectWeek(game.league!.week),
-                  ),
-                  const Gap.w(Space.s6),
-                ],
-                ChipButton(
-                  'Week ${league.week}',
-                  label: 'Week ${league.week}, choose a week',
-                  menu: true,
-                  onTap: () => game.setWeekMenu(!game.weekMenu),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Positioned(
-          top: block + Space.s6,
-          left: Space.s6,
-          child: RoundButton(
-            GameIcon.expand,
-            label: 'Globe',
-            size: Sizes.floatingButton,
-            color: Ink.floating,
-            onTap: () => game.setFullGlobe(true),
-          ),
-        ),
-        if (game.guessOpen) ...[
-          // A tap anywhere closes the guess.
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => game.toggleGuess(false),
-            child: const ColoredBox(color: Ink.scrim),
-          ),
-          Positioned(
-            top: block - Space.s6,
-            left: Space.screen,
-            right: Space.screen,
-            child: IgnorePointer(child: GuessCard(league)),
-          ),
-        ],
-        if (game.weekMenu) ...[
-          // A tap anywhere else closes the menu, as the system menu does.
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => game.setWeekMenu(false),
-          ),
-          // Under the chip, in the centre.
-          Positioned(
-            top: top + ScoreBar.line + Space.s4,
-            left: Space.screen,
-            right: Space.screen,
-            child: Center(
-              child: WeekMenu(
-                entries: weekEntries(game.league!, league.week),
-                onSelected: game.selectWeek,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// Labels only for the selected city and the top movers, and only where
-  /// the globe says the bar is. They fade while the camera moves, because
-  /// positions arrive when it rests.
-  Widget _labels(League league, double clearTop, double clearBottom) {
-    final anchors = game.globe.anchors;
-    if (anchors != null) _anchors = anchors;
-    // In rank order: the selection, then the movers. A label that finds no
-    // free place gives way to the ones before it.
-    final shown = <RosterCity>{
-      ?game.find(game.globe.selected),
-      ...topMovers(league.home, game.metric),
-    }.where((city) => _anchors.containsKey(city.name)).toList();
-    final names = {for (final city in shown) city.name};
-    return IgnorePointer(
-      ignoring: anchors == null,
-      child: AnimatedOpacity(
-        opacity: anchors == null ? 0 : 1,
-        duration: Motion.unless(
-          _reduced,
-          anchors == null ? Motion.labelsOut : Motion.labelsIn,
-        ),
-        curve: Curves.easeOut,
-        child: CustomPaint(
-          painter: LeaderPainter(_leaders),
-          child: CustomMultiChildLayout(
-            delegate: LabelLayout(
-              _leaders,
-              [for (final city in shown) _anchors[city.name]!],
-              [
-                for (final entry in _anchors.entries)
-                  if (!names.contains(entry.key)) entry.value,
-              ],
-              EdgeInsets.fromLTRB(Space.s8, clearTop, Space.s8, clearBottom),
-            ),
-            children: [
-              for (final (i, city) in shown.indexed)
-                LayoutId(
-                  id: i,
-                  child: CityLabel(
-                    name: city.name,
-                    value: points(city.shown?.points),
-                    mine: game.isMine(city.name),
-                    onTap: () => game.openCity(city.name),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   /// The open city's amount, beside the top of its bar.
   List<Widget> _callouts(RosterCity? city) {

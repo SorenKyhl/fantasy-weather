@@ -45,28 +45,30 @@ class ScoreBar extends StatelessWidget {
         children: [
           SizedBox(
             height: line,
-            child: Row(
+            child: CustomMultiChildLayout(
+              delegate: EndsAndCentre(),
               children: [
-                IgnorePointer(
-                  child: Text(
-                    'You',
-                    style: Txt.linkBlack.tint(Ink.accentBright),
+                LayoutId(
+                  id: EndsPart.start,
+                  child: IgnorePointer(
+                    child: Text(
+                      'You',
+                      style: Txt.linkBlack.tint(Ink.accentBright),
+                    ),
                   ),
                 ),
-                // The chip is in the centre of the room the names leave.
-                Expanded(
-                  child: OverflowBox(
-                    maxHeight: 44,
-                    child: Center(child: center),
+                LayoutId(
+                  id: EndsPart.end,
+                  child: IgnorePointer(
+                    child: Text(
+                      opponent,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Txt.link.tint(behind ? Ink.text : Ink.soft),
+                    ),
                   ),
                 ),
-                IgnorePointer(
-                  child: Text(
-                    opponent,
-                    maxLines: 1,
-                    style: Txt.link.tint(behind ? Ink.text : Ink.soft),
-                  ),
-                ),
+                LayoutId(id: EndsPart.centre, child: center),
               ],
             ),
           ),

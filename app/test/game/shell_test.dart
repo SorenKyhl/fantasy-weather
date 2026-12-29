@@ -184,9 +184,145 @@ void main() {
     expect(find.text('Denver'), findsOneWidget);
   });
 
-  testWidgets('a tapped row flies, hides the tabs and raises the card', (
+  testWidgets('a tapped row shows its two cities alone, with a caption', (
     tester,
   ) async {
+    await start(tester);
+    final list = rowsAt(tester);
+    await tester.tap(find.text('New Orleans'));
+    await tester.pump();
+    // One command with the two cities and the part of the screen they get:
+    // from the header (144) to the caption (84 of tab bar and 80 of sheet).
+    expect(globe.calls.last, 'pair New Orleans Portland top 144 bottom 164');
+    expect(game.duel, 1);
+    // Half way the row is between its place in the list and the caption.
+    await tester.pump(const Duration(milliseconds: 150));
+    final caption = find.byKey(const ValueKey('duel-caption'));
+    final moving = tester.getTopLeft(
+      find.descendant(of: caption, matching: find.byType(WeekRow)),
+    );
+    expect(moving.dy, inExclusiveRange(list + 80, 844 - 84 - 60));
+    await tester.pumpAndSettle();
+    // The caption is one row in a one-row sheet above the tab bar.
+    expect(
+      tester.getRect(caption),
+      const Rect.fromLTWH(0, 844 - 84 - 80, 390, 80),
+    );
+    final row = find.descendant(of: caption, matching: find.byType(WeekRow));
+    expect(tester.getTopLeft(row).dy, 844 - 84 - 60);
+    expect(
+      find.descendant(of: row, matching: find.text('New Orleans')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: row, matching: find.text('Portland')), findsOne);
+    // The other rows and the labels are out of the way, and the globe has
+    // the touches above the caption.
+    expect(find.text('Buffalo').hitTestable(), findsNothing);
+    await tester.tapAt(const Offset(195, 500));
+    expect(globeTaps, 1);
+    // The tab bar stays.
+    expect(tester.getTopLeft(find.text('League')).dy, lessThan(844));
+
+    // A swipe to the side shows the next pair, and one before it.
+    await tester.fling(caption, const Offset(-120, 0), 800);
+    await tester.pumpAndSettle();
+    expect(game.duel, 2);
+    expect(globe.calls.last, 'pair Chicago Kansas City top 144 bottom 164');
+    await tester.fling(caption, const Offset(120, 0), 800);
+    await tester.fling(caption, const Offset(120, 0), 800);
+    await tester.pumpAndSettle();
+    expect(game.duel, 0);
+    expect(globe.calls.last, 'pair Buffalo Cleveland top 144 bottom 164');
+
+    // A name in the caption opens its city card, and the pair is back
+    // under it when the card closes.
+    await tester.tap(find.descendant(of: row, matching: find.text('Buffalo')));
+    await tester.pumpAndSettle();
+    expect(game.city, 'Buffalo');
+    expect(sheetTop(tester), closeTo(cardTop, 0.01));
+    expect(find.text('7.3 in of snow, so 36.5 points.'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(game.city, isNull);
+    expect(game.duel, 0);
+    expect(globe.calls.last, 'pair Buffalo Cleveland top 144 bottom 164');
+
+    // A tap on the scores of the caption goes back to the list.
+    await tester.tap(find.descendant(of: row, matching: find.text('36.5')));
+    await tester.pumpAndSettle();
+    expect(game.duel, isNull);
+    // Once for the city card, which took the place of the pair, and once now.
+    expect(globe.calls.where((c) => c == 'clear pair'), hasLength(2));
+    expect(caption, findsNothing);
+    expect(rowsAt(tester), closeTo(list, 0.5));
+    expect(find.text('Buffalo').hitTestable(), findsOneWidget);
+
+    // A pull up on the caption does the same.
+    await tester.tap(find.text('Seattle'));
+    await tester.pumpAndSettle();
+    expect(game.duel, 3);
+    await tester.fling(caption, const Offset(0, -90), 700);
+    await tester.pumpAndSettle();
+    expect(game.duel, isNull);
+  });
+
+  testWidgets('a pinch out on the globe goes back to the list', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Chicago'));
+    await tester.pumpAndSettle();
+    expect(game.duel, 2);
+    globe.pinchOut();
+    await tester.pumpAndSettle();
+    expect(game.duel, isNull);
+    // The globe cleared the pair itself: no command goes back.
+    expect(globe.calls, isNot(contains('clear pair')));
+    expect(find.text('Buffalo').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('Share sends the result card and one line', (tester) async {
+    await start(tester);
+    game.show(GameTab.league);
+    game.open(GamePage.result);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.bySemanticsLabel('Share'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    expect(globe.shared, hasLength(1));
+    expect(
+      globe.shared.single.$1,
+      'I won 51.0 to 42.9 against Jet Streamers in Fantasy Snowfall.',
+    );
+    // A picture went with it.
+    expect(globe.shared.single.$2, greaterThan(1000));
+  });
+
+  testWidgets('no duel where a side has no score', (tester) async {
+    await start(tester, state: 'monday');
+    // Before the first report a row opens the city, as before.
+    await tester.tap(find.text('New Orleans'));
+    await tester.pumpAndSettle();
+    expect(game.duel, isNull);
+    expect(game.city, 'New Orleans');
+    expect(globe.calls.where((c) => c.startsWith('pair')), isEmpty);
+  });
+
+  testWidgets('Reduce Motion: the caption does not travel', (tester) async {
+    await start(tester, reduceMotion: true);
+    await tester.tap(find.text('Chicago'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    final row = find.descendant(
+      of: find.byKey(const ValueKey('duel-caption')),
+      matching: find.byType(WeekRow),
+    );
+    // It is at its place at once and only fades in.
+    expect(tester.getTopLeft(row).dy, 844 - 84 - 60);
+    await tester.pumpAndSettle();
+    expect(game.duel, 2);
+  });
+
+  testWidgets('a city card opens, hides the tabs and closes', (tester) async {
     await start(tester);
     // Laid out before the first tap, and not on stage.
     expect(find.byKey(const ValueKey('city-sheet')), findsNothing);
@@ -195,7 +331,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Buffalo'));
+    game.openCity('Buffalo');
     await tester.pump();
     // The bars change to the city's own place and the camera leaves at once.
     expect(globe.calls, containsAllInOrder(['metric snow', 'focus Buffalo']));
@@ -392,7 +528,7 @@ void main() {
     expect(find.text('Week 3'), findsOneWidget);
 
     // A city of that week's opponent opens its card.
-    await tester.tap(find.text('Raleigh'));
+    game.openCity('Raleigh');
     await tester.pumpAndSettle();
     expect(game.city, 'Raleigh');
     expect(find.text('Jet Streamers’ city'), findsOneWidget);

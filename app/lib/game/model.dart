@@ -608,6 +608,11 @@ class League {
     return best?.metricFor(Metric.rain) ?? Metric.rain;
   }
 
+  /// True when both cities of a row have a reported score, so the two can
+  /// be compared one against the other.
+  bool comparable((RosterCity, RosterCity) row) =>
+      day > 0 && row.$1.scored?.points != null && row.$2.scored?.points != null;
+
   /// My starters beside theirs, place by place, my best first.
   List<(RosterCity, RosterCity)> get rows {
     final mine = home.starters.toList(), theirs = away.starters.toList();

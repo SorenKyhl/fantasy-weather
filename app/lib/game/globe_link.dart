@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show EdgeInsets;
 
 import '../globe/bar_values.dart';
 import '../globe/controller.dart';
+import '../globe/duel.dart';
 import '../globe/effect.dart';
+import '../globe/share.dart';
 import 'model.dart';
 
 /// What the game screens ask of the globe, and what the globe tells them.
@@ -33,6 +36,30 @@ abstract class GlobeLink implements Listenable {
   /// Flies to the city and selects it.
   void focus(String city);
 
+  /// Shows two cities alone, mine left and theirs right, in the part of the
+  /// screen between [top] and [bottom] (points from each edge). Sent once
+  /// for each pair, never for each frame.
+  void focusPair(
+    RosterCity mine,
+    RosterCity theirs, {
+    required double top,
+    required double bottom,
+  });
+
+  /// Back from two cities to all of them.
+  void clearPair();
+
+  /// How many times the player left a pair on the globe itself (a pinch).
+  int get pairExits;
+
+  /// True where the system draws menus: the app on a phone. False in a
+  /// widget test, which uses the menu drawn in Flutter.
+  bool get systemMenus;
+
+  /// Opens the system share sheet with a line of text and a picture. [from]
+  /// is the place of the button on the screen.
+  Future<void> share(String text, {Uint8List? png, Rect? from});
+
   /// Clears the selection and returns the camera.
   void release();
 
@@ -55,6 +82,11 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
 
   // The week to show, kept until the globe can take it.
   (League, bool)? _pending;
+
+  // The pair on the globe, by city id. Null when this side cleared it.
+  (String, String)? _pair;
+  PairEvent? _lastPair;
+  int _exits = 0;
   Offset _shift = Offset.zero;
 
   /// The globe's capture, benchmark and measurement modes own the view:
@@ -70,6 +102,17 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
       controller.pose('home');
       if (_shift != Offset.zero) controller.center(_shift);
       if (_pending case (final league, _)?) setLeague(league, animate: false);
+    }
+    final event = controller.pair;
+    if (!identical(event, _lastPair)) {
+      _lastPair = event;
+      // The globe cleared a pair that this side still shows: a pinch out.
+      if (event != null &&
+          event.state == PairState.cleared &&
+          _pair == (event.left, event.right)) {
+        _pair = null;
+        _exits++;
+      }
     }
     notifyListeners();
   }
@@ -144,6 +187,50 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
 
   @override
   void focus(String city) => unawaited(controller.focusCity(cityId(city)));
+
+  @override
+  void focusPair(
+    RosterCity mine,
+    RosterCity theirs, {
+    required double top,
+    required double bottom,
+  }) {
+    if (!controller.ready || _tooling) return;
+    // Each bar is the city's points in this place, in the colour of the
+    // weather that scored them.
+    DuelBar bar(RosterCity city) => DuelBar(
+      id: cityId(city.name),
+      points: city.scored?.points ?? 0,
+      metric: BarMetric.values.byName(
+        (city.slot.metric ?? city.scored?.winner ?? Metric.rain).name,
+      ),
+    );
+    final left = bar(mine), right = bar(theirs);
+    _pair = (left.id, right.id);
+    unawaited(
+      controller.focusPair(
+        left: left,
+        right: right,
+        insets: EdgeInsets.only(top: top, bottom: bottom),
+      ),
+    );
+  }
+
+  @override
+  void clearPair() {
+    _pair = null;
+    unawaited(controller.clearFocus());
+  }
+
+  @override
+  int get pairExits => _exits;
+
+  @override
+  bool get systemMenus => true;
+
+  @override
+  Future<void> share(String text, {Uint8List? png, Rect? from}) =>
+      shareResult(text: text, png: png, sourceRect: from);
 
   @override
   void release() => controller.back();

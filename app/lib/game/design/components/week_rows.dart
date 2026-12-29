@@ -11,15 +11,23 @@ class WeekRows extends StatelessWidget {
     required this.league,
     required this.scroll,
     required this.onCity,
+    required this.onPair,
   });
 
   final League league;
   final ScrollController scroll;
   final ValueChanged<String> onCity;
 
+  /// A tap on a row whose two cities can be compared: its index, and where
+  /// the row is on the screen.
+  final void Function(int index, Rect at) onPair;
+
   /// The sheet's two rest heights: two rows, and five.
   static const short = Grabber.height + 2 * WeekRow.height;
   static const tall = Grabber.height + 5 * WeekRow.height;
+
+  /// One row under the grabber: the caption of a duel.
+  static const caption = Grabber.height + WeekRow.height;
 
   @override
   Widget build(BuildContext context) => Glass(
@@ -35,13 +43,21 @@ class WeekRows extends StatelessWidget {
           // Another week changes each row in its own place.
           AnimatedSwitcher(
             duration: Motion.week,
-            child: WeekRow(
+            child: Builder(
               key: ValueKey((league.week, mine.name, theirs.name)),
-              mine: mine,
-              theirs: theirs,
-              started: league.day > 0,
-              first: i == 0,
-              onCity: onCity,
+              builder: (context) => WeekRow(
+                mine: mine,
+                theirs: theirs,
+                started: league.day > 0,
+                first: i == 0,
+                onCity: onCity,
+                onRow: league.comparable((mine, theirs))
+                    ? () {
+                        final box = context.findRenderObject()! as RenderBox;
+                        onPair(i, box.localToGlobal(Offset.zero) & box.size);
+                      }
+                    : null,
+              ),
             ),
           ),
       ],

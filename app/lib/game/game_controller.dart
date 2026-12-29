@@ -50,6 +50,14 @@ class GameController extends ChangeNotifier {
 
   /// The week menu is open.
   bool weekMenu = false;
+
+  /// The row of This week whose two cities are shown alone on the globe.
+  /// Null when the list shows.
+  int? duel;
+
+  /// The part of the screen that a duel leaves to the globe, in points from
+  /// the top and from the bottom. The shell sets it.
+  (double, double) duelInsets = (0, 0);
   GameTab tab = GameTab.week;
   GamePage? page;
 
@@ -114,6 +122,55 @@ class GameController extends ChangeNotifier {
     if (city == null && !fullGlobe) globe.setMetric(_weekMetric);
   }
 
+  // ---- Duel --------------------------------------------------------------
+
+  /// The rows that can be compared, as indices into the shown week's rows.
+  List<int> get _pairs {
+    final rows = shown?.rows ?? const [];
+    return [
+      for (final (i, row) in rows.indexed)
+        if (shown!.comparable(row)) i,
+    ];
+  }
+
+  void _sendPair() {
+    final at = duel, week = shown;
+    if (at == null || week == null) return;
+    final (mine, theirs) = week.rows[at];
+    globe.focusPair(mine, theirs, top: duelInsets.$1, bottom: duelInsets.$2);
+  }
+
+  /// Shows the two cities of a row alone on the globe. A row with a side
+  /// that has no score has no duel.
+  void openDuel(int row) {
+    if (!_pairs.contains(row) || duel == row) return;
+    duel = row;
+    guessOpen = false;
+    weekMenu = false;
+    // The globe gives the one haptic of a pair.
+    _sendPair();
+    notifyListeners();
+  }
+
+  /// The next pair ([step] 1) or the one before (-1). The globe turns to
+  /// it from where it is.
+  void stepDuel(int step) {
+    final pairs = _pairs, at = duel;
+    if (at == null || pairs.length < 2) return;
+    final next = pairs[(pairs.indexOf(at) + step) % pairs.length];
+    duel = next;
+    _sendPair();
+    notifyListeners();
+  }
+
+  /// Back to the list of all rows.
+  void closeDuel() {
+    if (duel == null) return;
+    duel = null;
+    globe.clearPair();
+    notifyListeners();
+  }
+
   void setWeekMenu(bool open) {
     if (weekMenu == open) return;
     weekMenu = open;
@@ -132,6 +189,7 @@ class GameController extends ChangeNotifier {
     }
     unawaited(HapticFeedback.selectionClick());
     if (city != null) closeCity();
+    if (duel != null) closeDuel();
     guessOpen = false;
     past = week == live.week ? null : await repository.pastWeek(week);
     _show(shown!);
@@ -146,6 +204,7 @@ class GameController extends ChangeNotifier {
     fullGlobe = false;
     guessOpen = false;
     weekMenu = false;
+    if (duel != null) closeDuel();
     picked = null;
     adding = null;
     notice = null;
@@ -196,7 +255,17 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _pairExits = 0;
+
   void _globeChanged() {
+    // A pinch out of a pair on the globe is the way back to the list too.
+    if (globe.pairExits != _pairExits) {
+      _pairExits = globe.pairExits;
+      if (duel != null && city == null) {
+        duel = null;
+        notifyListeners();
+      }
+    }
     // The globe takes no command before it is ready: give it the week's
     // bars then.
     if (globe.ready && !_ready) {
@@ -224,6 +293,8 @@ class GameController extends ChangeNotifier {
     if (haptic) unawaited(HapticFeedback.selectionClick());
     // Bars, callouts and the card must speak about the same weather.
     globe.setMetric(entry.metricFor(metric));
+    // One city takes the place of two. The pair is back when it closes.
+    if (duel != null) globe.clearPair();
     globe.focus(name);
     notifyListeners();
   }
@@ -233,6 +304,8 @@ class GameController extends ChangeNotifier {
     city = null;
     globe.release();
     if (!fullGlobe) globe.setMetric(_weekMetric);
+    // Back under the card is the pair it was opened from.
+    _sendPair();
     notifyListeners();
   }
 

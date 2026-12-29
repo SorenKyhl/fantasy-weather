@@ -22,6 +22,8 @@ void _none() {}
 void _city(String _) {}
 void _metric(Metric _) {}
 void _tab(GameTab _) {}
+void _pickWeek(int _) {}
+void _pair(int _, Rect _) {}
 void _week(int _) {}
 
 /// Parts side by side, each at its own size as in a row of a screen.
@@ -236,6 +238,17 @@ final galleryEntries = <GalleryEntry>[
   _scoreBar('a long name in a past week', 62.2, 86.1, past: 2),
   const GalleryEntry('GuessCard', 'both finals', GuessCard.new),
   GalleryEntry(
+    'SystemMenu',
+    'where the system has no menu',
+    (league) => const SystemMenu(
+      system: false,
+      label: 'Week 4, choose a week',
+      entries: <MenuEntry>[],
+      onSelected: _pickWeek,
+      child: ChipButton('Week 4', label: 'Week 4', menu: true, onTap: _none),
+    ),
+  ),
+  GalleryEntry(
     'WeekRow',
     'ahead, behind, any weather',
     (league) => Column(
@@ -267,11 +280,28 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'WeekRow',
+    'the caption of a duel',
+    (league) => WeekRow(
+      mine: league.rows[0].$1,
+      theirs: league.rows[0].$2,
+      started: true,
+      first: true,
+      onCity: _city,
+      onScores: _none,
+    ),
+  ),
+  GalleryEntry(
     'WeekRows',
     'the tall height',
     (league) => _tall(
       WeekRows.tall,
-      WeekRows(league: league, scroll: ScrollController(), onCity: _city),
+      WeekRows(
+        league: league,
+        scroll: ScrollController(),
+        onCity: _city,
+        onPair: _pair,
+      ),
     ),
   ),
   GalleryEntry(

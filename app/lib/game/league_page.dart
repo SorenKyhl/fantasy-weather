@@ -1,3 +1,7 @@
+import 'dart:ui' show ImageByteFormat, PictureRecorder;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 
 import 'design/design.dart';
@@ -60,14 +64,60 @@ class LeaguePage extends StatelessWidget {
 }
 
 /// Last week's result. It takes the first open after the week ends.
-class ResultPage extends StatelessWidget {
+class ResultPage extends StatefulWidget {
   const ResultPage({super.key, required this.game, required this.padding});
 
   final GameController game;
   final EdgeInsets padding;
 
   @override
+  State<ResultPage> createState() => _ResultPageState();
+}
+
+class _ResultPageState extends State<ResultPage> {
+  final _card = GlobalKey(), _button = GlobalKey();
+
+  /// Shares the result as a picture of the card and one line of text.
+  Future<void> _share(LastWeek last) async {
+    final card =
+        _card.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final button = _button.currentContext!.findRenderObject()! as RenderBox;
+    final from = button.localToGlobal(Offset.zero) & button.size;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final drawn = await card.toImage(pixelRatio: ratio);
+    // The card on the app's black, with room around it.
+    final edge = Space.s24 * ratio;
+    final recorder = PictureRecorder();
+    Canvas(recorder)
+      ..drawColor(Ink.space, BlendMode.src)
+      ..drawImage(drawn, Offset(edge, edge), Paint());
+    final image = await recorder.endRecording().toImage(
+      drawn.width + (2 * edge).round(),
+      drawn.height + (2 * edge).round(),
+    );
+    drawn.dispose();
+    final png = await image.toByteData(format: ImageByteFormat.png);
+    image.dispose();
+    final verb = switch (last.result) {
+      'Won' => 'I won',
+      'Lost' => 'I lost',
+      _ => 'I tied',
+    };
+    try {
+      await widget.game.globe.share(
+        '$verb ${points(last.score)} to ${points(last.against)} '
+        'against ${last.opponent} in Fantasy Snowfall.',
+        png: png?.buffer.asUint8List(),
+        from: from,
+      );
+    } on PlatformException {
+      // The sheet is already open, or the system could not show it.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final game = widget.game, padding = widget.padding;
     final league = game.league!;
     final last = league.lastWeek;
     if (last == null) return const SizedBox.shrink();
@@ -95,39 +145,58 @@ class ResultPage extends StatelessWidget {
                   )
                 : null,
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              last.result == 'Tied' ? 'Tied.' : 'You ${won ? 'won' : 'lost'}.',
-              style: Txt.result.tint(won ? Ink.accentBright : Ink.text),
-            ),
-          ),
-          const Gap.h(Space.s10),
-          Text.rich(
-            TextSpan(
-              text: '${points(last.score)} ',
+          // The part that goes into the shared picture.
+          RepaintBoundary(
+            key: _card,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextSpan(text: 'to', style: Txt.joiner.tint(Ink.dim)),
-                TextSpan(
-                  text: ' ${points(last.against)}',
-                  style: Txt.numResult.tint(Ink.soft),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    last.result == 'Tied'
+                        ? 'Tied.'
+                        : 'You ${won ? 'won' : 'lost'}.',
+                    style: Txt.result.tint(won ? Ink.accentBright : Ink.text),
+                  ),
+                ),
+                const Gap.h(Space.s10),
+                Text.rich(
+                  TextSpan(
+                    text: '${points(last.score)} ',
+                    children: [
+                      TextSpan(text: 'to', style: Txt.joiner.tint(Ink.dim)),
+                      TextSpan(
+                        text: ' ${points(last.against)}',
+                        style: Txt.numResult.tint(Ink.soft),
+                      ),
+                    ],
+                  ),
+                  style: Txt.numResult,
+                ),
+                const Gap.h(Space.s36),
+                FactRow(
+                  label: 'Best city',
+                  text: '${last.bestCity} ',
+                  number: points(last.bestPoints),
+                ),
+                FactRow(
+                  text:
+                      'You are ${ordinal(last.place)} of ${league.table.length}',
+                  last: true,
                 ),
               ],
             ),
-            style: Txt.numResult,
-          ),
-          const Gap.h(Space.s36),
-          FactRow(
-            label: 'Best city',
-            text: '${last.bestCity} ',
-            number: points(last.bestPoints),
-          ),
-          FactRow(
-            text: 'You are ${ordinal(last.place)} of ${league.table.length}',
-            last: true,
           ),
           const Spacer(),
+          PillButton(
+            'Share',
+            key: _button,
+            primary: false,
+            onTap: () => _share(last),
+          ),
+          const Gap.h(Space.s10),
           PillButton(
             'Choose next week’s cities',
             onTap: () => game.show(GameTab.cities),

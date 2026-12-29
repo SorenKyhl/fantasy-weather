@@ -4,7 +4,10 @@ import '../../format.dart';
 import '../../model.dart';
 import '../design.dart';
 
-/// My city and theirs in one place of the lineup.
+/// My city and theirs in one place of the lineup. In the list the whole row
+/// is one target ([onRow]) when the two can be compared. As the caption of
+/// a duel, each name opens its city and the scores between them are one
+/// target ([onScores]). Without either, each half opens its city.
 class WeekRow extends StatelessWidget {
   const WeekRow({
     super.key,
@@ -12,6 +15,8 @@ class WeekRow extends StatelessWidget {
     required this.theirs,
     required this.started,
     required this.onCity,
+    this.onRow,
+    this.onScores,
     this.first = false,
   });
 
@@ -20,6 +25,7 @@ class WeekRow extends StatelessWidget {
   /// False on Monday morning: every score is 0.0 until a report comes in.
   final bool started;
   final ValueChanged<String> onCity;
+  final VoidCallback? onRow, onScores;
   final bool first;
 
   static const height = 60.0;
@@ -31,61 +37,120 @@ class WeekRow extends StatelessWidget {
     // Before the first report nobody is ahead.
     final ahead = started && (a ?? 0) > (b ?? 0);
     final behind = started && (b ?? 0) > (a ?? 0);
-    Widget side(RosterCity city, {required bool left, required bool wins}) {
-      final value = left ? a : b;
-      final name = Expanded(
-        child: Text(
-          city.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: left ? TextAlign.left : TextAlign.right,
-          style: Txt.body.tint(wins || (left && !behind) ? Ink.text : Ink.soft),
-        ),
-      );
-      final score = SizedBox(
-        width: 48,
-        child: Text(
-          show(value),
-          maxLines: 1,
-          textAlign: left ? TextAlign.right : TextAlign.left,
-          style: (wins ? Txt.numRowWin : Txt.numRow).tint(
-            wins ? (left ? Ink.accentBright : Ink.text) : Ink.dim,
-          ),
-        ),
-      );
-      return Expanded(
-        child: Semantics(
-          button: true,
-          label: '${city.name}, ${show(value)} points',
-          excludeSemantics: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => onCity(city.name),
-            child: SizedBox(
+
+    Widget target(String label, VoidCallback? onTap, Widget child) =>
+        onTap == null
+        ? child
+        : Semantics(
+            button: true,
+            label: label,
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: child,
+            ),
+          );
+
+    Widget name(RosterCity city, {required bool left, required bool wins}) =>
+        Expanded(
+          child: target(
+            city.name,
+            onScores == null ? null : () => onCity(city.name),
+            SizedBox(
               height: height,
-              child: Row(children: left ? [name, score] : [score, name]),
+              child: Align(
+                alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+                child: Text(
+                  city.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Txt.body.tint(
+                    wins || (left && !behind) ? Ink.text : Ink.soft,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    Widget score(double? value, {required bool left, required bool wins}) =>
+        SizedBox(
+          width: 48,
+          child: Text(
+            show(value),
+            maxLines: 1,
+            textAlign: left ? TextAlign.right : TextAlign.left,
+            style: (wins ? Txt.numRowWin : Txt.numRow).tint(
+              wins ? (left ? Ink.accentBright : Ink.text) : Ink.dim,
+            ),
+          ),
+        );
+
+    final tag = SizedBox(
+      width: 66,
+      child: Center(child: SlotTag(mine.slot, short: true)),
+    );
+
+    final List<Widget> parts;
+    if (onScores != null) {
+      // The caption of a duel: name, the scores as one target, name.
+      parts = [
+        name(mine, left: true, wins: ahead),
+        target(
+          '${show(a)} to ${show(b)}, all cities',
+          onScores,
+          SizedBox(
+            height: height,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                score(a, left: true, wins: ahead),
+                tag,
+                score(b, left: false, wins: behind),
+              ],
             ),
           ),
         ),
-      );
+        name(theirs, left: false, wins: behind),
+      ];
+    } else {
+      Widget half(RosterCity city, {required bool left, required bool wins}) {
+        final value = left ? a : b;
+        final cells = [
+          name(city, left: left, wins: wins),
+          score(value, left: left, wins: wins),
+        ];
+        return Expanded(
+          child: target(
+            '${city.name}, ${show(value)} points',
+            onRow == null ? () => onCity(city.name) : null,
+            SizedBox(
+              height: height,
+              child: Row(children: left ? cells : cells.reversed.toList()),
+            ),
+          ),
+        );
+      }
+
+      parts = [
+        half(mine, left: true, wins: ahead),
+        tag,
+        half(theirs, left: false, wins: behind),
+      ];
     }
 
-    return Container(
-      height: height,
-      decoration: first
-          ? null
-          : const BoxDecoration(
-              border: Border(top: BorderSide(color: Ink.rule)),
-            ),
-      child: Row(
-        children: [
-          side(mine, left: true, wins: ahead),
-          SizedBox(
-            width: 66,
-            child: Center(child: SlotTag(mine.slot, short: true)),
-          ),
-          side(theirs, left: false, wins: behind),
-        ],
+    return target(
+      '${mine.name} ${show(a)}, ${theirs.name} ${show(b)}',
+      onScores == null ? onRow : null,
+      Container(
+        height: height,
+        decoration: first
+            ? null
+            : const BoxDecoration(
+                border: Border(top: BorderSide(color: Ink.rule)),
+              ),
+        child: Row(children: parts),
       ),
     );
   }

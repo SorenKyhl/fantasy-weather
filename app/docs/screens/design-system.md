@@ -173,15 +173,16 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`StatCells`** ([stat_cells.dart](../../lib/game/design/components/stat_cells.dart)): This week, normal, and one against the other.
 - **`SubPage`** ([sub_page.dart](../../lib/game/design/components/sub_page.dart)): A page above a tab: back, a title, then its list.
 - **`SummaryCard`** ([summary_card.dart](../../lib/game/design/components/summary_card.dart)): One line that opens something: a soft lead, the fact, a number.
+- **`SystemMenu`** ([system_menu.dart](../../lib/game/design/components/system_menu.dart)): The system pull-down menu of iOS on a control. In a widget test only the control shows.
 - **`TableHead`** ([table_head.dart](../../lib/game/design/components/table_head.dart)): The column labels over the table.
 - **`TagPill`** ([tag_pill.dart](../../lib/game/design/components/tag_pill.dart)): A word in capitals on a small fill: a place, "YOU", "FREE".
 - **`TitleRow`** ([title_row.dart](../../lib/game/design/components/title_row.dart)): The title of a screen that has no tab, with one thing at its end.
 - **`ValueRow`** ([value_row.dart](../../lib/game/design/components/value_row.dart)): A soft label and one number, under a hairline: the foot of a card.
-- **`WeekMenu`** ([week_menu.dart](../../lib/game/design/components/week_menu.dart)): A pull-down menu drawn in Flutter, with the lines of the system menu.
-- **`WeekRow`** ([week_row.dart](../../lib/game/design/components/week_row.dart)): My city and theirs in one place of the lineup.
+- **`WeekMenu`** ([week_menu.dart](../../lib/game/design/components/week_menu.dart)): A pull-down menu drawn in Flutter, with the lines of the system menu. It stands in where the system menu cannot run: a widget test.
+- **`WeekRow`** ([week_row.dart](../../lib/game/design/components/week_row.dart)): My city and theirs in one place of the lineup. In the list the whole row is one target where the two can be compared. As the caption of a duel, each name opens its city and the scores go back to the list.
 - **`WeekRows`** ([week_rows.dart](../../lib/game/design/components/week_rows.dart)): The rows of This week in a glass sheet: a grabber, then my city and theirs for each place.
 
-Two files in [lib/game/design/layout](../../lib/game/design/layout) place other widgets and draw nothing of their own: `globe_labels.dart` (where a label sits beside its bar) and `layer_fades.dart` (a layer that fades with the city card).
+Three files in [lib/game/design/layout](../../lib/game/design/layout) place other widgets and draw nothing of their own: `globe_labels.dart` (where a label sits beside its bar), `layer_fades.dart` (a layer that fades with the city card) and `ends_and_centre.dart` (one line with a part at each end and a part in the true centre).
 
 ### The gallery
 
@@ -246,6 +247,8 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `DimGlobe` | The still globe | ![DimGlobe](../../test/game/goldens/components/dimglobe-the-still-globe.png) |
 | `ChipButton` | A past week: Now, and the week | ![ChipButton](../../test/game/goldens/components/chipbutton-a-past-week-now-and-the-week.png) |
 | `WeekMenu` | The week in play chosen | ![WeekMenu](../../test/game/goldens/components/weekmenu-the-week-in-play-chosen.png) |
+| `WeekRow` | The caption of a duel | ![WeekRow](../../test/game/goldens/components/weekrow-the-caption-of-a-duel.png) |
+| `SystemMenu` | Where the system has no menu | ![SystemMenu](../../test/game/goldens/components/systemmenu-where-the-system-has-no-menu.png) |
 | `CountText` | A score | ![CountText](../../test/game/goldens/components/counttext-a-score.png) |
 | `LeagueTitle` | The league | ![LeagueTitle](../../test/game/goldens/components/leaguetitle-the-league.png) |
 | `ScoreBar` | Ahead | ![ScoreBar](../../test/game/goldens/components/scorebar-ahead.png) |

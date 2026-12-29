@@ -91,6 +91,39 @@ class FakeGlobe extends ChangeNotifier implements GlobeLink {
   );
 
   @override
+  void focusPair(
+    RosterCity mine,
+    RosterCity theirs, {
+    required double top,
+    required double bottom,
+  }) => calls.add(
+    'pair ${mine.name} ${theirs.name} '
+    'top ${top.round()} bottom ${bottom.round()}',
+  );
+
+  @override
+  void clearPair() => calls.add('clear pair');
+
+  @override
+  int pairExits = 0;
+
+  /// What a pinch out of a pair does on the globe.
+  void pinchOut() {
+    pairExits++;
+    notifyListeners();
+  }
+
+  @override
+  bool systemMenus = false;
+
+  /// What the share sheet got: the text, and the size of the picture.
+  final shared = <(String, int)>[];
+
+  @override
+  Future<void> share(String text, {Uint8List? png, Rect? from}) async =>
+      shared.add((text, png?.length ?? 0));
+
+  @override
   void focus(String city) {
     calls.add('focus $city');
     selected = city;

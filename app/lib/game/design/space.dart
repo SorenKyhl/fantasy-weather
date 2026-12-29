@@ -66,6 +66,10 @@ abstract final class Sizes {
   /// Where a measurement readout sits, under the scores.
   static const readoutTop = 180.0;
 
+  /// A drag this long, or a flick this fast (points a second), is a swipe.
+  static const swipe = 40.0;
+  static const fling = 300.0;
+
   /// The frame of a surface in the gallery.
   static const galleryFrame = 160.0;
 }
