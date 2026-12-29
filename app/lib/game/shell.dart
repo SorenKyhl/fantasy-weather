@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import 'gallery.dart';
 
 import 'city_sheet.dart';
 import 'design/design.dart';
@@ -106,7 +108,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     if (game.city != null) {
       covered = sheet.height;
     } else if (game.fullGlobe) {
-      covered = 150;
+      covered = Sizes.globeClear;
     } else {
       // At rest only: the globe moves once, after the finger lets go.
       covered =
@@ -115,7 +117,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               ? WeekRows.tall
               : WeekRows.short);
     }
-    game.globe.shift(Offset(0, -(covered - 150) / 2 / _size.height));
+    game.globe.shift(
+      Offset(0, -(covered - Sizes.globeClear) / 2 / _size.height),
+    );
   }
 
   @override
@@ -134,69 +138,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   /// scripted touches from Flutter, so a city is opened by the same call a
   /// tap on its bar makes.
   Future<FrameReport> measure(String route) async {
-    final names = [for (final c in game.league!.home.cities) c.name];
-    final w = _size.width, h = _size.height;
-    Future<void> body() async {
-      switch (route) {
-        case 'drag':
-          game.openCity(names.first, haptic: false);
-          await pause(1800);
-          final top = h - sheet.height + 24;
-          for (var i = 0; i < 2; i++) {
-            final finger = ScriptedFinger(Offset(w / 2, top))..down();
-            const slow = Duration(milliseconds: 700);
-            await finger.move(Offset(w / 2, top + 190), slow);
-            await finger.move(Offset(w / 2, top - 170), slow);
-            await finger.move(Offset(w / 2, top + 60), slow);
-            finger.up();
-            await pause(900);
-          }
-          final flick = ScriptedFinger(Offset(w / 2, top))..down();
-          await flick.move(
-            Offset(w / 2, top + 150),
-            const Duration(milliseconds: 160),
-            ease: false,
-          );
-          flick.up();
-          await pause(1500);
-        case 'rows':
-          // The rows sheet: down to two rows, up to five, twice, then a
-          // scroll of the rows.
-          final top = h - _tabHeight - WeekRows.tall + 12;
-          for (var i = 0; i < 2; i++) {
-            const slow = Duration(milliseconds: 600);
-            final down = ScriptedFinger(Offset(w / 2, top))..down();
-            await down.move(Offset(w / 2, top + 200), slow);
-            down.up();
-            await pause(900);
-            final up = ScriptedFinger(Offset(w / 2, top + 180))..down();
-            await up.move(Offset(w / 2, top - 20), slow);
-            up.up();
-            await pause(900);
-          }
-          final scroll = ScriptedFinger(Offset(w / 2, top + 200))..down();
-          await scroll.move(
-            Offset(w / 2, top + 80),
-            const Duration(milliseconds: 500),
-          );
-          scroll.up();
-          await pause(1200);
-        case 'fly':
-          for (final name in [names[2], names[1], names[0]]) {
-            game.openCity(name, haptic: false);
-            await pause(2600);
-            game.closeCity();
-            await pause(1900);
-          }
-        case 'tabs':
-          for (final tab in [...GameTab.values.skip(1), GameTab.week]) {
-            game.show(tab);
-            await pause(900);
-          }
-        default:
-          await pause(12000);
-      }
-    }
+    Future<void> body() => runRoute(
+      route,
+      game: game,
+      size: _size,
+      cardHeight: sheet.height,
+      rowsTop: _size.height - _tabHeight - WeekRows.tall,
+    );
 
     final report = await recordFrames(route, body, globe: game.globe.measure);
     final file = await report.save();
@@ -204,8 +152,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     return report;
   }
 
-  /// The review tools, on a hold of the league mark and in Settings.
+  /// The review tools, in Settings.
   List<(String, VoidCallback)> get _tools => [
+    ('Components', () => game.open(GamePage.gallery)),
     if (widget.lookDevelopment != null)
       (
         'Look development controls',
@@ -231,29 +180,10 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ),
   ];
 
+  /// A hold of the league mark opens Settings, where the review tools are.
   void _debugMenu() {
-    unawaited(
-      showCupertinoModalPopup<void>(
-        context: context,
-        builder: (sheet) => CupertinoActionSheet(
-          title: const Text('Review tools'),
-          actions: [
-            for (final (text, action) in _tools)
-              CupertinoActionSheetAction(
-                onPressed: () {
-                  Navigator.of(sheet).pop();
-                  action();
-                },
-                child: Text(text),
-              ),
-          ],
-          cancelButton: CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(sheet).pop(),
-            child: const Text('Cancel'),
-          ),
-        ),
-      ),
-    );
+    game.show(GameTab.league);
+    game.open(GamePage.settings);
   }
 
   // ---- Layout -------------------------------------------------------------
@@ -275,7 +205,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       WidgetsBinding.instance.addPostFrameCallback((_) => _place());
     }
     // The boards are an iPhone without a Dynamic Island: 62 to the header.
-    final top = inset.top + (inset.top > 50 ? 3 : 15);
+    final top = Space.top(inset.top);
     final league = game.league;
     final error = game.globe.error;
 
@@ -286,13 +216,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           widget.background,
           widget.lookDevelopment!(context),
           Positioned(
-            top: top + 52,
+            top: top + Sizes.underHeader,
             left: 0,
             right: 0,
             child: UnconstrainedBox(
               child: PillButton(
                 'Back to the game',
-                height: 44,
+                height: Sizes.smallButton,
                 onTap: () {
                   setState(() => _lookDevelopment = false);
                   _place();
@@ -330,29 +260,24 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           widget.background,
           if (error != null)
             Center(child: Text(error, style: Txt.body.tint(Ink.soft))),
-          // A scrim under the scores keeps the type readable. It takes no
-          // touches.
-          IgnorePointer(
-            child: AnimatedBuilder(
-              animation: sheet.position,
-              builder: (context, _) => Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  height: lerpDouble(top + 188, top + 60, sheet.progress),
-                  child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Ink.shadeTop, Ink.shadeMid, Ink.clear],
-                        stops: [0, 0.7, 1],
-                      ),
-                    ),
-                    child: SizedBox.expand(),
-                  ),
-                ),
+          // A shade under the scores keeps the type readable. It is shorter
+          // over an open city card.
+          AnimatedBuilder(
+            animation: sheet.position,
+            builder: (context, child) => Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                height:
+                    top +
+                    lerpDouble(
+                      Sizes.shadeTall,
+                      Sizes.shadeShort,
+                      sheet.progress,
+                    )!,
+                child: child,
               ),
             ),
+            child: const ScoreShade(),
           ),
           if (league != null) ...[
             // This week: the scores and the rows. They fade as
@@ -376,10 +301,15 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (game.fullGlobe) _labels(league, top + 52, bottom + 80),
+                    if (game.fullGlobe)
+                      _labels(
+                        league,
+                        top + Sizes.underHeader,
+                        bottom + Sizes.switchClear,
+                      ),
                     Positioned(
                       top: top,
-                      left: 12,
+                      left: Space.s12,
                       child: RoundButton(
                         GameIcon.back,
                         label: 'Back',
@@ -387,9 +317,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                       ),
                     ),
                     Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: bottom + 16,
+                      left: Space.screen,
+                      right: Space.screen,
+                      bottom: bottom + Space.s16,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -415,7 +345,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                   ..._callouts(game.find(_card)),
                   Positioned(
                     top: top,
-                    left: 12,
+                    left: Space.s12,
                     child: RoundButton(
                       GameIcon.back,
                       label: 'Back',
@@ -496,9 +426,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           ],
           if (_measured != null)
             Positioned(
-              top: top + 180,
-              left: 16,
-              right: 16,
+              top: top + Sizes.readoutTop,
+              left: Space.screen,
+              right: Space.screen,
               child: Readout(
                 _measured!,
                 onTap: () => setState(() => _measured = null),
@@ -524,18 +454,26 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       game: game,
       padding: EdgeInsets.only(top: padding.top, bottom: bottom),
     ),
+    GamePage.gallery => GalleryPage(
+      league: game.league!,
+      onBack: game.back,
+      padding: padding,
+    ),
     null => null,
   };
 
   Widget _week(League league, double top, double tabHeight) {
-    final block = top + 44 + ScoreBlock.height;
+    final block = top + LeagueTitle.height + ScoreBlock.height;
     return Stack(
       fit: StackFit.expand,
       children: [
         AnimatedBuilder(
           animation: rows,
-          builder: (context, _) =>
-              _labels(league, block + 44, tabHeight + _rowsShown + 12),
+          builder: (context, _) => _labels(
+            league,
+            block + Sizes.labelsClear,
+            tabHeight + _rowsShown + Space.s12,
+          ),
         ),
         // The rows cast a soft shadow up onto the globe, round their own
         // corners.
@@ -580,8 +518,8 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         ),
         Positioned(
           top: top,
-          left: 16,
-          right: 16,
+          left: Space.screen,
+          right: Space.screen,
           child: LeagueTitle(
             league,
             week: 'Week ${league.week}',
@@ -589,18 +527,18 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           ),
         ),
         Positioned(
-          top: top + 44,
-          left: 16,
-          right: 16,
+          top: top + LeagueTitle.height,
+          left: Space.screen,
+          right: Space.screen,
           child: ScoreBlock(league, onTapScores: game.toggleGuess),
         ),
         Positioned(
-          top: block + 6,
-          left: 6,
+          top: block + Space.s6,
+          left: Space.s6,
           child: RoundButton(
             GameIcon.expand,
             label: 'Globe',
-            size: 32,
+            size: Sizes.floatingButton,
             color: Ink.floating,
             onTap: () => game.setFullGlobe(true),
           ),
@@ -613,9 +551,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             child: const ColoredBox(color: Ink.scrim),
           ),
           Positioned(
-            top: block - 6,
-            left: 16,
-            right: 16,
+            top: block - Space.s6,
+            left: Space.screen,
+            right: Space.screen,
             child: IgnorePointer(child: GuessCard(league)),
           ),
         ],

@@ -14,9 +14,6 @@ class CityRow extends StatelessWidget {
     required this.guess,
     required this.onTap,
     this.picked = false,
-    this.height = 54,
-    this.tagWidth = 114,
-    this.trailing,
   });
 
   final String name;
@@ -25,8 +22,6 @@ class CityRow extends StatelessWidget {
   final double? guess;
   final VoidCallback onTap;
   final bool picked;
-  final double height, tagWidth;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -41,7 +36,7 @@ class CityRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        height: height,
+        height: 54,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: picked ? Ink.accentPicked : null,
@@ -54,7 +49,7 @@ class CityRow extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(
-              width: tagWidth,
+              width: 114,
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: SlotTag(slot),
@@ -88,7 +83,6 @@ class CityRow extends StatelessWidget {
                 style: Txt.numGuess.tint(slot.starts ? Ink.text : Ink.soft),
               ),
             ),
-            ?trailing,
           ],
         ),
       ),

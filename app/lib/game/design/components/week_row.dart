@@ -28,7 +28,9 @@ class WeekRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = mine.scored?.points, b = theirs.scored?.points;
     String show(double? value) => started ? points(value) : '0.0';
-    final ahead = (a ?? 0) > (b ?? 0), behind = (b ?? 0) > (a ?? 0);
+    // Before the first report nobody is ahead.
+    final ahead = started && (a ?? 0) > (b ?? 0);
+    final behind = started && (b ?? 0) > (a ?? 0);
     Widget side(RosterCity city, {required bool left, required bool wins}) {
       final value = left ? a : b;
       final name = Expanded(

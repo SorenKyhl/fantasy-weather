@@ -9,14 +9,11 @@ class LinkRow extends StatelessWidget {
     required this.child,
     required this.label,
     required this.onTap,
-    this.height = 44,
-    this.padding = 10,
   });
 
   final Widget child;
   final String label;
   final VoidCallback onTap;
-  final double height, padding;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -27,8 +24,8 @@ class LinkRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        height: height,
-        padding: EdgeInsets.symmetric(horizontal: padding),
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: Ink.rule)),
         ),

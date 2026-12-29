@@ -1,0 +1,648 @@
+import 'package:flutter/widgets.dart';
+
+import 'design/design.dart';
+import 'format.dart';
+import 'game_controller.dart';
+import 'model.dart';
+
+/// One component in one state, as the gallery and its golden test show it.
+class GalleryEntry {
+  const GalleryEntry(this.component, this.state, this.build);
+
+  final String component, state;
+  final Widget Function(League league) build;
+
+  /// The name of its golden file.
+  String get file =>
+      '$component-$state'.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '-');
+}
+
+void _none() {}
+void _city(String _) {}
+void _metric(Metric _) {}
+void _tab(GameTab _) {}
+
+/// Parts side by side, each at its own size as in a row of a screen.
+Widget _row(List<Widget> children) => Wrap(
+  spacing: Space.s8,
+  runSpacing: Space.s8,
+  crossAxisAlignment: WrapCrossAlignment.center,
+  children: [for (final child in children) UnconstrainedBox(child: child)],
+);
+
+Widget _tall(double height, Widget child) =>
+    SizedBox(height: height, child: child);
+
+/// Every component of the design system in every state. The reference that
+/// a person compares with the design, and that the golden tests hold.
+final galleryEntries = <GalleryEntry>[
+  GalleryEntry(
+    'SlotTag',
+    'every place',
+    (_) => _row([
+      for (final slot in Slot.values) SlotTag(slot),
+      const SlotTag(Slot.flex, short: true),
+      const SlotTag(Slot.rain, large: true),
+    ]),
+  ),
+  GalleryEntry(
+    'TagPill',
+    'three sizes',
+    (_) => _row(const [
+      TagPill('You', fill: Ink.accent, size: TagSize.tiny),
+      TagPill('Snow', fill: Ink.accent),
+      TagPill(
+        'Free',
+        fill: Ink.accentWash,
+        ink: Ink.accentBright,
+        size: TagSize.large,
+      ),
+    ]),
+  ),
+  GalleryEntry(
+    'CapsPill',
+    'plain and accent',
+    (_) =>
+        _row(const [CapsPill('Week 4'), CapsPill('Pick 3 of 8', accent: true)]),
+  ),
+  GalleryEntry(
+    'PillButton',
+    'primary',
+    (_) => const PillButton('Choose next week’s cities', onTap: _none),
+  ),
+  GalleryEntry(
+    'PillButton',
+    'slate and small',
+    (_) => _row(const [
+      PillButton('Cancel', primary: false, onTap: _none),
+      PillButton('Use it', height: Sizes.bannerButton, onTap: _none),
+      PillButton(
+        'Undo',
+        primary: false,
+        height: Sizes.bannerButton,
+        onTap: _none,
+      ),
+    ]),
+  ),
+  GalleryEntry(
+    'RoundButton',
+    'back, globe, add',
+    (_) => _row(const [
+      RoundButton(GameIcon.back, label: 'Back', onTap: _none),
+      RoundButton(
+        GameIcon.expand,
+        label: 'Globe',
+        size: Sizes.floatingButton,
+        color: Ink.floating,
+        onTap: _none,
+      ),
+      RoundButton(
+        GameIcon.plus,
+        label: 'Swap in',
+        color: Ink.accent,
+        ink: Ink.bar,
+        onTap: _none,
+      ),
+    ]),
+  ),
+  GalleryEntry(
+    'GameIconView',
+    'every icon',
+    (_) => _row([
+      for (final icon in GameIcon.values) GameIconView(icon, color: Ink.text),
+    ]),
+  ),
+  GalleryEntry(
+    'LinkRow',
+    'one row',
+    (_) => LinkRow(
+      label: 'How to play',
+      onTap: _none,
+      child: Text('How to play', style: Txt.body),
+    ),
+  ),
+  GalleryEntry(
+    'ColumnLabel',
+    'one label',
+    (_) => const ColumnLabel('App’s guess'),
+  ),
+  GalleryEntry(
+    'GroupTitle',
+    'with and without a column',
+    (_) => const Column(
+      children: [
+        GroupTitle('Counts next week (7)', 'App’s guess'),
+        GroupTitle('Sits out (1)', null),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'LeagueTitle',
+    'with the week',
+    (league) => LeagueTitle(league, week: 'Week ${league.week}'),
+  ),
+  GalleryEntry('LeagueTitle', 'alone', (league) => LeagueTitle(league)),
+  GalleryEntry(
+    'ScreenTitle',
+    'with a deadline, saved',
+    (_) => const ScreenTitle(
+      'Next week',
+      note: 'Choose by Mon 12 PM',
+      saved: true,
+    ),
+  ),
+  GalleryEntry(
+    'TitleRow',
+    'my turn',
+    (_) => const TitleRow(
+      'Your turn',
+      trailing: CapsPill('Pick 3 of 8', accent: true),
+    ),
+  ),
+  GalleryEntry(
+    'TitleRow',
+    'another team',
+    (_) => const TitleRow('Squall Line is picking…', quiet: true),
+  ),
+  GalleryEntry('Grabber', 'one handle', (_) => const Grabber()),
+  GalleryEntry('ScoreBlock', 'ahead', (league) => ScoreBlock(league)),
+  GalleryEntry('GuessCard', 'both finals', (league) => GuessCard(league)),
+  GalleryEntry(
+    'WeekRow',
+    'ahead, behind, any weather',
+    (league) => Column(
+      children: [
+        for (final (i, (mine, theirs)) in [
+          league.rows[0],
+          league.rows[4],
+          league.rows[5],
+        ].indexed)
+          WeekRow(
+            mine: mine,
+            theirs: theirs,
+            started: true,
+            first: i == 0,
+            onCity: _city,
+          ),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'WeekRow',
+    'before the first report',
+    (league) => WeekRow(
+      mine: league.rows[0].$1,
+      theirs: league.rows[0].$2,
+      started: false,
+      first: true,
+      onCity: _city,
+    ),
+  ),
+  GalleryEntry(
+    'WeekRows',
+    'the tall height',
+    (league) => _tall(
+      WeekRows.tall,
+      WeekRows(league: league, scroll: ScrollController(), onCity: _city),
+    ),
+  ),
+  GalleryEntry(
+    'CityHead',
+    'mine',
+    (league) => CityHead(
+      city: league.home.city('New Orleans')!,
+      owner: null,
+      score: 27,
+      onTag: _none,
+    ),
+  ),
+  GalleryEntry(
+    'CityHead',
+    'theirs',
+    (league) => CityHead(
+      city: league.away.city('Sioux Falls')!,
+      owner: league.away.name,
+      score: 19.2,
+      onTag: _none,
+    ),
+  ),
+  GalleryEntry(
+    'ReasonLine',
+    'the reason and an explanation',
+    (league) => Column(
+      children: [
+        const ReasonLine('2.67 in of rain, so 27.0 points.'),
+        ReasonLine(explain(league, Slot.flex), quiet: true),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'StatCells',
+    'rain',
+    (league) => StatCells(
+      metric: Metric.rain,
+      weather: league.home.city('New Orleans')!.weather(Metric.rain),
+    ),
+  ),
+  GalleryEntry(
+    'StatCells',
+    'temp',
+    (league) => StatCells(
+      metric: Metric.temperature,
+      weather: league.away.city('Sioux Falls')!.weather(Metric.temperature),
+    ),
+  ),
+  GalleryEntry(
+    'DayBars',
+    'a bar, flat lines, a day with no report',
+    (_) => const DayBars(
+      metric: Metric.rain,
+      daily: [0, 2.65, 0.02, 0, 0, 0, null],
+      normal: 0.63,
+      today: 6,
+    ),
+  ),
+  GalleryEntry(
+    'ValueRow',
+    'the app’s guess',
+    (_) => const ValueRow(label: 'The app’s guess', value: '28.3'),
+  ),
+  GalleryEntry(
+    'ActionBanner',
+    'best lineup',
+    (_) => const ActionBanner(
+      lead: 'Best lineup: ',
+      text: 'Miami in, New Orleans out',
+      action: 'Use it',
+      onTap: _none,
+    ),
+  ),
+  GalleryEntry(
+    'ActionBanner',
+    'after a swap',
+    (_) => const ActionBanner(
+      text: 'Jackson in, New Orleans out',
+      action: 'Undo',
+      primary: false,
+      onTap: _none,
+    ),
+  ),
+  GalleryEntry(
+    'NoticeLine',
+    'a refusal',
+    (_) => const NoticeLine('Miami can’t score snow'),
+  ),
+  GalleryEntry(
+    'CityRow',
+    'counts, picked, sits out',
+    (league) => Column(
+      children: [
+        for (final (name, slot, picked) in const [
+          ('Buffalo', Slot.snow, false),
+          ('Denver', Slot.snow, true),
+          ('New Orleans', Slot.rain, false),
+          ('Miami', Slot.bench, false),
+        ])
+          CityRow(
+            name: name,
+            slot: slot,
+            hint: league.hint(name, slot),
+            guess: league.guess(name, slot),
+            picked: picked,
+            onTap: _none,
+          ),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'FreeRow',
+    'free, and held by a team',
+    (_) => const Column(
+      children: [
+        FreeRow(
+          name: 'Jackson',
+          line: 'Big snow Wed–Fri',
+          guess: 48,
+          onAdd: _none,
+        ),
+        FreeRow(
+          name: 'Birmingham',
+          line: 'Free',
+          guess: 5.6,
+          mint: true,
+          onAdd: _none,
+        ),
+        FreeRow(name: 'Bangor', line: 'Dew Point Dynasty', guess: 23),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'FreeCityHead',
+    'a free city',
+    (_) => const FreeCityHead(name: 'Jackson', guess: '48.0'),
+  ),
+  GalleryEntry(
+    'ChoiceRow',
+    'chosen and not',
+    (_) => const Column(
+      children: [
+        ChoiceRow(
+          name: 'New Orleans',
+          slot: Slot.rain,
+          guess: 0,
+          selected: true,
+          onTap: _none,
+        ),
+        ChoiceRow(
+          name: 'San Antonio',
+          slot: Slot.flex,
+          guess: 13,
+          selected: false,
+          onTap: _none,
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'SummaryCard',
+    'last week',
+    (_) => const SummaryCard(
+      lead: 'Last week: ',
+      text: 'You won ',
+      number: '51.0–42.9',
+      label: 'Last week: You won 51.0 to 42.9',
+      onTap: _none,
+    ),
+  ),
+  GalleryEntry(
+    'TableHead',
+    'over two rows',
+    (league) => Column(
+      children: [
+        const TableHead(),
+        for (final (i, row) in league.table.take(3).indexed)
+          StandingRow(place: i + 1, row: row, you: row.id == league.you),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'StandingRow',
+    'with a tied game',
+    (_) => const StandingRow(
+      place: 4,
+      row: Standing(
+        id: 'heat-dome',
+        name: 'Heat Dome',
+        won: 1,
+        lost: 1,
+        tied: 1,
+        points: 147.9,
+      ),
+      you: false,
+    ),
+  ),
+  GalleryEntry(
+    'GameRow',
+    'in play and not started',
+    (league) => Column(
+      children: [
+        GameRow(league.games[0][0], league.games[0][1], started: true),
+        const GameRow(
+          Side('Fog Machine', 0),
+          Side('Squall Line', 0),
+          started: false,
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'InfoCard',
+    'a rule',
+    (_) => const InfoCard(
+      title: 'You have 8 cities',
+      body: 'Each week 7 count and 1 sits out.',
+    ),
+  ),
+  GalleryEntry(
+    'FactRow',
+    'a value and a sentence',
+    (_) => const Column(
+      children: [
+        FactRow(label: 'Best city', text: 'Seattle ', number: '34.0'),
+        FactRow(text: 'You are 3rd of 8', last: true),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'PickRow',
+    'plain and chosen',
+    (league) => Column(
+      children: [
+        PickRow(city: league.cities['Juneau']!, selected: false, onTap: _none),
+        PickRow(city: league.cities['Buffalo']!, selected: true, onTap: _none),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'PickSlot',
+    'picked cities and open picks',
+    (_) => _row(const [
+      PickChip('New Orleans'),
+      PickChip('Chicago'),
+      PickSlot(3, next: true),
+      PickSlot(4, next: false),
+    ]),
+  ),
+  GalleryEntry(
+    'PickChip',
+    'one city',
+    (_) => _row(const [PickChip('Buffalo')]),
+  ),
+  GalleryEntry(
+    'BottomBar',
+    'one action',
+    (_) => const BottomBar(
+      inset: 0,
+      child: PillButton('Pick Buffalo', onTap: _none),
+    ),
+  ),
+  GalleryEntry(
+    'MetricSwitch',
+    'snow chosen, with the legend',
+    (_) => const Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        MetricSwitch(metric: Metric.snow, onChanged: _metric),
+        BarLegend(Metric.snow),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'BarLegend',
+    'every weather type',
+    (_) => _row([for (final metric in Metric.values) BarLegend(metric)]),
+  ),
+  GalleryEntry(
+    'CityLabel',
+    'mine and theirs',
+    (_) => _row(const [
+      CityLabel(name: 'Buffalo', value: '36.5'),
+      CityLabel(name: 'Bangor', value: '42.0', mine: false),
+    ]),
+  ),
+  GalleryEntry(
+    'BarCallout',
+    'mine and theirs',
+    (_) => _row(const [
+      BarCallout('7.3 in', mine: true),
+      BarCallout('27.4°F', mine: false),
+    ]),
+  ),
+  GalleryEntry(
+    'Readout',
+    'a measurement',
+    (_) => const Readout('fly: 478 frames, longest 9.7 ms', onTap: _none),
+  ),
+  GalleryEntry(
+    'GameTabBar',
+    'solid, My cities open',
+    (_) => const GameTabBar(
+      height: Space.tabBar + Space.bottomLeast,
+      current: GameTab.cities,
+      glass: false,
+      onChanged: _tab,
+    ),
+  ),
+  GalleryEntry(
+    'GameTabBar',
+    'glass, This week open',
+    (_) => const GameTabBar(
+      height: Space.tabBar + Space.bottomLeast,
+      current: GameTab.week,
+      glass: true,
+      onChanged: _tab,
+    ),
+  ),
+  GalleryEntry(
+    'SubPage',
+    'a title, Back and a link',
+    (_) => _tall(
+      Sizes.galleryFrame,
+      SubPage(
+        title: 'Free cities (8)',
+        onBack: _none,
+        padding: EdgeInsets.zero,
+        link: ('See all 72 cities', _none),
+        children: const [
+          FreeRow(
+            name: 'Jackson',
+            line: 'Big snow Wed–Fri',
+            guess: 48,
+            onAdd: _none,
+          ),
+        ],
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'Glass',
+    'over the still globe',
+    (_) => _tall(
+      Sizes.galleryFrame,
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          const DimGlobe(),
+          Padding(
+            padding: const EdgeInsets.all(Space.s24),
+            child: Glass(
+              tint: Ink.glassSheet,
+              corners: Corners.sheetTop,
+              child: Center(child: Text('Glass', style: Txt.body)),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'SheetSurface',
+    'with its shadow',
+    (_) => _tall(
+      Sizes.galleryFrame,
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Ink.soft),
+          const CustomPaint(painter: SheetShadow()),
+          Padding(
+            padding: const EdgeInsets.only(top: Effects.sheetShadowReach),
+            child: SheetSurface(
+              child: Column(
+                children: [
+                  const Grabber(),
+                  Text('A sheet', style: Txt.body),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'Scrim',
+    'light and deep',
+    (_) => _tall(
+      Sizes.strip,
+      const Row(
+        children: [
+          Expanded(child: Scrim(onTap: _none)),
+          Expanded(child: Scrim(onTap: _none, deep: true)),
+        ],
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'ScoreShade',
+    'over a bright ground',
+    (_) => _tall(
+      Sizes.galleryFrame,
+      const ColoredBox(color: Ink.soft, child: ScoreShade()),
+    ),
+  ),
+  GalleryEntry(
+    'DimGlobe',
+    'the still globe',
+    (_) => _tall(Sizes.galleryFrame, const DimGlobe()),
+  ),
+];
+
+/// The gallery: review only, from League, Settings.
+class GalleryPage extends StatelessWidget {
+  const GalleryPage({
+    super.key,
+    required this.league,
+    required this.onBack,
+    required this.padding,
+  });
+
+  final League league;
+  final VoidCallback onBack;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => SubPage(
+    title: 'Components (${galleryEntries.length})',
+    onBack: onBack,
+    padding: padding,
+    children: [
+      for (final entry in galleryEntries) ...[
+        ColumnLabel('${entry.component} · ${entry.state}'),
+        const Gap.h(Space.s8),
+        entry.build(league),
+        const Gap.h(Space.s24),
+      ],
+    ],
+  );
+}

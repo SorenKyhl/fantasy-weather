@@ -17,7 +17,7 @@ enum GameTab {
 }
 
 /// A screen that opens above a tab.
-enum GamePage { free, all, howTo, settings, result, draft }
+enum GamePage { free, all, howTo, settings, result, draft, gallery }
 
 /// The state the screens share: the league, the tab, the open page and the
 /// open city. It listens to the globe for taps and sends it discrete commands.
@@ -121,6 +121,8 @@ class GameController extends ChangeNotifier {
       adding = null;
     } else if (page == GamePage.all) {
       page = GamePage.free;
+    } else if (page == GamePage.gallery) {
+      page = GamePage.settings;
     } else {
       page = null;
     }

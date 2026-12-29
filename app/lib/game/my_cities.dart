@@ -93,8 +93,6 @@ class MyCitiesPage extends StatelessWidget {
               const Gap.h(Space.s8),
               LinkRow(
                 label: 'Free cities',
-                height: 46,
-                padding: 8,
                 onTap: () => game.open(GamePage.free),
                 child: Text(
                   'Free cities (${game.free.length})',
@@ -263,7 +261,7 @@ class _SwapSheetState extends State<SwapSheet> {
           Row(
             children: [
               SizedBox(
-                width: 116,
+                width: Sizes.cancelButton,
                 child: PillButton('Cancel', primary: false, onTap: game.back),
               ),
               const Gap.w(Space.s10),

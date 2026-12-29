@@ -18,6 +18,10 @@ abstract final class Space {
   static const screen = 16.0;
   static const sheet = 20.0;
 
+  /// Where a screen's first row starts, under the phone's own top inset.
+  /// The boards are a phone with no Dynamic Island: 62 points to the header.
+  static double top(double inset) => inset + (inset > 50 ? 3 : 15);
+
   /// The tab bar above the phone's own bottom inset, and the least inset.
   static const tabBar = 50.0;
   static const bottomLeast = 16.0;
@@ -33,6 +37,37 @@ abstract final class Sizes {
 
   /// A small button, as in "Back to the game".
   static const smallButton = 44.0;
+
+  /// The button inside a banner.
+  static const bannerButton = 36.0;
+
+  /// A round button that floats on the globe.
+  static const floatingButton = 32.0;
+
+  /// The Cancel button beside the one action of a sheet.
+  static const cancelButton = 116.0;
+
+  /// The part of the screen that the globe's own low pose leaves clear.
+  static const globeClear = 150.0;
+
+  /// The shade behind the scores, and behind Back over an open city card.
+  static const shadeTall = 188.0;
+  static const shadeShort = 60.0;
+
+  /// A row under the header: a round button and its room.
+  static const underHeader = 52.0;
+
+  /// The room that labels on the globe leave under the scores.
+  static const labelsClear = 44.0;
+
+  /// The room that the weather switch takes at the foot of the globe.
+  static const switchClear = 80.0;
+
+  /// Where a measurement readout sits, under the scores.
+  static const readoutTop = 180.0;
+
+  /// The frame of a surface in the gallery.
+  static const galleryFrame = 160.0;
 }
 
 /// A gap between two parts of a column or a row.

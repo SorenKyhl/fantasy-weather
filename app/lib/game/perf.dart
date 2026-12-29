@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+
+import 'game_controller.dart';
 
 /// Frame times of the Flutter layer for one scripted route. The globe's own
 /// presented frames are measured natively and attached as [globe].
@@ -133,7 +134,6 @@ Future<FrameReport> recordFrames(
     SchedulerBinding.instance.removeTimingsCallback(collect);
   }
   final report = FrameReport(route, frames, measured);
-  debugPrint('Screens measurement: ${report.summary}');
   return report;
 }
 
@@ -197,3 +197,77 @@ class ScriptedFinger {
 
 Future<void> pause(int milliseconds) =>
     Future<void>.delayed(Duration(milliseconds: milliseconds));
+
+/// One scripted route of the frame measurements. The globe cannot take
+/// scripted touches from Flutter, so a city opens through the call a tap on
+/// its bar makes. [cardHeight] is the city card's height and [rowsTop] the
+/// top edge of the rows sheet at its tall height.
+Future<void> runRoute(
+  String route, {
+  required GameController game,
+  required Size size,
+  required double cardHeight,
+  required double rowsTop,
+}) async {
+  final names = [for (final c in game.league!.home.cities) c.name];
+  final w = size.width, h = size.height;
+  switch (route) {
+    case 'drag':
+      game.openCity(names.first, haptic: false);
+      await pause(1800);
+      final top = h - cardHeight + 24;
+      for (var i = 0; i < 2; i++) {
+        final finger = ScriptedFinger(Offset(w / 2, top))..down();
+        const slow = Duration(milliseconds: 700);
+        await finger.move(Offset(w / 2, top + 190), slow);
+        await finger.move(Offset(w / 2, top - 170), slow);
+        await finger.move(Offset(w / 2, top + 60), slow);
+        finger.up();
+        await pause(900);
+      }
+      final flick = ScriptedFinger(Offset(w / 2, top))..down();
+      await flick.move(
+        Offset(w / 2, top + 150),
+        const Duration(milliseconds: 160),
+        ease: false,
+      );
+      flick.up();
+      await pause(1500);
+    case 'rows':
+      // The rows sheet: down to two rows, up to five, twice, then a
+      // scroll of the rows.
+      final top = rowsTop + 12;
+      for (var i = 0; i < 2; i++) {
+        const slow = Duration(milliseconds: 600);
+        final down = ScriptedFinger(Offset(w / 2, top))..down();
+        await down.move(Offset(w / 2, top + 200), slow);
+        down.up();
+        await pause(900);
+        final up = ScriptedFinger(Offset(w / 2, top + 180))..down();
+        await up.move(Offset(w / 2, top - 20), slow);
+        up.up();
+        await pause(900);
+      }
+      final scroll = ScriptedFinger(Offset(w / 2, top + 200))..down();
+      await scroll.move(
+        Offset(w / 2, top + 80),
+        const Duration(milliseconds: 500),
+      );
+      scroll.up();
+      await pause(1200);
+    case 'fly':
+      for (final name in [names[2], names[1], names[0]]) {
+        game.openCity(name, haptic: false);
+        await pause(2600);
+        game.closeCity();
+        await pause(1900);
+      }
+    case 'tabs':
+      for (final tab in [...GameTab.values.skip(1), GameTab.week]) {
+        game.show(tab);
+        await pause(900);
+      }
+    default:
+      await pause(12000);
+  }
+}

@@ -45,7 +45,12 @@ class ActionBanner extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        PillButton(action, onTap: onTap, primary: primary, height: 36),
+        PillButton(
+          action,
+          onTap: onTap,
+          primary: primary,
+          height: Sizes.bannerButton,
+        ),
       ],
     ),
   );

@@ -13,9 +13,11 @@ class LeagueTitle extends StatelessWidget {
   /// "Week 4", on This week only.
   final String? week;
 
+  static const height = 44.0;
+
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 44,
+    height: height,
     child: Row(
       children: [
         GestureDetector(
