@@ -27,6 +27,8 @@ class GameController extends ChangeNotifier {
     globe.addListener(_globeChanged);
     _watch = repository.watch().listen((next) {
       league = next;
+      best = next.bestLineup;
+      free = next.free;
       _frame();
       notifyListeners();
     });
@@ -64,6 +66,13 @@ class GameController extends ChangeNotifier {
   /// My cities: why the last tap changed nothing.
   String? notice;
 
+  /// Next week's lineup with the highest guess, or null when the manager
+  /// has it. Worked out once for each league, not in a build.
+  Map<String, Slot>? best;
+
+  /// The free cities, the forecast's best first.
+  List<CityInfo> free = const [];
+
   Metric get metric => globe.metric;
   String? _seen;
 
@@ -93,6 +102,7 @@ class GameController extends ChangeNotifier {
     picked = null;
     adding = null;
     notice = null;
+    saved = false;
     globe.setMetric(_weekMetric);
     notifyListeners();
   }
@@ -183,9 +193,13 @@ class GameController extends ChangeNotifier {
   /// city exchanges their places.
   Future<void> pick(String name) async {
     final first = picked;
-    if (first == null || first == name) {
-      picked = first == null ? name : null;
+    final next = league?.next ?? const {};
+    // Two cities in the same kind of place have nothing to exchange: the
+    // pick moves to the second one.
+    if (first == null || first == name || next[first] == next[name]) {
+      picked = first == name ? null : name;
       notice = null;
+      saved = false;
       unawaited(HapticFeedback.selectionClick());
       notifyListeners();
       return;
@@ -195,6 +209,7 @@ class GameController extends ChangeNotifier {
       swapped = null;
       _changed();
     } else {
+      saved = false;
       notice = _refusal(first, name);
     }
     notifyListeners();
@@ -204,12 +219,12 @@ class GameController extends ChangeNotifier {
   String _refusal(String a, String b) {
     final now = league!;
     for (final (city, other) in [(a, b), (b, a)]) {
-      final place = now.next[other]!;
-      if (place.starts && now.guess(city, place) == null) {
+      final place = now.next[other];
+      if (place != null && place.starts && now.guess(city, place) == null) {
         return switch (place.metric) {
           Metric.rain => '$city can’t score rain',
           Metric.snow => '$city can’t score snow',
-          Metric.temperature => '$city can’t score temperature',
+          Metric.temperature => '$city can’t score temp',
           null => '$city can’t score next week',
         };
       }
@@ -218,11 +233,11 @@ class GameController extends ChangeNotifier {
   }
 
   Future<void> useBest() async {
-    final best = league?.bestLineup;
-    if (best == null) return;
+    final lineup = best;
+    if (lineup == null) return;
     picked = null;
     swapped = null;
-    await repository.setLineup(best);
+    await repository.setLineup(lineup);
     _changed();
     notifyListeners();
   }
@@ -245,6 +260,7 @@ class GameController extends ChangeNotifier {
   Future<void> undo() async {
     await repository.undo();
     swapped = null;
+    picked = null;
     _changed();
     notifyListeners();
   }

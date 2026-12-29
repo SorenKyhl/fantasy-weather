@@ -45,7 +45,7 @@ class MyCitiesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final league = game.league!;
     final lineup = league.lineup;
-    final best = league.bestLineup;
+    final best = game.best;
     final counts = [
       for (final row in lineup)
         if (row.$2.starts) row,
@@ -149,7 +149,7 @@ class MyCitiesPage extends StatelessWidget {
                 padding: 8,
                 onTap: () => game.open(GamePage.free),
                 child: Text(
-                  'Free cities (${league.free.length})',
+                  'Free cities (${game.free.length})',
                   style: nunito(15, 20),
                 ),
               ),
@@ -418,7 +418,7 @@ class FreeCitiesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final league = game.league!;
-    final free = league.free;
+    final free = game.free;
     return SubPage(
       title: 'Free cities (${free.length})',
       onBack: game.back,
@@ -524,7 +524,7 @@ class _FreeRow extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: RoundButton(
                     GameIcon.plus,
-                    label: 'Add $name',
+                    label: 'Swap in $name',
                     onTap: onAdd!,
                     color: Ink.teal,
                     ink: Ink.bar,
@@ -546,7 +546,7 @@ class AllCitiesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final league = game.league!;
-    final free = {for (final city in league.free) city.name};
+    final free = {for (final city in game.free) city.name};
     final cities = league.cities.values.toList()
       ..sort((a, b) => a.name.compareTo(b.name));
     return SubPage(

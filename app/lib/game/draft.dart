@@ -98,7 +98,7 @@ class _PickPageState extends State<PickPage> {
                           ? 'Your 8 cities'
                           : _choosing == null
                           ? 'Your turn'
-                          : '$_choosing is choosing…',
+                          : '$_choosing is picking…',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: nunito(
@@ -211,7 +211,7 @@ class _PickPageState extends State<PickPage> {
             border: Border(top: BorderSide(color: Ink.rule)),
           ),
           child: done
-              ? PillButton('Start', onTap: widget.game.back)
+              ? PillButton('Done', onTap: widget.game.back)
               : Opacity(
                   opacity: _selected == null ? 0.4 : 1,
                   child: PillButton(

@@ -199,7 +199,7 @@ class _TableRow extends StatelessWidget {
           SizedBox(
             width: 56,
             child: Text(
-              '${row.won}–${row.lost}',
+              row.record,
               textAlign: TextAlign.right,
               style: inter(14, 18, weight: 700, color: Ink.soft),
             ),
@@ -306,7 +306,8 @@ class ResultPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final league = game.league!;
-    final last = league.lastWeek!;
+    final last = league.lastWeek;
+    if (last == null) return const SizedBox.shrink();
     final won = last.result == 'Won';
     const rule = BorderSide(color: Ink.rule);
     return Padding(
@@ -413,7 +414,7 @@ class HowToPlayPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final league = game.league!;
     final cards = [
-      ('You own 8 cities', 'Each week 7 count and 1 sits out.'),
+      ('You have 8 cities', 'Each week 7 count and 1 sits out.'),
       (
         'Weather makes points',
         [

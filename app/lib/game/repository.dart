@@ -107,10 +107,27 @@ class SampleLeagueRepository implements LeagueRepository {
   Future<void> swapIn(String free, String out) async {
     final place = _league.next[out];
     if (place == null || _league.next.containsKey(free)) return;
-    _set({
+    final lineup = {
       for (final entry in _league.next.entries)
         if (entry.key == out) free: place else entry.key: entry.value,
-    });
+    };
+    // A city never holds a place it cannot score in. The new city sits out
+    // and the city that sat out takes the place, or the best lineup of the
+    // new eight decides.
+    if (place.starts && _league.guess(free, place) == null) {
+      final resting = lineup.entries
+          .where((entry) => entry.value == Slot.bench)
+          .map((entry) => entry.key)
+          .firstOrNull;
+      if (resting != null && _league.guess(resting, place) != null) {
+        lineup[free] = Slot.bench;
+        lineup[resting] = place;
+      } else {
+        final best = _league.withNext(lineup).bestLineup;
+        if (best != null) lineup.addAll(best);
+      }
+    }
+    _set(lineup);
   }
 
   @override

@@ -147,13 +147,16 @@ for (let w = 1; w < week; w++) for (const [a, b] of games(w)) for (const [i, j] 
 table.sort((a, b) => b.won - a.won || b.tied - a.tied || b.points - a.points)
 for (const row of table) row.points = num(row.points, 1)
 
+// Week 1 has no week before it.
 const last = week - 1
+const lastWeek = last < 1 ? null : (() => {
 const rival = TEAMS[games(last).find(g => g.includes(0)).find(i => i !== 0)]
 const best = TEAMS[0].cities.slice(0, 7)
   .map((name, i) => ({city: name, points: num(scorer.score(name, SLOTS[i], dates[last - 1]).points, 1)}))
   .sort((a, b) => (b.points ?? -1) - (a.points ?? -1))[0]
-const lastWeek = {week: last, opponent: rival.name, score: num(final(TEAMS[0], last), 1),
+return {week: last, opponent: rival.name, score: num(final(TEAMS[0], last), 1),
   against: num(final(rival, last), 1), best, place: table.findIndex(r => r.id === TEAMS[0].id) + 1}
+})()
 
 // Next week from the bundled forecast: the points each city would score in
 // each weather type if the forecast came true, and each day's share.

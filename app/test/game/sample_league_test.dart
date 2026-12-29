@@ -131,6 +131,12 @@ void main() {
     // A city that cannot score snow has no guess and no hint there.
     expect(league.guess('Miami', Slot.snow), isNull);
     expect(league.hint('Miami', Slot.snow), isNull);
+    // Heat or cold is the week's direction, not the peak day's: New Orleans
+    // starts cold and ends the week warm.
+    expect(
+      league.hint('New Orleans', Slot.temperature)!.text,
+      contains('heat'),
+    );
     // Sitting out, a city shows its best weather.
     expect(league.guess('Miami'), league.guess('Miami', Slot.flex));
   });
@@ -182,6 +188,19 @@ void main() {
       await repository.undo();
       await pumpEventQueue();
       expect(seen.last.next.containsKey(out), isTrue);
+
+      // San Diego cannot score snow, so it does not take Buffalo's snow place.
+      expect(seen.last.guess('San Diego', Slot.snow), isNull);
+      await repository.swapIn('San Diego', 'Buffalo');
+      await pumpEventQueue();
+      final after = seen.last;
+      expect(after.next.containsKey('San Diego'), isTrue);
+      expect(after.lineup.map((e) => e.$2), lineupSlots);
+      for (final (city, slot) in after.lineup) {
+        if (slot.starts) {
+          expect(after.guess(city, slot), isNotNull, reason: city);
+        }
+      }
       await watch.cancel();
       repository.dispose();
     },

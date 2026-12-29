@@ -355,6 +355,16 @@ void main() {
     expect(row('Miami').slot, Slot.rain);
     expect(row('New Orleans').slot, Slot.bench);
     expect(find.text('Saved'), findsOneWidget);
+    // Two cities in the same kind of place have nothing to exchange: the
+    // pick moves, and nothing was saved.
+    await tester.tap(name('Buffalo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved'), findsNothing);
+    await tester.tap(name('Denver'));
+    await tester.pumpAndSettle();
+    expect(row('Denver').picked, isTrue);
+    expect(row('Buffalo').picked, isFalse);
+    expect(find.text('Saved'), findsNothing);
     expect(find.text('Miami can’t score snow'), findsNothing);
     // This week's score does not move.
     expect(game.league!.home.score, closeTo(106.9, 0.001));
@@ -386,7 +396,7 @@ void main() {
     expect(find.text('Jackson'), findsOneWidget);
     expect(find.text('48.0'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Add Jackson'));
+    await tester.tap(find.bySemanticsLabel('Swap in Jackson'));
     await tester.pumpAndSettle();
     expect(find.text('Swap out'), findsOneWidget);
     // The same number as on the list.
@@ -398,7 +408,7 @@ void main() {
     expect(find.text('Swap out'), findsNothing);
     expect(game.league!.next.containsKey('Jackson'), isFalse);
 
-    await tester.tap(find.bySemanticsLabel('Add Jackson'));
+    await tester.tap(find.bySemanticsLabel('Swap in Jackson'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Swap'));
     await tester.pumpAndSettle();
@@ -408,8 +418,15 @@ void main() {
     expect(game.league!.next['Jackson'], Slot.rain);
     expect(find.text('Saved'), findsOneWidget);
 
+    // A city picked before Undo does not stay picked: it can be gone.
+    await tester.tap(
+      find.descendant(of: find.byType(CityRow), matching: find.text('Jackson')),
+    );
+    await tester.pumpAndSettle();
+    expect(game.picked, 'Jackson');
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
+    expect(game.picked, isNull);
     expect(game.league!.next.containsKey('Jackson'), isFalse);
     expect(game.league!.next['New Orleans'], Slot.rain);
     expect(find.text('Undo'), findsNothing);
@@ -460,7 +477,7 @@ void main() {
     await tab(tester, 'League');
     await tester.tap(find.text('How to play'));
     await tester.pumpAndSettle();
-    expect(find.text('You own 8 cities'), findsOneWidget);
+    expect(find.text('You have 8 cities'), findsOneWidget);
     expect(find.textContaining('Rain: 1 point for each 0.1 in.'), findsOne);
     await tester.tap(find.bySemanticsLabel('Back').hitTestable());
     await tester.pumpAndSettle();
@@ -522,13 +539,13 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Pick $name'));
       await tester.pump();
-      if (turn < 8) expect(find.textContaining('is choosing…'), findsOne);
+      if (turn < 8) expect(find.textContaining('is picking…'), findsOne);
       // The seven other teams pick, one after the other.
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
     }
     expect(find.text('Your 8 cities'), findsOneWidget);
-    await tester.tap(find.text('Start'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(game.page, isNull);
   });

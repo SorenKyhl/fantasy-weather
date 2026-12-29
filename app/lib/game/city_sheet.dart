@@ -55,12 +55,12 @@ class _CitySheetState extends State<CitySheet> {
     final weather = city.weather(metric);
     final value = points(scored!.points);
     final actual = weather?.actual;
-    if (actual == null) return '$value points';
+    if (actual == null) return '$value points.';
     if (metric == Metric.temperature) {
       final normal = weather?.normal;
-      if (normal == null) return '$value points';
+      if (normal == null) return '$value points.';
       final off = actual - normal;
-      if (off.abs() < 0.05) return 'Normal temperatures, so $value points.';
+      if (off.abs() < 0.05) return 'At normal, so $value points.';
       return '${off.abs().toStringAsFixed(1)}°F '
           '${off > 0 ? 'warmer' : 'colder'} than normal, so $value points.';
     }

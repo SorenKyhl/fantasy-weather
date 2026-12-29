@@ -286,7 +286,9 @@ class Hint {
   static Hint? of(CityInfo city, Slot slot, double big) {
     final kind = slot.metric ?? city.bestKind;
     final outlook = city.next[kind];
-    if (kind == null || outlook == null) return null;
+    if (kind == null || outlook == null || outlook.days.length != 7) {
+      return null;
+    }
     if (outlook.points < 1) return const Hint('Nothing', quiet: true);
     var peak = 0;
     for (var i = 1; i < outlook.days.length; i++) {
@@ -304,7 +306,12 @@ class Hint {
     final what = switch (kind) {
       Metric.rain => 'rain',
       Metric.snow => 'snow',
-      Metric.temperature => (outlook.swing?[peak] ?? 0) < 0 ? 'cold' : 'heat',
+      // The week's own direction: a cold day in a warm week takes points
+      // away, so the peak day alone can point the wrong way.
+      Metric.temperature =>
+        (outlook.swing ?? const []).fold(0.0, (sum, day) => sum + day) < 0
+            ? 'cold'
+            : 'heat',
     };
     final when = from == 0 && to == outlook.days.length - 1
         ? 'all week'
@@ -322,6 +329,7 @@ class Standing {
     required this.won,
     required this.lost,
     required this.points,
+    this.tied = 0,
   });
 
   factory Standing.fromJson(Map<String, dynamic> json) => Standing(
@@ -329,11 +337,15 @@ class Standing {
     name: json['name'] as String,
     won: json['won'] as int,
     lost: json['lost'] as int,
+    tied: json['tied'] as int? ?? 0,
     points: (json['points'] as num).toDouble(),
   );
 
   final String id, name;
-  final int won, lost;
+  final int won, lost, tied;
+
+  /// "2–1", or "2–1–1" with a tied game.
+  String get record => tied == 0 ? '$won–$lost' : '$won–$lost–$tied';
   final double points;
 }
 
@@ -482,7 +494,11 @@ class League {
               ),
           ],
       ],
-      lastWeek: LastWeek.fromJson(json['lastWeek'] as Map<String, dynamic>),
+      // Week 1 has no week before it.
+      lastWeek: switch (json['lastWeek']) {
+        final Map<String, dynamic> last => LastWeek.fromJson(last),
+        _ => null,
+      },
       cities: {
         for (final city in json['cities'] as List<dynamic>)
           (city as Map<String, dynamic>)['name'] as String: CityInfo.fromJson(
