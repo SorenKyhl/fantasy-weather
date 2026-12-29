@@ -23,21 +23,21 @@ const SEASON_START = '2026-11-30'
 // Debug accounts for the emulator. Not a secret: the Auth emulator accepts any password.
 export const SEED_PASSWORD = 'fisher-hall'
 
-// Seat order decides the schedule. Seat 0 plays seat 4 in week 4, which is the matchup
-// the app shows. Rosters are in slot order: rain, rain, snow, snow, temperature,
-// temperature, flex, bench.
-// - Lake Effect Mob is the globe's bundled draft, as in app/assets/ui/sample-league.json.
-// - The others are the prototype's prefilled rosters (public/demo.js). Rainmakers and
-//   The Cyclones give Lake Effect Mob four cities and take the four its roster leaves.
+// The league of app/assets/ui/sample-league.json (app/test/game/tool/build-sample-league.mjs):
+// the same team names, rosters and seat order, so Firestore holds the league the app's
+// screens were built on. Seat order decides the schedule: seat 0 plays seat 4 in week 4.
+// Rosters are in slot order: rain, rain, snow, snow, temperature, temperature, flex, bench.
+// Lake Effect Mob is the globe's bundled draft; the others are the prototype's prefilled
+// rosters (public/demo.js), two of them changed so that no city is on two teams.
 const TEAMS: {manager: string; team: string; cities: string[]}[] = [
   {manager: 'Soren', team: 'Lake Effect Mob', cities: ['New Orleans', 'Seattle', 'Buffalo', 'Denver', 'Chicago', 'Phoenix', 'San Antonio', 'Miami']},
-  {manager: 'Michael', team: 'Cold Front', cities: ['Boston', 'Mobile', 'Minneapolis', 'Charlotte', 'Fargo', 'Anchorage', 'Rochester', 'Las Vegas']},
-  {manager: 'Nick', team: 'Rainmakers', cities: ['Jacksonville', 'Sacramento', 'Salt Lake City', 'Memphis', 'Tucson', 'Fairbanks', 'Erie', 'Pittsburgh']},
-  {manager: 'Brent', team: 'High Pressure', cities: ['San Francisco', 'Honolulu', 'Detroit', 'Austin', 'Nashville', 'Juneau', 'Duluth', 'Boise']},
+  {manager: 'Michael', team: 'Squall Line', cities: ['Boston', 'Mobile', 'Minneapolis', 'Charlotte', 'Fargo', 'Anchorage', 'Rochester', 'Las Vegas']},
+  {manager: 'Nick', team: 'Heat Dome', cities: ['San Francisco', 'Honolulu', 'Detroit', 'Austin', 'Nashville', 'Juneau', 'Duluth', 'Boise']},
+  {manager: 'Brent', team: 'Cold Front Crew', cities: ['Houston', 'Charleston', 'Billings', 'Atlanta', 'Spokane', 'Indianapolis', 'Madison', 'Omaha']},
   {manager: 'Jack', team: 'Dew Point Dynasty', cities: ['Portland', 'Orlando', 'Cleveland', 'Reno', 'Kansas City', 'Sioux Falls', 'Bangor', 'Los Angeles']},
-  {manager: 'Rohit', team: 'The Cyclones', cities: ['Washington', 'Savannah', 'Syracuse', 'Oklahoma City', 'Albuquerque', 'Caribou', 'Richmond', 'New York']},
-  {manager: 'Jordan', team: 'Sun Dogs', cities: ['Houston', 'Charleston', 'Billings', 'Atlanta', 'Spokane', 'Indianapolis', 'Madison', 'Omaha']},
-  {manager: 'Patrick', team: 'Jet Stream', cities: ['Raleigh', 'Burlington', 'Milwaukee', 'Dallas', 'El Paso', 'Columbus', 'Des Moines', 'Tampa']},
+  {manager: 'Rohit', team: 'Jet Streamers', cities: ['Raleigh', 'Burlington', 'Milwaukee', 'Dallas', 'El Paso', 'Columbus', 'Des Moines', 'Tampa']},
+  {manager: 'Jordan', team: 'Polar Vortex', cities: ['Jacksonville', 'Sacramento', 'Salt Lake City', 'Memphis', 'Tucson', 'Fairbanks', 'Erie', 'Pittsburgh']},
+  {manager: 'Patrick', team: 'Fog Machine', cities: ['Washington', 'Savannah', 'Syracuse', 'Oklahoma City', 'Albuquerque', 'Caribou', 'Richmond', 'New York']},
 ]
 
 const cityId = (name: string) => {

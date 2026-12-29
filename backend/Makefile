@@ -40,7 +40,8 @@ dev: node_modules ## Start emulators + API in the background, then seed Fisher H
 	@nohup npm run -s start > $(LOCAL)/api.log 2>&1 & echo $$! > $(LOCAL)/api.pid
 	@for i in $$(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:$(API_PORT)/healthz && break; sleep 1; done
 	@curl -sf -o /dev/null http://127.0.0.1:$(API_PORT)/healthz || { echo "The API did not start. See $(LOCAL)/api.log"; exit 1; }
-	npm run -s seed
+	@set -o pipefail; npm run -s seed | tee -a $(LOCAL)/seed.log | grep -v '^{'
+	@echo "Seed log   $(LOCAL)/seed.log"
 	@echo "API        http://127.0.0.1:$(API_PORT)   (log: $(LOCAL)/api.log)"
 	@echo "Firestore  $(FIRESTORE_EMULATOR_HOST)   Auth  $(FIREBASE_AUTH_EMULATOR_HOST)"
 	@echo "Events     $(EVENT_SINK_PATH)"

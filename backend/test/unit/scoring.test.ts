@@ -96,8 +96,3 @@ test('a city that cannot start at snow gets no snow points and says why', () => 
   assert.equal(got.points, null)
   assert.match(got.reason!, /Miami/)
 })
-
-test('a week that has not begun has no points', () => {
-  const got = scoreSlot(CITY_BY_ID.get('buffalo')!, 'flex', '2027-01-04', [], 'upcoming')
-  assert.deepEqual([got.points, got.status, got.reason], [null, 'upcoming', 'Not played yet'])
-})

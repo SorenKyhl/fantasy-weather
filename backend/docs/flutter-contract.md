@@ -59,8 +59,10 @@ How this maps to `LeagueRepository`:
 
 Two things the app may write directly, with the client SDK:
 
-- `users/{uid}.display_name` (1–32 characters), and `updated_at`.
-- `leagues/{id}/teams/{team_id}.name` (1–32 characters) and `updated_at`, on its own team.
+- `users/{uid}.display_name` (1–32 characters), with `updated_at: FieldValue.serverTimestamp()`.
+- `leagues/{id}/teams/{team_id}.name` (1–32 characters), with `updated_at: FieldValue.serverTimestamp()`, on its own team.
+
+The rules refuse either write without the server timestamp. A rename does not check that the name is free: the API checks that only at join.
 
 ## Calling fs-api
 
@@ -80,6 +82,7 @@ JSON in, JSON out. A body must match exactly: an unknown field or a wrong type i
 
 Notes:
 
+- **Season start.** If the draft ends after the planned start, the season moves to the next Monday. Read `season_start_date` from the league after the draft, not from the create answer.
 - **Draft.** Picks follow seat order and reverse each round. Whose turn it is: with `n = draft_picks.length` and `size`, the round is `n ÷ size` and the seat is `n mod size`, counted from the other end in odd rounds. The pool is `leagues/{id}.city_ids`; a city is free when no entry of `draft_picks` has it. The draft fills slots in order: a team's first pick is `rain_1`, its eighth is `bench`.
 - **Lineup.** Always the week after `current_week`. It locks on that week's Monday at 12:00 America/Chicago by the server clock (`weeks/{n}.locks_at`). After the lock the API answers 409 `lineup/locked`.
 - **Free-city swap.** Trades one of the team's cities for a city no team holds. A city is free when it is in `leagues/{id}.city_ids` and in no team's `city_ids`. It applies from next week on: the current week keeps scoring its locked lineup. The added city takes the dropped city's slot.
@@ -104,11 +107,11 @@ Every failure answers with a 4xx or 5xx and this body:
 | `auth/invalid_token` | 401 | Expired or bad ID token. Refresh it and retry once. |
 | `auth/google_required` | 403 | Anonymous account, or a provider that is not allowed. Start the Google link flow. |
 | `auth/invalid_scheduler_token`, `auth/not_scheduler` | 401, 403 | Scheduler routes only. The app never sees these. |
-| `request/invalid` | 400 | The body does not match the table above. A bug in the app. |
+| `request/invalid` | 400, or another 4xx such as 413 or 415 | The body does not match the table above, is too large, or is not JSON. A bug in the app. |
 | `request/invalid_name` | 400 | A league or team name is empty or longer than 32 characters. |
 | `request/not_found` | 404 | No such route. |
 | `league/invalid_size` | 400 | Size is not 2, 4, 6 or 8. |
-| `league/invalid_start` | 400 | `season_start_date` is not a Monday. |
+| `league/invalid_start` | 400 | `season_start_date` is not a Monday, or its noon Central has passed. |
 | `league/exists` | 409 | Seed only. |
 | `league/not_found` | 404 | |
 | `league/not_member` | 403 | The person is not in this league. |
@@ -135,6 +138,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `swap/locked` | 409 | The swap's week has begun. |
 | `swap/not_undoable` | 409 | A later swap moved one of its cities. |
 | `ingest/source_unavailable` | 502 | Scheduler routes only. |
+| `score/leagues_failed`, `week_close/leagues_failed` | 500 | Scheduler routes only. |
 | `server/internal` | 500 | A fault on our side. The ref finds it. |
 
 `test/unit/docs.test.ts` fails when the code has a code that this table does not list.
@@ -180,7 +184,7 @@ FirebaseFirestore.instance.collection('events').doc(uuidV7()).set({
 });
 ```
 
-No other field is allowed. The app cannot read events back.
+No other field is allowed. The document id must be a UUIDv7. `properties` holds at most 30 keys, `session_id` and `league_id` at most 64 characters, `platform` and `app_version` at most 32, and `week` is an integer. The app cannot read events back.
 
 Rules for the screens:
 

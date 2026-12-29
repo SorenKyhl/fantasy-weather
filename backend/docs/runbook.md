@@ -26,6 +26,7 @@ make dev-stop   # stops both, by the pids make dev saved
 | Auth emulator | 127.0.0.1:9199 |
 | API log (JSON lines) | `.local/api.log` |
 | Emulator log | `.local/emulators.log` |
+| Seed log (JSON lines) | `.local/seed.log` |
 | Events, the stand-in for Mixpanel | `.local/mixpanel.jsonl` |
 
 The emulators keep data in memory. `make dev-stop` discards it, and the next `make dev` seeds again.
@@ -49,7 +50,9 @@ Sign in on the Auth emulator with any of these, password `fisher-hall`:
 
 `soren@`, `michael@`, `nick@`, `brent@`, `jack@`, `rohit@`, `jordan@`, `patrick@` `fisher-hall.test`
 
-Soren owns Lake Effect Mob (`team-1`). Jack owns Dew Point Dynasty (`team-5`).
+Soren owns Lake Effect Mob (`team-1`). Jack owns Dew Point Dynasty (`team-5`). Team names, rosters and seats are those of the app's bundled sample (`app/assets/ui/sample-league.json`).
+
+One result differs from that sample: there Heat Dome is 1-2 and Jet Streamers 0-3, here Jet Streamers is 1-2 and Heat Dome 0-3. Heat Dome starts Juneau, which has no daily climate report. The prototype scores weeks 1 and 2 from NOAA's weekly archive, which has it.
 
 ```
 TOKEN=$(curl -s -X POST 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator' \

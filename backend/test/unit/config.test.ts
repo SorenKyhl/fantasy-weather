@@ -4,7 +4,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {loadConfig} from '../../src/config.ts'
-import {assertMayPlay} from '../../src/auth.ts'
+import {assertMayPlay, schedulerVerifier} from '../../src/auth.ts'
+import {createLogger} from '../../src/log.ts'
 import {AppError} from '../../src/errors.ts'
 import {mixpanelSink} from '../../src/track.ts'
 import type {EventRecord} from '../../src/track.ts'
@@ -73,4 +74,28 @@ test('the Mixpanel sink sends the event with its id for de-duplication, and fail
   }}])
   await assert.rejects(mixpanelSink('token', answer('0')).send(record), /Mixpanel refused/)
   await assert.rejects(mixpanelSink('token', answer('nope', 500)).send(record), /HTTP 500/)
+})
+
+test('a scheduler route accepts only a Google-signed token for our scheduler account and our URL', async () => {
+  // These routes close weeks and write scores. A token for another service account, or
+  // one whose signature or audience Google does not confirm, must not get in.
+  const asked: {idToken: string; audience: string}[] = []
+  const answers = (payload: object | Error) => ({
+    verifyIdToken: async (options: {idToken: string; audience: string}) => {
+      asked.push(options)
+      if (payload instanceof Error) throw payload
+      return {getPayload: () => payload}
+    },
+  }) as never
+  const config = loadConfig(dev)
+  const verify = (payload: object | Error, header = 'Bearer token-1') =>
+    schedulerVerifier(config, createLogger(() => {}), answers(payload))(header, 'req-1')
+  const code = (wanted: string, status: number) => (e: unknown) => e instanceof AppError && e.code === wanted && e.status === status
+
+  await verify({email: dev.SCHEDULER_SERVICE_ACCOUNT, email_verified: true})
+  assert.deepEqual(asked[0], {idToken: 'token-1', audience: dev.SCHEDULER_AUDIENCE})
+  await assert.rejects(verify({email: 'someone-else@example.iam.gserviceaccount.com', email_verified: true}), code('auth/not_scheduler', 403))
+  await assert.rejects(verify({email: dev.SCHEDULER_SERVICE_ACCOUNT, email_verified: false}), code('auth/not_scheduler', 403))
+  await assert.rejects(verify(Error('Wrong recipient, payload audience != requiredAudience')), (e: unknown) => code('auth/invalid_scheduler_token', 401)(e) && /audience/.test(((e as AppError).cause as Error).message))
+  await assert.rejects(verify({}, ''), code('auth/missing_token', 401))
 })

@@ -26,10 +26,10 @@ export interface CityScoringData {
   normals: {rain_in: (number | null)[]; snow_in: (number | null)[]; temperature_f: (number | null)[]}
 }
 
-// upcoming: the week has not begun. in_progress: scored week to date. closed: the league
+// in_progress: scored week to date. closed: the league
 // has moved on, and only a complete set of reports scores.
-export type WeekPhase = 'upcoming' | 'in_progress' | 'closed'
-export type ScoreStatus = 'upcoming' | 'pending' | 'live' | 'final'
+export type WeekPhase = 'in_progress' | 'closed'
+export type ScoreStatus = 'pending' | 'live' | 'final'
 
 export interface PositionScore {
   position: Position
@@ -80,12 +80,11 @@ export function weekAmount(position: Position, weekReadings: DailyReading[], pha
 
 // Points for an amount that is already a weekly total or mean (score() in the prototype).
 export function scoreAmount(city: CityScoringData, position: Position, weekStartDate: string, observed: number | null, phase: WeekPhase, days_reported: number): PositionScore {
-  const status: ScoreStatus = phase === 'upcoming' ? 'upcoming' : observed == null ? 'pending' : phase === 'closed' ? 'final' : 'live'
+  const status: ScoreStatus = observed == null ? 'pending' : phase === 'closed' ? 'final' : 'live'
   const none = (reason: string): PositionScore => ({
     position, status, points: null, observed: null, value: null, normal: null, signed_deviation_f: null, days_reported, reason,
   })
   if (!city.eligible[position]) return none(city.ineligible_reason[position] ?? 'Not eligible')
-  if (phase === 'upcoming') return none('Not played yet')
   if (observed == null) return none(phase === 'closed' ? 'No complete report this week' : 'Waiting for reports')
   const normal = city.normals[NORMALS_KEY[position]][isoWeek(weekStartDate) - 1] ?? null
   if (normal == null) return none('Not enough history for this time of year')
@@ -115,7 +114,7 @@ export function bestOf(scores: PositionScore[]): SlotScore {
   const first = scores[0]!
   return {
     ...first, position: 'flex', winner: null, points: null, observed: null, value: null, normal: null, signed_deviation_f: null,
-    reason: first.status === 'upcoming' ? 'Not played yet' : 'No eligible category with a complete report',
+    reason: 'No eligible category with a complete report',
   }
 }
 

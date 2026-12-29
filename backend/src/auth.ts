@@ -15,12 +15,11 @@ export function assertMayPlay(provider: string, allowPasswordSignIn: boolean): v
 
 // Cloud Scheduler calls the scheduler routes with an OIDC token for its service account.
 // On the emulator there is no Google to ask, so the check is bypassed, and each bypass is logged.
-export function schedulerVerifier(config: Config, log: Logger): (authorization: string | undefined, request_id: string) => Promise<void> {
+export function schedulerVerifier(config: Config, log: Logger, client: Pick<OAuth2Client, 'verifyIdToken'> = new OAuth2Client()): (authorization: string | undefined, request_id: string) => Promise<void> {
   if (!config.scheduler) {
     return async (_authorization, request_id) => log.warn('auth.oidc.bypassed', {request_id, reason: 'RUNTIME_ENV=emulator', project_id: config.projectId})
   }
   const {audience, serviceAccount} = config.scheduler
-  const client = new OAuth2Client()
   return async authorization => {
     const token = bearer(authorization)
     if (!token) throw new AppError(401, 'auth/missing_token', 'Not signed in.')

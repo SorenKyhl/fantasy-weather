@@ -64,7 +64,8 @@ export function buildApp(deps: Deps): FastifyInstance {
       : new AppError(500, 'server/internal', 'Something went wrong on our side.', {}, {cause: error})
     const ref = newErrorRef()
     request.state.failure = {ref, code: known.code, error: known}
-    const {user_id, league_id, week} = request.state
+    const {user_id, league_id} = request.state
+    const week = request.state.week ?? (typeof known.details.week === 'number' ? known.details.week : null)
     await deps.track('server.request.failed', {user_id, league_id, week, request_id: request.id},
       {ref, code: known.code, status: known.status, method: request.method, route: request.routeOptions.url ?? null})
     const answer: ErrorBody = {code: known.code, userMessage: known.userMessage, ref}
@@ -82,7 +83,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     if (!failure) return deps.log.info('api.request.completed', fields)
     const known = failure.error as AppError
     // The error's details go first: they add to the request's fields and never replace one.
-    const failed = {...known.details, ...fields, error_ref: failure.ref, code: failure.code, error_message: known.message}
+    const failed = {...known.details, ...fields, error_ref: failure.ref, code: failure.code, error_message: known.message, error_cause: (known.cause as Error | undefined)?.message}
     // 4xx: the caller can fix it. 5xx: we must, so it carries the stack of the cause.
     if (reply.statusCode < 500) deps.log.warn('api.request.failed', failed)
     else deps.log.error('api.request.failed', {...failed, error_stack: (known.cause as Error | undefined)?.stack ?? known.stack})

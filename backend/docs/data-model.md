@@ -83,7 +83,7 @@ Written by api and run. Read by members, and by any signed-in account when `is_s
 | `status` | string | `forming` → `drafting` → `active` → `complete` |
 | `is_sample` | bool | True only for Fisher Hall. |
 | `invite_code` | string | 32 hex characters. Anyone signed in with Google who has it can take an open seat. |
-| `season_start_date` | string | A Monday. |
+| `season_start_date` | string | A Monday. It moves to the next Monday if the draft ends after its noon. |
 | `weeks_count` | number | 7 |
 | `current_week` | number | 0 before the season. The week being played; its lineups are locked. |
 | `team_count` | number | Seats taken. |
@@ -154,7 +154,7 @@ A slot entry:
 | `city_id` | string | |
 | `position` | string | `rain`, `snow`, `temperature`, `flex` |
 | `winner` | string \| null | For flex: the category that counted. |
-| `status` | string | `upcoming`, `pending` (waiting for reports), `live`, `final` |
+| `status` | string | `pending` (waiting for reports), `live`, `final` |
 | `points` | number \| null | |
 | `observed` | number \| null | The week's inches, or mean °F. |
 | `value` | number \| null | What the points count: inches, or °F from normal. |

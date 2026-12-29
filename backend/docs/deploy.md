@@ -124,11 +124,20 @@ gcloud scheduler jobs create http fs-score-dev --project $PROJECT_DEV --location
 
 gcloud scheduler jobs create http fs-week-close-dev --project $PROJECT_DEV --location $REGION \
   --schedule "0 12 * * 1" --time-zone "America/Chicago" --attempt-deadline 300s \
+  --max-retry-attempts 5 --min-backoff 60s --max-backoff 600s \
   --uri "$SERVICE_URL/internal/week-close" --http-method POST \
   --oidc-service-account-email $SA --oidc-token-audience "$SERVICE_URL"
 ```
 
-Ingest runs at :05 and score at :20, so each score sees that hour's reports. Week-close at Monday 12:00 uses the 11:05 ingest. All three are safe to run twice, and week-close catches up if it runs late.
+Ingest runs at :05 and score at :20, so each score sees that hour's reports. Week-close at Monday 12:00 uses the 11:05 ingest. All three are safe to run twice.
+
+**Week-close has one scheduled chance a week.** The retry flags cover a failed call for some minutes. If every attempt fails, leagues stay in last week, and every lineup save answers `lineup/locked`, until someone runs the job by hand:
+
+```
+gcloud scheduler jobs run fs-week-close-dev --project $PROJECT_DEV --location $REGION
+```
+
+The run works from the clock, so a late run catches up. Running the same job every hour (`0 * * * *`) would remove this risk at no cost. That changes the ruling of December 29 (Monday 12:00 only), so it is an open question for Michael in the done report.
 
 Check each once:
 

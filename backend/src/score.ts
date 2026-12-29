@@ -7,12 +7,14 @@ import {isDeepStrictEqual} from 'node:util'
 import type {Firestore, QueryDocumentSnapshot} from 'firebase-admin/firestore'
 import {CITY_BY_ID} from './cities.ts'
 import type {Deps} from './deps.ts'
+import {AppError} from './errors.ts'
+import {newErrorRef} from './ids.ts'
 import {STARTER_POSITIONS} from './game.ts'
 import {leagueRefs} from './leagues.ts'
 import type {LeagueDoc, LineupDoc, MatchupDoc, MatchupSlot, StandingsRow} from './model.ts'
 import {scoreSlot, teamTotal} from './scoring.ts'
 import type {DailyReading, WeekPhase} from './scoring.ts'
-import {addDays, weekStartDate} from './time.ts'
+import {addDays, seasonEnd, weekStartDate} from './time.ts'
 
 type ReadingsByCity = Map<string, DailyReading[]>
 
@@ -64,14 +66,14 @@ export async function scoreLeague(deps: Deps, league: QueryDocumentSnapshot, rea
   const r = leagueRefs(deps.db, league.id)
   const now = deps.now()
   const result: LeagueScoreResult = {weeks_scored: data.current_week, documents_written: 0, documents_unchanged: 0}
-  const batch = deps.db.batch()
+  const writes: {ref: FirebaseFirestore.DocumentReference; content: Record<string, unknown>}[] = []
   const closedGames: MatchupDoc[] = []
 
   // Writes only on a change, and leaves updated_at alone otherwise.
   const writeIfChanged = (ref: FirebaseFirestore.DocumentReference, before: FirebaseFirestore.DocumentData | undefined, content: Record<string, unknown>) => {
     const {updated_at: _, ...old} = before ?? {}
     if (before && isDeepStrictEqual(old, content)) return void result.documents_unchanged++
-    batch.set(ref, {...content, updated_at: now})
+    writes.push({ref, content: {...content, updated_at: now}})
     result.documents_written++
   }
 
@@ -98,30 +100,55 @@ export async function scoreLeague(deps: Deps, league: QueryDocumentSnapshot, rea
   const standingsRef = r.league.collection('standings').doc('current')
   const through_week = data.status === 'complete' ? data.current_week : Math.max(0, data.current_week - 1)
   writeIfChanged(standingsRef, (await standingsRef.get()).data(), {through_week, rows: standingsFrom(teamIds, closedGames)})
-  if (result.documents_written) await batch.commit()
+  if (writes.length) {
+    // The scores above came from the league as this run first read it. If week-close moved
+    // the league on meanwhile, they are stale: writing them would mark a final week live.
+    const stale = await deps.db.runTransaction(async tx => {
+      const fresh = (await tx.get(r.league)).data() as LeagueDoc
+      if (fresh.current_week !== data.current_week || fresh.status !== data.status) return true
+      for (const {ref, content} of writes) tx.set(ref, content)
+      return false
+    })
+    if (stale) {
+      deps.log.warn('score.league.skipped', {request_id, league_id: league.id, week: data.current_week, reason: 'the league moved to another week during the run'})
+      return {weeks_scored: 0, documents_written: 0, documents_unchanged: 0}
+    }
+  }
   deps.log.info('score.league.completed', {request_id, league_id: league.id, week: data.current_week, ...result})
   return result
 }
 
 export async function runScore(deps: Deps, request_id: string) {
   const started = Date.now()
-  // A complete league is scored too: a late report for its last week still counts.
-  const leagues = (await deps.db.collection('leagues').where('status', 'in', ['active', 'complete']).get()).docs
-    .filter(l => (l.data() as LeagueDoc).current_week > 0)
-  const summary = {leagues_scored: leagues.length, weeks_scored: 0, documents_written: 0, documents_unchanged: 0, duration_ms: 0}
+  const now = deps.now()
+  // A complete league is scored too, while a late report for its last week can still
+  // arrive. Ingest looks back 8 days, so after that nothing can change.
+  const leagues = (await deps.db.collection('leagues').where('status', 'in', ['active', 'complete']).get()).docs.filter(l => {
+    const d = l.data() as LeagueDoc
+    return d.current_week > 0 && (d.status === 'active' || now < new Date(seasonEnd(d.season_start_date, d.weeks_count).getTime() + 8 * 86400000))
+  })
+  const summary = {leagues_scored: 0, leagues_failed: 0, weeks_scored: 0, documents_written: 0, documents_unchanged: 0, duration_ms: 0}
   if (leagues.length) {
     const starts = leagues.map(l => (l.data() as LeagueDoc).season_start_date).sort()
     const ends = leagues.map(l => { const d = l.data() as LeagueDoc; return addDays(weekStartDate(d.season_start_date, d.current_week), 6) }).sort()
     const readings = await loadReadings(deps.db, starts[0]!, ends.at(-1)!)
     for (const league of leagues) {
-      const r = await scoreLeague(deps, league, readings, request_id)
-      summary.weeks_scored += r.weeks_scored
-      summary.documents_written += r.documents_written
-      summary.documents_unchanged += r.documents_unchanged
+      // One league with bad data must not stop the scores of every league after it.
+      try {
+        const r = await scoreLeague(deps, league, readings, request_id)
+        summary.leagues_scored++
+        summary.weeks_scored += r.weeks_scored
+        summary.documents_written += r.documents_written
+        summary.documents_unchanged += r.documents_unchanged
+      } catch (error) {
+        summary.leagues_failed++
+        deps.log.error('score.league.failed', {request_id, league_id: league.id, week: (league.data() as LeagueDoc).current_week, error_ref: newErrorRef(), error})
+      }
     }
   }
   summary.duration_ms = Date.now() - started
   deps.log.info('server.score.completed', {request_id, ...summary})
   await deps.track('server.score.completed', {request_id}, summary)
+  if (summary.leagues_failed) throw new AppError(500, 'score/leagues_failed', 'Something went wrong on our side.', summary)
   return summary
 }

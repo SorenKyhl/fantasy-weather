@@ -47,12 +47,15 @@ A scoring week is Monday to Sunday. The league turns to the next week on **Monda
 - `current_week` on the league is the week being played. Its lineups are locked.
 - A person edits only the lineup of `current_week + 1`, until that week's Monday noon.
 - Before the season, `current_week` is 0 and week 1 is the one to edit.
+- A season starts on a Monday that is still ahead. If the draft ends after that Monday's noon, the season moves to the next Monday, so no week is played on weather known at the draft.
 
 The three scheduler runs:
 
 1. **Ingest** (hourly). Fetches the last 8 days of NWS Daily Climate Reports from Iowa Environmental Mesonet, one request per day, the same source as the prototype's `scripts/update-live.mjs`. It writes a reading only when it changed.
-2. **Score** (hourly). For every active league, recomputes every begun week from the stored readings and that week's lineups, then rebuilds the standings from the closed weeks. It keeps nothing from the last run. It writes a document only when its content changed.
+2. **Score** (hourly). For every active league, and for a complete league until 8 days after its season ended, recomputes every begun week from the stored readings and that week's lineups, then rebuilds the standings from the closed weeks. It keeps nothing from the last run. It writes a document only when its content changed.
 3. **Week-close** (Monday noon). For every active league, for every week whose Monday noon has passed: the week before becomes final, the new week's lineups lock, each team gets a copy of its lineup for the week after, and the league is scored. After week 7 the league becomes `complete`.
+
+A league with bad data does not stop a run: the run logs that league with its id and a ref, finishes the others, and then answers 500 so that the scheduler shows the failure.
 
 All three are idempotent. A second run with the same inputs writes nothing, and a late run catches up. `test/emulator/full-week.test.ts` proves both.
 

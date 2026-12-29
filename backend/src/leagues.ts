@@ -60,7 +60,8 @@ export async function createLeague(deps: Deps, actor: Actor, input: CreateLeague
   const name = cleanName(input.name, 'league'), teamName = cleanName(input.team_name, 'team')
   if (!LEAGUE_SIZES.includes(input.size)) throw new AppError(400, 'league/invalid_size', 'Choose 2, 4, 6 or 8 managers.')
   const season_start_date = input.season_start_date ?? nextSeasonStart(now)
-  if (!isMonday(season_start_date)) throw new AppError(400, 'league/invalid_start', 'A season starts on a Monday.')
+  if (!isMonday(season_start_date) || noonCentral(season_start_date) <= now)
+    throw new AppError(400, 'league/invalid_start', 'A season starts on a Monday that is still ahead.', {season_start_date})
   const r = refs(deps.db, input.league_id ?? deps.db.collection('leagues').doc().id)
   const invite_code = randomBytes(16).toString('hex')
   const team_id = teamId(0)
@@ -135,13 +136,16 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
     const complete = draft_picks.length === league.size * ROSTER_SIZE
     const rosters = new Map(teams.map(t => [t.id, t.id === turn ? [...t.city_ids, cityId] : t.city_ids]))
     tx.update(r.team(turn), {city_ids: rosters.get(turn), updated_at: now})
-    tx.update(r.league, {draft_picks, status: complete ? 'active' : 'drafting', updated_at: now})
+    // A draft that ends after the planned start would play weeks nobody could set a
+    // lineup for, with weather already known. The season moves to the next Monday.
+    const season_start_date = complete && noonCentral(league.season_start_date) <= now ? nextSeasonStart(now) : league.season_start_date
+    tx.update(r.league, {draft_picks, status: complete ? 'active' : 'drafting', season_start_date, updated_at: now})
     if (complete) {
       // The season exists from here: every week with its games, and each team's lineup
       // for week 1 in draft order. Scores arrive from the score run.
       for (let week = 1; week <= league.weeks_count; week++) {
-        const start_date = weekStartDate(league.season_start_date, week)
-        tx.create(r.week(week), {week, start_date, locks_at: noonCentral(start_date), ends_at: noonCentral(weekStartDate(league.season_start_date, week + 1)), status: 'upcoming'})
+        const start_date = weekStartDate(season_start_date, week)
+        tx.create(r.week(week), {week, start_date, locks_at: noonCentral(start_date), ends_at: noonCentral(weekStartDate(season_start_date, week + 1)), status: 'upcoming'})
         pairings(league.size, week).forEach(([home, away], i) => tx.create(r.matchup(week, `m${i + 1}`), {
           week, home_team_id: teamId(home), away_team_id: teamId(away), status: 'upcoming',
           home_points: null, away_points: null, home_slots: [], away_slots: [], updated_at: now,
@@ -149,11 +153,11 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
       }
       for (const [id, cityIds] of rosters) tx.create(r.lineup(1, id), {week: 1, team_id: id, slots: slotsFromRoster(cityIds), locked_at: null, updated_by_uid: null, updated_at: now})
     }
-    return {team_id: turn, pick_number, complete}
+    return {team_id: turn, pick_number, complete, season_start_date}
   })
   const context = {user_id: actor.uid, league_id: leagueId, request_id: actor.request_id}
   await deps.track('server.draft.picked', context, {team_id: result.team_id, city_id: cityId, pick_number: result.pick_number})
-  if (result.complete) await deps.track('server.draft.completed', context, {picks: result.pick_number})
+  if (result.complete) await deps.track('server.draft.completed', context, {picks: result.pick_number, season_start_date: result.season_start_date})
   return result
 }
 

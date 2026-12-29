@@ -56,7 +56,9 @@ async function assertRefused(res: {status: number; body: {code: string; userMess
 
 test('a call without a token is refused with code, userMessage and ref', async () => {
   await assertRefused(await api.call('POST', '/leagues', null, {name: 'A', team_name: 'B', size: 2}), 401, 'auth/missing_token')
-  await assertRefused(await api.call('POST', '/leagues', 'not-a-token', {name: 'A', team_name: 'B', size: 2}), 401, 'auth/invalid_token')
+  const line = await assertRefused(await api.call('POST', '/leagues', 'not-a-token', {name: 'A', team_name: 'B', size: 2}), 401, 'auth/invalid_token')
+  // The line says why the token was refused, not only that it was.
+  assert.match(String(line.error_cause), /token/i)
 })
 
 test('an anonymous account cannot create or join a league: that needs Google', async () => {
@@ -96,6 +98,8 @@ test('a request that does not fit its schema is refused, not trimmed or converte
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, is_sample: true}), 400, 'request/invalid')
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 3}), 400, 'league/invalid_size')
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, season_start_date: '2026-12-08'}), 400, 'league/invalid_start')
+  // A season cannot start in the past: its weather would be known at the draft.
+  await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, season_start_date: '2026-11-30'}), 400, 'league/invalid_start')
   await assertRefused(await api.call('GET', '/nothing-here', owner.token), 404, 'request/not_found')
 })
 
@@ -144,6 +148,7 @@ test('the lineup locks at Monday 12:00 Central by the server clock, also before 
   api.setNow('2026-12-07T18:00:00Z') // noon: locked, though the league still says week 0
   const line = await assertRefused(await api.call('PUT', `/leagues/${l.id}/lineup`, owner.token, {slots}), 409, 'lineup/locked')
   assert.deepEqual([labelsOf(line).week, line.locks_at], ['1', '2026-12-07T18:00:00.000Z'])
+  assert.equal((await api.events()).find(e => e.properties.ref === labelsOf(line).error_ref)!.week, 1)
   // After week-close the same call edits week 2: only next week can change.
   await api.call('POST', '/internal/week-close')
   const saved = await api.call('PUT', `/leagues/${l.id}/lineup`, owner.token, {slots})
@@ -258,4 +263,69 @@ test('an analytics outage does not undo the action, and is loud in the log', asy
   // A name outside server.<feature>.<action> is a programming error and stops at once.
   await assert.rejects(track('client.page.viewed', {}), /not a server\./)
   await assert.rejects(track('server.scored', {}), /not a server\./)
+})
+
+test('a draft that ends after the planned start moves the season to the next Monday', async () => {
+  // Otherwise week 1 would be played with draft-order lineups nobody could change, on
+  // weather already known at the draft.
+  api.setNow('2026-12-01T15:00:00Z')
+  const created = (await api.call('POST', '/leagues', owner.token, {name: 'Late draft', team_name: 'One', size: 2})).body
+  await api.call('POST', '/leagues/join', friend.token, {invite_code: created.invite_code, team_name: 'Two'})
+  assert.equal(created.season_start_date, '2026-12-07')
+  api.setNow('2026-12-08T15:00:00Z') // Tuesday after the planned start
+  await api.call('POST', `/leagues/${created.league_id}/draft/start`, owner.token)
+  const pool: string[] = (await api.deps.db.doc(`leagues/${created.league_id}`).get()).data()!.city_ids
+  for (let i = 0; i < 16; i++) await api.call('POST', `/leagues/${created.league_id}/draft/picks`, [owner, friend, friend, owner][i % 4]!.token, {city_id: pool[i]})
+  const league = (await api.deps.db.doc(`leagues/${created.league_id}`).get()).data()!
+  const week1 = (await api.deps.db.doc(`leagues/${created.league_id}/weeks/1`).get()).data()!
+  assert.deepEqual([league.status, league.season_start_date, week1.start_date, week1.locks_at.toDate().toISOString()], ['active', '2026-12-14', '2026-12-14', '2026-12-14T18:00:00.000Z'])
+  // Week 1 can still be set.
+  const slots = slotsFromRoster((await api.deps.db.doc(`leagues/${created.league_id}/teams/team-1`).get()).data()!.city_ids)
+  assert.deepEqual((await api.call('PUT', `/leagues/${created.league_id}/lineup`, owner.token, {slots})).body.week, 1)
+})
+
+test('a score run that started before week-close does not write its stale scores over the final week', async () => {
+  const {loadReadings, scoreLeague} = await import('../../src/score.ts')
+  const l = await league()
+  api.setNow('2026-12-07T18:05:00Z')
+  await api.call('POST', '/internal/week-close')
+  api.setNow('2026-12-14T18:05:00Z')
+  await api.call('POST', '/internal/ingest')
+  // The score run reads the league in week 1 ...
+  const stale = (await api.deps.db.collection('leagues').where('invite_code', '==', l.invite_code).get()).docs[0]!
+  const readings = await loadReadings(api.deps.db, '2026-12-07', '2026-12-13')
+  // ... week-close makes week 1 final ...
+  await api.call('POST', '/internal/week-close')
+  // ... and then the score run reaches its write.
+  const result = await scoreLeague(api.deps, stale, readings, 'req-stale')
+  assert.equal(result.documents_written, 0)
+  assert.equal((await api.deps.db.doc(`leagues/${l.id}/weeks/1/matchups/m1`).get()).data()!.status, 'final')
+  assert.equal((await api.deps.db.doc(`leagues/${l.id}/standings/current`).get()).data()!.through_week, 1)
+  const line = api.logs.find(m => m.message === 'score.league.skipped' && labelsOf(m).request_id === 'req-stale')!
+  assert.deepEqual([line.severity, labelsOf(line).league_id], ['WARNING', l.id])
+})
+
+test('one league with bad data fails loud and does not stop the other leagues', async () => {
+  const good = await league(), bad = await league()
+  api.setNow('2026-12-07T18:05:00Z')
+  await api.call('POST', '/internal/week-close')
+  const lineup = api.deps.db.doc(`leagues/${bad.id}/weeks/1/lineups/team-1`)
+  const slots = (await lineup.get()).data()!.slots
+  await lineup.update({'slots.flex': 'atlantis'})
+  try {
+    api.setNow('2026-12-10T15:00:00Z')
+    await api.call('POST', '/internal/ingest')
+    const before = api.logs.length
+    const line = await assertRefused(await api.call('POST', '/internal/score'), 500, 'score/leagues_failed')
+    assert.equal(line.leagues_failed, 1)
+    const failed = api.logs.slice(before).filter(m => m.message === 'score.league.failed')
+    assert.deepEqual(failed.map(m => [m.severity, labelsOf(m).league_id]), [['ERROR', bad.id]])
+    assert.match(String(failed[0]!.error_message), /atlantis/)
+    assert.match(labelsOf(failed[0]!).error_ref!, /^R-/)
+    // The good league was scored in the same run, and the run still left its summary.
+    assert.equal((await api.deps.db.doc(`leagues/${good.id}/weeks/1/matchups/m1`).get()).data()!.status, 'live')
+    assert.ok(api.logs.slice(before).some(m => m.message === 'server.score.completed' && m.leagues_failed === 1))
+  } finally {
+    await lineup.update({slots})
+  }
 })

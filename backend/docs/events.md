@@ -36,17 +36,21 @@ See `events/{event_id}` in [data-model.md](data-model.md). Names are `<surface>.
 | Name | Severity | When | Fields (besides the labels it knows) |
 | --- | --- | --- | --- |
 | `api.server.started` | INFO | The process listens. | `port`, `runtime_env`, `project_id`, `ingest_source` |
+| `api.server.failed` | ERROR | The process could not start (a bad setting, a taken port). Has its own `error_ref`. Then it exits. | `error_message`, `error_stack` |
 | `api.request.completed` | INFO | Every request that succeeded. One line. | `method`, `route`, `path`, `status`, `duration_ms`, `sign_in_provider` |
-| `api.request.failed` | WARNING for 4xx, ERROR for 5xx | Every request that failed. One line, in place of the one above. | The same, plus `code`, `error_message`, label `error_ref`, the details of that error (for example `turn_team_id`, `pick_number`, `locks_at`, `league_status`, `validation`), and `error_stack` for 5xx |
+| `api.request.failed` | WARNING for 4xx, ERROR for 5xx | Every request that failed. One line, in place of the one above. | The same, plus `code`, `error_message`, `error_cause` (the message of the underlying error, for example why a token was refused), label `error_ref`, the details of that error (for example `turn_team_id`, `pick_number`, `locks_at`, `league_status`, `validation`), and `error_stack` for 5xx |
 | `auth.oidc.bypassed` | WARNING | A scheduler route ran on the emulator without the OIDC check. | `reason`, `project_id` |
 | `client.problem.reported` | WARNING | The app reported a problem. Label `error_ref` is the client's `C-` ref. | `kind`, `problem_message`, `screen`, `app_version`, `platform`, `api_error_ref`, `detail` |
 | `ingest.day.read` | INFO | Ingest read one day. | `date`, `stations_read`, `stations_missing`, `missing_station_ids` (comma-separated), `readings_written`, `readings_unchanged` |
 | `ingest.day.failed` | ERROR | The source failed for one day. Has its own `error_ref`. | `date`, `source`, `error_message`, `error_stack` |
 | `server.ingest.completed` | INFO | An ingest run ended. | `source`, `from_date`, `to_date`, `days_requested`, `days_failed`, `stations_expected`, `stations_read`, `stations_missing`, `readings_written`, `readings_unchanged`, `duration_ms` |
 | `score.league.completed` | INFO | One league was scored. Labels `league_id`, `week`. | `weeks_scored`, `documents_written`, `documents_unchanged` |
-| `server.score.completed` | INFO | A score run ended. | `leagues_scored`, `weeks_scored`, `documents_written`, `documents_unchanged`, `duration_ms` |
+| `score.league.failed` | ERROR | One league could not be scored. The run goes on with the others and then answers 500 `score/leagues_failed`. Labels `league_id`, `week`, its own `error_ref`. | `error_message`, `error_stack` |
+| `score.league.skipped` | WARNING | Week-close moved the league while the run was scoring it, so the run did not write its stale scores. The next run scores it. | `reason` |
+| `server.score.completed` | INFO | A score run ended. | `leagues_scored`, `leagues_failed`, `weeks_scored`, `documents_written`, `documents_unchanged`, `duration_ms` |
 | `server.week.closed` | INFO | One league moved on one week. Label `week` is the week that closed (0 when week 1 opens). | `opened_week` |
-| `server.week_close.completed` | INFO | A week-close run ended. | `leagues_checked`, `leagues_changed`, `weeks_closed`, `weeks_opened`, `duration_ms` |
+| `week_close.league.failed` | ERROR | One league could not be moved on or scored. The run goes on with the others and then answers 500 `week_close/leagues_failed`. Label `league_id`, its own `error_ref`. | `error_message`, `error_stack` |
+| `server.week_close.completed` | INFO | A week-close run ended. | `leagues_checked`, `leagues_changed`, `leagues_failed`, `weeks_closed`, `weeks_opened`, `duration_ms` |
 | `track.failed` | ERROR | An event could not be written to Firestore or to the sink. The action it describes stays committed. Has its own `error_ref`. | `event`, `event_id`, `target` (`firestore` \| `sink`), `error_message`, `error_stack` |
 | `seed.completed`, `seed.skipped` | INFO | The seed ran, or found the league already there. | `duration_ms`, `reason` |
 
@@ -62,11 +66,11 @@ Every one carries `request_id`. `user_id`, `league_id` and `week` are set where 
 | `server.league.joined` | A person took a seat. | user, league | `team_id` |
 | `server.draft.started` | The owner started the draft. | user, league | |
 | `server.draft.picked` | A pick was made. | user, league | `team_id`, `city_id`, `pick_number` |
-| `server.draft.completed` | The last pick was made; the season exists. | user, league | `picks` |
+| `server.draft.completed` | The last pick was made; the season exists. | user, league | `picks`, `season_start_date` |
 | `server.lineup.saved` | Next week's lineup was saved. | user, league, week | `team_id` |
 | `server.free_city.swapped` | A free-city swap. | user, league, week | `swap_id`, `team_id`, `dropped_city_id`, `added_city_id` |
 | `server.swap.undone` | A swap was undone. | user, league, week | `swap_id`, `team_id` |
-| `server.request.failed` | Any request failed. | what the request knew | `ref`, `code`, `status`, `method`, `route` |
+| `server.request.failed` | Any request failed. | what the request knew, and the week the error names | `ref`, `code`, `status`, `method`, `route` |
 | `server.client_problem.received` | The app reported a problem. | user, league if sent | `ref` (the `C-` ref), `kind`, `problem_message`, `screen`, `app_version`, `platform`, `api_error_ref` |
 | `server.ingest.completed` | An ingest run ended. | | The fields of the log line. |
 | `server.score.completed` | A score run ended. | | The fields of the log line. |
