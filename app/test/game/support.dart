@@ -9,12 +9,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The bundled league, read from disk so tests need no asset bundle.
-SampleLeagueRepository sampleRepository() => SampleLeagueRepository.decode(
-  File('assets/ui/sample-league.json').readAsStringSync(),
-);
+SampleLeagueRepository sampleRepository({String state = 'sunday'}) =>
+    SampleLeagueRepository(
+      _json(File('assets/ui/sample-league.json')),
+      state: state,
+    );
 
-League sampleLeague() =>
-    League.fromJson(_json(File('assets/ui/sample-league.json')));
+/// [you] makes another team the manager's own.
+League sampleLeague({String state = 'sunday', String? you}) {
+  final json = _json(File('assets/ui/sample-league.json'));
+  if (you != null) (json['league'] as Map<String, dynamic>)['you'] = you;
+  return League.fromJson(json, state: state);
+}
 
 Map<String, dynamic> _json(File file) =>
     const JsonCodec().decode(file.readAsStringSync()) as Map<String, dynamic>;

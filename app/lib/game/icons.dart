@@ -2,14 +2,16 @@ import 'package:flutter/widgets.dart';
 
 /// The line icons of the Paper boards, redrawn from their SVG path data.
 enum GameIcon {
-  home(24, 2),
-  matchup(24, 2),
-  team(24, 2),
+  globe(24, 2),
+  week(24, 2),
   cities(24, 2),
   league(24, 2),
   chevronDown(14, 2),
   back(20, 2.2),
   check(16, 2.4),
+  forward(20, 2.2),
+  expand(16, 1.8),
+  plus(16, 2.2),
   drop(14, 0, width: 12),
   snowflake(14, 1.8),
   thermometer(14, 0, width: 8);
@@ -22,7 +24,7 @@ enum GameIcon {
   Path get path {
     final p = Path();
     switch (this) {
-      case home:
+      case globe:
         p
           ..addOval(Rect.fromCircle(center: const Offset(12, 12), radius: 9))
           ..moveTo(3, 12)
@@ -33,7 +35,7 @@ enum GameIcon {
           ..relativeCubicTo(-2.8, -2.6, -4, -5.6, -4, -9)
           ..relativeCubicTo(0, -3.4, 1.2, -6.4, 4, -9)
           ..close();
-      case matchup:
+      case week:
         p
           ..moveTo(13, 3)
           ..lineTo(5, 13.5)
@@ -42,11 +44,6 @@ enum GameIcon {
           ..relativeLineTo(8, -10.5)
           ..relativeLineTo(-6, 0)
           ..close();
-      case team:
-        const r = Radius.circular(3);
-        p
-          ..addRRect(RRect.fromLTRBR(5, 4, 19, 10, r))
-          ..addRRect(RRect.fromLTRBR(5, 14, 19, 20, r));
       case cities:
         p
           ..moveTo(4, 20)
@@ -91,6 +88,29 @@ enum GameIcon {
           ..moveTo(12, 4.5)
           ..lineTo(6.5, 10)
           ..relativeLineTo(5.5, 5.5);
+      case forward:
+        p
+          ..moveTo(8, 4.5)
+          ..lineTo(13.5, 10)
+          ..lineTo(8, 15.5);
+      case expand:
+        p
+          ..moveTo(9.5, 2.5)
+          ..relativeLineTo(4, 0)
+          ..relativeLineTo(0, 4)
+          ..moveTo(6.5, 13.5)
+          ..relativeLineTo(-4, 0)
+          ..relativeLineTo(0, -4)
+          ..moveTo(13.5, 2.5)
+          ..lineTo(9, 7)
+          ..moveTo(2.5, 13.5)
+          ..lineTo(7, 9);
+      case plus:
+        p
+          ..moveTo(8, 3)
+          ..relativeLineTo(0, 10)
+          ..moveTo(3, 8)
+          ..relativeLineTo(10, 0);
       case check:
         p
           ..moveTo(3, 8.5)

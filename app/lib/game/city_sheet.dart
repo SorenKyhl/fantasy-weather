@@ -2,260 +2,291 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import 'icons.dart';
 import 'model.dart';
+import 'parts.dart';
+import 'this_week.dart';
 import 'theme.dart';
 
-const _pill = BorderRadius.all(Radius.circular(999));
-
-/// The content of the city card. Its height without the bottom inset is
-/// [CitySheet.contentHeight]; the shell moves it.
-class CitySheet extends StatelessWidget {
+/// The content of the city card: what the city scored and why. Its height
+/// without the bottom inset is [CitySheet.contentHeight]; the shell moves it.
+class CitySheet extends StatefulWidget {
   const CitySheet({
     super.key,
+    required this.league,
     required this.city,
-    required this.team,
     required this.mine,
     required this.metric,
-    required this.day,
-    this.notice,
-    this.onStart,
-    this.onBench,
   });
 
-  /// Handle, header, stats, days and actions with the board's 14-point gaps.
-  static const contentHeight = 302.0;
+  /// Handle, head, the reason, three cells, days and the likely finish.
+  static const contentHeight = 410.0;
 
+  final League league;
   final RosterCity city;
-  final Team team;
   final bool mine;
 
   /// The weather this card is about.
   final Metric metric;
 
-  /// The scoring day in progress, 1 to 7.
-  final int day;
-  final String? notice;
-  final VoidCallback? onStart, onBench;
+  @override
+  State<CitySheet> createState() => _CitySheetState();
+}
+
+class _CitySheetState extends State<CitySheet> {
+  bool _explained = false;
+
+  @override
+  void didUpdateWidget(CitySheet old) {
+    super.didUpdateWidget(old);
+    if (old.city.name != widget.city.name) _explained = false;
+  }
+
+  /// Why the city has these points, from the scorer's own rule.
+  String get _why {
+    final city = widget.city;
+    if (!city.starting) return 'Sits out this week';
+    final scored = city.scored;
+    if (scored?.points == null) {
+      return widget.league.day == 0
+          ? 'No reports yet'
+          : scored?.reason ?? 'No report';
+    }
+    final metric = widget.metric;
+    final weather = city.weather(metric);
+    final value = points(scored!.points);
+    final actual = weather?.actual;
+    if (actual == null) return '$value points';
+    if (metric == Metric.temperature) {
+      final normal = weather?.normal;
+      if (normal == null) return '$value points';
+      final off = actual - normal;
+      if (off.abs() < 0.05) return 'Normal temperatures, so $value points.';
+      return '${off.abs().toStringAsFixed(1)}°F '
+          '${off > 0 ? 'warmer' : 'colder'} than normal, so $value points.';
+    }
+    final what = metric == Metric.rain ? 'rain' : 'snow';
+    if (actual <= 0) return 'No $what, so $value points.';
+    return '${amount(metric, actual)} of $what, so $value points.';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scored = city.shown;
+    final city = widget.city, league = widget.league, metric = widget.metric;
+    final scored = city.scored;
     final weather = city.weather(metric);
+    final finish = league.live && (scored?.days ?? 7) < 7
+        ? scored?.expected
+        : null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Center(
-            child: SizedBox(
-              width: 36,
-              height: 4,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: Ink.line, borderRadius: _pill),
+          const Grabber(),
+          const SizedBox(height: 8),
+          _Head(
+            city: city,
+            owner: widget.mine ? null : league.away.name,
+            points: scored?.points,
+            onTag: () => setState(() => _explained = !_explained),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 48,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _explained ? explain(league, city.slot) : _why,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: nunito(
+                    17,
+                    24,
+                    color: _explained ? Ink.soft : Ink.text,
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          _Header(
-            city: city,
-            mine: mine,
-            metric: metric,
-            points: scored?.points,
-            notice: notice,
-          ),
-          const SizedBox(height: 14),
-          _Stats(metric: metric, weather: weather, projected: scored?.expected),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
+          _Cells(metric: metric, weather: weather),
+          const SizedBox(height: 22),
           DayBars(
             metric: metric,
             daily: weather?.daily ?? const [],
             normal: weather?.normal,
-            today: day,
+            today: league.day,
           ),
-          const SizedBox(height: 14),
-          if (mine)
-            _Actions(
-              starting: city.starting,
-              onStart: onStart,
-              onBench: onBench,
-            )
-          else
+          if (finish != null) ...[
+            const SizedBox(height: 20),
             Container(
-              height: 54,
-              alignment: Alignment.center,
+              padding: const EdgeInsets.only(top: 16),
               decoration: const BoxDecoration(
-                color: Ink.card,
-                borderRadius: _pill,
+                border: Border(top: BorderSide(color: Ink.rule)),
               ),
-              child: Text(
-                'On ${team.name}',
-                style: nunito(16, 20, weight: 900, color: Ink.soft),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Likely finish', style: nunito(15, 20, color: Ink.soft)),
+                  Text(
+                    points(finish),
+                    style: inter(17, 22, weight: 900, tracking: -0.02),
+                  ),
+                ],
               ),
             ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
+class _Head extends StatelessWidget {
+  const _Head({
     required this.city,
-    required this.mine,
-    required this.metric,
+    required this.owner,
     required this.points,
-    required this.notice,
+    required this.onTag,
   });
 
   final RosterCity city;
-  final bool mine;
-  final Metric metric;
+
+  /// The other team's name, on their cities.
+  final String? owner;
   final double? points;
-  final String? notice;
+  final VoidCallback onTag;
 
   @override
-  Widget build(BuildContext context) {
-    final bench = !city.starting;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                city.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: nunito(26, 28, weight: 900),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Container(
-                    key: const ValueKey('slot-tag'),
-                    height: 22,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: bench ? Ink.line : Ink.metric(metric),
-                      borderRadius: const BorderRadius.all(Radius.circular(6)),
-                    ),
-                    child: Text(
-                      city.slot.label.toUpperCase(),
-                      style: nunito(
-                        11,
-                        14,
-                        weight: 900,
-                        tracking: 0.08,
-                        color: bench ? Ink.text : Ink.bar,
-                      ),
-                    ),
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              city.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: nunito(28, 32, weight: 900, tracking: -0.01),
+            ),
+            // The tag is 22 high. The padding makes the target 44.
+            Semantics(
+              button: true,
+              label: city.slot.label,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTag,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 14, right: 24),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SlotTag(city.slot, large: true),
+                      if (owner != null) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '$owner’s city',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: nunito(13, 18, color: Ink.soft),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (notice case final notice?) ...[
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        notice,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: nunito(13, 16, weight: 700, color: Ink.soft),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-        Row(
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
             Text(
               formatPoints(points),
-              key: const ValueKey('city-points'),
               style: inter(
                 40,
-                42,
+                44,
                 weight: 900,
-                tracking: -0.02,
-                // Bench points do not count, and the opponent is a neutral.
-                color: bench ? Ink.soft : (mine ? Ink.mint : Ink.text),
+                tracking: -0.03,
+                // Teal is the manager's own team. The opponent is white.
+                color: owner == null ? Ink.mint : Ink.text,
               ),
             ),
             const SizedBox(width: 5),
-            Text('pts', style: nunito(13, 16, color: Ink.soft)),
+            Text('pts', style: nunito(14, 18, color: Ink.soft)),
           ],
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }
 
 String formatPoints(double? value) => points(value);
 
-class _Stats extends StatelessWidget {
-  const _Stats({
-    required this.metric,
-    required this.weather,
-    required this.projected,
-  });
+/// This week, normal, and one against the other.
+class _Cells extends StatelessWidget {
+  const _Cells({required this.metric, required this.weather});
 
   final Metric metric;
   final Reading? weather;
-  final double? projected;
 
   @override
   Widget build(BuildContext context) {
     final actual = weather?.actual, normal = weather?.normal;
-    final String compare, compareLabel;
+    final (String, String) third;
     if (metric == Metric.temperature) {
-      compareLabel = 'From normal';
-      if (actual == null || normal == null) {
-        compare = '—';
-      } else {
-        final by = actual - normal;
-        compare = by.abs() < 0.05
-            ? '0.0°F'
-            : '${by < 0 ? '−' : '+'}${by.abs().toStringAsFixed(1)}°F';
-      }
+      final off = actual == null || normal == null ? null : actual - normal;
+      third = (
+        off == null
+            ? '—'
+            : '${off < 0 ? '−' : '+'}${off.abs().toStringAsFixed(1)}°F',
+        'vs normal',
+      );
     } else {
-      compareLabel = 'Of normal';
-      // No ratio against a normal of zero.
-      compare = actual == null || normal == null || normal <= 0
-          ? '—'
-          : '${(actual / normal).toStringAsFixed(1)}×';
+      third = (
+        actual == null || normal == null || normal <= 0
+            ? '—'
+            : (actual / normal).toStringAsFixed(1),
+        '× normal',
+      );
     }
-    Widget cell(String value, String caption) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(value, maxLines: 1, style: inter(16, 20)),
-        const SizedBox(height: 2),
-        Text(
-          caption,
-          maxLines: 1,
-          style: nunito(12, 16, weight: 700, color: Ink.soft),
+    Widget cell(String value, String label) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(value, maxLines: 1, style: inter(17, 22, tracking: -0.02)),
+            const SizedBox(height: 2),
+            Text(label, style: nunito(12, 16, weight: 700, color: Ink.soft)),
+          ],
         ),
-      ],
+      ),
     );
     return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      height: 68,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: const BoxDecoration(
         color: Ink.card,
         borderRadius: BorderRadius.all(Radius.circular(16)),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           cell(amount(metric, actual), 'This week'),
           cell(amount(metric, normal), 'Normal'),
-          cell(compare, compareLabel),
-          cell(points(projected), 'Projected'),
+          cell(third.$1, third.$2),
         ],
       ),
     );
@@ -376,81 +407,4 @@ class _Dashes extends CustomPainter {
 
   @override
   bool shouldRepaint(_Dashes old) => false;
-}
-
-class _Actions extends StatelessWidget {
-  const _Actions({required this.starting, this.onStart, this.onBench});
-
-  final bool starting;
-  final VoidCallback? onStart, onBench;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget button(
-      String text, {
-      required bool primary,
-      required bool current,
-      required VoidCallback? action,
-    }) => Semantics(
-      button: true,
-      selected: current,
-      label: text,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: action,
-        child: Container(
-          height: 54,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: primary ? Ink.teal : Ink.card,
-            borderRadius: _pill,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (current) ...[
-                GameIconView(
-                  GameIcon.check,
-                  color: primary ? Ink.bar : Ink.text,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Text(
-                text,
-                style: nunito(
-                  16,
-                  20,
-                  weight: 900,
-                  color: primary ? Ink.bar : Ink.text,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Row(
-      children: [
-        SizedBox(
-          width: 120,
-          child: button(
-            'Bench',
-            primary: false,
-            current: !starting,
-            action: onBench,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: button(
-            'Start',
-            primary: true,
-            current: starting,
-            action: onStart,
-          ),
-        ),
-      ],
-    );
-  }
 }

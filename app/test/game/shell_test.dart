@@ -5,7 +5,9 @@ import 'package:fantasy_weather/game/city_sheet.dart';
 import 'package:fantasy_weather/game/game_controller.dart';
 import 'package:fantasy_weather/game/home.dart';
 import 'package:fantasy_weather/game/model.dart';
+import 'package:fantasy_weather/game/my_cities.dart';
 import 'package:fantasy_weather/game/shell.dart';
+import 'package:fantasy_weather/game/this_week.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,14 +22,23 @@ void main() {
   var globeTaps = 0;
   var globePans = 0;
 
+  // The 390 x 844 phone: the header starts at 62, the tab bar is 84 high and
+  // the city card is 444 high.
+  const cardTop = 844 - CitySheet.contentHeight - 34;
+  const rowsTop = 844 - 84 - GameShell.rowsTall;
+
   Future<void> start(
     WidgetTester tester, {
     Widget? background,
     bool reduceMotion = false,
+    String state = 'sunday',
   }) async {
     usePhone(tester);
     globe = FakeGlobe();
-    game = GameController(repository: sampleRepository(), globe: globe);
+    game = GameController(
+      repository: sampleRepository(state: state),
+      globe: globe,
+    );
     globeTaps = 0;
     globePans = 0;
     addTearDown(game.dispose);
@@ -65,38 +76,116 @@ void main() {
       .getTopLeft(find.byKey(const ValueKey('city-sheet'), skipOffstage: false))
       .dy;
 
-  testWidgets('Home sits where the board puts it', (tester) async {
+  double rowsAt(WidgetTester tester) =>
+      tester.getTopLeft(find.byKey(const ValueKey('week-rows'))).dy;
+
+  Future<void> tab(WidgetTester tester, String label) async {
+    await tester.tap(find.bySemanticsLabel(label).last);
+    await tester.pumpAndSettle();
+  }
+
+  /// Places four of my cities' roofs in the clear band of This week.
+  void anchor() {
+    globe.anchors = const {
+      'New Orleans': Offset(90, 360),
+      'San Antonio': Offset(290, 364),
+      'Seattle': Offset(190, 300),
+      'Chicago': Offset(345, 298),
+    };
+    globe.tap(null);
+  }
+
+  testWidgets('This week sits where the board puts it', (tester) async {
     await start(tester);
-    expect(tester.getTopLeft(find.byType(LeagueHeader)), const Offset(20, 58));
+    expect(tester.getTopLeft(find.text('Fisher Hall')).dy, closeTo(72, 1));
     expect(
-      tester.getRect(find.byType(MatchupCard)),
-      const Rect.fromLTWH(16, 112, 358, 118),
+      tester.getRect(find.byType(ScoreBlock)),
+      const Rect.fromLTWH(16, 106, 358, 126),
     );
-    expect(tester.getRect(find.byType(MetricSwitch)).top, 696);
-    expect(tester.getRect(find.byType(MetricSwitch)).height, 48);
-    expect(tester.getTopLeft(find.text('Home')).dy, greaterThan(760));
     expect(find.text('WEEK 4'), findsOneWidget);
-    // Home adds no shift to the globe's own home pose.
-    expect(globe.calls, contains('shift 0.00'));
+    expect(find.text('You lead by 2.3', findRichText: true), findsOneWidget);
+    // Three tabs, with their names.
+    for (final label in ['This week', 'My cities', 'League']) {
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+    }
+    expect(tester.getTopLeft(find.text('League')).dy, greaterThan(760));
+    // The rows open on the tall height: five of the seven in view.
+    expect(rowsAt(tester), closeTo(rowsTop, 0.5));
+    expect(find.byType(WeekRow), findsAtLeastNWidgets(5));
+    expect(find.text('Buffalo'), findsOneWidget);
+    // The moment line sits on the globe, just above the rows.
+    final moment = tester.getRect(find.text('Portland can still change it'));
+    expect(moment.bottom, closeTo(rowsTop - 16, 1));
+    // No weather switch and no legend on the first screen.
+    expect(find.byType(MetricSwitch).hitTestable(), findsNothing);
+    // The bars speak about the moment's city, and the planet is lifted
+    // clear of the rows.
+    expect(globe.metric, Metric.rain);
+    expect(globe.calls.last, startsWith('shift -0.'));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('only real controls take touches', (tester) async {
     await start(tester);
-    // Open space, the league name and the legend all belong to the globe.
-    await tester.tapAt(const Offset(195, 450));
-    await tester.tapAt(const Offset(195, 300));
+    // Open space, the league name, the verdict and the moment line all
+    // belong to the globe.
+    await tester.tapAt(const Offset(195, 330));
+    await tester.tapAt(const Offset(300, 270));
     await tester.tapAt(tester.getCenter(find.text('Fisher Hall')));
-    await tester.tapAt(tester.getCenter(find.text('Normal')));
-    await tester.tapAt(const Offset(195, 680));
+    await tester.tapAt(const Offset(120, 128));
+    await tester.tapAt(
+      tester.getCenter(find.text('Portland can still change it')),
+    );
     expect(globeTaps, 5);
-    // A control keeps its touch.
-    await tester.tap(find.text('Snow'));
+    // The rows keep their touches.
+    await tester.tapAt(Offset(195, rowsTop + 10));
     expect(globeTaps, 5);
-    expect(globe.metric, Metric.snow);
   });
 
-  testWidgets('a tapped city flies, hides the tabs and raises the card', (
+  testWidgets('a tap on the scores opens the guess, any tap closes it', (
+    tester,
+  ) async {
+    await start(tester);
+    expect(find.byType(GuessCard), findsNothing);
+    await tester.tap(find.text('106.9'));
+    await tester.pumpAndSettle();
+    expect(find.text('43% chance you win.'), findsOneWidget);
+    await tester.tapAt(const Offset(195, 600));
+    await tester.pumpAndSettle();
+    expect(find.byType(GuessCard), findsNothing);
+    // That tap closed the guess and did nothing else.
+    expect(game.city, isNull);
+    expect(globeTaps, 0);
+  });
+
+  testWidgets('the rows rest at two heights and scroll at the tall one', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.dragFrom(Offset(195, rowsTop + 10), const Offset(0, 140));
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(844 - 84 - GameShell.rowsShort, 0.5));
+    // The moment line went down with the rows.
+    expect(
+      tester.getRect(find.text('Portland can still change it')).bottom,
+      closeTo(844 - 84 - GameShell.rowsShort - 16, 1),
+    );
+    final lifted = globe.calls.last;
+    await tester.dragFrom(const Offset(195, 640), const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(rowsTop, 0.5));
+    // The planet moved with each rest height.
+    expect(globe.calls.last, isNot(lifted));
+
+    // At the tall height a drag up scrolls to the last places.
+    expect(find.text('Denver'), findsNothing);
+    await tester.dragFrom(const Offset(195, 640), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(rowsTop, 0.5));
+    expect(find.text('Denver'), findsOneWidget);
+  });
+
+  testWidgets('a tapped row flies, hides the tabs and raises the card', (
     tester,
   ) async {
     await start(tester);
@@ -107,29 +196,41 @@ void main() {
       findsOneWidget,
     );
 
-    globe.tap('Buffalo');
+    await tester.tap(find.text('Buffalo'));
     await tester.pump();
-    // The bars change to the city's own slot and the camera leaves at once.
+    // The bars change to the city's own place and the camera leaves at once.
     expect(globe.calls, containsAllInOrder(['metric snow', 'focus Buffalo']));
     await tester.pumpAndSettle();
-    expect(sheetTop(tester), closeTo(844 - 336, 0.01));
-    expect(find.text('Buffalo'), findsOneWidget);
-    expect(find.text('DAY 6 OF 7'), findsOneWidget);
-    // The tab bar is below the screen and Home's controls take no touch.
-    expect(tester.getTopLeft(find.text('Home')).dy, greaterThan(844));
+    expect(sheetTop(tester), closeTo(cardTop, 0.01));
+    expect(find.byType(CitySheet), findsOneWidget);
+    expect(find.text('7.3 in of snow, so 36.5 points.'), findsOneWidget);
+    // The tab bar is below the screen.
+    expect(tester.getTopLeft(find.text('League')).dy, greaterThan(844));
     // The space above the card still belongs to the globe.
     await tester.tapAt(const Offset(195, 300));
     expect(globeTaps, 1);
 
-    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
     await tester.pumpAndSettle();
     expect(globe.calls.last, startsWith('shift'));
     expect(globe.calls, contains('release'));
     expect(game.city, isNull);
-    // Home gets back the metric the player chose there.
+    // This week gets back its own bars.
     expect(globe.metric, Metric.rain);
     expect(sheetTop(tester), closeTo(844, 0.01));
-    expect(tester.getTopLeft(find.text('Home')).dy, lessThan(844));
+    expect(tester.getTopLeft(find.text('League')).dy, lessThan(844));
+  });
+
+  testWidgets('a tapped bar on the globe opens the card too', (tester) async {
+    await start(tester);
+    globe.tap('Sioux Falls');
+    await tester.pumpAndSettle();
+    expect(game.city, 'Sioux Falls');
+    expect(find.text('Dew Point Dynasty’s city'), findsOneWidget);
+    globe.tap(null);
+    await tester.pumpAndSettle();
+    expect(game.city, isNull);
+    expect(sheetTop(tester), closeTo(844, 0.01));
   });
 
   testWidgets('the card drags with the finger and a pull down dismisses it', (
@@ -139,7 +240,7 @@ void main() {
     globe.tap('New Orleans');
     await tester.pumpAndSettle();
 
-    final finger = await tester.startGesture(const Offset(195, 530));
+    final finger = await tester.startGesture(Offset(195, cardTop + 22));
     await finger.moveBy(const Offset(0, 30)); // past the touch slop
     await tester.pump();
     final held = sheetTop(tester);
@@ -149,14 +250,18 @@ void main() {
     // Up past the rest point: it follows, but less.
     await finger.moveBy(const Offset(0, -240));
     await tester.pump();
-    expect(sheetTop(tester), lessThan(508));
-    expect(sheetTop(tester), greaterThan(508 - 150 * 0.55));
+    expect(sheetTop(tester), lessThan(cardTop));
+    expect(sheetTop(tester), greaterThan(cardTop - 150 * 0.55));
     await finger.up();
     await tester.pumpAndSettle();
-    expect(sheetTop(tester), closeTo(508, 0.01));
+    expect(sheetTop(tester), closeTo(cardTop, 0.01));
     expect(game.city, 'New Orleans');
 
-    await tester.flingFrom(const Offset(195, 540), const Offset(0, 160), 1200);
+    await tester.flingFrom(
+      Offset(195, cardTop + 32),
+      const Offset(0, 160),
+      1200,
+    );
     // The camera returns as soon as the finger lets go.
     expect(game.city, isNull);
     expect(globe.calls, contains('release'));
@@ -164,67 +269,268 @@ void main() {
     expect(sheetTop(tester), closeTo(844, 0.01));
   });
 
-  testWidgets('a tap on empty globe closes the card', (tester) async {
-    await start(tester);
-    globe.tap('Seattle');
-    await tester.pumpAndSettle();
-    globe.tap(null);
-    await tester.pumpAndSettle();
-    expect(game.city, isNull);
-    expect(sheetTop(tester), closeTo(844, 0.01));
-  });
-
-  testWidgets('Bench and Start change the matchup', (tester) async {
-    await start(tester);
-    globe.tap('Buffalo');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bench'));
-    await tester.pumpAndSettle();
-    expect(find.text('BENCH'), findsOneWidget);
-    expect(game.league!.home.score, closeTo(70.4, 0.001));
-    await tester.tap(find.text('Start'));
-    await tester.pumpAndSettle();
-    expect(find.text('BENCH'), findsNothing);
-    expect(game.league!.home.score, closeTo(106.9, 0.001));
-
-    // The bench city has no open slot.
-    await tester.tap(find.bySemanticsLabel('Back'));
-    await tester.pumpAndSettle();
-    globe.tap('Miami');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start'));
-    await tester.pumpAndSettle();
-    expect(find.text('Bench a Rain, Temp or Flex city first'), findsOneWidget);
-  });
-
   testWidgets('Reduce Motion places the card without a slide', (tester) async {
     await start(tester, reduceMotion: true);
     globe.tap('Chicago');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
-    expect(sheetTop(tester), closeTo(508, 0.01));
+    expect(sheetTop(tester), closeTo(cardTop, 0.01));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
     expect(sheetTop(tester), closeTo(844, 0.01));
   });
 
-  testWidgets('the other tabs say Coming soon', (tester) async {
+  testWidgets('the globe alone has the weather switch and the legend', (
+    tester,
+  ) async {
     await start(tester);
-    for (final tab in ['Matchup', 'Team', 'Cities', 'League']) {
-      await tester.tap(find.text(tab).last);
-      await tester.pumpAndSettle();
-      expect(find.text('Coming soon'), findsOneWidget);
-      expect(game.tab.label, tab);
-      // The page covers the globe.
-      await tester.tapAt(const Offset(195, 300));
-      expect(globeTaps, 0);
-    }
-    await tester.tap(find.text('Home'));
+    await tester.tap(find.bySemanticsLabel('Globe'));
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(195, 450));
+    expect(game.fullGlobe, isTrue);
+    await tester.tap(find.text('Snow'));
+    await tester.pumpAndSettle();
+    expect(globe.metric, Metric.snow);
+    expect(find.text('Normal'), findsOneWidget);
+    // The rows and the tab bar are out of the way.
+    await tester.tapAt(const Offset(195, 600));
     expect(globeTaps, 1);
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(game.fullGlobe, isFalse);
+    // This week gets back its own bars.
+    expect(globe.metric, Metric.rain);
+  });
+
+  testWidgets('Monday morning starts at 0.0 in lineup order', (tester) async {
+    await start(tester, state: 'monday');
+    expect(find.text('Tied at 0.0', findRichText: true), findsOneWidget);
+    expect(
+      find.text('Your cities and theirs', findRichText: true),
+      findsOneWidget,
+    );
+    final first = tester.widget<WeekRow>(find.byType(WeekRow).first);
+    expect(first.mine.name, 'New Orleans');
+    expect(first.started, isFalse);
+  });
+
+  testWidgets('My cities: a tap picks a city, a second tap exchanges', (
+    tester,
+  ) async {
+    await start(tester);
+    await tab(tester, 'My cities');
+    // The list covers the globe.
+    await tester.tapAt(const Offset(300, 80));
+    await tester.tapAt(const Offset(195, 745));
+    expect(globeTaps, 0);
+    expect(find.text('Next week'), findsOneWidget);
+    expect(find.text('Choose by Mon 12 PM'), findsOneWidget);
+    expect(find.text('Counts next week (7)'), findsOneWidget);
+    expect(find.text('Sits out (1)'), findsOneWidget);
+    expect(find.text('Big snow Tue'), findsOneWidget);
+    expect(find.text('Saved'), findsNothing);
+    expect(find.text('Free cities (8)'), findsOneWidget);
+
+    Finder name(String city) =>
+        find.descendant(of: find.byType(CityRow), matching: find.text(city));
+    CityRow row(String city) => tester.widget<CityRow>(
+      find.ancestor(of: name(city), matching: find.byType(CityRow)),
+    );
+
+    await tester.tap(name('Denver'));
+    await tester.pumpAndSettle();
+    expect(row('Denver').picked, isTrue);
+    // Miami cannot score snow: nothing changes, and the reason shows.
+    await tester.tap(name('Miami'));
+    await tester.pumpAndSettle();
+    expect(find.text('Miami can’t score snow'), findsOneWidget);
+    expect(row('Denver').slot, Slot.snow);
+    expect(find.text('Saved'), findsNothing);
+
+    await tester.tap(name('New Orleans'));
+    await tester.pumpAndSettle();
+    await tester.tap(name('Miami'));
+    await tester.pumpAndSettle();
+    expect(row('Miami').slot, Slot.rain);
+    expect(row('New Orleans').slot, Slot.bench);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('Miami can’t score snow'), findsNothing);
+    // This week's score does not move.
+    expect(game.league!.home.score, closeTo(106.9, 0.001));
+  });
+
+  testWidgets('My cities: the best lineup takes one tap', (tester) async {
+    await start(tester);
+    await tab(tester, 'My cities');
+    expect(
+      find.text('Best lineup: Miami in, New Orleans out', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Use it'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use it'), findsNothing);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(game.league!.next['New Orleans'], Slot.bench);
+    expect(game.league!.bestLineup, isNull);
+  });
+
+  testWidgets('a free city swaps in for the weakest, and Undo puts it back', (
+    tester,
+  ) async {
+    await start(tester);
+    await tab(tester, 'My cities');
+    await tester.tap(find.text('Free cities (8)'));
+    await tester.pumpAndSettle();
+    expect(find.text('See all 72 cities'), findsOneWidget);
+    expect(find.text('Jackson'), findsOneWidget);
+    expect(find.text('48.0'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Add Jackson'));
+    await tester.pumpAndSettle();
+    expect(find.text('Swap out'), findsOneWidget);
+    // The same number as on the list.
+    expect(find.text('48.0'), findsNWidgets(2));
+    // The weakest of my cities is chosen already.
+    expect(game.league!.weakest, 'New Orleans');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Swap out'), findsNothing);
+    expect(game.league!.next.containsKey('Jackson'), isFalse);
+
+    await tester.tap(find.bySemanticsLabel('Add Jackson'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Swap'));
+    await tester.pumpAndSettle();
+    // Back on My cities, with the change named and an Undo.
+    expect(find.text('Next week'), findsOneWidget);
+    expect(find.text('Jackson in, New Orleans out'), findsOneWidget);
+    expect(game.league!.next['Jackson'], Slot.rain);
+    expect(find.text('Saved'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(game.league!.next.containsKey('Jackson'), isFalse);
+    expect(game.league!.next['New Orleans'], Slot.rain);
+    expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('all 72 cities say who holds each', (tester) async {
+    await start(tester);
+    await tab(tester, 'My cities');
+    await tester.tap(find.text('Free cities (8)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See all 72 cities'));
+    await tester.pumpAndSettle();
+    expect(find.text('All cities (72)'), findsOneWidget);
+    expect(find.text('Albuquerque'), findsOneWidget);
+    expect(find.text('Fog Machine'), findsWidgets);
+    // Back goes to the free cities, then to My cities.
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Free cities (8)'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Next week'), findsOneWidget);
+  });
+
+  testWidgets('League: the table, last week, the other games', (tester) async {
+    await start(tester);
+    await tab(tester, 'League');
+    expect(find.text('WON–LOST'), findsOneWidget);
+    expect(find.text('YOU'), findsOneWidget);
+    expect(find.text('Lake Effect Mob'), findsOneWidget);
+    expect(find.text('2–1'), findsOneWidget);
+    expect(find.text('This week’s other games'), findsOneWidget);
+    expect(
+      find.text('Last week: You won 51.0–42.9', findRichText: true),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Last week')));
+    await tester.pumpAndSettle();
+    expect(find.text('You won.'), findsOneWidget);
+    expect(find.text('Seattle '), findsOneWidget);
+    expect(find.text('You are 3rd of 8'), findsOneWidget);
+    await tester.tap(find.text('Choose next week’s cities'));
+    await tester.pumpAndSettle();
+    expect(game.tab, GameTab.cities);
+    expect(find.text('Next week'), findsOneWidget);
+
+    await tab(tester, 'League');
+    await tester.tap(find.text('How to play'));
+    await tester.pumpAndSettle();
+    expect(find.text('You own 8 cities'), findsOneWidget);
+    expect(find.textContaining('Rain: 1 point for each 0.1 in.'), findsOne);
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('WON–LOST'), findsOneWidget);
+  });
+
+  testWidgets('Settings shows the other moments of the sample week', (
+    tester,
+  ) async {
+    await start(tester);
+    await tab(tester, 'League');
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wednesday'));
+    await tester.pumpAndSettle();
+    expect(game.tab, GameTab.week);
+    expect(find.text('You lead by 16.2', findRichText: true), findsOneWidget);
+    expect(find.text('Chicago leads your cities'), findsOneWidget);
+    expect(globe.metric, Metric.temperature);
+
+    // Monday opens on last week's result, with the tab bar.
+    await tab(tester, 'League');
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Monday morning'));
+    await tester.pumpAndSettle();
+    expect(find.text('You won.'), findsOneWidget);
+    await tab(tester, 'This week');
+    expect(find.text('Tied at 0.0', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('Pick your 8: eight turns, no tab bar', (tester) async {
+    await start(tester);
+    await tab(tester, 'League');
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pick your 8'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your turn'), findsOneWidget);
+    expect(find.text('PICK 1 OF 8'), findsOneWidget);
+    expect(find.text('Pick a city'), findsOneWidget);
+    expect(find.bySemanticsLabel('My cities').hitTestable(), findsNothing);
+
+    final picked = <String>{};
+    for (var turn = 1; turn <= 8; turn++) {
+      expect(find.text('PICK $turn OF 8'), findsOneWidget);
+      // The best city left is first, and no city comes back.
+      final first = tester.widget<Text>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('cities-left')),
+              matching: find.byType(Text),
+            )
+            .first,
+      );
+      final name = first.data!;
+      expect(picked.add(name), isTrue);
+      await tester.tap(find.text(name).last);
+      await tester.pump();
+      await tester.tap(find.text('Pick $name'));
+      await tester.pump();
+      if (turn < 8) expect(find.textContaining('is choosing…'), findsOne);
+      // The seven other teams pick, one after the other.
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Your 8 cities'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(game.page, isNull);
   });
 
   testWidgets('labels show for the top movers and the selection only', (
@@ -232,24 +538,26 @@ void main() {
   ) async {
     await start(tester);
     expect(find.byType(CityLabel), findsNothing);
-    globe.anchors = {
-      for (final (i, city) in game.league!.home.cities.indexed)
-        city.name: Offset(40.0 + 45 * i, 290.0 + 48 * i),
-    };
-    globe.tap(null);
+    anchor();
     await tester.pumpAndSettle();
     expect(find.byType(CityLabel), findsNWidgets(2));
-    expect(find.text('New Orleans'), findsOneWidget);
-    expect(find.text('27.0'), findsOneWidget);
-    expect(find.text('San Antonio'), findsOneWidget);
-    expect(find.text('Seattle'), findsNothing);
+    final labels = find.byType(CityLabel);
+    expect(
+      find.descendant(of: labels, matching: find.text('New Orleans')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: labels, matching: find.text('San Antonio')),
+      findsOneWidget,
+    );
 
     // A label is a control: it opens its city.
-    await tester.tap(find.text('San Antonio'));
+    await tester.tap(
+      find.descendant(of: labels, matching: find.text('San Antonio')),
+    );
     await tester.pumpAndSettle();
     expect(game.city, 'San Antonio');
-    expect(find.byType(CitySheet), findsOneWidget);
-    // The open city's amount sits at its bar.
+    // The open city's amount sits at its bar and in the card.
     expect(find.text('0.16 in'), findsNWidgets(2));
   });
 
@@ -257,11 +565,7 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    globe.anchors = {
-      for (final (i, city) in game.league!.home.cities.indexed)
-        city.name: Offset(40.0 + 45 * i, 290.0 + 48 * i),
-    };
-    globe.tap(null);
+    anchor();
     await tester.pumpAndSettle();
     expect(find.byType(CityLabel), findsNWidgets(2));
 
@@ -272,7 +576,7 @@ void main() {
         tester.getRect(find.byWidget(label.widget)),
     ];
     var expected = 0;
-    for (var y = 250.0; y <= 680; y += 43) {
+    for (var y = 290.0; y <= rowsTop - 6; y += 17) {
       for (var x = 12.0; x <= 380; x += 46) {
         final at = Offset(x, y);
         if (pills.any((pill) => pill.inflate(2).contains(at))) continue;
@@ -280,22 +584,22 @@ void main() {
         expected++;
       }
     }
-    expect(expected, greaterThan(70));
+    expect(expected, greaterThan(50));
     expect(globeTaps, expected);
 
-    await tester.dragFrom(const Offset(60, 600), const Offset(100, 0));
+    await tester.dragFrom(const Offset(60, 420), const Offset(100, 0));
     await tester.dragFrom(const Offset(300, 320), const Offset(-80, 60));
     expect(globePans, greaterThan(0));
     expect(game.city, isNull);
 
     // The same holds above an open card, with its callout on screen.
-    await tester.tap(find.text('New Orleans'));
+    globe.tap('New Orleans');
     await tester.pumpAndSettle();
     final before = globeTaps;
     for (final at in const [
-      Offset(40, 200),
+      Offset(140, 200),
       Offset(200, 300),
-      Offset(350, 450),
+      Offset(350, 380),
     ]) {
       await tester.tapAt(at);
     }
@@ -311,7 +615,13 @@ void main() {
     await start(tester);
     Rect pill(String name) {
       final target = tester.getRect(
-        find.ancestor(of: find.text(name), matching: find.byType(CityLabel)),
+        find.ancestor(
+          of: find.descendant(
+            of: find.byType(CityLabel),
+            matching: find.text(name),
+          ),
+          matching: find.byType(CityLabel),
+        ),
       );
       return Rect.fromLTRB(
         target.left,
@@ -323,63 +633,51 @@ void main() {
 
     // New Orleans has a roof right above it and one to its right.
     globe.anchors = {
-      'New Orleans': const Offset(200, 400),
-      'San Antonio': const Offset(120, 470),
-      'Chicago': const Offset(200, 372),
-      'Buffalo': const Offset(262, 392),
+      'New Orleans': const Offset(200, 350),
+      'San Antonio': const Offset(335, 384),
+      'Chicago': const Offset(200, 322),
+      'Buffalo': const Offset(262, 342),
     };
     globe.tap(null);
     await tester.pumpAndSettle();
     final label = pill('New Orleans');
-    for (final roof in [const Offset(200, 372), const Offset(262, 392)]) {
+    for (final roof in [const Offset(200, 322), const Offset(262, 342)]) {
       expect(label.inflate(8).contains(roof), isFalse, reason: '$label $roof');
     }
     expect(label.overlaps(pill('San Antonio')), isFalse);
     expect(label.left, greaterThanOrEqualTo(8));
-
-    // Roofs on every side: the label gives way and takes no touch.
-    globe.anchors = {
-      'San Antonio': const Offset(120, 600),
-      'New Orleans': const Offset(200, 400),
-      for (final (i, name) in [
-        'Chicago',
-        'Buffalo',
-        'Denver',
-        'Seattle',
-        'Phoenix',
-        'Miami',
-      ].indexed)
-        name: Offset(110.0 + 36 * i, 380.0 + 14 * (i % 4)),
-    };
-    globe.tap(null);
-    await tester.pumpAndSettle();
-    expect(pill('New Orleans').bottom, lessThan(0));
-    expect(pill('San Antonio').top, greaterThan(230));
-    await tester.tapAt(const Offset(200, 380));
-    expect(game.city, isNull);
   });
 
-  // The boards' own captures behind the real widgets, for the side by side
+  // The real widgets over a capture of the globe, for the side by side
   // images in docs/screens. Run tool/compare-boards.sh.
   final renders = Platform.environment['SCREENS_RENDER'];
-  for (final (name, capture, top, city) in [
-    ('home', 'bars-overview.jpg', 110.0, null),
-    ('city', 'bars-skyline.jpg', 0.0, 'New Orleans'),
+  for (final (name, capture, top, open) in [
+    ('week', 'bars-overview.jpg', 60.0, null),
+    ('city', 'bars-skyline.jpg', -40.0, 'New Orleans'),
+    ('cities', null, 0.0, 'My cities'),
+    ('league', null, 0.0, 'League'),
   ]) {
     testWidgets('golden: $name', (tester) async {
       Widget? background;
-      if (renders != null) {
+      await tester.runAsync(() async {
+        // The still globe behind the lists must be decoded before a frame.
+        final element = tester.binding.rootElement;
+        if (element != null) {
+          await precacheImage(
+            const AssetImage('assets/ui/dim-globe.jpg'),
+            element,
+          );
+        }
+      });
+      if (renders != null && capture != null) {
         final image = FileImage(File('docs/captures/$capture'));
         await tester.runAsync(() async {
           final stream = image.resolve(ImageConfiguration.empty);
-          final done = Future<void>(() async {
-            var loaded = false;
-            stream.addListener(ImageStreamListener((_, _) => loaded = true));
-            while (!loaded) {
-              await Future<void>.delayed(const Duration(milliseconds: 10));
-            }
-          });
-          await done;
+          var loaded = false;
+          stream.addListener(ImageStreamListener((_, _) => loaded = true));
+          while (!loaded) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
         });
         background = Stack(
           children: [
@@ -394,8 +692,14 @@ void main() {
         );
       }
       await start(tester, background: background);
-      if (city != null) {
-        globe.tap(city);
+      if (open != null && capture != null) {
+        globe.tap(open);
+        await tester.pumpAndSettle();
+      } else if (open != null) {
+        await tab(tester, open);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
+        );
         await tester.pumpAndSettle();
       }
       if (renders == null) {

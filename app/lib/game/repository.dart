@@ -7,14 +7,24 @@ import 'model.dart';
 
 /// Everything the game screens read or change. The screens never see where
 /// the data lives, so a Firestore implementation can replace the sample:
-/// [watch] maps to a document snapshot stream and [setStarting] to a write.
+/// [watch] maps to a document snapshot stream and the changes to writes.
+/// Every change is to next week's lineup: this week's is locked.
 abstract interface class LeagueRepository {
   /// The league as it is now, then again after every change.
   Stream<League> watch();
 
-  /// Moves one of the manager's cities into the lineup or onto the bench.
-  /// Returns false when the lineup has no open slot for the city.
-  Future<bool> setStarting(String city, {required bool starting});
+  /// Exchanges the places of two of the manager's cities. Returns false, and
+  /// changes nothing, when one of them cannot score in the other's place.
+  Future<bool> exchange(String a, String b);
+
+  /// Replaces the whole lineup.
+  Future<void> setLineup(Map<String, Slot> lineup);
+
+  /// Takes a free city in the place of one of the manager's own.
+  Future<void> swapIn(String free, String out);
+
+  /// Puts back the lineup from before the last change.
+  Future<void> undo();
 
   void dispose();
 }
@@ -23,56 +33,94 @@ abstract interface class LeagueRepository {
 /// scorer (see test/game/tool/build-sample-league.mjs). Changes last until
 /// the app closes. No network, no account.
 class SampleLeagueRepository implements LeagueRepository {
-  SampleLeagueRepository(this._league);
+  SampleLeagueRepository(this._source, {String state = 'sunday'})
+    : _league = League.fromJson(_source, state: state);
 
   factory SampleLeagueRepository.decode(String source) =>
-      SampleLeagueRepository(
-        League.fromJson(jsonDecode(source) as Map<String, dynamic>),
-      );
+      SampleLeagueRepository(jsonDecode(source) as Map<String, dynamic>);
 
   static const asset = 'assets/ui/sample-league.json';
+
+  /// The bundled moments of the week, for review.
+  static const states = {
+    'monday': 'Monday morning',
+    'midweek': 'Wednesday',
+    'sunday': 'Sunday night',
+  };
 
   static Future<SampleLeagueRepository> load([AssetBundle? bundle]) async =>
       SampleLeagueRepository.decode(
         await (bundle ?? rootBundle).loadString(asset),
       );
 
+  final Map<String, dynamic> _source;
   League _league;
+  Map<String, Slot>? _before;
   final _changes = StreamController<League>.broadcast();
 
-  /// Where a benched starter came from, so Start puts it back.
-  final _lastSlot = <String, Slot>{};
-
   @override
-  Stream<League> watch() async* {
-    yield _league;
-    yield* _changes.stream;
+  Stream<League> watch() {
+    // The listener joins the changes at once, so none is lost between the
+    // first value and the next.
+    late final StreamController<League> out;
+    StreamSubscription<League>? changes;
+    out = StreamController<League>(
+      onListen: () {
+        out.add(_league);
+        changes = _changes.stream.listen(out.add);
+      },
+      onCancel: () => changes?.cancel(),
+    );
+    return out.stream;
+  }
+
+  /// Shows the same league at another moment of the week. The next lineup
+  /// stays as the manager left it.
+  void show(String state) {
+    _league = League.fromJson(_source, state: state).withNext(_league.next);
+    _changes.add(_league);
+  }
+
+  void _set(Map<String, Slot> lineup) {
+    _before = _league.next;
+    _league = _league.withNext(lineup);
+    _changes.add(_league);
   }
 
   @override
-  Future<bool> setStarting(String name, {required bool starting}) async {
-    final team = _league.home;
-    final city = team.city(name);
-    if (city == null) return false;
-    if (city.starting == starting) return true;
-    final Slot next;
-    if (!starting) {
-      _lastSlot[name] = city.slot;
-      next = Slot.bench;
-    } else {
-      final open = team.openSlots.where((slot) => _eligible(city, slot));
-      if (open.isEmpty) return false;
-      final last = _lastSlot[name];
-      next = open.contains(last) ? last! : open.first;
-    }
-    _league = _league.withHome(team.withCity(city.withSlot(next)));
-    _changes.add(_league);
+  Future<bool> exchange(String a, String b) async {
+    final next = _league.next;
+    final placeA = next[a], placeB = next[b];
+    if (placeA == null || placeB == null) return false;
+    if (placeA == placeB) return true;
+    bool fits(String city, Slot slot) =>
+        !slot.starts || _league.guess(city, slot) != null;
+    if (!fits(a, placeB) || !fits(b, placeA)) return false;
+    _set({...next, a: placeB, b: placeA});
     return true;
   }
 
-  // The scorer gives no points to a city it cannot compare in that slot.
-  bool _eligible(RosterCity city, Slot slot) =>
-      city.readings[slot]?.points != null;
+  @override
+  Future<void> setLineup(Map<String, Slot> lineup) async => _set(lineup);
+
+  @override
+  Future<void> swapIn(String free, String out) async {
+    final place = _league.next[out];
+    if (place == null || _league.next.containsKey(free)) return;
+    _set({
+      for (final entry in _league.next.entries)
+        if (entry.key == out) free: place else entry.key: entry.value,
+    });
+  }
+
+  @override
+  Future<void> undo() async {
+    final before = _before;
+    if (before == null) return;
+    _before = null;
+    _league = _league.withNext(before);
+    _changes.add(_league);
+  }
 
   @override
   void dispose() => unawaited(_changes.close());

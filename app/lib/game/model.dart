@@ -15,10 +15,12 @@ enum Slot {
   rain('Rain'),
   snow('Snow'),
   temperature('Temp'),
-  flex('Flex'),
-  bench('Bench');
+  flex('Any weather'),
+  bench('Sits out');
 
   const Slot(this.label);
+
+  /// The place's name as a person reads it.
   final String label;
 
   bool get starts => this != bench;
@@ -186,6 +188,223 @@ class Team {
   );
 }
 
+/// What a city would score next week in one weather type if the bundled
+/// forecast came true, and each day's share of it, Monday to Sunday.
+class Outlook {
+  const Outlook({required this.points, required this.days, this.swing});
+
+  factory Outlook.fromJson(Map<String, dynamic> json) => Outlook(
+    points: (json['points'] as num).toDouble(),
+    days: [
+      for (final v in json['days'] as List<dynamic>) (v as num).toDouble(),
+    ],
+    swing: json['swing'] == null
+        ? null
+        : [
+            for (final v in json['swing'] as List<dynamic>)
+              (v as num).toDouble(),
+          ],
+  );
+
+  final double points;
+  final List<double> days;
+
+  /// Temperature only: each day's distance from normal in °F.
+  final List<double>? swing;
+}
+
+/// One of the league's 72 cities, whoever holds it.
+class CityInfo {
+  const CityInfo({
+    required this.name,
+    required this.state,
+    required this.owner,
+    required this.usualKind,
+    required this.usual,
+    required this.next,
+  });
+
+  factory CityInfo.fromJson(Map<String, dynamic> json) {
+    final usual = json['usual'] as Map<String, dynamic>;
+    final next = json['next'] as Map<String, dynamic>;
+    return CityInfo(
+      name: json['name'] as String,
+      state: json['state'] as String,
+      owner: json['owner'] as String?,
+      usualKind: Metric.values.byName(usual['kind'] as String),
+      usual: (usual['points'] as num?)?.toDouble(),
+      next: {
+        for (final metric in Metric.values)
+          if (next[metric.name] case final Map<String, dynamic> outlook)
+            metric: Outlook.fromJson(outlook),
+      },
+    );
+  }
+
+  final String name, state;
+
+  /// The team that holds the city this week. Null when it is free.
+  final String? owner;
+
+  /// The weather type the city usually scores most in, and those points for
+  /// one week: the same weeks of the season in the three years before.
+  final Metric usualKind;
+  final double? usual;
+
+  /// Next week by weather type. A type the city cannot score in is absent.
+  final Map<Metric, Outlook> next;
+
+  /// The weather type the forecast favours.
+  Metric? get bestKind {
+    Metric? best;
+    for (final entry in next.entries) {
+      if (best == null || entry.value.points > next[best]!.points) {
+        best = entry.key;
+      }
+    }
+    return best;
+  }
+
+  /// The app's guess for the city in [slot] next week. Null where the city
+  /// cannot score.
+  double? guess(Slot slot) => next[slot.metric ?? bestKind]?.points;
+}
+
+/// A short weather hint for next week: "Big snow Tue–Wed".
+class Hint {
+  const Hint(this.text, {this.quiet = false});
+
+  final String text;
+
+  /// Nothing worth a look.
+  final bool quiet;
+
+  static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// [big] is the score that the top quarter of city-weeks reach at this
+  /// time of year (public/forecast-points.js pointLevels).
+  static Hint? of(CityInfo city, Slot slot, double big) {
+    final kind = slot.metric ?? city.bestKind;
+    final outlook = city.next[kind];
+    if (kind == null || outlook == null) return null;
+    if (outlook.points < 1) return const Hint('Nothing', quiet: true);
+    var peak = 0;
+    for (var i = 1; i < outlook.days.length; i++) {
+      if (outlook.days[i] > outlook.days[peak]) peak = i;
+    }
+    // The run of days around the best one that add most of the points.
+    final floor = outlook.days[peak] * 0.6;
+    var from = peak, to = peak;
+    while (from > 0 && outlook.days[from - 1] >= floor) {
+      from--;
+    }
+    while (to < outlook.days.length - 1 && outlook.days[to + 1] >= floor) {
+      to++;
+    }
+    final what = switch (kind) {
+      Metric.rain => 'rain',
+      Metric.snow => 'snow',
+      Metric.temperature => (outlook.swing?[peak] ?? 0) < 0 ? 'cold' : 'heat',
+    };
+    final when = from == 0 && to == outlook.days.length - 1
+        ? 'all week'
+        : from == to
+        ? _days[from]
+        : '${_days[from]}–${_days[to]}';
+    return Hint('${outlook.points >= big ? 'Big' : 'Small'} $what $when');
+  }
+}
+
+class Standing {
+  const Standing({
+    required this.id,
+    required this.name,
+    required this.won,
+    required this.lost,
+    required this.points,
+  });
+
+  factory Standing.fromJson(Map<String, dynamic> json) => Standing(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    won: json['won'] as int,
+    lost: json['lost'] as int,
+    points: (json['points'] as num).toDouble(),
+  );
+
+  final String id, name;
+  final int won, lost;
+  final double points;
+}
+
+/// One side of another game this week.
+class Side {
+  const Side(this.name, this.score);
+
+  final String name;
+  final double score;
+}
+
+/// The manager's game in the week before this one.
+class LastWeek {
+  const LastWeek({
+    required this.week,
+    required this.opponent,
+    required this.score,
+    required this.against,
+    required this.bestCity,
+    required this.bestPoints,
+    required this.place,
+  });
+
+  factory LastWeek.fromJson(Map<String, dynamic> json) {
+    final best = json['best'] as Map<String, dynamic>;
+    return LastWeek(
+      week: json['week'] as int,
+      opponent: json['opponent'] as String,
+      score: (json['score'] as num).toDouble(),
+      against: (json['against'] as num).toDouble(),
+      bestCity: best['city'] as String,
+      bestPoints: (best['points'] as num).toDouble(),
+      place: json['place'] as int,
+    );
+  }
+
+  final int week, place;
+  final String opponent, bestCity;
+  final double score, against, bestPoints;
+
+  /// "Won", "Lost" or "Tied".
+  String get result {
+    final margin = score - against;
+    if (margin.abs() < 0.05) return 'Tied';
+    return margin > 0 ? 'Won' : 'Lost';
+  }
+}
+
+/// The one thing on the globe that matters now.
+enum MomentKind { start, close, lead }
+
+class Moment {
+  const Moment(this.kind, [this.city, this.mine = true]);
+
+  final MomentKind kind;
+  final RosterCity? city;
+  final bool mine;
+}
+
+/// The places of a lineup, in the order the screens list them.
+const lineupSlots = [
+  Slot.rain,
+  Slot.rain,
+  Slot.snow,
+  Slot.snow,
+  Slot.temperature,
+  Slot.temperature,
+  Slot.flex,
+  Slot.bench,
+];
+
 class League {
   const League({
     required this.id,
@@ -194,21 +413,38 @@ class League {
     required this.week,
     required this.weeks,
     required this.weekStart,
+    required this.deadline,
     required this.day,
     required this.live,
     required this.daysLeft,
     required this.marginError,
     required this.home,
     required this.away,
+    this.you = '',
+    this.big = 13,
+    this.perPoint = const {},
+    this.table = const [],
+    this.games = const [],
+    this.lastWeek,
+    this.cities = const {},
+    this.next = const {},
   });
 
-  factory League.fromJson(Map<String, dynamic> json) {
+  /// [state] picks one of the bundled moments of the week: "monday",
+  /// "midweek" or "sunday".
+  factory League.fromJson(
+    Map<String, dynamic> json, {
+    String state = 'sunday',
+  }) {
     final league = json['league'] as Map<String, dynamic>;
-    final matchup = json['matchup'] as Map<String, dynamic>;
-    final teams = {
-      for (final team in json['teams'] as List<dynamic>)
-        (team as Map<String, dynamic>)['id'] as String: Team.fromJson(team),
-    };
+    final now =
+        (json['states'] as Map<String, dynamic>)[state] as Map<String, dynamic>;
+    final teams = [
+      for (final team in now['teams'] as List<dynamic>)
+        Team.fromJson(team as Map<String, dynamic>),
+    ];
+    final you = league['you'] as String;
+    final home = teams.firstWhere((team) => team.id == you);
     return League(
       id: league['id'] as String,
       name: league['name'] as String,
@@ -216,12 +452,45 @@ class League {
       week: league['week'] as int,
       weeks: league['weeks'] as int,
       weekStart: DateTime.parse('${league['weekStart']}T00:00:00Z'),
-      day: league['day'] as int,
-      live: league['live'] as bool,
-      daysLeft: matchup['daysLeft'] as int,
-      marginError: (matchup['marginError'] as num).toDouble(),
-      home: teams[matchup['home']]!,
-      away: teams[matchup['away']]!,
+      deadline: DateTime.parse(league['deadline'] as String),
+      you: you,
+      big: ((league['forecastLevels'] as List<dynamic>).first as num)
+          .toDouble(),
+      perPoint: {
+        for (final entry in (league['rates'] as Map<String, dynamic>).entries)
+          Metric.values.byName(entry.key):
+              ((entry.value as Map<String, dynamic>)['per'] as num) /
+              (entry.value['points'] as num),
+      },
+      day: now['day'] as int,
+      live: now['live'] as bool,
+      daysLeft: now['daysLeft'] as int,
+      marginError: (now['marginError'] as num).toDouble(),
+      home: home,
+      away: teams.firstWhere((team) => team.id != you),
+      table: [
+        for (final row in json['table'] as List<dynamic>)
+          Standing.fromJson(row as Map<String, dynamic>),
+      ],
+      games: [
+        for (final game in now['games'] as List<dynamic>)
+          [
+            for (final side in game as List<dynamic>)
+              Side(
+                (side as Map<String, dynamic>)['name'] as String,
+                (side['score'] as num).toDouble(),
+              ),
+          ],
+      ],
+      lastWeek: LastWeek.fromJson(json['lastWeek'] as Map<String, dynamic>),
+      cities: {
+        for (final city in json['cities'] as List<dynamic>)
+          (city as Map<String, dynamic>)['name'] as String: CityInfo.fromJson(
+            city,
+          ),
+      },
+      // Next week starts from this week's lineup.
+      next: {for (final city in home.cities) city.name: city.slot},
     );
   }
 
@@ -229,7 +498,10 @@ class League {
   final int week, weeks;
   final DateTime weekStart;
 
-  /// The scoring day most starters have reported, 1 to 7.
+  /// When next week's lineup locks, in the league's own time.
+  final DateTime deadline;
+
+  /// The scoring day most starters have reported, 0 to 7.
   final int day;
   final bool live;
   final int daysLeft;
@@ -240,7 +512,38 @@ class League {
   /// [home] is the signed-in manager's team in this sample.
   final Team home, away;
 
+  /// The manager's team id.
+  final String you;
+
+  /// A forecast score that counts as big at this time of year.
+  final double big;
+
+  /// The scorer's rate: the inches, or the °F from normal, that make one
+  /// point.
+  final Map<Metric, double> perPoint;
+
+  /// The table after the weeks that ended, best first.
+  final List<Standing> table;
+
+  /// This week's other games.
+  final List<List<Side>> games;
+  final LastWeek? lastWeek;
+
+  /// All the league's cities, by name.
+  final Map<String, CityInfo> cities;
+
+  /// Next week's lineup: the manager's eight cities and the place of each.
+  final Map<String, Slot> next;
+
   double get margin => home.score - away.score;
+
+  /// "You lead by", "You trail by" or "Tied at", and the number after it.
+  (String, String) get verdict {
+    if (margin.abs() < 0.05) return ('Tied at', points(home.score));
+    return (margin > 0 ? 'You lead by' : 'You trail by', points(margin.abs()));
+  }
+
+  static String points(double value) => value.toStringAsFixed(1);
 
   /// The web game's live odds (public/demo.js winChance): a logistic curve on
   /// the expected margin, narrower as the week runs out.
@@ -256,18 +559,145 @@ class League {
     return chance.round().clamp(1, 99);
   }
 
-  League withHome(Team next) => League(
+  Moment get moment {
+    if (day == 0) return const Moment(MomentKind.start);
+    final chance = winChance;
+    if (live && daysLeft <= 1 && chance >= 20 && chance <= 80) {
+      // The starter with the most points still to come.
+      RosterCity? pick;
+      var most = 0.0, mine = true;
+      for (final team in [home, away]) {
+        for (final city in team.starters) {
+          final reading = city.scored;
+          if (reading?.points == null || reading?.expected == null) continue;
+          final left = reading!.expected! - reading.points!;
+          if (left > most) {
+            most = left;
+            pick = city;
+            mine = team == home;
+          }
+        }
+      }
+      if (pick != null) return Moment(MomentKind.close, pick, mine);
+    }
+    RosterCity? best;
+    for (final city in home.starters) {
+      if ((city.scored?.points ?? -1) > (best?.scored?.points ?? -1)) {
+        best = city;
+      }
+    }
+    return Moment(MomentKind.lead, best);
+  }
+
+  /// My starters beside theirs, place by place, my best first.
+  List<(RosterCity, RosterCity)> get rows {
+    final mine = home.starters.toList(), theirs = away.starters.toList();
+    final pairs = [
+      for (var i = 0; i < mine.length && i < theirs.length; i++)
+        (mine[i], theirs[i]),
+    ];
+    if (day == 0) return pairs;
+    return pairs..sort(
+      (a, b) =>
+          (b.$1.scored?.points ?? -1).compareTo(a.$1.scored?.points ?? -1),
+    );
+  }
+
+  // ---- Next week ----------------------------------------------------------
+
+  /// The next lineup in list order: the seven places, then who sits out.
+  List<(String, Slot)> get lineup {
+    final left = next.entries.toList();
+    return [
+      for (final slot in lineupSlots)
+        if (left.indexWhere((e) => e.value == slot) case final at when at >= 0)
+          (left.removeAt(at).key, slot),
+    ];
+  }
+
+  double? guess(String city, [Slot? slot]) =>
+      cities[city]?.guess(slot ?? next[city] ?? Slot.flex);
+
+  Hint? hint(String city, [Slot? slot]) => switch (cities[city]) {
+    final info? => Hint.of(info, slot ?? next[city] ?? Slot.flex, big),
+    null => null,
+  };
+
+  double _total(Map<String, Slot> lineup) => lineup.entries.fold(
+    0,
+    (sum, e) => sum + (e.value.starts ? cities[e.key]?.guess(e.value) ?? 0 : 0),
+  );
+
+  /// The lineup with the highest guess, or null when the current one has it.
+  Map<String, Slot>? get bestLineup {
+    final names = next.keys.toList();
+    var best = _total(next) + 0.05;
+    Map<String, Slot>? found;
+    final placed = <String, Slot>{};
+    void place(int at, List<Slot> open, double sum) {
+      if (at == names.length) {
+        if (sum > best) {
+          best = sum;
+          found = Map.of(placed);
+        }
+        return;
+      }
+      for (final slot in open.toSet()) {
+        final guess = slot.starts ? cities[names[at]]?.guess(slot) : 0.0;
+        // A city never takes a place it cannot score in.
+        if (guess == null) continue;
+        placed[names[at]] = slot;
+        place(at + 1, [...open]..remove(slot), sum + guess);
+      }
+    }
+
+    place(0, lineupSlots, 0);
+    return found;
+  }
+
+  /// The free cities, the forecast's best first.
+  List<CityInfo> get free {
+    final list = [
+      for (final city in cities.values)
+        if (!next.containsKey(city.name) &&
+            (city.owner == null || city.owner == home.name))
+          city,
+    ];
+    return list..sort(
+      (a, b) => (b.guess(Slot.flex) ?? -1).compareTo(a.guess(Slot.flex) ?? -1),
+    );
+  }
+
+  /// My city with the lowest guess where it stands: the first to swap out.
+  String get weakest {
+    var name = next.keys.first;
+    for (final city in next.keys) {
+      if ((guess(city) ?? -1) < (guess(name) ?? -1)) name = city;
+    }
+    return name;
+  }
+
+  League withNext(Map<String, Slot> lineup) => League(
     id: id,
     name: name,
     mark: mark,
     week: week,
     weeks: weeks,
     weekStart: weekStart,
+    deadline: deadline,
     day: day,
     live: live,
     daysLeft: daysLeft,
     marginError: marginError,
-    home: next,
+    home: home,
     away: away,
+    you: you,
+    big: big,
+    perPoint: perPoint,
+    table: table,
+    games: games,
+    lastWeek: lastWeek,
+    cities: cities,
+    next: lineup,
   );
 }

@@ -8,17 +8,18 @@ import 'model.dart';
 import 'repository.dart';
 
 enum GameTab {
-  home('Home'),
-  matchup('Matchup'),
-  team('Team'),
-  cities('Cities'),
+  week('This week'),
+  cities('My cities'),
   league('League');
 
   const GameTab(this.label);
   final String label;
 }
 
-/// The state both screens share: the league, the tab, the bar metric and the
+/// A screen that opens above a tab.
+enum GamePage { free, all, howTo, settings, result, draft }
+
+/// The state the screens share: the league, the tab, the open page and the
 /// open city. It listens to the globe for taps and sends it discrete commands.
 class GameController extends ChangeNotifier {
   GameController({required this.repository, required this.globe}) {
@@ -26,6 +27,7 @@ class GameController extends ChangeNotifier {
     globe.addListener(_globeChanged);
     _watch = repository.watch().listen((next) {
       league = next;
+      _frame();
       notifyListeners();
     });
   }
@@ -35,28 +37,97 @@ class GameController extends ChangeNotifier {
   late final StreamSubscription<League> _watch;
 
   League? league;
-  GameTab tab = GameTab.home;
+  GameTab tab = GameTab.week;
+  GamePage? page;
 
   /// The city whose card is open, by name.
   String? city;
 
-  /// Shown on the card after a refused lineup change, until the next change.
+  /// The globe alone, with its weather switch.
+  bool fullGlobe = false;
+
+  /// "The app's guess" is open under the scores.
+  bool guessOpen = false;
+
+  /// My cities: the city that waits for a place.
+  String? picked;
+
+  /// My cities: the free city whose swap sheet is open.
+  String? adding;
+
+  /// My cities: shown after a lineup change, until the next one.
+  bool saved = false;
+
+  /// My cities: what the last swap did, while it can be undone.
+  String? swapped;
+
+  /// My cities: why the last tap changed nothing.
   String? notice;
 
   Metric get metric => globe.metric;
   String? _seen;
 
-  // The metric the player chose on Home, put back when a card closes.
-  Metric? _homeMetric;
+  // The metric This week shows, put back when a card or the full globe closes.
+  Metric _weekMetric = Metric.rain;
 
   RosterCity? find(String? name) =>
       name == null ? null : league?.home.city(name) ?? league?.away.city(name);
 
   bool isMine(String name) => league?.home.city(name) != null;
 
+  /// The bars on This week speak about the moment's city.
+  void _frame() {
+    final now = league;
+    if (now == null) return;
+    _weekMetric = now.moment.city?.metricFor(Metric.rain) ?? Metric.rain;
+    if (city == null && !fullGlobe) globe.setMetric(_weekMetric);
+  }
+
   void show(GameTab next) {
-    if (tab == next) return;
+    if (tab == next && page == null) return;
+    if (city != null) closeCity();
     tab = next;
+    page = null;
+    fullGlobe = false;
+    guessOpen = false;
+    picked = null;
+    adding = null;
+    notice = null;
+    globe.setMetric(_weekMetric);
+    notifyListeners();
+  }
+
+  void open(GamePage next) {
+    page = next;
+    picked = null;
+    notice = null;
+    notifyListeners();
+  }
+
+  /// One step back: the swap sheet, then the page.
+  void back() {
+    if (adding != null) {
+      adding = null;
+    } else if (page == GamePage.all) {
+      page = GamePage.free;
+    } else {
+      page = null;
+    }
+    notifyListeners();
+  }
+
+  void toggleGuess([bool? open]) {
+    final next = open ?? !guessOpen;
+    if (next == guessOpen) return;
+    guessOpen = next;
+    notifyListeners();
+  }
+
+  void setFullGlobe(bool full) {
+    if (fullGlobe == full) return;
+    fullGlobe = full;
+    guessOpen = false;
+    if (!full) globe.setMetric(_weekMetric);
     notifyListeners();
   }
 
@@ -72,7 +143,7 @@ class GameController extends ChangeNotifier {
       _seen = now;
       if (now == null) {
         if (city != null) closeCity();
-      } else if (now != city && find(now) != null) {
+      } else if (now != city && find(now) != null && tab == GameTab.week) {
         // The globe gives its own light tap when a finger selects a city.
         openCity(now, haptic: false);
       }
@@ -83,9 +154,8 @@ class GameController extends ChangeNotifier {
   void openCity(String name, {bool haptic = true}) {
     final entry = find(name);
     if (entry == null) return;
-    if (city == null) _homeMetric = metric;
     city = name;
-    notice = null;
+    guessOpen = false;
     if (haptic) unawaited(HapticFeedback.selectionClick());
     // Bars, callouts and the card must speak about the same weather.
     globe.setMetric(entry.metricFor(metric));
@@ -96,38 +166,100 @@ class GameController extends ChangeNotifier {
   void closeCity() {
     if (city == null) return;
     city = null;
-    notice = null;
     globe.release();
-    if (_homeMetric case final chosen?) globe.setMetric(chosen);
-    _homeMetric = null;
+    if (!fullGlobe) globe.setMetric(_weekMetric);
     notifyListeners();
   }
 
-  Future<void> setStarting(bool starting) async {
-    final name = city;
-    if (name == null || !isMine(name)) return;
+  // ---- Next week ----------------------------------------------------------
+
+  void _changed() {
+    saved = true;
+    notice = null;
     unawaited(HapticFeedback.lightImpact());
-    final done = await repository.setStarting(name, starting: starting);
-    notice = done ? null : _refusal(name);
+  }
+
+  /// A tap on one of my cities: the first tap picks it, a tap on another
+  /// city exchanges their places.
+  Future<void> pick(String name) async {
+    final first = picked;
+    if (first == null || first == name) {
+      picked = first == null ? name : null;
+      notice = null;
+      unawaited(HapticFeedback.selectionClick());
+      notifyListeners();
+      return;
+    }
+    picked = null;
+    if (await repository.exchange(first, name)) {
+      swapped = null;
+      _changed();
+    } else {
+      notice = _refusal(first, name);
+    }
     notifyListeners();
   }
 
-  /// Why Start did nothing, as the next step: a city takes only a place it
-  /// can score in, so it names the places that a bench would open for it.
-  String _refusal(String name) {
-    final readings = league?.home.city(name)?.readings ?? const {};
-    final places = [
-      for (final slot in Slot.values)
-        if (slot.starts && readings[slot]?.points != null) slot.label,
-    ];
-    return switch (places.length) {
-      0 => 'This city can’t score this week',
-      4 => 'Bench another city first',
-      1 => 'Bench the ${places.single} city first',
-      _ =>
-        'Bench a ${places.sublist(0, places.length - 1).join(', ')} '
-            'or ${places.last} city first',
-    };
+  /// Names the city and the place it cannot score in.
+  String _refusal(String a, String b) {
+    final now = league!;
+    for (final (city, other) in [(a, b), (b, a)]) {
+      final place = now.next[other]!;
+      if (place.starts && now.guess(city, place) == null) {
+        return switch (place.metric) {
+          Metric.rain => '$city can’t score rain',
+          Metric.snow => '$city can’t score snow',
+          Metric.temperature => '$city can’t score temperature',
+          null => '$city can’t score next week',
+        };
+      }
+    }
+    return 'Couldn’t change the lineup';
+  }
+
+  Future<void> useBest() async {
+    final best = league?.bestLineup;
+    if (best == null) return;
+    picked = null;
+    swapped = null;
+    await repository.setLineup(best);
+    _changed();
+    notifyListeners();
+  }
+
+  void startSwap(String free) {
+    adding = free;
+    notifyListeners();
+  }
+
+  Future<void> swapIn(String free, String out) async {
+    await repository.swapIn(free, out);
+    adding = null;
+    page = null;
+    picked = null;
+    swapped = '$free in, $out out';
+    _changed();
+    notifyListeners();
+  }
+
+  Future<void> undo() async {
+    await repository.undo();
+    swapped = null;
+    _changed();
+    notifyListeners();
+  }
+
+  /// Review only: the sample league at another moment of the week.
+  void preview(String state) {
+    final sample = repository;
+    if (sample is! SampleLeagueRepository) return;
+    if (city != null) closeCity();
+    tab = GameTab.week;
+    page = state == 'monday' ? GamePage.result : null;
+    fullGlobe = false;
+    guessOpen = false;
+    sample.show(state);
+    notifyListeners();
   }
 
   @override
