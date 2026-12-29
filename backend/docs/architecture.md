@@ -16,11 +16,13 @@ There are no Cloud Functions, no triggers and no second deploy unit.
 
 ## Who writes what
 
-- **The app writes three things itself:** its own display name, its own team's name, and its own `client.*` events. `firestore.rules` allows exactly these.
-- **Everything else goes through `fs-api`:** create and join a league, the draft, next week's lineup, a free-city swap and its undo. Each is one Firestore transaction, so two people cannot both take the last seat, the same pick or the same free city.
+- **The app writes one thing itself:** its own `client.*` events. `firestore.rules` allows exactly that.
+- **Everything else goes through `fs-api`:** create and join a league, the draft, next week's lineup, a free-city swap, a rename. Each is one Firestore transaction, so two people cannot both take the last seat, the same pick or the same free city. Each goes through one wrapper, `act()`, which runs the transaction and then records the action, so no action exists without its event and its log line.
 - **Only the scheduler runs write** readings, scores, standings and the current week.
 
 The app reads leagues, teams, lineups, matchups, standings, cities and readings straight from Firestore.
+
+**Derived state is not stored.** `leagues/{id}.current_week` is the one source for which week is live and which lineups are locked. A team's cities are its lineup for the week it can still change. Matchups and standings are derived too, but the app cannot compute scores, and every score run rebuilds them from nothing, so they cannot drift.
 
 ## Code map
 
@@ -31,7 +33,9 @@ All of it is in `backend/src`.
 | `server.ts`, `runtime.ts`, `config.ts` | Start the process. The config stops the process on a missing or contradictory setting. |
 | `app.ts` | Routes, sign-in, request ids, the one log line per request, the error contract. |
 | `auth.ts` | Who may play (Google, or password where allowed) and the Cloud Scheduler OIDC check. |
-| `leagues.ts` | Create, join, draft, lineup, swap, undo. |
+| `leagues.ts` | The player actions: create, join, draft, lineup, swap, rename. `act()` wraps each one. |
+| `model.ts` | The shape of every document and the one place that knows its path (`refs()`). |
+| `run.ts` | What the three scheduler runs share: `run()` records a run, `eachLeague()` keeps one bad league from stopping the rest. |
 | `ingest.ts` | Reads NWS daily climate reports and stores raw readings. |
 | `scoring.ts` | The pure scoring function, ported from the prototype. No database, no clock. |
 | `score.ts` | The score run: lineups + readings → matchups and standings. |
@@ -53,7 +57,7 @@ The three scheduler runs:
 
 1. **Ingest** (hourly). Fetches the last 8 days of NWS Daily Climate Reports from Iowa Environmental Mesonet, one request per day, the same source as the prototype's `scripts/update-live.mjs`. It writes a reading only when it changed.
 2. **Score** (hourly). For every active league, and for a complete league until 8 days after its season ended, recomputes every begun week from the stored readings and that week's lineups, then rebuilds the standings from the closed weeks. It keeps nothing from the last run. It writes a document only when its content changed.
-3. **Week-close** (Monday noon). For every active league, for every week whose Monday noon has passed: the week before becomes final, the new week's lineups lock, each team gets a copy of its lineup for the week after, and the league is scored. After week 7 the league becomes `complete`.
+3. **Week-close** (Monday noon). For every active league, for every week whose Monday noon has passed: `current_week` moves on (which makes the week before final and locks the new week's lineups), each team gets a copy of its lineup for the week after, and the league is scored. After week 7 the league becomes `complete`.
 
 A league with bad data does not stop a run: the run logs that league with its id and a ref, finishes the others, and then answers 500 so that the scheduler shows the failure.
 
@@ -101,9 +105,11 @@ The rule is Michael's: if a failure cannot be diagnosed from the logs alone, the
 2. **A lineup holds all eight cities, not only starters.** A free-city swap changes the roster from next week on, and the current week must keep scoring its locked lineup. So each week's lineup is a full snapshot.
 3. **Week-close does not compute scores itself.** It moves the week and calls the same score run. One code path makes final scores.
 4. **Lineups lock when their week begins**, not at week-close of the week before. That is the ruling: a person chooses for next week until Monday noon.
-5. **`leagues/{id}/swaps/{uuidv7}` is new.** Undo needs a record of the swap.
-6. **Standings hold team ids, not names.** A team name is client-editable. The app joins the name from `teams`.
+5. **There is no swap record.** A swap rewrites next week's lineup, and an undo is the same swap in reverse.
+6. **Standings hold team ids, not names.** A team can be renamed. The app joins the name from `teams`.
 7. **The league document holds the draft** (`draft_picks`, `city_ids`). One document makes a pick atomic.
 8. **Server events were added** next to the client events: `server.league.created`, `server.draft.picked` and so on. The server knows an action committed even when the app crashes before it tracks.
 9. **`client.problem.reported` is a log line name here.** The event the server writes for it is `server.client_problem.received`.
-10. **Three cities have no daily report** (see open questions in the done report), so they never score from ingest.
+10. **Fields that repeat another document are gone:** `weeks.status`, `lineups.locked_at`, `leagues.team_count`, `teams.city_ids`. See "Derived state is not stored" above.
+11. **Renames go through the API**, not the client SDK, so they get the name check, a log line and an event like every other action.
+12. **Three cities have no daily report** (see open questions in the done report), so they never score from ingest.

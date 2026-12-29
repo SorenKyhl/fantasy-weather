@@ -32,7 +32,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const ingestSource = need('INGEST_SOURCE')
   if (ingestSource !== 'fixtures' && ingestSource !== 'live') throw Error(`INGEST_SOURCE must be fixtures or live, not "${ingestSource}"`)
   const port = Number(need('PORT'))
-  if (!Number.isInteger(port) || port === 3000 || port === 4317) throw Error(`PORT ${env.PORT} is not usable (3000 and 4317 belong to other work on this machine)`)
+  if (!Number.isInteger(port)) throw Error(`PORT must be a whole number, not "${env.PORT}"`)
 
   if (runtimeEnv === 'emulator') {
     if (projectId !== EMULATOR_PROJECT_ID) throw Error(`RUNTIME_ENV=emulator needs GCLOUD_PROJECT=${EMULATOR_PROJECT_ID}, not "${projectId}"`)

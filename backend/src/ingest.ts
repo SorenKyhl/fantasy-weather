@@ -4,10 +4,12 @@
 // A run writes only readings that changed, so a second run with the same reports writes nothing.
 
 import {readFile} from 'node:fs/promises'
+import {CITIES} from './cities.ts'
 import type {Deps} from './deps.ts'
 import {AppError} from './errors.ts'
-import {CITIES} from './cities.ts'
 import {newErrorRef} from './ids.ts'
+import {refs} from './model.ts'
+import {run} from './run.ts'
 import {addDays, chicagoDate} from './time.ts'
 
 // The properties of one station's report that ingest reads.
@@ -58,35 +60,24 @@ function amount(value: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-const INGEST_DAYS = 8 // this scoring week and the last day or two of the week before
+// How far back a run reads: this scoring week and the last day or two of the week before.
+// A report older than this can no longer change a score.
+export const INGEST_DAYS = 8
 const VALUE_KEYS = ['high_f', 'low_f', 'precip_in', 'snow_in', 'report_id'] as const
 
-export interface IngestSummary {
-  [key: string]: string | number | null
-  source: string
-  from_date: string
-  to_date: string
-  days_requested: number
-  days_failed: number
-  stations_expected: number
-  stations_read: number
-  stations_missing: number
-  readings_written: number
-  readings_unchanged: number
-  duration_ms: number
+export function runIngest(deps: Deps, request_id: string, range?: {from_date: string; to_date: string}) {
+  return run(deps, 'server.ingest.completed', request_id, () => ingest(deps, request_id, range))
 }
 
-export async function runIngest(deps: Deps, request_id: string, range?: {from_date: string; to_date: string}): Promise<IngestSummary> {
-  const started = Date.now()
-  const log = deps.log.child({request_id})
+async function ingest(deps: Deps, request_id: string, range?: {from_date: string; to_date: string}) {
   const to_date = range?.to_date ?? chicagoDate(deps.now())
   const from_date = range?.from_date ?? addDays(to_date, 1 - INGEST_DAYS)
   const dates: string[] = []
   for (let d = from_date; d <= to_date; d = addDays(d, 1)) dates.push(d)
   const stations = CITIES.filter(c => c.nws_cli_id)
-  const summary: IngestSummary = {
+  const summary = {
     source: deps.climateSource.name, from_date, to_date, days_requested: dates.length, days_failed: 0,
-    stations_expected: stations.length, stations_read: 0, stations_missing: 0, readings_written: 0, readings_unchanged: 0, duration_ms: 0,
+    stations_expected: stations.length, stations_read: 0, stations_missing: 0, readings_written: 0, readings_unchanged: 0,
   }
   const readSomewhere = new Set<string>()
 
@@ -96,11 +87,11 @@ export async function runIngest(deps: Deps, request_id: string, range?: {from_da
       reports = await deps.climateSource.fetchDay(date)
     } catch (error) {
       summary.days_failed++
-      log.error('ingest.day.failed', {error_ref: newErrorRef(), date, source: deps.climateSource.name, error})
+      deps.log.error('ingest.day.failed', {request_id, error_ref: newErrorRef(), date, source: deps.climateSource.name, error})
       continue
     }
     const byStation = new Map(reports.filter(r => r.valid === date).map(r => [r.station, r]))
-    const docRefs = stations.map(c => deps.db.collection('cities').doc(c.city_id).collection('readings').doc(date))
+    const docRefs = stations.map(c => refs(deps.db).reading(c.city_id, date))
     const existing = await deps.db.getAll(...docRefs)
     const batch = deps.db.batch()
     const missing: string[] = []
@@ -122,16 +113,11 @@ export async function runIngest(deps: Deps, request_id: string, range?: {from_da
     summary.readings_written += written
     summary.readings_unchanged += unchanged
     // A station with no report for a day stays missing. Scoring never reads it as a dry day.
-    log.info('ingest.day.read', {date, stations_read: stations.length - missing.length, stations_missing: missing.length, missing_station_ids: missing.join(','), readings_written: written, readings_unchanged: unchanged})
+    deps.log.info('ingest.day.read', {request_id, date, stations_read: stations.length - missing.length, stations_missing: missing.length, missing_station_ids: missing.join(','), readings_written: written, readings_unchanged: unchanged})
   }
 
   summary.stations_read = readSomewhere.size
   summary.stations_missing = stations.length - readSomewhere.size
-  summary.duration_ms = Date.now() - started
-  if (summary.days_failed === dates.length) {
-    throw new AppError(502, 'ingest/source_unavailable', 'The weather source did not answer.', summary)
-  }
-  log.info('server.ingest.completed', summary)
-  await deps.track('server.ingest.completed', {request_id}, summary)
+  if (summary.days_failed === dates.length) throw new AppError(502, 'ingest/source_unavailable', 'The weather source did not answer.', summary)
   return summary
 }

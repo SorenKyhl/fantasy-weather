@@ -19,4 +19,6 @@ export function newErrorRef(): string {
   return 'R-' + Array.from(randomBytes(8), x => REF_ALPHABET[x % 32]).join('')
 }
 
-export const CLIENT_REF_PATTERN = '^C-[2-9A-HJ-NP-Z]{8}$'
+const refPattern = (prefix: string) => `^${prefix}-[${REF_ALPHABET}]{8}$`
+export const ERROR_REF_PATTERN = refPattern('R')
+export const CLIENT_REF_PATTERN = refPattern('C')

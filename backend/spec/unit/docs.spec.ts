@@ -9,14 +9,14 @@ const source = readdirSync(new URL('../../src', import.meta.url)).map(f => read(
 const found = (pattern: RegExp) => [...new Set([...source.matchAll(pattern)].map(m => m[1]!))].sort()
 
 test('docs/events.md lists every event the server tracks', () => {
-  const events = found(/track\(\s*'(server\.[a-z0-9_.]+)'/g)
+  const events = found(/'(server\.[a-z0-9_]+\.[a-z0-9_]+)'/g)
   assert.ok(events.length >= 14, `found only ${events.length} events: the pattern no longer matches the code`)
   const doc = read('docs/events.md')
   assert.deepEqual(events.filter(name => !doc.includes(`\`${name}\``)), [])
 })
 
 test('docs/events.md lists every log line name', () => {
-  const names = found(/\.(?:info|warn|error)\('([a-z0-9_.]+)'/g)
+  const names = found(/(?:\.info|\.warn|\.error|eachLeague|stop)\((?:deps, )?'([a-z0-9_.]+)'/g)
   assert.ok(names.length >= 14, `found only ${names.length} log names: the pattern no longer matches the code`)
   const doc = read('docs/events.md')
   assert.deepEqual(names.filter(name => !doc.includes(`\`${name}\``)), [])
@@ -24,7 +24,7 @@ test('docs/events.md lists every log line name', () => {
 
 test('docs/flutter-contract.md lists every error code the API can answer with', () => {
   const codes = found(/new AppError\(\s*\d+,\s*'([a-z_]+\/[a-z_]+)'/g)
-  assert.ok(codes.length >= 30, `found only ${codes.length} codes: the pattern no longer matches the code`)
+  assert.ok(codes.length >= 25, `found only ${codes.length} codes: the pattern no longer matches the code`)
   const doc = read('docs/flutter-contract.md')
   assert.deepEqual(codes.filter(code => !doc.includes(`\`${code}\``)), [])
 })

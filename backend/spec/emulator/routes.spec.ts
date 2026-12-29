@@ -3,8 +3,9 @@
 // the same ref, so that a screenshot of the ref is enough to find the cause.
 import {test, before, after} from 'node:test'
 import assert from 'node:assert/strict'
-import {slotsFromRoster} from '../../src/game.ts'
+import {SLOT_KEYS, slotsFromRoster} from '../../src/game.ts'
 import {anonymousUser, clearEmulators, emailUser, labelsOf, startApi} from './support.ts'
+import type {LeagueDoc} from '../../src/model.ts'
 import type {TestApi, TestUser} from './support.ts'
 
 let api: TestApi
@@ -34,12 +35,17 @@ async function league(drafted = true) {
       assert.equal(res.status, 200, JSON.stringify(res.body))
     }
   }
-  const roster = async (team: string): Promise<string[]> => (await api.deps.db.doc(`leagues/${id}/teams/${team}`).get()).data()!.city_ids
+  // A team's cities are its lineup for the week it can still change.
+  const roster = async (team: string, week = 1): Promise<string[]> => {
+    const slots = (await api.deps.db.doc(`leagues/${id}/weeks/${week}/lineups/${team}`).get()).data()!.slots
+    return SLOT_KEYS.map(k => slots[k])
+  }
   return {id, pool, free: pool.slice(16), roster, invite_code: created.invite_code as string}
 }
 
-// The refusal reached the client, the log and the event log under one ref.
-async function assertRefused(res: {status: number; body: {code: string; userMessage: string; ref: string}}, status: number, code: string) {
+// The refusal reached the client, the log and the event log under one ref. A caller who
+// is not signed in gets the log line only: `event` is false for those.
+async function assertRefused(res: {status: number; body: {code: string; userMessage: string; ref: string}}, status: number, code: string, event = true) {
   assert.deepEqual([res.status, res.body.code], [status, code], JSON.stringify(res.body))
   assert.deepEqual(Object.keys(res.body).sort(), ['code', 'ref', 'userMessage'])
   assert.match(res.body.ref, /^R-[2-9A-HJ-NP-Z]{8}$/)
@@ -48,15 +54,17 @@ async function assertRefused(res: {status: number; body: {code: string; userMess
   assert.ok(line, `no log line carries ${res.body.ref}`)
   assert.deepEqual([line.message, line.code, line.status], ['api.request.failed', code, status])
   assert.equal(line.severity, status >= 500 ? 'ERROR' : 'WARNING')
-  const event = (await api.events()).find(e => e.properties.ref === res.body.ref)
-  assert.ok(event, `no event carries ${res.body.ref}`)
-  assert.deepEqual([event.event, event.properties.code, event.request_id], ['server.request.failed', code, labelsOf(line).request_id])
+  const found = (await api.events()).find(e => e.properties.ref === res.body.ref)
+  assert.equal(Boolean(found), event, `event for ${res.body.ref}`)
+  if (found) assert.deepEqual([found.event, found.properties.code, found.request_id], ['server.request.failed', code, labelsOf(line).request_id])
   return line
 }
 
 test('a call without a token is refused with code, userMessage and ref', async () => {
-  await assertRefused(await api.call('POST', '/leagues', null, {name: 'A', team_name: 'B', size: 2}), 401, 'auth/missing_token')
-  const line = await assertRefused(await api.call('POST', '/leagues', 'not-a-token', {name: 'A', team_name: 'B', size: 2}), 401, 'auth/invalid_token')
+  // It leaves a log line and no event: anyone can send these, at any rate, and an event
+  // is a Firestore write and a Mixpanel call.
+  await assertRefused(await api.call('POST', '/leagues', null, {name: 'A', team_name: 'B', size: 2}), 401, 'auth/missing_token', false)
+  const line = await assertRefused(await api.call('POST', '/leagues', 'not-a-token', {name: 'A', team_name: 'B', size: 2}), 401, 'auth/invalid_token', false)
   // The line says why the token was refused, not only that it was.
   assert.match(String(line.error_cause), /token/i)
 })
@@ -100,7 +108,8 @@ test('a request that does not fit its schema is refused, not trimmed or converte
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, season_start_date: '2026-12-08'}), 400, 'league/invalid_start')
   // A season cannot start in the past: its weather would be known at the draft.
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, season_start_date: '2026-11-30'}), 400, 'league/invalid_start')
-  await assertRefused(await api.call('GET', '/nothing-here', owner.token), 404, 'request/not_found')
+  // No route, so no sign-in step ran: a log line, no event.
+  await assertRefused(await api.call('GET', '/nothing-here', owner.token), 404, 'request/not_found', false)
 })
 
 test('two people racing for the last seat: one gets it', async () => {
@@ -175,26 +184,52 @@ test('a free-city swap cannot take a city a team holds, and two teams cannot tak
     api.call('POST', `/leagues/${l.id}/swaps`, owner.token, {drop_city_id: mine[0], add_city_id: l.free[0]}),
     api.call('POST', `/leagues/${l.id}/swaps`, friend.token, {drop_city_id: theirs[0], add_city_id: l.free[0]}),
   ])
-  assert.deepEqual(race.map(r => r.status).sort(), [201, 409])
+  assert.deepEqual(race.map(r => r.status).sort(), [200, 409])
   const holders = [await l.roster('team-1'), await l.roster('team-2')].filter(r => r.includes(l.free[0]!))
   assert.equal(holders.length, 1)
 })
 
-test('undo works until the week locks, and not after a later swap moved the cities', async () => {
+test('an undo is the swap in reverse, under the same rules', async () => {
   const l = await league()
   const mine = await l.roster('team-1')
-  const first = (await api.call('POST', `/leagues/${l.id}/swaps`, owner.token, {drop_city_id: mine[0], add_city_id: l.free[0]})).body
-  await assertRefused(await api.call('POST', `/leagues/${l.id}/swaps/${first.swap_id}/undo`, friend.token), 403, 'swap/not_yours')
+  const swap = (drop_city_id: string, add_city_id: string, undo?: true) => api.call('POST', `/leagues/${l.id}/swaps`, owner.token, {drop_city_id, add_city_id, undo})
+  assert.equal((await swap(mine[0]!, l.free[0]!)).status, 200)
   // A second swap sends the added city away again: the first can no longer be reversed.
-  const second = (await api.call('POST', `/leagues/${l.id}/swaps`, owner.token, {drop_city_id: l.free[0], add_city_id: l.free[1]})).body
-  await assertRefused(await api.call('POST', `/leagues/${l.id}/swaps/${first.swap_id}/undo`, owner.token), 409, 'swap/not_undoable')
-  assert.equal((await api.call('POST', `/leagues/${l.id}/swaps/${second.swap_id}/undo`, owner.token)).status, 200)
-  await assertRefused(await api.call('POST', `/leagues/${l.id}/swaps/${second.swap_id}/undo`, owner.token), 409, 'swap/already_undone')
-  // Past the lock the first swap is part of a locked lineup.
+  await swap(l.free[0]!, l.free[1]!)
+  await assertRefused(await swap(l.free[0]!, mine[0]!, true), 409, 'swap/not_on_team')
+  // The second can, and the record says it was an undo.
+  const undone = await swap(l.free[1]!, l.free[0]!, true)
+  assert.deepEqual([undone.status, undone.body.week], [200, 1])
+  const event = (await api.events()).find(e => e.league_id === l.id && e.event === 'server.swap.undone')!
+  assert.deepEqual([event.event, event.week, event.properties], ['server.swap.undone', 1, {team_id: 'team-1', drop_city_id: l.free[1], add_city_id: l.free[0]}])
+  // Past the lock, week 1 keeps the first swap. The same call now changes week 2 only.
   api.setNow('2026-12-07T18:05:00Z')
   await api.call('POST', '/internal/week-close')
-  await assertRefused(await api.call('POST', `/leagues/${l.id}/swaps/${first.swap_id}/undo`, owner.token), 409, 'swap/locked')
-  await assertRefused(await api.call('POST', `/leagues/${l.id}/swaps/nope/undo`, owner.token), 404, 'swap/not_found')
+  assert.equal((await swap(l.free[0]!, mine[0]!, true)).body.week, 2)
+  assert.deepEqual([(await l.roster('team-1'))[0], (await l.roster('team-1', 2))[0]], [l.free[0], mine[0]])
+})
+
+test('a rename goes through the API, which refuses a taken name and records the change', async () => {
+  const l = await league()
+  await assertRefused(await api.call('PUT', `/leagues/${l.id}/team`, friend.token, {name: 'ONE'}), 409, 'league/team_name_taken')
+  await assertRefused(await api.call('PUT', `/leagues/${l.id}/team`, outsider.token, {name: 'Three'}), 403, 'league/not_member')
+  await assertRefused(await api.call('PUT', `/leagues/${l.id}/team`, friend.token, {name: '   '}), 400, 'request/invalid_name')
+  // A team may change the letter case of its own name.
+  assert.deepEqual((await api.call('PUT', `/leagues/${l.id}/team`, owner.token, {name: ' one '})).body, {league_id: l.id, team_id: 'team-1'})
+  assert.equal((await api.deps.db.doc(`leagues/${l.id}/teams/team-1`).get()).data()!.name, 'one')
+  const renamed = (await api.events()).find(e => e.league_id === l.id && e.event === 'server.team.renamed')!
+  assert.deepEqual([renamed.event, renamed.user_id, renamed.properties], ['server.team.renamed', owner.uid, {team_id: 'team-1'}])
+  assert.ok(api.logs.some(m => m.message === 'server.team.renamed' && labelsOf(m).request_id === renamed.request_id))
+
+  // A display name: the person's document is made on the first write, and a later write keeps its leagues.
+  const stranger = await emailUser('renamer@example.test')
+  assert.equal((await api.call('PUT', '/me', stranger.token, {display_name: 'Ren'})).status, 200)
+  assert.deepEqual([(await api.deps.db.doc(`users/${stranger.uid}`).get()).data()!.display_name, (await api.deps.db.doc(`users/${stranger.uid}`).get()).data()!.leagues], ['Ren', {}])
+  assert.deepEqual((await api.events()).filter(e => e.user_id === stranger.uid).map(e => e.event), ['server.user.renamed'])
+  await api.call('PUT', '/me', owner.token, {display_name: 'The Owner'})
+  const me = (await api.deps.db.doc(`users/${owner.uid}`).get()).data()!
+  assert.deepEqual([me.display_name, me.leagues[l.id]], ['The Owner', {role: 'owner', team_id: 'team-1'}])
+  await assertRefused(await api.call('PUT', '/me', (await anonymousUser()).token, {display_name: 'Anon'}), 403, 'auth/google_required')
 })
 
 test('a client problem leaves a log line and an event under the client\'s own ref', async () => {
@@ -207,7 +242,7 @@ test('a client problem leaves a log line and an event under the client\'s own re
   const event = (await api.events()).find(e => e.event === 'server.client_problem.received' && e.properties.ref === 'C-ABCD2345')!
   assert.deepEqual([event.user_id, event.properties.kind, event.properties.api_error_ref], [anon.uid, 'api_call_failed', 'R-ABCD2345'])
   await assertRefused(await api.call('POST', '/client-problems', anon.token, {...report, ref: 'made-up'}), 400, 'request/invalid')
-  await assertRefused(await api.call('POST', '/client-problems', null, report), 401, 'auth/missing_token')
+  await assertRefused(await api.call('POST', '/client-problems', null, report), 401, 'auth/missing_token', false)
 })
 
 test('when the weather source fails, the run says which day failed and why', async () => {
@@ -256,8 +291,10 @@ test('an analytics outage does not undo the action, and is loud in the log', asy
   const lines: {message: string; severity: string; target: string; error_message: string; 'logging.googleapis.com/labels': Record<string, string>}[] = []
   const track = createTracker(api.deps.db, {send: async () => { throw Error('Mixpanel is down') }}, createLogger(l => lines.push(JSON.parse(l))), () => new Date())
   await track('server.score.completed', {request_id: 'req-outage', league_id: 'l1'}, {documents_written: 1})
-  assert.deepEqual([lines.length, lines[0]!.message, lines[0]!.severity, lines[0]!.target, lines[0]!.error_message], [1, 'track.failed', 'ERROR', 'sink', 'Mixpanel is down'])
-  assert.match(lines[0]!['logging.googleapis.com/labels'].error_ref!, /^R-/)
+  // The event's own line is there whatever happens to the two writes.
+  assert.deepEqual(lines.map(l => [l.message, l.severity]), [['server.score.completed', 'INFO'], ['track.failed', 'ERROR']])
+  assert.deepEqual([lines[1]!.target, lines[1]!.error_message], ['sink', 'Mixpanel is down'])
+  assert.match(lines[1]!['logging.googleapis.com/labels'].error_ref!, /^R-/)
   // Firestore still has the event.
   assert.ok((await api.events()).some(e => e.request_id === 'req-outage'))
   // A name outside server.<feature>.<action> is a programming error and stops at once.
@@ -280,7 +317,7 @@ test('a draft that ends after the planned start moves the season to the next Mon
   const week1 = (await api.deps.db.doc(`leagues/${created.league_id}/weeks/1`).get()).data()!
   assert.deepEqual([league.status, league.season_start_date, week1.start_date, week1.locks_at.toDate().toISOString()], ['active', '2026-12-14', '2026-12-14', '2026-12-14T18:00:00.000Z'])
   // Week 1 can still be set.
-  const slots = slotsFromRoster((await api.deps.db.doc(`leagues/${created.league_id}/teams/team-1`).get()).data()!.city_ids)
+  const slots = (await api.deps.db.doc(`leagues/${created.league_id}/weeks/1/lineups/team-1`).get()).data()!.slots
   assert.deepEqual((await api.call('PUT', `/leagues/${created.league_id}/lineup`, owner.token, {slots})).body.week, 1)
 })
 
@@ -297,7 +334,7 @@ test('a score run that started before week-close does not write its stale scores
   // ... week-close makes week 1 final ...
   await api.call('POST', '/internal/week-close')
   // ... and then the score run reaches its write.
-  const result = await scoreLeague(api.deps, stale, readings, 'req-stale')
+  const result = await scoreLeague(api.deps, {id: l.id, data: stale.data() as LeagueDoc}, readings, 'req-stale')
   assert.equal(result.documents_written, 0)
   assert.equal((await api.deps.db.doc(`leagues/${l.id}/weeks/1/matchups/m1`).get()).data()!.status, 'final')
   assert.equal((await api.deps.db.doc(`leagues/${l.id}/standings/current`).get()).data()!.through_week, 1)
@@ -316,7 +353,7 @@ test('one league with bad data fails loud and does not stop the other leagues', 
     api.setNow('2026-12-10T15:00:00Z')
     await api.call('POST', '/internal/ingest')
     const before = api.logs.length
-    const line = await assertRefused(await api.call('POST', '/internal/score'), 500, 'score/leagues_failed')
+    const line = await assertRefused(await api.call('POST', '/internal/score'), 500, 'run/leagues_failed')
     assert.equal(line.leagues_failed, 1)
     const failed = api.logs.slice(before).filter(m => m.message === 'score.league.failed')
     assert.deepEqual(failed.map(m => [m.severity, labelsOf(m).league_id]), [['ERROR', bad.id]])

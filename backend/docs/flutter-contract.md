@@ -38,7 +38,8 @@ Listen to these documents. All are in [data-model.md](data-model.md).
 | Kill switch, minimum build | `app_config/mobile` (readable before sign-in) |
 | The person's leagues | `users/{uid}` → `leagues` map. The document does not exist until they create or join one. |
 | A league | `leagues/{league_id}` → `current_week`, `status`, `draft_picks` |
-| Teams and rosters | `leagues/{league_id}/teams` |
+| Teams (name, seat, owner) | `leagues/{league_id}/teams` |
+| A team's cities | Its lineup for week `current_week + 1` (the roster it can still change). During the draft: its entries in `draft_picks`. In the last week: its lineup for `current_week`. |
 | This week's games and scores | `leagues/{league_id}/weeks/{current_week}/matchups` |
 | A lineup | `leagues/{league_id}/weeks/{week}/lineups/{team_id}` |
 | Standings | `leagues/{league_id}/standings/current` |
@@ -57,12 +58,14 @@ How this maps to `LeagueRepository`:
 - City ids are slugs (`new-orleans`), and team ids are `team-1` … `team-8`.
 - Scores can be null. `status: pending` with a `reason` means a report is missing. Never show that as zero.
 
-Two things the app may write directly, with the client SDK:
+**State the app derives, because the server does not store it twice:**
 
-- `users/{uid}.display_name` (1–32 characters), with `updated_at: FieldValue.serverTimestamp()`.
-- `leagues/{id}/teams/{team_id}.name` (1–32 characters), with `updated_at: FieldValue.serverTimestamp()`, on its own team.
+- A week `n` is final when `n < current_week`, live when `n == current_week`, and upcoming after that. For a complete league every week is final. `matchups.status` says the same for the scores.
+- A lineup is locked when its week is `<= current_week`, or when `weeks/{n}.locks_at` has passed.
+- Seats taken is the number of team documents.
+- A city is free when it is in `leagues/{id}.city_ids` and in no lineup of week `current_week + 1`.
 
-The rules refuse either write without the server timestamp. A rename does not check that the name is free: the API checks that only at join.
+The app writes nothing to Firestore except its own `client.*` events. Renames go through the API.
 
 ## Calling fs-api
 
@@ -70,23 +73,25 @@ JSON in, JSON out. A body must match exactly: an unknown field or a wrong type i
 
 | Call | Body | Answer |
 | --- | --- | --- |
-| `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, invite_code, season_start_date}` |
+| `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, size, season_start_date, invite_code}` |
 | `POST /leagues/join` | `{invite_code, team_name}` | 200 `{league_id, team_id}` |
-| `POST /leagues/{league_id}/draft/start` | none | 200 `{status: "drafting"}` · owner only, when every seat is taken |
-| `POST /leagues/{league_id}/draft/picks` | `{city_id}` | 200 `{team_id, pick_number, complete}` |
-| `PUT /leagues/{league_id}/lineup` | `{slots: {rain_1, rain_2, snow_1, snow_2, temperature_1, temperature_2, flex, bench}}` · each value a `city_id`, together exactly the team's eight cities | 200 `{week, team_id}` · `week` is the week that was edited |
-| `POST /leagues/{league_id}/swaps` | `{drop_city_id, add_city_id}` | 201 `{swap_id, week, team_id}` |
-| `POST /leagues/{league_id}/swaps/{swap_id}/undo` | none | 200 `{swap_id, week, team_id}` |
+| `POST /leagues/{league_id}/draft/start` | none | 200 `{league_id, status: "drafting"}` · owner only, when every seat is taken |
+| `POST /leagues/{league_id}/draft/picks` | `{city_id}` | 200 `{league_id, team_id, city_id, pick_number, complete, season_start_date}` |
+| `PUT /leagues/{league_id}/lineup` | `{slots: {rain_1, rain_2, snow_1, snow_2, temperature_1, temperature_2, flex, bench}}` · each value a `city_id`, together exactly the team's eight cities | 200 `{league_id, week, team_id}` · `week` is the week that was edited |
+| `POST /leagues/{league_id}/swaps` | `{drop_city_id, add_city_id, undo?}` · `undo: true` when this reverses an earlier swap | 200 `{league_id, week, team_id, drop_city_id, add_city_id}` |
+| `PUT /leagues/{league_id}/team` | `{name}` · 1–32 characters, not the name of another team in the league | 200 `{league_id, team_id}` |
+| `PUT /me` | `{display_name}` · 1–32 characters | 200 `{}` |
 | `POST /client-problems` | `{ref, kind, message, league_id?, screen?, app_version?, platform?, api_error_ref?, detail?}` | 202 `{ref}` |
 | `GET /healthz` | | 200 `{ok: true}` · no token |
 
 Notes:
 
-- **Season start.** If the draft ends after the planned start, the season moves to the next Monday. Read `season_start_date` from the league after the draft, not from the create answer.
+- **Season start.** If the draft ends after the planned start, the season moves to the next Monday. The answer of the last pick (`complete: true`) carries the final `season_start_date`, and so does the league document. Do not keep the one from the create answer.
 - **Draft.** Picks follow seat order and reverse each round. Whose turn it is: with `n = draft_picks.length` and `size`, the round is `n ÷ size` and the seat is `n mod size`, counted from the other end in odd rounds. The pool is `leagues/{id}.city_ids`; a city is free when no entry of `draft_picks` has it. The draft fills slots in order: a team's first pick is `rain_1`, its eighth is `bench`.
 - **Lineup.** Always the week after `current_week`. It locks on that week's Monday at 12:00 America/Chicago by the server clock (`weeks/{n}.locks_at`). After the lock the API answers 409 `lineup/locked`.
-- **Free-city swap.** Trades one of the team's cities for a city no team holds. A city is free when it is in `leagues/{id}.city_ids` and in no team's `city_ids`. It applies from next week on: the current week keeps scoring its locked lineup. The added city takes the dropped city's slot.
-- **Undo.** Works until that week locks, and only while the two cities still trade back cleanly.
+- **Free-city swap.** Trades one of the team's cities for a city no team holds. A city is free when it is in `leagues/{id}.city_ids` and in no lineup of next week. It applies from next week on: the current week keeps scoring its locked lineup. The added city takes the dropped city's slot.
+- **Undo.** There is no undo route and no swap record. To undo, send the same swap with the two cities reversed and `undo: true`. The same rules apply: the city to drop must still be on the team and the city to add must still be free, or the answer is `swap/not_on_team` or `swap/city_taken`. `undo` only names the record (`server.swap.undone`). After the week locks, the locked week keeps the swap and the reverse swap changes the week after.
+- **Renames.** `PUT …/team` and `PUT /me`. The rules refuse a direct write. A person's document is created by the first `PUT /me` if it does not exist yet.
 - **Client problems.** Mint the ref in the app: `C-` and 8 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. Show the same ref to the person. `message` is at most 2000 characters and `detail` 8000. An anonymous account may call it.
 
 ## Errors
@@ -108,7 +113,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `auth/google_required` | 403 | Anonymous account, or a provider that is not allowed. Start the Google link flow. |
 | `auth/invalid_scheduler_token`, `auth/not_scheduler` | 401, 403 | Scheduler routes only. The app never sees these. |
 | `request/invalid` | 400, or another 4xx such as 413 or 415 | The body does not match the table above, is too large, or is not JSON. A bug in the app. |
-| `request/invalid_name` | 400 | A league or team name is empty or longer than 32 characters. |
+| `request/invalid_name` | 400 | A league, team or display name is empty or longer than 32 characters. |
 | `request/not_found` | 404 | No such route. |
 | `league/invalid_size` | 400 | Size is not 2, 4, 6 or 8. |
 | `league/invalid_start` | 400 | `season_start_date` is not a Monday, or its noon Central has passed. |
@@ -119,7 +124,6 @@ Every failure answers with a 4xx or 5xx and this body:
 | `league/already_member` | 409 | |
 | `league/full` | 409 | No open seat, or the draft has started. |
 | `league/team_name_taken` | 409 | Another team in the league has the name (any letter case). |
-| `league/week_missing` | 500 | A fault on our side. |
 | `draft/owner_only` | 403 | |
 | `draft/already_started` | 409 | |
 | `draft/league_not_full` | 409 | |
@@ -128,17 +132,12 @@ Every failure answers with a 4xx or 5xx and this body:
 | `draft/city_unavailable` | 409 | Taken, or not in this league's pool. |
 | `lineup/league_not_active` | 409 | The draft is not finished, or the season is over. |
 | `lineup/season_over` | 409 | The current week is the last. |
-| `lineup/locked` | 409 | Monday noon Central has passed. Also for a swap or an undo after the lock. |
+| `lineup/locked` | 409 | Monday noon Central has passed and the week-close run has not yet opened the next week. Also for a swap. |
 | `lineup/not_your_roster` | 400 | The slots are not exactly the team's eight cities. |
 | `swap/not_on_team` | 409 | |
 | `swap/city_taken` | 409 | A team holds it, or it is not in the pool. |
-| `swap/not_found` | 404 | |
-| `swap/not_yours` | 403 | |
-| `swap/already_undone` | 409 | |
-| `swap/locked` | 409 | The swap's week has begun. |
-| `swap/not_undoable` | 409 | A later swap moved one of its cities. |
 | `ingest/source_unavailable` | 502 | Scheduler routes only. |
-| `score/leagues_failed`, `week_close/leagues_failed` | 500 | Scheduler routes only. |
+| `run/leagues_failed` | 500 | Scheduler routes only. |
 | `server/internal` | 500 | A fault on our side. The ref finds it. |
 
 `spec/unit/docs.spec.ts` fails when the code has a code that this table does not list.

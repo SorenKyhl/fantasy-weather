@@ -21,14 +21,13 @@ before(async () => {
     const db = admin.firestore()
     for (const [id, is_sample] of [['fisher-hall', true], ['private', false]] as const) {
       await setDoc(doc(db, `leagues/${id}`), {name: id, is_sample, invite_code: 'secret'})
-      await setDoc(doc(db, `leagues/${id}/teams/team-1`), {name: 'Lake Effect Mob', owner_uid: 'ann', seat: 0, city_ids: ['buffalo']})
-      await setDoc(doc(db, `leagues/${id}/teams/team-2`), {name: 'Dew Point Dynasty', owner_uid: 'bob', seat: 1, city_ids: ['miami']})
+      await setDoc(doc(db, `leagues/${id}/teams/team-1`), {name: 'Lake Effect Mob', owner_uid: 'ann', seat: 0})
+      await setDoc(doc(db, `leagues/${id}/teams/team-2`), {name: 'Dew Point Dynasty', owner_uid: 'bob', seat: 1})
       await setDoc(doc(db, `leagues/${id}/members/ann`), {role: 'owner', team_id: 'team-1'})
       await setDoc(doc(db, `leagues/${id}/weeks/1`), {week: 1})
       await setDoc(doc(db, `leagues/${id}/weeks/1/lineups/team-1`), {slots: {}})
       await setDoc(doc(db, `leagues/${id}/weeks/1/matchups/m1`), {home_points: 1})
       await setDoc(doc(db, `leagues/${id}/standings/current`), {rows: []})
-      await setDoc(doc(db, `leagues/${id}/swaps/s1`), {team_id: 'team-1'})
     }
     await setDoc(doc(db, 'users/ann'), {display_name: 'Ann', leagues: {private: {role: 'owner', team_id: 'team-1'}}})
     await setDoc(doc(db, 'users/bob'), {display_name: 'Bob', leagues: {}})
@@ -63,13 +62,12 @@ test('an anonymous account can look at the sample league, and at no other league
     await assertFails(getDoc(doc(anonymous(), 'leagues/private' + path)))
   }
   await assertSucceeds(getDoc(doc(anonymous(), 'cities/buffalo/readings/2026-12-07')))
-  // Who is in a league, and its swaps, are for its members only, also in the sample.
+  // Who is in a league is for its members only, also in the sample.
   await assertFails(getDoc(doc(anonymous(), 'leagues/fisher-hall/members/ann')))
-  await assertFails(getDoc(doc(anonymous(), 'leagues/fisher-hall/swaps/s1')))
 })
 
 test('a member reads their league; a signed-in stranger does not', async () => {
-  for (const path of [...LEAGUE_PATHS, '/members/ann', '/swaps/s1']) {
+  for (const path of [...LEAGUE_PATHS, '/members/ann']) {
     await assertSucceeds(getDoc(doc(ann(), 'leagues/private' + path)))
     await assertFails(getDoc(doc(stranger(), 'leagues/private' + path)))
   }
@@ -95,23 +93,18 @@ test('no client writes scores, lineups, standings, readings, memberships or leag
   await assertFails(deleteDoc(doc(db, 'leagues/private/teams/team-1')))
 })
 
-test('a person renames their own team, and changes nothing else on it', async () => {
+test('a rename goes through the API: no client writes a team or a person directly', async () => {
+  // The API checks that the name is free and records the change. A direct write would
+  // do neither.
   const mine = doc(ann(), 'leagues/private/teams/team-1')
-  await assertSucceeds(updateDoc(mine, {name: 'Snow Day', updated_at: serverTimestamp()}))
-  await assertFails(updateDoc(mine, {name: '', updated_at: serverTimestamp()}))
-  await assertFails(updateDoc(mine, {name: 'x'.repeat(33), updated_at: serverTimestamp()}))
-  await assertFails(updateDoc(mine, {name: 'Backdated', updated_at: new Date('2020-01-01')}))
-  await assertFails(updateDoc(mine, {city_ids: ['buffalo', 'miami']})) // a roster change is a swap, through the API
+  await assertFails(updateDoc(mine, {name: 'Snow Day', updated_at: serverTimestamp()}))
   await assertFails(updateDoc(mine, {owner_uid: 'zed'}))
-  await assertFails(updateDoc(doc(ann(), 'leagues/private/teams/team-2'), {name: 'Not mine', updated_at: serverTimestamp()}))
+  await assertFails(updateDoc(doc(ann(), 'users/ann'), {display_name: 'Ann M', updated_at: serverTimestamp()}))
 })
 
-test('a person reads and renames only themself, and cannot add a league to their own index', async () => {
+test('a person reads only themself, and cannot add a league to their own index', async () => {
   await assertSucceeds(getDoc(doc(ann(), 'users/ann')))
   await assertFails(getDoc(doc(ann(), 'users/bob')))
-  await assertSucceeds(updateDoc(doc(ann(), 'users/ann'), {display_name: 'Ann M', updated_at: serverTimestamp()}))
-  await assertFails(updateDoc(doc(ann(), 'users/ann'), {display_name: 'Ann M', updated_at: new Date('2020-01-01')}))
-  await assertFails(updateDoc(doc(ann(), 'users/bob'), {display_name: 'Hacked'}))
   // The leagues map decides which leagues the app opens. Only fs-api writes it.
   await assertFails(updateDoc(doc(ann(), 'users/ann'), {'leagues.other': {role: 'owner', team_id: 'team-1'}}))
   await assertFails(setDoc(doc(stranger(), 'users/zed'), {display_name: 'Zed', leagues: {private: {role: 'owner'}}}))

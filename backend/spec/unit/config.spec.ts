@@ -40,10 +40,10 @@ test('dev refuses emulator hosts and needs the scheduler identity and the Mixpan
   assert.throws(() => loadConfig({...dev, GCLOUD_PROJECT: 'demo-anything'}), /real project id/)
 })
 
-test('unknown environments, sources and the ports of other work are refused', () => {
+test('unknown environments and sources are refused', () => {
   assert.throws(() => loadConfig({...emulator, RUNTIME_ENV: 'prod'}), /emulator or dev/)
   assert.throws(() => loadConfig({...emulator, INGEST_SOURCE: 'archive'}), /fixtures or live/)
-  assert.throws(() => loadConfig({...emulator, PORT: '3000'}), /not usable/)
+  assert.throws(() => loadConfig({...emulator, PORT: 'http'}), /whole number/)
   assert.throws(() => loadConfig({}), /RUNTIME_ENV is not set/)
 })
 

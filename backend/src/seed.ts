@@ -12,6 +12,7 @@ import type {Actor, Deps} from './deps.ts'
 import {SLOT_KEYS, draftTurn} from './game.ts'
 import {fixtureSource, runIngest} from './ingest.ts'
 import {createLeague, draftPick, joinLeague, startDraft} from './leagues.ts'
+import {refs} from './model.ts'
 import {writeReference} from './reference.ts'
 import {FIXTURES_DIR, createDeps} from './runtime.ts'
 import {runScore} from './score.ts'
@@ -48,7 +49,8 @@ const cityId = (name: string) => {
 
 export async function seed(deps: Deps, setNow: (at: Date) => void): Promise<'seeded' | 'already_seeded'> {
   if (deps.config.runtimeEnv !== 'emulator') throw Error('The seed runs on the emulator only.')
-  if ((await deps.db.collection('leagues').doc(SAMPLE_LEAGUE_ID).get()).exists) {
+  const sample = refs(deps.db).league(SAMPLE_LEAGUE_ID).league
+  if ((await sample.get()).exists) {
     deps.log.info('seed.skipped', {league_id: SAMPLE_LEAGUE_ID, reason: 'already seeded'})
     return 'already_seeded'
   }
@@ -67,7 +69,7 @@ export async function seed(deps: Deps, setNow: (at: Date) => void): Promise<'see
   }
   const {invite_code} = await createLeague(deps, actors[0]!, {name: 'Fisher Hall', team_name: TEAMS[0]!.team, size: 8, season_start_date: SEASON_START, league_id: SAMPLE_LEAGUE_ID})
   for (let seat = 1; seat < 8; seat++) await joinLeague(deps, actors[seat]!, {invite_code, team_name: TEAMS[seat]!.team})
-  await deps.db.collection('leagues').doc(SAMPLE_LEAGUE_ID).update({is_sample: true})
+  await sample.update({is_sample: true})
   await startDraft(deps, actors[0]!, SAMPLE_LEAGUE_ID)
   for (let pick = 0; pick < 8 * SLOT_KEYS.length; pick++) {
     const seat = draftTurn(8, pick)!

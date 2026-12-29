@@ -1,48 +1,75 @@
-// The changes a person makes to a league. Each is one Firestore transaction, so two
-// people acting at once cannot both take a seat, a pick or a free city.
+// The changes a person makes. Each is one Firestore transaction, so two people acting at
+// once cannot both take a seat, a pick or a free city. Each goes through act(), which
+// records it: no action exists without its event and its log line.
 
 import {randomBytes} from 'node:crypto'
-import type {DocumentReference, Firestore, Transaction} from 'firebase-admin/firestore'
+import type {DocumentReference, QueryDocumentSnapshot, Transaction} from 'firebase-admin/firestore'
 import type {Actor, Deps} from './deps.ts'
 import {AppError} from './errors.ts'
 import {LEAGUE_SIZES, ROSTER_SIZE, SLOT_KEYS, WEEKS_COUNT, cleanName, draftTurn, pairings, poolCityIds, slotsFromRoster, teamId} from './game.ts'
 import type {Slots} from './game.ts'
-import {uuidv7} from './ids.ts'
-import type {LeagueDoc, LineupDoc, MemberDoc, SwapDoc, TeamDoc} from './model.ts'
-import {isMonday, nextSeasonStart, noonCentral, weekStartDate} from './time.ts'
+import {newLineup, refs} from './model.ts'
+import type {LeagueDoc, LeagueRefs, LineupDoc, MemberDoc, TeamDoc} from './model.ts'
+import {isMonday, nextSeasonStart, noonCentral, weekLocksAt, weekStartDate} from './time.ts'
+import type {EventProperties} from './track.ts'
 
-const refs = (db: Firestore, leagueId: string) => {
-  const league = db.collection('leagues').doc(leagueId)
-  return {
-    league,
-    member: (uid: string) => league.collection('members').doc(uid),
-    team: (id: string) => league.collection('teams').doc(id),
-    teams: league.collection('teams'),
-    week: (n: number) => league.collection('weeks').doc(String(n)),
-    lineup: (n: number, team: string) => league.collection('weeks').doc(String(n)).collection('lineups').doc(team),
-    matchup: (n: number, id: string) => league.collection('weeks').doc(String(n)).collection('matchups').doc(id),
-    swap: (id: string) => league.collection('swaps').doc(id),
-  }
+// What an action answers is what its event records. The week goes to the event's context.
+type Answer = EventProperties & {week?: number}
+
+async function act<C extends {league_id?: string}, A extends Answer>(deps: Deps, actor: Actor, event: string, context: C, fn: (tx: Transaction, now: Date) => Promise<A>): Promise<C & A> {
+  const now = deps.now()
+  const answer = await deps.db.runTransaction(tx => fn(tx, now))
+  const {week, ...properties} = answer
+  await deps.track(event, {user_id: actor.uid, request_id: actor.request_id, week, ...context}, properties as EventProperties)
+  return {...context, ...answer}
 }
-export {refs as leagueRefs}
 
-async function mustGet<T>(tx: Transaction, ref: DocumentReference, error: AppError): Promise<T> {
+interface Scope {
+  tx: Transaction
+  now: Date
+  r: LeagueRefs
+  league: LeagueDoc
+  member: MemberDoc
+}
+
+// An action in a league by one of its members. The member document is read inside the
+// transaction, not taken from the token, so a removed member loses access at once.
+function inLeague<A extends Answer>(deps: Deps, actor: Actor, event: string, leagueId: string, fn: (scope: Scope) => Promise<A>) {
+  return act(deps, actor, event, {league_id: leagueId}, async (tx, now) => {
+    const r = refs(deps.db).league(leagueId)
+    const league = await mustGet<LeagueDoc>(tx, r.league, new AppError(404, 'league/not_found', 'That league was not found.'))
+    const member = await mustGet<MemberDoc>(tx, r.member(actor.uid), new AppError(403, 'league/not_member', 'You are not in this league.'))
+    return fn({tx, now, r, league, member})
+  })
+}
+
+// Without `error`, a missing document is a fault in our own data: it fails as a 500.
+async function mustGet<T>(tx: Transaction, ref: DocumentReference, error?: AppError): Promise<T> {
   const snap = await tx.get(ref)
-  if (!snap.exists) throw error
+  if (!snap.exists) throw error ?? Error(`${ref.path} is missing`)
   return snap.data() as T
 }
 
-const notFound = () => new AppError(404, 'league/not_found', 'That league was not found.')
-const notMember = () => new AppError(403, 'league/not_member', 'You are not in this league.')
+// The person's own document, made on the first write to it. Its leagues map is the
+// reverse index the app lists leagues from. Read first, write later: a transaction
+// takes no read after a write.
+async function userWriter(tx: Transaction, deps: Deps, actor: Actor, now: Date) {
+  const ref = refs(deps.db).user(actor.uid)
+  const first = (await tx.get(ref)).exists ? {} : {display_name: actor.name ?? '', leagues: {}, created_at: now}
+  return (fields: Record<string, unknown>) => tx.set(ref, {...first, ...fields, updated_at: now}, {merge: true})
+}
 
-// Adds the league to the person's own document, the reverse index the app lists leagues from.
-async function indexLeagueOnUser(tx: Transaction, db: Firestore, actor: Actor, leagueId: string, entry: {role: string; team_id: string}, now: Date) {
-  const ref = db.collection('users').doc(actor.uid)
-  const snap = await tx.get(ref)
-  return () => {
-    if (snap.exists) tx.update(ref, {[`leagues.${leagueId}`]: entry, updated_at: now})
-    else tx.create(ref, {display_name: actor.name ?? '', leagues: {[leagueId]: entry}, created_at: now, updated_at: now})
-  }
+function takeSeat(tx: Transaction, r: LeagueRefs, actor: Actor, now: Date, writeUser: (fields: Record<string, unknown>) => unknown, seat: number, name: string): string {
+  const team_id = teamId(seat), role = seat === 0 ? 'owner' : 'member'
+  tx.create(r.member(actor.uid), {role, team_id, joined_at: now})
+  tx.create(r.team(team_id), {name, owner_uid: actor.uid, seat, updated_at: now})
+  writeUser({leagues: {[r.league.id]: {role, team_id}}})
+  return team_id
+}
+
+function assertNameFree(others: QueryDocumentSnapshot[], name: string): void {
+  if (others.some(t => (t.data() as TeamDoc).name.toLowerCase() === name.toLowerCase()))
+    throw new AppError(409, 'league/team_name_taken', 'That team name is taken.')
 }
 
 export interface CreateLeagueInput {
@@ -56,86 +83,67 @@ export interface CreateLeagueInput {
 }
 
 export async function createLeague(deps: Deps, actor: Actor, input: CreateLeagueInput) {
-  const now = deps.now()
   const name = cleanName(input.name, 'league'), teamName = cleanName(input.team_name, 'team')
   if (!LEAGUE_SIZES.includes(input.size)) throw new AppError(400, 'league/invalid_size', 'Choose 2, 4, 6 or 8 managers.')
-  const season_start_date = input.season_start_date ?? nextSeasonStart(now)
-  if (!isMonday(season_start_date) || noonCentral(season_start_date) <= now)
+  const season_start_date = input.season_start_date ?? nextSeasonStart(deps.now())
+  if (!isMonday(season_start_date) || noonCentral(season_start_date) <= deps.now())
     throw new AppError(400, 'league/invalid_start', 'A season starts on a Monday that is still ahead.', {season_start_date})
-  const r = refs(deps.db, input.league_id ?? deps.db.collection('leagues').doc().id)
+  const all = refs(deps.db)
+  const r = all.league(input.league_id ?? all.leagues.doc().id)
   const invite_code = randomBytes(16).toString('hex')
-  const team_id = teamId(0)
-  await deps.db.runTransaction(async tx => {
+  const answer = await act(deps, actor, 'server.league.created', {league_id: r.league.id}, async (tx, now) => {
     if ((await tx.get(r.league)).exists) throw new AppError(409, 'league/exists', 'That league already exists.')
-    const writeIndex = await indexLeagueOnUser(tx, deps.db, actor, r.league.id, {role: 'owner', team_id}, now)
+    const writeUser = await userWriter(tx, deps, actor, now)
     tx.create(r.league, {
       name, size: input.size, status: 'forming', is_sample: false, invite_code, season_start_date, weeks_count: WEEKS_COUNT,
-      current_week: 0, team_count: 1, city_ids: poolCityIds(input.size), draft_picks: [], created_by_uid: actor.uid, created_at: now, updated_at: now,
+      current_week: 0, city_ids: poolCityIds(input.size), draft_picks: [], created_by_uid: actor.uid, created_at: now, updated_at: now,
     })
-    tx.create(r.member(actor.uid), {role: 'owner', team_id, joined_at: now})
-    tx.create(r.team(team_id), {name: teamName, owner_uid: actor.uid, seat: 0, city_ids: [], updated_at: now})
-    writeIndex()
+    return {team_id: takeSeat(tx, r, actor, now, writeUser, 0, teamName), size: input.size, season_start_date}
   })
-  await deps.track('server.league.created', {user_id: actor.uid, league_id: r.league.id, request_id: actor.request_id}, {size: input.size, season_start_date})
-  return {league_id: r.league.id, team_id, invite_code, season_start_date}
+  // The invite code is not in the event: whoever holds it can join.
+  return {...answer, invite_code}
 }
 
 export async function joinLeague(deps: Deps, actor: Actor, input: {invite_code: string; team_name: string}) {
-  const now = deps.now()
-  const teamName = cleanName(input.team_name, 'team')
-  const found = await deps.db.collection('leagues').where('invite_code', '==', input.invite_code).limit(1).get()
-  const leagueId = found.docs[0]?.id
+  const name = cleanName(input.team_name, 'team')
+  const all = refs(deps.db)
+  const leagueId = (await all.leagues.where('invite_code', '==', input.invite_code).limit(1).get()).docs[0]?.id
   if (!leagueId) throw new AppError(404, 'league/invite_not_found', 'That invite link is not valid.')
-  const r = refs(deps.db, leagueId)
-  const team_id = await deps.db.runTransaction(async tx => {
-    const league = await mustGet<LeagueDoc>(tx, r.league, notFound())
-    if ((await tx.get(r.member(actor.uid))).exists) throw new AppError(409, 'league/already_member', 'You are already in this league.', {league_id: leagueId})
-    const teams = (await tx.get(r.teams)).docs.map(d => d.data() as TeamDoc)
-    if (league.status !== 'forming' || teams.length >= league.size) throw new AppError(409, 'league/full', 'This league has no open seat.', {league_id: leagueId})
-    if (teams.some(t => t.name.toLowerCase() === teamName.toLowerCase())) throw new AppError(409, 'league/team_name_taken', 'That team name is taken.', {league_id: leagueId})
-    const id = teamId(teams.length)
-    const writeIndex = await indexLeagueOnUser(tx, deps.db, actor, leagueId, {role: 'member', team_id: id}, now)
-    tx.create(r.member(actor.uid), {role: 'member', team_id: id, joined_at: now})
-    tx.create(r.team(id), {name: teamName, owner_uid: actor.uid, seat: teams.length, city_ids: [], updated_at: now})
-    tx.update(r.league, {team_count: teams.length + 1, updated_at: now})
-    writeIndex()
-    return id
+  const r = all.league(leagueId)
+  return act(deps, actor, 'server.league.joined', {league_id: leagueId}, async (tx, now) => {
+    const league = await mustGet<LeagueDoc>(tx, r.league)
+    if ((await tx.get(r.member(actor.uid))).exists) throw new AppError(409, 'league/already_member', 'You are already in this league.')
+    const teams = (await tx.get(r.teams)).docs
+    if (league.status !== 'forming' || teams.length >= league.size) throw new AppError(409, 'league/full', 'This league has no open seat.')
+    assertNameFree(teams, name)
+    const writeUser = await userWriter(tx, deps, actor, now)
+    // The write to the league makes two people who join at once take turns.
+    tx.update(r.league, {updated_at: now})
+    return {team_id: takeSeat(tx, r, actor, now, writeUser, teams.length, name)}
   })
-  await deps.track('server.league.joined', {user_id: actor.uid, league_id: leagueId, request_id: actor.request_id}, {team_id})
-  return {league_id: leagueId, team_id}
 }
 
-export async function startDraft(deps: Deps, actor: Actor, leagueId: string) {
-  const r = refs(deps.db, leagueId)
-  await deps.db.runTransaction(async tx => {
-    const league = await mustGet<LeagueDoc>(tx, r.league, notFound())
-    const member = await mustGet<MemberDoc>(tx, r.member(actor.uid), notMember())
+export function startDraft(deps: Deps, actor: Actor, leagueId: string) {
+  return inLeague(deps, actor, 'server.draft.started', leagueId, async ({tx, now, r, league, member}) => {
     if (member.role !== 'owner') throw new AppError(403, 'draft/owner_only', 'Only the person who made the league can start the draft.')
     if (league.status !== 'forming') throw new AppError(409, 'draft/already_started', 'The draft has already started.')
-    if (league.team_count < league.size) throw new AppError(409, 'draft/league_not_full', `The draft starts when all ${league.size} managers have joined.`, {team_count: league.team_count})
-    tx.update(r.league, {status: 'drafting', updated_at: deps.now()})
+    const teams_joined = (await tx.get(r.teams)).size
+    if (teams_joined < league.size) throw new AppError(409, 'draft/league_not_full', `The draft starts when all ${league.size} managers have joined.`, {teams_joined})
+    tx.update(r.league, {status: 'drafting', updated_at: now})
+    return {status: 'drafting'}
   })
-  await deps.track('server.draft.started', {user_id: actor.uid, league_id: leagueId, request_id: actor.request_id})
-  return {status: 'drafting'}
 }
 
 export async function draftPick(deps: Deps, actor: Actor, leagueId: string, cityId: string) {
-  const now = deps.now()
-  const r = refs(deps.db, leagueId)
-  const result = await deps.db.runTransaction(async tx => {
-    const league = await mustGet<LeagueDoc>(tx, r.league, notFound())
-    const member = await mustGet<MemberDoc>(tx, r.member(actor.uid), notMember())
-    const teams = (await tx.get(r.teams)).docs.map(d => ({id: d.id, ...(d.data() as TeamDoc)})).sort((a, b) => a.seat - b.seat)
+  const answer = await inLeague(deps, actor, 'server.draft.picked', leagueId, async ({tx, now, r, league, member}) => {
     if (league.status !== 'drafting') throw new AppError(409, 'draft/not_open', 'The draft is not open.', {league_status: league.status})
     const pick_number = league.draft_picks.length + 1
-    const turn = teamId(draftTurn(league.size, league.draft_picks.length)!)
-    if (turn !== member.team_id) throw new AppError(409, 'draft/not_your_turn', 'It is not your pick.', {turn_team_id: turn, pick_number})
+    const team_id = teamId(draftTurn(league.size, league.draft_picks.length)!)
+    if (team_id !== member.team_id) throw new AppError(409, 'draft/not_your_turn', 'It is not your pick.', {turn_team_id: team_id, pick_number})
     if (!league.city_ids.includes(cityId) || league.draft_picks.some(p => p.city_id === cityId))
       throw new AppError(409, 'draft/city_unavailable', 'That city is not available.', {city_id: cityId, pick_number})
-    const draft_picks = [...league.draft_picks, {team_id: turn, city_id: cityId}]
+    const draft_picks = [...league.draft_picks, {team_id, city_id: cityId}]
     const complete = draft_picks.length === league.size * ROSTER_SIZE
-    const rosters = new Map(teams.map(t => [t.id, t.id === turn ? [...t.city_ids, cityId] : t.city_ids]))
-    tx.update(r.team(turn), {city_ids: rosters.get(turn), updated_at: now})
     // A draft that ends after the planned start would play weeks nobody could set a
     // lineup for, with weather already known. The season moves to the next Monday.
     const season_start_date = complete && noonCentral(league.season_start_date) <= now ? nextSeasonStart(now) : league.season_start_date
@@ -144,105 +152,80 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
       // The season exists from here: every week with its games, and each team's lineup
       // for week 1 in draft order. Scores arrive from the score run.
       for (let week = 1; week <= league.weeks_count; week++) {
-        const start_date = weekStartDate(season_start_date, week)
-        tx.create(r.week(week), {week, start_date, locks_at: noonCentral(start_date), ends_at: noonCentral(weekStartDate(season_start_date, week + 1)), status: 'upcoming'})
+        tx.create(r.week(week), {week, start_date: weekStartDate(season_start_date, week), locks_at: weekLocksAt(season_start_date, week), ends_at: weekLocksAt(season_start_date, week + 1)})
         pairings(league.size, week).forEach(([home, away], i) => tx.create(r.matchup(week, `m${i + 1}`), {
           week, home_team_id: teamId(home), away_team_id: teamId(away), status: 'upcoming',
           home_points: null, away_points: null, home_slots: [], away_slots: [], updated_at: now,
         }))
       }
-      for (const [id, cityIds] of rosters) tx.create(r.lineup(1, id), {week: 1, team_id: id, slots: slotsFromRoster(cityIds), locked_at: null, updated_by_uid: null, updated_at: now})
+      for (let seat = 0; seat < league.size; seat++) {
+        const id = teamId(seat)
+        tx.create(r.lineup(1, id), newLineup(1, id, slotsFromRoster(draft_picks.filter(p => p.team_id === id).map(p => p.city_id)), null, now))
+      }
     }
-    return {team_id: turn, pick_number, complete, season_start_date}
+    return {team_id, city_id: cityId, pick_number, complete, season_start_date}
   })
-  const context = {user_id: actor.uid, league_id: leagueId, request_id: actor.request_id}
-  await deps.track('server.draft.picked', context, {team_id: result.team_id, city_id: cityId, pick_number: result.pick_number})
-  if (result.complete) await deps.track('server.draft.completed', context, {picks: result.pick_number, season_start_date: result.season_start_date})
-  return result
+  if (answer.complete)
+    await deps.track('server.draft.completed', {user_id: actor.uid, league_id: leagueId, request_id: actor.request_id}, {picks: answer.pick_number, season_start_date: answer.season_start_date})
+  return answer
 }
 
 // The week a person may still change: the one after the current week, until it locks.
-// The lineup of the current week is locked.
-async function openWeek(tx: Transaction, r: ReturnType<typeof refs>, league: LeagueDoc, now: Date): Promise<number> {
+// The clock decides, because it can pass the lock before the week-close run moves the league on.
+function openWeek(league: LeagueDoc, now: Date): number {
   if (league.status !== 'active') throw new AppError(409, 'lineup/league_not_active', league.status === 'complete' ? 'The season is over.' : 'The draft is not finished.', {league_status: league.status})
   const week = league.current_week + 1
   if (week > league.weeks_count) throw new AppError(409, 'lineup/season_over', 'There is no next week to set.', {current_week: league.current_week})
-  const locks_at = noonCentral(weekStartDate(league.season_start_date, week))
-  // The clock can pass the lock before the week-close run moves the league on.
+  const locks_at = weekLocksAt(league.season_start_date, week)
   if (now >= locks_at) throw new AppError(409, 'lineup/locked', `Week ${week} is locked.`, {week, locks_at: locks_at.toISOString()})
-  await mustGet(tx, r.week(week), new AppError(500, 'league/week_missing', 'Something went wrong on our side.', {week}))
   return week
 }
 
-export async function saveLineup(deps: Deps, actor: Actor, leagueId: string, slots: Slots) {
-  const now = deps.now()
-  const r = refs(deps.db, leagueId)
-  const result = await deps.db.runTransaction(async tx => {
-    const league = await mustGet<LeagueDoc>(tx, r.league, notFound())
-    const member = await mustGet<MemberDoc>(tx, r.member(actor.uid), notMember())
-    const week = await openWeek(tx, r, league, now)
-    const team = await mustGet<TeamDoc>(tx, r.team(member.team_id), notFound())
-    const chosen = SLOT_KEYS.map(k => slots[k])
-    if ([...chosen].sort().join() !== [...team.city_ids].sort().join())
-      throw new AppError(400, 'lineup/not_your_roster', 'A lineup uses each of your eight cities once.', {week})
-    tx.set(r.lineup(week, member.team_id), {week, team_id: member.team_id, slots, locked_at: null, updated_by_uid: actor.uid, updated_at: now})
-    return {week, team_id: member.team_id}
-  })
-  await deps.track('server.lineup.saved', {user_id: actor.uid, league_id: leagueId, week: result.week, request_id: actor.request_id}, {team_id: result.team_id})
-  return result
-}
+const cities = (slots: Slots) => SLOT_KEYS.map(k => slots[k])
 
-const replaceCity = (slots: Slots, from: string, to: string) =>
-  Object.fromEntries(SLOT_KEYS.map(k => [k, slots[k] === from ? to : slots[k]])) as Slots
+export function saveLineup(deps: Deps, actor: Actor, leagueId: string, slots: Slots) {
+  return inLeague(deps, actor, 'server.lineup.saved', leagueId, async ({tx, now, r, league, member}) => {
+    const week = openWeek(league, now), team_id = member.team_id
+    const stored = await mustGet<LineupDoc>(tx, r.lineup(week, team_id))
+    if (cities(slots).sort().join() !== cities(stored.slots).sort().join())
+      throw new AppError(400, 'lineup/not_your_roster', 'A lineup uses each of your eight cities once.', {week})
+    tx.set(r.lineup(week, team_id), newLineup(week, team_id, slots, actor.uid, now))
+    return {week, team_id}
+  })
+}
 
 // Trades one of the team's cities for a city no team holds, from next week on. The
-// current week keeps its locked lineup, so a dropped city still scores there.
-export async function swapFreeCity(deps: Deps, actor: Actor, leagueId: string, input: {drop_city_id: string; add_city_id: string}) {
-  const now = deps.now()
-  const r = refs(deps.db, leagueId)
-  const swap_id = uuidv7(now)
-  const result = await deps.db.runTransaction(async tx => {
-    const league = await mustGet<LeagueDoc>(tx, r.league, notFound())
-    const member = await mustGet<MemberDoc>(tx, r.member(actor.uid), notMember())
-    const week = await openWeek(tx, r, league, now)
-    const teams = (await tx.get(r.teams)).docs.map(d => ({id: d.id, ...(d.data() as TeamDoc)}))
-    const lineup = await mustGet<LineupDoc>(tx, r.lineup(week, member.team_id), notFound())
-    const team = teams.find(t => t.id === member.team_id)!
-    if (!team.city_ids.includes(input.drop_city_id)) throw new AppError(409, 'swap/not_on_team', 'That city is not on your team.', {city_id: input.drop_city_id})
-    if (!league.city_ids.includes(input.add_city_id) || teams.some(t => t.city_ids.includes(input.add_city_id)))
-      throw new AppError(409, 'swap/city_taken', 'That city is not free.', {city_id: input.add_city_id})
-    tx.update(r.team(team.id), {city_ids: team.city_ids.map(c => (c === input.drop_city_id ? input.add_city_id : c)), updated_at: now})
-    tx.update(r.lineup(week, team.id), {slots: replaceCity(lineup.slots, input.drop_city_id, input.add_city_id), updated_by_uid: actor.uid, updated_at: now})
-    tx.create(r.swap(swap_id), {team_id: team.id, week, dropped_city_id: input.drop_city_id, added_city_id: input.add_city_id, created_by_uid: actor.uid, created_at: now, undone_at: null})
-    return {swap_id, week, team_id: team.id}
+// current week keeps its locked lineup, so a dropped city still scores there. An undo is
+// the same trade with the two cities reversed, under the same rules: `undo` only names the event.
+export function swapCity(deps: Deps, actor: Actor, leagueId: string, input: {drop_city_id: string; add_city_id: string; undo?: boolean}) {
+  const {drop_city_id, add_city_id} = input
+  return inLeague(deps, actor, input.undo ? 'server.swap.undone' : 'server.swap.made', leagueId, async ({tx, now, r, league, member}) => {
+    const week = openWeek(league, now), team_id = member.team_id
+    const lineups = (await tx.get(r.lineups(week))).docs.map(d => d.data() as LineupDoc)
+    const mine = lineups.find(l => l.team_id === team_id)
+    if (!mine) throw Error(`${r.lineup(week, team_id).path} is missing`)
+    if (!cities(mine.slots).includes(drop_city_id)) throw new AppError(409, 'swap/not_on_team', 'That city is not on your team.', {city_id: drop_city_id})
+    if (!league.city_ids.includes(add_city_id) || lineups.some(l => cities(l.slots).includes(add_city_id)))
+      throw new AppError(409, 'swap/city_taken', 'That city is not free.', {city_id: add_city_id})
+    const slots = Object.fromEntries(SLOT_KEYS.map(k => [k, mine.slots[k] === drop_city_id ? add_city_id : mine.slots[k]])) as Slots
+    tx.set(r.lineup(week, team_id), newLineup(week, team_id, slots, actor.uid, now))
+    return {week, team_id, drop_city_id, add_city_id}
   })
-  await deps.track('server.free_city.swapped', {user_id: actor.uid, league_id: leagueId, week: result.week, request_id: actor.request_id},
-    {swap_id, team_id: result.team_id, dropped_city_id: input.drop_city_id, added_city_id: input.add_city_id})
-  return result
 }
 
-export async function undoSwap(deps: Deps, actor: Actor, leagueId: string, swapId: string) {
-  const now = deps.now()
-  const r = refs(deps.db, leagueId)
-  const result = await deps.db.runTransaction(async tx => {
-    const league = await mustGet<LeagueDoc>(tx, r.league, notFound())
-    const member = await mustGet<MemberDoc>(tx, r.member(actor.uid), notMember())
-    const swap = await mustGet<SwapDoc>(tx, r.swap(swapId), new AppError(404, 'swap/not_found', 'That swap was not found.'))
-    if (swap.team_id !== member.team_id) throw new AppError(403, 'swap/not_yours', 'That swap belongs to another team.')
-    if (swap.undone_at) throw new AppError(409, 'swap/already_undone', 'That swap is already undone.')
-    const week = await openWeek(tx, r, league, now)
-    if (week !== swap.week) throw new AppError(409, 'swap/locked', `Week ${swap.week} is locked, so this swap stays.`, {week: swap.week})
-    const teams = (await tx.get(r.teams)).docs.map(d => ({id: d.id, ...(d.data() as TeamDoc)}))
-    const lineup = await mustGet<LineupDoc>(tx, r.lineup(week, member.team_id), notFound())
-    const team = teams.find(t => t.id === member.team_id)!
-    // A later swap can have moved either city. Then the two no longer trade back cleanly.
-    if (!team.city_ids.includes(swap.added_city_id) || teams.some(t => t.city_ids.includes(swap.dropped_city_id)))
-      throw new AppError(409, 'swap/not_undoable', 'This swap can no longer be undone: one of its cities has moved since.', {swap_id: swapId})
-    tx.update(r.team(team.id), {city_ids: team.city_ids.map(c => (c === swap.added_city_id ? swap.dropped_city_id : c)), updated_at: now})
-    tx.update(r.lineup(week, team.id), {slots: replaceCity(lineup.slots, swap.added_city_id, swap.dropped_city_id), updated_by_uid: actor.uid, updated_at: now})
-    tx.update(r.swap(swapId), {undone_at: now})
-    return {swap_id: swapId, week, team_id: team.id}
+export function renameTeam(deps: Deps, actor: Actor, leagueId: string, input: {name: string}) {
+  return inLeague(deps, actor, 'server.team.renamed', leagueId, async ({tx, now, r, member}) => {
+    const name = cleanName(input.name, 'team'), team_id = member.team_id
+    assertNameFree((await tx.get(r.teams)).docs.filter(t => t.id !== team_id), name)
+    tx.update(r.team(team_id), {name, updated_at: now})
+    return {team_id}
   })
-  await deps.track('server.swap.undone', {user_id: actor.uid, league_id: leagueId, week: result.week, request_id: actor.request_id}, {swap_id: swapId, team_id: result.team_id})
-  return result
+}
+
+export function renameUser(deps: Deps, actor: Actor, input: {display_name: string}) {
+  return act(deps, actor, 'server.user.renamed', {}, async (tx, now) => {
+    const write = await userWriter(tx, deps, actor, now)
+    write({display_name: cleanName(input.display_name, 'display')})
+    return {}
+  })
 }

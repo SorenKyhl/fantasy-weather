@@ -58,10 +58,10 @@ test('ISO weeks match the prototype across a year end', () => {
   assert.deepEqual(['2026-12-21', '2026-12-28', '2027-01-04'].map(isoWeek), [52, 53, 1])
 })
 
-test('event names carry a surface, a feature and an action', () => {
+test('a server event is named server.<feature>.<action>', () => {
   assert.ok(EVENT_NAME.test('server.ingest.completed'))
-  assert.ok(EVENT_NAME.test('client.free_city.swapped'))
-  for (const bad of ['ingest.completed', 'server.ingest', 'Server.Ingest.Completed', 'web.page.viewed']) assert.ok(!EVENT_NAME.test(bad), bad)
+  // client.* names belong to the app, which writes them under the Firestore rules.
+  for (const bad of ['client.swap.made', 'ingest.completed', 'server.ingest', 'Server.Ingest.Completed']) assert.ok(!EVENT_NAME.test(bad), bad)
 })
 
 test('ids: event ids sort by time and error refs can be read aloud', () => {

@@ -31,7 +31,7 @@ make dev-stop   # stops both, by the pids make dev saved
 
 The emulators keep data in memory. `make dev-stop` discards it, and the next `make dev` seeds again.
 
-Ports 3000 and 4317 belong to other work on this machine. The API refuses to start on either.
+Ports 3000 and 4317 belong to other work on this machine. `make dev` uses 8090.
 
 ## Test it
 

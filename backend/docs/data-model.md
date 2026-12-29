@@ -2,6 +2,8 @@
 
 Firestore, default database. Field names are snake_case. `*_at` is a Timestamp, `*_date` is an ISO date string (`YYYY-MM-DD`), a unit is part of a number's name (`snow_in`, `high_f`). Append-only logs use UUIDv7 ids, which sort by creation time.
 
+**Derived state is not stored.** Whether a week is upcoming, live or final, whether a lineup is locked, how many seats are taken and which cities a team holds all follow from other documents. Each has one source, named below.
+
 "Who writes" is `api` (fs-api through the Admin SDK), `run` (a scheduler run), `seed`, or `app` (the client SDK, allowed by `firestore.rules`).
 
 ## Tree
@@ -18,7 +20,6 @@ leagues/{league_id}
     lineups/{team_id}
     matchups/{matchup_id}
   standings/current
-  swaps/{swap_id}
 events/{event_id}
 ```
 
@@ -66,11 +67,11 @@ A missing document means no report for that day. Scoring never reads that as zer
 
 | Field | Type | Who writes |
 | --- | --- | --- |
-| `display_name` | string, 1–32 | app (own document only) |
+| `display_name` | string, 1–32 | api (`PUT /me`) |
 | `leagues` | map `{league_id: {role, team_id}}` | api. This is the list of the person's leagues. |
-| `created_at`, `updated_at` | Timestamp | api, app |
+| `created_at`, `updated_at` | Timestamp | api |
 
-The document is created by the API when the person first creates or joins a league. A person reads only their own.
+The document is created by the API when the person first creates or joins a league, or sets a display name. A person reads only their own.
 
 ## leagues/{league_id}
 
@@ -85,10 +86,9 @@ Written by api and run. Read by members, and by any signed-in account when `is_s
 | `invite_code` | string | 32 hex characters. Anyone signed in with Google who has it can take an open seat. |
 | `season_start_date` | string | A Monday. It moves to the next Monday if the draft ends after its noon. |
 | `weeks_count` | number | 7 |
-| `current_week` | number | 0 before the season. The week being played; its lineups are locked. |
-| `team_count` | number | Seats taken. |
+| `current_week` | number | 0 before the season. **The source for the state of every week:** a week below it is final, the week equal to it is live and its lineups are locked, the week after it is the one a person can still change (until its `locks_at`), and later weeks are upcoming. |
 | `city_ids` | string[] | The draft pool: the first `size × 9` cities, so one roster's worth stays free. |
-| `draft_picks` | `{team_id, city_id}[]` | In pick order. |
+| `draft_picks` | `{team_id, city_id}[]` | In pick order. During the draft, a team's cities are its picks here. |
 | `created_by_uid` | string | |
 | `created_at`, `updated_at` | Timestamp | |
 
@@ -102,11 +102,12 @@ Written by api and run. Read by members, and by any signed-in account when `is_s
 
 | Field | Type | Who writes |
 | --- | --- | --- |
-| `name` | string, 1–32 | api at join; app (the owner only) afterwards |
+| `name` | string, 1–32 | api (join, `PUT …/team`). Unique in the league, whatever the letter case. |
 | `owner_uid` | string | api |
 | `seat` | number | api. Join order, 0-based. Decides draft order and the schedule. |
-| `city_ids` | string[8] | api. The roster **from next week on**. |
 | `updated_at` | Timestamp | |
+
+Seats taken = the number of team documents. A team's cities are not here: they are its lineup (below).
 
 ### weeks/{week}
 
@@ -118,17 +119,19 @@ Documents `1` … `7`, created when the draft completes.
 | `start_date` | string | The Monday. Scoring days are this date and the six after. |
 | `locks_at` | Timestamp | Monday 12:00 America/Chicago. The week begins and its lineups lock. |
 | `ends_at` | Timestamp | The next Monday noon. |
-| `status` | string | `upcoming` → `live` → `final` |
+
+A week document never changes. Its state follows from `leagues/{id}.current_week`.
 
 ### weeks/{week}/lineups/{team_id}
 
-A full snapshot of the team's eight cities for that week. Written by api (save, swap, undo) and by week-close (lock, copy forward).
+The team's eight cities for that week. Written by api (draft completion, save, swap) and by week-close (copy forward).
+
+**The lineup of week `current_week + 1` is the team's roster.** A swap changes it, a save reorders it, and a city is free when it is in the league's `city_ids` and in no lineup of that week. The lineup of `current_week` and of every earlier week is locked: no route writes it.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `week`, `team_id` | | |
 | `slots` | map | `rain_1`, `rain_2`, `snow_1`, `snow_2`, `temperature_1`, `temperature_2`, `flex`, `bench` → `city_id` |
-| `locked_at` | Timestamp \| null | Set when the week begins. |
 | `updated_by_uid` | string \| null | null when the system made it (draft order, copy forward). |
 | `updated_at` | Timestamp | |
 
@@ -141,7 +144,7 @@ Week 1's lineup is the draft order. When week *n* begins, each team's lineup for
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `week`, `home_team_id`, `away_team_id` | | |
-| `status` | string | `upcoming`, `live` (scored to date), `final` |
+| `status` | string | `upcoming`, `live` (scored to date), `final`. Says whether these scores can still change. The score run writes it with the scores. |
 | `home_points`, `away_points` | number \| null | Sum of the seven starters that have points. |
 | `home_slots`, `away_slots` | array of 7 | One entry per starter, below. Empty until first scored. |
 | `updated_at` | Timestamp | Changes only when the content changed. |
@@ -173,12 +176,6 @@ Rebuilt by the score run from closed weeks only.
 | `rows` | array | `{team_id, wins, losses, ties, points_for, points_against}`, best first: wins, then ties, then points for. |
 | `updated_at` | Timestamp | |
 
-### swaps/{swap_id}
-
-One free-city swap. UUIDv7. Members only.
-
-`team_id`, `week` (the week it first applies to), `dropped_city_id`, `added_city_id`, `created_by_uid`, `created_at`, `undone_at` (null until undone).
-
 ## events/{event_id}
 
 Append-only. UUIDv7. Nobody reads it through the client SDK.
@@ -207,7 +204,6 @@ Every other query is a single-field equality (`leagues.invite_code`, `leagues.st
 
 - `app_config`: anyone reads. Nobody writes.
 - `cities`, `readings`: signed-in accounts read.
-- `users/{uid}`: the person reads their own and changes only `display_name`.
-- `leagues` and below: members read. Any signed-in account reads a sample league, except its `members` and `swaps`. A list query must filter on `is_sample == true`.
-- `teams/{id}`: the owner changes only `name`.
+- `users/{uid}`: the person reads their own. No client write.
+- `leagues` and below: members read. Any signed-in account reads a sample league, except its `members`. A list query must filter on `is_sample == true`. No client write.
 - `events`: a signed-in account creates `client.*` events for itself with an allowed set of fields. No read, update or delete.

@@ -1,8 +1,8 @@
 rules_version = '2';
 
-// Default deny. The app reads what it shows and writes three things itself: its own
-// display name, its own team's name, and its own client.* events. Every other write
-// goes through fs-api (the Admin SDK does not pass through these rules).
+// Default deny. The app reads what it shows and writes one thing itself: its own
+// client.* events. Every other write goes through fs-api, which checks it and records
+// it (the Admin SDK does not pass through these rules).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -24,14 +24,6 @@ service cloud.firestore {
       return isMember(leagueId) || (signedIn() && isSample(leagueId));
     }
 
-    function changesOnly(fields) {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
-    }
-
-    function isName(value) {
-      return value is string && value.size() >= 1 && value.size() <= 32;
-    }
-
     // The minimum build and the kill switch must be readable before sign-in.
     match /app_config/{document} {
       allow read: if true;
@@ -46,11 +38,6 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
-      // The leagues map is the membership index: only fs-api writes it.
-      allow update: if signedIn() && request.auth.uid == uid
-        && changesOnly(['display_name', 'updated_at'])
-        && isName(request.resource.data.display_name)
-        && request.resource.data.updated_at == request.time;
     }
 
     match /leagues/{leagueId} {
@@ -60,12 +47,6 @@ service cloud.firestore {
 
       match /teams/{teamId} {
         allow read: if canReadLeague(leagueId);
-        // Two teams may end with the same name this way; the API refuses that only at join.
-        allow update: if isMember(leagueId)
-          && resource.data.owner_uid == request.auth.uid
-          && changesOnly(['name', 'updated_at'])
-          && isName(request.resource.data.name)
-          && request.resource.data.updated_at == request.time;
       }
 
       match /members/{uid} {
@@ -84,10 +65,6 @@ service cloud.firestore {
 
       match /standings/{document} {
         allow read: if canReadLeague(leagueId);
-      }
-
-      match /swaps/{swapId} {
-        allow read: if isMember(leagueId);
       }
     }
 

@@ -9,17 +9,15 @@ export interface Logger {
   info(name: string, fields?: LogFields): void
   warn(name: string, fields?: LogFields): void
   error(name: string, fields?: LogFields): void
-  // A logger that adds these fields to every line.
-  child(fields: LogFields): Logger
 }
 
 const LABEL_KEYS = ['user_id', 'league_id', 'week', 'request_id', 'error_ref']
 
-export function createLogger(write: (line: string) => void, base: LogFields = {}): Logger {
+export function createLogger(write: (line: string) => void): Logger {
   function emit(severity: Severity, name: string, fields: LogFields = {}) {
     const labels: Record<string, string> = {service_name: 'fs-api', source: 'server'}
     const flat: LogFields = {}
-    for (const [key, value] of Object.entries({...base, ...fields})) {
+    for (const [key, value] of Object.entries(fields)) {
       if (value === undefined || value === null) continue
       if (LABEL_KEYS.includes(key)) labels[key] = String(value)
       else if (value instanceof Error) Object.assign(flat, {error_message: value.message, error_stack: value.stack})
@@ -32,7 +30,6 @@ export function createLogger(write: (line: string) => void, base: LogFields = {}
     info: (name, fields) => emit('INFO', name, fields),
     warn: (name, fields) => emit('WARNING', name, fields),
     error: (name, fields) => emit('ERROR', name, fields),
-    child: fields => createLogger(write, {...base, ...fields}),
   }
 }
 

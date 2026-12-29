@@ -51,8 +51,8 @@ test('the seed plays Fisher Hall to day 6 of week 4, with the numbers the app sh
     ['Cold Front Crew 3-0', 'Squall Line 3-0', 'Lake Effect Mob 2-1', 'Dew Point Dynasty 1-2', 'Fog Machine 1-2', 'Polar Vortex 1-2', 'Jet Streamers 1-2', 'Heat Dome 0-3'])
 
   // No city is on two teams, and the app's reference data is there.
-  const teams = await deps.db.collection(`leagues/${SAMPLE_LEAGUE_ID}/teams`).get()
-  assert.equal(new Set(teams.docs.flatMap(t => t.data().city_ids)).size, 64)
+  const lineups = await deps.db.collection(`leagues/${SAMPLE_LEAGUE_ID}/weeks/5/lineups`).get()
+  assert.equal(new Set(lineups.docs.flatMap(l => Object.values(l.data().slots))).size, 64)
   assert.equal((await deps.db.collection('cities').count().get()).data().count, 72)
   assert.equal((await doc('app_config/mobile')).kill_switch, false)
   assert.deepEqual(logs.filter(l => l.severity === 'ERROR'), [])

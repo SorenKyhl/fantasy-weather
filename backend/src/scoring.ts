@@ -60,7 +60,7 @@ const RATES: Record<Position, {points: number; per: number}> = {
 const DAYS_NEEDED: Record<Position, number> = {rain: 7, snow: 7, temperature: 6}
 const NORMALS_KEY = {rain: 'rain_in', snow: 'snow_in', temperature: 'temperature_f'} as const
 
-const round = (v: number, decimals: number) => Math.round(v * 10 ** decimals) / 10 ** decimals
+export const round = (v: number, decimals: number) => Math.round(v * 10 ** decimals) / 10 ** decimals
 
 function dailyValue(position: Position, r: DailyReading): number | null {
   if (position === 'rain') return r.precip_in

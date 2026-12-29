@@ -2,7 +2,7 @@
 // league turns to the next week on Monday at 12:00 America/Chicago, after Sunday's
 // reports are in. That same instant locks the lineup of the week that starts.
 
-const DAY_MS = 86400000
+export const DAY_MS = 86400000
 
 export function addDays(date: string, days: number): string {
   return new Date(Date.parse(date + 'T00:00:00Z') + days * DAY_MS).toISOString().slice(0, 10)
@@ -45,15 +45,24 @@ export function weekStartDate(seasonStartDate: string, week: number): string {
   return addDays(seasonStartDate, 7 * (week - 1))
 }
 
-// How many weeks have begun (their Monday noon has passed), capped at the season length.
+export function weekEndDate(seasonStartDate: string, week: number): string {
+  return addDays(weekStartDate(seasonStartDate, week), 6)
+}
+
+// The instant a week begins and its lineups lock: Monday 12:00 Central.
+export function weekLocksAt(seasonStartDate: string, week: number): Date {
+  return noonCentral(weekStartDate(seasonStartDate, week))
+}
+
+// How many weeks have begun, capped at the season length.
 export function weeksStarted(seasonStartDate: string, weeksCount: number, now: Date): number {
   let n = 0
-  while (n < weeksCount && noonCentral(weekStartDate(seasonStartDate, n + 1)) <= now) n++
+  while (n < weeksCount && weekLocksAt(seasonStartDate, n + 1) <= now) n++
   return n
 }
 
 export function seasonEnd(seasonStartDate: string, weeksCount: number): Date {
-  return noonCentral(weekStartDate(seasonStartDate, weeksCount + 1))
+  return weekLocksAt(seasonStartDate, weeksCount + 1)
 }
 
 // ISO week number of a Monday, as weekInfo() in the prototype's public/scoring/index.js.

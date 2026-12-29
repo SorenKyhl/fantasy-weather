@@ -1,7 +1,41 @@
-// Firestore document shapes. docs/data-model.md describes them for people.
-import type {Timestamp} from 'firebase-admin/firestore'
+// Firestore: the shape of every document the server writes, and the one place that knows
+// its path. docs/data-model.md describes them for people.
+//
+// Derived state is not stored. Whether a week is upcoming, live or final, and whether a
+// lineup is locked, follow from league.current_week. A team's cities are its lineup.
+import type {Firestore, Timestamp} from 'firebase-admin/firestore'
 import type {Slots} from './game.ts'
 import type {SlotScore} from './scoring.ts'
+
+export function refs(db: Firestore) {
+  const leagues = db.collection('leagues')
+  return {
+    appConfig: db.doc('app_config/mobile'),
+    city: (id: string) => db.collection('cities').doc(id),
+    reading: (cityId: string, date: string) => db.collection('cities').doc(cityId).collection('readings').doc(date),
+    readings: db.collectionGroup('readings'),
+    user: (uid: string) => db.collection('users').doc(uid),
+    events: db.collection('events'),
+    leagues,
+    league(id: string) {
+      const league = leagues.doc(id)
+      const week = (n: number) => league.collection('weeks').doc(String(n))
+      return {
+        league,
+        member: (uid: string) => league.collection('members').doc(uid),
+        teams: league.collection('teams'),
+        team: (teamId: string) => league.collection('teams').doc(teamId),
+        week,
+        lineups: (n: number) => week(n).collection('lineups'),
+        lineup: (n: number, teamId: string) => week(n).collection('lineups').doc(teamId),
+        matchups: (n: number) => week(n).collection('matchups'),
+        matchup: (n: number, id: string) => week(n).collection('matchups').doc(id),
+        standings: league.collection('standings').doc('current'),
+      }
+    },
+  }
+}
+export type LeagueRefs = ReturnType<ReturnType<typeof refs>['league']>
 
 export type LeagueStatus = 'forming' | 'drafting' | 'active' | 'complete'
 
@@ -14,9 +48,9 @@ export interface LeagueDoc {
   invite_code: string
   season_start_date: string
   weeks_count: number
-  // 0 until the first week begins. The lineup of this week is locked.
+  // 0 until the first week begins. Weeks before it are final, it is live and its lineups
+  // are locked, and the week after it is the one a person can still change.
   current_week: number
-  team_count: number
   city_ids: string[]
   draft_picks: {team_id: string; city_id: string}[]
   created_by_uid: string
@@ -34,7 +68,6 @@ export interface TeamDoc {
   name: string
   owner_uid: string
   seat: number
-  city_ids: string[]
   updated_at: Timestamp
 }
 
@@ -43,17 +76,20 @@ export interface WeekDoc {
   start_date: string
   locks_at: Timestamp
   ends_at: Timestamp
-  status: 'upcoming' | 'live' | 'final'
 }
 
+// A team's eight cities for one week, by slot. The lineup of the week after the current
+// one is the team's roster: a swap changes it, and week-close copies it forward.
 export interface LineupDoc {
   week: number
   team_id: string
   slots: Slots
-  locked_at: Timestamp | null
   updated_by_uid: string | null
   updated_at: Timestamp
 }
+
+export const newLineup = (week: number, team_id: string, slots: Slots, updated_by_uid: string | null, now: Date) =>
+  ({week, team_id, slots, updated_by_uid, updated_at: now})
 
 export interface MatchupSlot extends SlotScore {
   slot: string
@@ -64,22 +100,13 @@ export interface MatchupDoc {
   week: number
   home_team_id: string
   away_team_id: string
+  // Whether these scores can still change. The score run writes it.
   status: 'upcoming' | 'live' | 'final'
   home_points: number | null
   away_points: number | null
   home_slots: MatchupSlot[]
   away_slots: MatchupSlot[]
   updated_at: Timestamp
-}
-
-export interface SwapDoc {
-  team_id: string
-  week: number
-  dropped_city_id: string
-  added_city_id: string
-  created_by_uid: string
-  created_at: Timestamp
-  undone_at: Timestamp | null
 }
 
 export interface StandingsRow {

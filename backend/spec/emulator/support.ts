@@ -5,12 +5,12 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import type {AddressInfo} from 'node:net'
 import {buildApp} from '../../src/app.ts'
-import {loadConfig} from '../../src/config.ts'
+import {EMULATOR_PROJECT_ID as PROJECT, loadConfig} from '../../src/config.ts'
 import type {Config} from '../../src/config.ts'
 import type {Deps} from '../../src/deps.ts'
 import {createDeps} from '../../src/runtime.ts'
+import type {EventRecord} from '../../src/track.ts'
 
-const PROJECT = 'demo-fantasy-snowfall'
 const AUTH = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`
 const FIRESTORE = `http://${process.env.FIRESTORE_EMULATOR_HOST}`
 
@@ -21,15 +21,7 @@ export interface LogLine {
   [field: string]: unknown
 }
 
-export interface StoredEvent {
-  event_id: string
-  event: string
-  user_id: string | null
-  league_id: string | null
-  week: number | null
-  request_id: string | null
-  properties: Record<string, unknown>
-}
+export type StoredEvent = Omit<EventRecord, 'created_at'>
 
 export interface TestApi {
   deps: Deps

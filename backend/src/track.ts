@@ -1,14 +1,16 @@
-// track(): every event goes to BOTH the analytics sink (Mixpanel, or a local file on the
-// emulator) and Firestore /events/{uuidv7}. Server events are named server.<feature>.<action>;
-// the app writes client.<feature>.<action> itself (docs/flutter-contract.md).
+// track(): every event goes to the log, to the analytics sink (Mixpanel, or a local file on
+// the emulator) and to Firestore /events/{uuidv7}. So nothing is an event without also being
+// a log line of the same name. Server events are named server.<feature>.<action>; the app
+// writes client.<feature>.<action> itself (docs/flutter-contract.md).
 
 import {appendFileSync, mkdirSync} from 'node:fs'
 import {dirname} from 'node:path'
 import type {Firestore} from 'firebase-admin/firestore'
 import {newErrorRef, uuidv7} from './ids.ts'
 import type {Logger} from './log.ts'
+import {refs} from './model.ts'
 
-export const EVENT_NAME = /^(client|server)\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/
+export const EVENT_NAME = /^server\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/
 
 export type EventProperties = Record<string, string | number | boolean | null>
 
@@ -66,7 +68,8 @@ export function mixpanelSink(token: string, fetchFn: typeof fetch = fetch): Even
 
 export function createTracker(db: Firestore, sink: EventSink, log: Logger, now: () => Date): Track {
   return async (event, context, properties = {}) => {
-    if (!EVENT_NAME.test(event) || !event.startsWith('server.')) throw Error(`"${event}" is not a server.<feature>.<action> event name`)
+    if (!EVENT_NAME.test(event)) throw Error(`"${event}" is not a server.<feature>.<action> event name`)
+    log.info(event, {...properties, ...context})
     const created_at = now()
     const record: EventRecord = {
       event_id: uuidv7(created_at), event, source: 'server', session_id: null,
@@ -76,7 +79,7 @@ export function createTracker(db: Firestore, sink: EventSink, log: Logger, now: 
     const {event_id, ...doc} = record
     // The action this event describes is already committed, so a failed write must not
     // undo it or fail the request. It must be loud: each failure is an ERROR line with a ref.
-    const results = await Promise.allSettled([db.collection('events').doc(event_id).create(doc), sink.send(record)])
+    const results = await Promise.allSettled([refs(db).events.doc(event_id).create(doc), sink.send(record)])
     results.forEach((result, i) => {
       if (result.status === 'rejected')
         log.error('track.failed', {...context, error_ref: newErrorRef(), event, event_id, target: i === 0 ? 'firestore' : 'sink', error: result.reason})

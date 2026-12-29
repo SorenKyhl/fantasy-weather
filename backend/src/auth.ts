@@ -3,8 +3,7 @@ import type {Config} from './config.ts'
 import {AppError} from './errors.ts'
 import type {Logger} from './log.ts'
 
-const bearer = (authorization: string | undefined) => /^Bearer (.+)$/.exec(authorization ?? '')?.[1]
-export {bearer as bearerToken}
+export const bearerToken = (authorization: string | undefined) => /^Bearer (.+)$/.exec(authorization ?? '')?.[1]
 
 // People sign in with Google. Email and password is for debugging and agents, where the
 // config allows it. An anonymous account can look at the sample league and nothing else.
@@ -21,7 +20,7 @@ export function schedulerVerifier(config: Config, log: Logger, client: Pick<OAut
   }
   const {audience, serviceAccount} = config.scheduler
   return async authorization => {
-    const token = bearer(authorization)
+    const token = bearerToken(authorization)
     if (!token) throw new AppError(401, 'auth/missing_token', 'Not signed in.')
     let email: string | undefined, verified: boolean | undefined
     try {

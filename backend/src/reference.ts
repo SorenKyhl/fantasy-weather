@@ -7,13 +7,13 @@ import {initializeApp} from 'firebase-admin/app'
 import {getFirestore} from 'firebase-admin/firestore'
 import type {Firestore} from 'firebase-admin/firestore'
 import {CITIES} from './cities.ts'
+import {refs} from './model.ts'
 
 export async function writeReference(db: Firestore, now: Date): Promise<void> {
-  const batch = db.batch()
-  for (const {city_id, ...city} of CITIES) batch.set(db.collection('cities').doc(city_id), city)
+  const r = refs(db), batch = db.batch()
+  for (const {city_id, ...city} of CITIES) batch.set(r.city(city_id), city)
   // The kill switch is set by hand later. A repeat run must not reset it.
-  const config = db.doc('app_config/mobile')
-  if (!(await config.get()).exists) batch.set(config, {minimum_build: 1, kill_switch: false, updated_at: now})
+  if (!(await r.appConfig.get()).exists) batch.set(r.appConfig, {minimum_build: 1, kill_switch: false, updated_at: now})
   await batch.commit()
 }
 

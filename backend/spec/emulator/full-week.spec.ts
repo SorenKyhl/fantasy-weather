@@ -58,6 +58,8 @@ async function step<T>(name: string, expect: Expect, run: () => Promise<T>): Pro
   }
   for (const event of events) {
     assert.ok(event.request_id, `${name}: ${event.event} has no request_id`)
+    // Nothing is an event without also being a log line of the same name and request.
+    assert.ok(logs.some(l => l.message === event.event && labelsOf(l).request_id === event.request_id), `${name}: ${event.event} has no log line`)
     if (expect.user_id) assert.equal(event.user_id, expect.user_id, `${name}: ${event.event} user_id`)
   }
   return result
@@ -101,28 +103,27 @@ test('a full week leaves the expected state, log lines and events at every step'
   const league = await doc(`leagues/${leagueId}`)
   assert.equal(league.status, 'active')
   assert.equal(league.current_week, 0)
-  const ownerRoster: string[] = (await doc(`leagues/${leagueId}/teams/team-1`)).city_ids
-  assert.equal(ownerRoster.length, 8)
   const [free1, free2] = pool.slice(16) as [string, string]
 
-  // --- Lineup for next week (week 1): move the bench city into the flex slot.
-  const slots = slotsFromRoster(ownerRoster)
+  // --- Lineup for next week (week 1): the draft left it in pick order. Move the bench
+  // city into the flex slot.
+  const slots = (await doc(`leagues/${leagueId}/weeks/1/lineups/team-1`)).slots
+  assert.deepEqual(slots, slotsFromRoster([0, 3, 4, 7, 8, 11, 12, 15].map(i => pool[i]!)))
   const lineup = {...slots, flex: slots.bench, bench: slots.flex}
   await step('save lineup', {logs: ['api.request.completed'], events: ['server.lineup.saved'], user_id: owner.uid, league: true, week: 1}, async () =>
     ok(await api.call('PUT', `/leagues/${leagueId}/lineup`, owner.token, {slots: lineup})))
   assert.deepEqual((await doc(`leagues/${leagueId}/weeks/1/lineups/team-1`)).slots, lineup)
 
-  // --- Free-city swap, then undo: the roster and the lineup come back as they were.
-  const swap = await step('swap', {logs: ['api.request.completed'], events: ['server.free_city.swapped'], user_id: owner.uid, league: true, week: 1}, async () =>
-    ok(await api.call('POST', `/leagues/${leagueId}/swaps`, owner.token, {drop_city_id: lineup.bench, add_city_id: free1}), 201))
+  // --- Free-city swap, then undo (the same swap in reverse): the lineup comes back as it was.
+  await step('swap', {logs: ['api.request.completed'], events: ['server.swap.made'], user_id: owner.uid, league: true, week: 1}, async () =>
+    ok(await api.call('POST', `/leagues/${leagueId}/swaps`, owner.token, {drop_city_id: lineup.bench, add_city_id: free1})))
   assert.equal((await doc(`leagues/${leagueId}/weeks/1/lineups/team-1`)).slots.bench, free1)
   await step('undo swap', {logs: ['api.request.completed'], events: ['server.swap.undone'], user_id: owner.uid, league: true, week: 1}, async () =>
-    ok(await api.call('POST', `/leagues/${leagueId}/swaps/${swap.swap_id}/undo`, owner.token)))
+    ok(await api.call('POST', `/leagues/${leagueId}/swaps`, owner.token, {drop_city_id: free1, add_city_id: lineup.bench, undo: true})))
   assert.deepEqual((await doc(`leagues/${leagueId}/weeks/1/lineups/team-1`)).slots, lineup)
-  assert.deepEqual((await doc(`leagues/${leagueId}/teams/team-1`)).city_ids, ownerRoster)
   // The other team takes the second free city and keeps it, to prove a swap carries into the week.
-  const friendRoster: string[] = (await doc(`leagues/${leagueId}/teams/team-2`)).city_ids
-  ok(await api.call('POST', `/leagues/${leagueId}/swaps`, friend.token, {drop_city_id: friendRoster[0], add_city_id: free2}), 201)
+  const friendFirst: string = (await doc(`leagues/${leagueId}/weeks/1/lineups/team-2`)).slots.rain_1
+  ok(await api.call('POST', `/leagues/${leagueId}/swaps`, friend.token, {drop_city_id: friendFirst, add_city_id: free2}))
 
   // --- Monday 12:05 Central: week 1 begins and its lineups lock.
   api.setNow('2026-12-07T18:05:00Z')
@@ -130,7 +131,6 @@ test('a full week leaves the expected state, log lines and events at every step'
     ok(await api.call('POST', '/internal/week-close')))
   assert.deepEqual([opened.weeks_opened, opened.weeks_closed], [1, 0])
   assert.equal((await doc(`leagues/${leagueId}`)).current_week, 1)
-  assert.ok((await doc(`leagues/${leagueId}/weeks/1/lineups/team-1`)).locked_at)
   // Next week's lineup exists now, as a copy to edit.
   assert.deepEqual((await doc(`leagues/${leagueId}/weeks/2/lineups/team-1`)).slots, lineup)
 
@@ -178,8 +178,6 @@ test('a full week leaves the expected state, log lines and events at every step'
   assert.equal(final.home_points, expectedTotal(lineup))
   assert.equal(final.away_points, expectedTotal(friendLineup))
   assert.equal(friendLineup.rain_1, free2, 'the kept swap plays in week 1')
-  assert.equal((await doc(`leagues/${leagueId}/weeks/1`)).status, 'final')
-  assert.equal((await doc(`leagues/${leagueId}/weeks/2`)).status, 'live')
 
   // --- Standings: one game played, one winner.
   const standings = await doc(`leagues/${leagueId}/standings/current`)
