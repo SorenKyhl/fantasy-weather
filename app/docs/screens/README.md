@@ -70,6 +70,20 @@ The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe
 
 The iPhone tables below are from the first two screens (Home and City card), before the three tabs. The city card's sheet and the fly-to are the same code now. The rows sheet, the glass and the tab change are new: their first iPhone numbers are in the next table.
 
+### iPhone 15 Pro, 29 December 2026, joint build c427636 (current)
+
+The globe lane measured the installed release with the scripted routes of `measure-screens.sh`: live weather on, thermal state nominal. The numbers and the reports are the globe lane's ([weather-cost.md](../weather-cost.md)).
+
+| Route | Intervals over 17 ms | Raster frames over 17 ms | Longest interval | Longest raster frame | Globe frames over GPU budget |
+| --- | --- | --- | --- | --- | --- |
+| City card drag | 0 | 0 | 16.9 ms | 17.0 ms | 3 of 776 |
+| City fly-to | 0 | 0 | 16.6 ms | 12.0 ms | 7 of 1454 |
+| Duel: first row and back | 0 | 0 | 15.8 ms | 11.7 ms | 3 of 899 |
+
+- The screens tell the globe when a sheet starts to move and when it rests (`sheetActive`), and the globe draws less in that time. The globe lane also lowered the globe's own cost in motion.
+- **What remains:** in two more runs, one interval over 17 ms as a city card opens (17.9 ms in a second fly-to, 26.0 ms in a drag during a storm). The cause is not found. The first frame of the card in Flutter is the next thing to check if a person sees a stutter.
+- Idle This week and the rows sheet drag were clean on ff1e376 (table below) and were not run again on this build.
+
 ### iPhone 15 Pro, 29 December 2026, build ff1e376 (duel, system menu, Share)
 
 Scripted routes on the installed release build, one run each. Thermal state "nominal" (rows: "fair"). A frame is long when it takes more than 17 ms.
