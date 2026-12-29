@@ -64,7 +64,23 @@ The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe
 
 ## Frame times
 
-The iPhone tables below are from the first two screens (Home and City card), before the three tabs. The city card's sheet and the fly-to are the same code now. The rows sheet, the glass and the tab change are new and have no iPhone numbers yet.
+The iPhone tables below are from the first two screens (Home and City card), before the three tabs. The city card's sheet and the fly-to are the same code now. The rows sheet, the glass and the tab change are new: their first iPhone numbers are in the next table.
+
+### iPhone 15 Pro, 29 December 2026, three tabs, build 9a7aa96
+
+Scripted routes on the installed joint build. **The phone was hot: thermal state "serious" before and during every run** (it was charging, straight after the globe lane's device session), so the globe ran at its adaptive 15 and 60 Hz and these are worst-case numbers. Flutter ran at 120 Hz (median interval 8.3 ms). Reports: `iphone-9a7aa96-*.json.gz`.
+
+| Route | Flutter frames | Longest interval | Longest build | Longest raster | Raster over 17 ms |
+| --- | --- | --- | --- | --- | --- |
+| City fly-to, run 1 | 478 | 17.5 ms | 9.7 ms | 8.7 ms | 0 |
+| City fly-to, run 2 | 480 | 9.2 ms | 8.6 ms | 8.9 ms | 0 |
+| City fly-to, run 3 | 479 | 24.1 ms | 10.7 ms | 13.1 ms | 0 |
+| Rows sheet: two heights, twice, then a scroll | 453 | 25.0 ms | 1.0 ms | 26.9 ms | 22 |
+| Tab change: three tabs | 37 | 25.0 ms | 9.2 ms | 27.2 ms | 4 |
+
+- **City fly-to** on This week: no build or raster frame over 17 ms in three runs. Two intervals were longer (17.5 and 24.1 ms): a frame that was ready and waited for the display.
+- **Rows sheet: the glass costs frames on the hot phone.** Flutter's own work is small (builds under 1 ms), but 22 raster frames were over 17 ms while the sheet moved (95th percentile 16.2 ms). The sheet blurs the live globe behind it, and the globe's own GPU time was 13 ms a frame in this run. A sheet without the blur would not pay this. This needs one run on a cool phone before a decision.
+- **Tab change:** 4 raster frames over 17 ms: the fade between the live globe with glass and the still pages.
 
 ### iPhone 18 Pro Max simulator, 29 December 2026, three tabs (debug build)
 
