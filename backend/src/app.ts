@@ -64,9 +64,9 @@ export function buildApp(deps: Deps): FastifyInstance {
     const {actor, league_id} = request.state
     request.state.failure = {ref, error: known}
     // The event is for a failure a signed-in person met, and for every failure of ours.
-    // A caller who is not signed in gets the log line only: anyone can send those
-    // requests, at any rate, and each event is a Firestore write and a Mixpanel call.
-    if (actor || known.status >= 500) {
+    // A caller with no sign-in or an anonymous one gets the log line only: anyone can
+    // send those requests, at any rate, and each event is a Firestore write and a Mixpanel call.
+    if ((actor && request.state.sign_in_provider !== 'anonymous') || known.status >= 500) {
       const week = request.state.week ?? (typeof known.details.week === 'number' ? known.details.week : null)
       await deps.track('server.request.failed', {user_id: actor?.uid, league_id, week, request_id: request.id},
         {ref, code: known.code, status: known.status, method: request.method, route: request.routeOptions.url ?? null})
@@ -125,7 +125,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.get('/healthz', async () => ({ok: true}))
 
   const league = '/leagues/:league_id'
-  const lineup = {type: 'object', additionalProperties: false, required: [...SLOT_KEYS], properties: Object.fromEntries(SLOT_KEYS.map(k => [k, str(64)]))}
+  const lineup = body(Object.fromEntries(SLOT_KEYS.map(k => [k, str(64)]))).body
   action('POST', '/leagues', 201, body({name: str(64), team_name: str(64), size: {type: 'integer'}, season_start_date: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}}, ['name', 'team_name', 'size']),
     (actor, input: CreateLeagueInput) => createLeague(deps, actor, input))
   action('POST', '/leagues/join', 200, body({invite_code: str(64), team_name: str(64)}), (actor, input: {invite_code: string; team_name: string}) => joinLeague(deps, actor, input))

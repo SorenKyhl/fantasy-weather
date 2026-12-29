@@ -71,7 +71,8 @@ test('a call without a token is refused with code, userMessage and ref', async (
 
 test('an anonymous account cannot create or join a league: that needs Google', async () => {
   const anon = await anonymousUser()
-  const line = await assertRefused(await api.call('POST', '/leagues', anon.token, {name: 'A', team_name: 'B', size: 2}), 403, 'auth/google_required')
+  // An anonymous account costs nothing to make, so its refusals leave no event either.
+  const line = await assertRefused(await api.call('POST', '/leagues', anon.token, {name: 'A', team_name: 'B', size: 2}), 403, 'auth/google_required', false)
   assert.equal(labelsOf(line).user_id, anon.uid)
   assert.equal(line.sign_in_provider, 'anonymous')
 })
@@ -123,7 +124,9 @@ test('two people racing for the last seat: one gets it', async () => {
   const teams = await api.deps.db.collection(`leagues/${four.league_id}/teams`).get()
   assert.deepEqual(teams.docs.map(d => d.data().seat).sort(), [0, 1, 2, 3])
   // And the plain refusals of join.
-  await assertRefused(await api.call('POST', '/leagues/join', outsider.token, {invite_code: l.invite_code, team_name: 'Three'}), 409, 'league/full')
+  const full = await assertRefused(await api.call('POST', '/leagues/join', outsider.token, {invite_code: l.invite_code, team_name: 'Three'}), 409, 'league/full')
+  // The join route has no league in its path: the line still names the league.
+  assert.equal(labelsOf(full).league_id, l.id)
   await assertRefused(await api.call('POST', '/leagues/join', outsider.token, {invite_code: 'no-such-code', team_name: 'Three'}), 404, 'league/invite_not_found')
 })
 
@@ -229,7 +232,7 @@ test('a rename goes through the API, which refuses a taken name and records the 
   await api.call('PUT', '/me', owner.token, {display_name: 'The Owner'})
   const me = (await api.deps.db.doc(`users/${owner.uid}`).get()).data()!
   assert.deepEqual([me.display_name, me.leagues[l.id]], ['The Owner', {role: 'owner', team_id: 'team-1'}])
-  await assertRefused(await api.call('PUT', '/me', (await anonymousUser()).token, {display_name: 'Anon'}), 403, 'auth/google_required')
+  await assertRefused(await api.call('PUT', '/me', (await anonymousUser()).token, {display_name: 'Anon'}), 403, 'auth/google_required', false)
 })
 
 test('a client problem leaves a log line and an event under the client\'s own ref', async () => {
@@ -241,7 +244,7 @@ test('a client problem leaves a log line and an event under the client\'s own re
   assert.deepEqual([line.severity, labelsOf(line).user_id, line.kind, line.screen, line.api_error_ref, line.problem_message, line.detail], ['WARNING', anon.uid, 'api_call_failed', 'lineup', 'R-ABCD2345', 'PUT /lineup returned 409', 'stack...'])
   const event = (await api.events()).find(e => e.event === 'server.client_problem.received' && e.properties.ref === 'C-ABCD2345')!
   assert.deepEqual([event.user_id, event.properties.kind, event.properties.api_error_ref], [anon.uid, 'api_call_failed', 'R-ABCD2345'])
-  await assertRefused(await api.call('POST', '/client-problems', anon.token, {...report, ref: 'made-up'}), 400, 'request/invalid')
+  await assertRefused(await api.call('POST', '/client-problems', anon.token, {...report, ref: 'made-up'}), 400, 'request/invalid', false)
   await assertRefused(await api.call('POST', '/client-problems', null, report), 401, 'auth/missing_token', false)
 })
 
@@ -356,7 +359,7 @@ test('one league with bad data fails loud and does not stop the other leagues', 
     const line = await assertRefused(await api.call('POST', '/internal/score'), 500, 'run/leagues_failed')
     assert.equal(line.leagues_failed, 1)
     const failed = api.logs.slice(before).filter(m => m.message === 'score.league.failed')
-    assert.deepEqual(failed.map(m => [m.severity, labelsOf(m).league_id]), [['ERROR', bad.id]])
+    assert.deepEqual(failed.map(m => [m.severity, labelsOf(m).league_id, labelsOf(m).week]), [['ERROR', bad.id, '1']])
     assert.match(String(failed[0]!.error_message), /atlantis/)
     assert.match(labelsOf(failed[0]!).error_ref!, /^R-/)
     // The good league was scored in the same run, and the run still left its summary.

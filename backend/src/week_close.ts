@@ -6,7 +6,7 @@
 
 import type {Deps} from './deps.ts'
 import {newLineup, refs} from './model.ts'
-import type {LeagueDoc, LineupDoc} from './model.ts'
+import type {League, LeagueDoc, LineupDoc} from './model.ts'
 import {eachLeague, run} from './run.ts'
 import {scoreLeagues} from './score.ts'
 import {seasonEnd, weeksStarted} from './time.ts'
@@ -44,20 +44,19 @@ async function advance(deps: Deps, leagueId: string, now: Date): Promise<Step | 
 export function runWeekClose(deps: Deps, request_id: string) {
   return run(deps, 'server.week_close.completed', request_id, async () => {
     const now = deps.now()
-    const leagues = (await refs(deps.db).leagues.where('status', '==', 'active').get()).docs
+    const leagues = (await refs(deps.db).leagues.where('status', '==', 'active').get()).docs.map(doc => ({id: doc.id, data: doc.data() as LeagueDoc}))
     const summary = {leagues_checked: leagues.length, leagues_changed: 0, leagues_failed: 0, weeks_closed: 0, weeks_opened: 0}
-    const changed = new Map<string, LeagueDoc>()
-    summary.leagues_failed = await eachLeague(deps, 'week_close.league.failed', request_id, leagues, async ({id}) => {
+    const changed = new Map<string, League>()
+    const stuck = await eachLeague(deps, 'week_close.league.failed', request_id, leagues, async ({id}) => {
       for (let step = await advance(deps, id, now); step; step = await advance(deps, id, now)) {
-        changed.set(id, step.league)
+        changed.set(id, {id, data: step.league})
         if (step.closed_week > 0) summary.weeks_closed++
         if (step.opened_week) summary.weeks_opened++
         await deps.track('server.week.closed', {request_id, league_id: id, week: step.closed_week}, {closed_week: step.closed_week, opened_week: step.opened_week})
       }
     })
-    summary.leagues_changed = changed.size
     // Final scores and standings for what just closed.
-    summary.leagues_failed += (await scoreLeagues(deps, [...changed].map(([id, data]) => ({id, data})), request_id)).leagues_failed
-    return summary
+    const unscored = (await scoreLeagues(deps, [...changed.values()], request_id)).failed
+    return {...summary, leagues_changed: changed.size, leagues_failed: new Set([...stuck, ...unscored]).size}
   })
 }

@@ -5,12 +5,12 @@ import {createDeps} from './runtime.ts'
 
 // The process never stops without saying why: one JSON line with a ref, then exit.
 const log = createLogger(stdoutWriter)
-const stop = (name: string) => (error: unknown) => {
-  log.error(name, {error_ref: newErrorRef(), error})
+const stop = (name: string) => (error: unknown, origin?: string) => {
+  log.error(name, {error_ref: newErrorRef(), origin, error})
   process.exit(1)
 }
+// Node sends a promise rejection that nothing handled here too, with its own origin.
 process.on('uncaughtException', stop('api.process.crashed'))
-process.on('unhandledRejection', stop('api.process.crashed'))
 
 try {
   const deps = createDeps()

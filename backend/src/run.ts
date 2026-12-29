@@ -4,6 +4,7 @@
 import type {Deps} from './deps.ts'
 import {AppError} from './errors.ts'
 import {newErrorRef} from './ids.ts'
+import type {League} from './model.ts'
 import type {EventProperties} from './track.ts'
 
 // Times the run and records its summary as the event (and so the log line) `event`.
@@ -17,16 +18,16 @@ export async function run<S extends EventProperties>(deps: Deps, event: string, 
   return summary
 }
 
-// Does `fn` for each league and returns how many failed. A failure is the ERROR line
-// `failed`, with the league's id and a ref of its own.
-export async function eachLeague<L extends {id: string}>(deps: Deps, failed: string, request_id: string, leagues: L[], fn: (league: L) => Promise<void>): Promise<number> {
-  let failures = 0
+// Does `fn` for each league and returns the ids of those that failed. A failure is the
+// ERROR line `failed`, with the league's id, its week and a ref of its own.
+export async function eachLeague(deps: Deps, failed: string, request_id: string, leagues: League[], fn: (league: League) => Promise<void>): Promise<string[]> {
+  const failures: string[] = []
   for (const league of leagues) {
     try {
       await fn(league)
     } catch (error) {
-      failures++
-      deps.log.error(failed, {request_id, league_id: league.id, error_ref: newErrorRef(), error})
+      failures.push(league.id)
+      deps.log.error(failed, {request_id, league_id: league.id, week: league.data.current_week, error_ref: newErrorRef(), error})
     }
   }
   return failures

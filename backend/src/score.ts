@@ -10,7 +10,7 @@ import type {Deps} from './deps.ts'
 import {STARTER_POSITIONS, teamId} from './game.ts'
 import {INGEST_DAYS} from './ingest.ts'
 import {refs} from './model.ts'
-import type {LeagueDoc, LineupDoc, MatchupDoc, MatchupSlot, StandingsRow} from './model.ts'
+import type {League, LeagueDoc, LineupDoc, MatchupDoc, MatchupSlot, StandingsRow} from './model.ts'
 import {eachLeague, run} from './run.ts'
 import {round, scoreSlot, teamTotal} from './scoring.ts'
 import type {DailyReading, WeekPhase} from './scoring.ts'
@@ -51,11 +51,6 @@ export function standingsFrom(teamIds: string[], games: Pick<MatchupDoc, 'home_t
     }
   }
   return [...rows.values()].sort((a, b) => b.wins - a.wins || b.ties - a.ties || b.points_for - a.points_for || a.team_id.localeCompare(b.team_id))
-}
-
-export interface League {
-  id: string
-  data: LeagueDoc
 }
 
 const NOTHING = {weeks_scored: 0, documents_written: 0, documents_unchanged: 0}
@@ -117,19 +112,21 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
   return result
 }
 
-// Scores the given leagues from one read of the readings they need.
+// Scores the given leagues from one read of the readings they need. `failed` holds the
+// ids of the leagues that could not be scored.
 export async function scoreLeagues(deps: Deps, leagues: League[], request_id: string) {
   const totals = {leagues_scored: 0, leagues_failed: 0, ...NOTHING}
-  if (!leagues.length) return totals
+  if (!leagues.length) return {totals, failed: []}
   const starts = leagues.map(l => l.data.season_start_date).sort()
   const ends = leagues.map(l => weekEndDate(l.data.season_start_date, l.data.current_week)).sort()
   const readings = await loadReadings(deps.db, starts[0]!, ends.at(-1)!)
-  totals.leagues_failed = await eachLeague(deps, 'score.league.failed', request_id, leagues, async league => {
+  const failed = await eachLeague(deps, 'score.league.failed', request_id, leagues, async league => {
     const result = await scoreLeague(deps, league, readings, request_id)
-    totals.leagues_scored++
+    if (result !== NOTHING) totals.leagues_scored++
     for (const key of Object.keys(NOTHING) as (keyof typeof NOTHING)[]) totals[key] += result[key]
   })
-  return totals
+  totals.leagues_failed = failed.length
+  return {totals, failed}
 }
 
 export function runScore(deps: Deps, request_id: string) {
@@ -140,6 +137,6 @@ export function runScore(deps: Deps, request_id: string) {
     const leagues = (await refs(deps.db).leagues.where('status', 'in', ['active', 'complete']).get()).docs
       .map(doc => ({id: doc.id, data: doc.data() as LeagueDoc}))
       .filter(({data}) => data.current_week > 0 && (data.status === 'active' || last < seasonEnd(data.season_start_date, data.weeks_count).getTime()))
-    return scoreLeagues(deps, leagues, request_id)
+    return (await scoreLeagues(deps, leagues, request_id)).totals
   })
 }

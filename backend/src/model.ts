@@ -58,6 +58,12 @@ export interface LeagueDoc {
   updated_at: Timestamp
 }
 
+// A league as a run holds it: read once, then passed along.
+export interface League {
+  id: string
+  data: LeagueDoc
+}
+
 export interface MemberDoc {
   role: 'owner' | 'member'
   team_id: string
@@ -69,13 +75,6 @@ export interface TeamDoc {
   owner_uid: string
   seat: number
   updated_at: Timestamp
-}
-
-export interface WeekDoc {
-  week: number
-  start_date: string
-  locks_at: Timestamp
-  ends_at: Timestamp
 }
 
 // A team's eight cities for one week, by slot. The lineup of the week after the current

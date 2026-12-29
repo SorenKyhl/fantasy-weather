@@ -41,7 +41,7 @@ These are the lines that are not events. Each event in the next section has a li
 | --- | --- | --- | --- |
 | `api.server.started` | INFO | The process listens. | `port`, `runtime_env`, `project_id`, `ingest_source` |
 | `api.server.failed` | ERROR | The process could not start (a bad setting, a taken port). Has its own `error_ref`. Then it exits. | `error_message`, `error_stack` |
-| `api.process.crashed` | ERROR | An error that no request caught (`uncaughtException`, `unhandledRejection`). Has its own `error_ref`. Then the process exits and Cloud Run starts a new one. | `error_message`, `error_stack` |
+| `api.process.crashed` | ERROR | An error that no request caught (`uncaughtException`, `unhandledRejection`). Has its own `error_ref`. Then the process exits and Cloud Run starts a new one. | `origin`, `error_message`, `error_stack` |
 | `api.request.completed` | INFO | Every request that succeeded. One line. | `method`, `route`, `path`, `status`, `duration_ms`, `sign_in_provider` |
 | `api.request.failed` | WARNING for 4xx, ERROR for 5xx | Every request that failed. One line, in place of the one above. | The same, plus `code`, `error_message`, `error_cause` (the message of the underlying error, for example why a token was refused), label `error_ref`, the details of that error (for example `turn_team_id`, `pick_number`, `locks_at`, `league_status`, `validation`), and `error_stack` for 5xx |
 | `auth.oidc.bypassed` | WARNING | A scheduler route ran on the emulator without the OIDC check. | `reason`, `project_id` |
@@ -49,9 +49,9 @@ These are the lines that are not events. Each event in the next section has a li
 | `ingest.day.read` | INFO | Ingest read one day. | `date`, `stations_read`, `stations_missing`, `missing_station_ids` (comma-separated), `readings_written`, `readings_unchanged` |
 | `ingest.day.failed` | ERROR | The source failed for one day. Has its own `error_ref`. | `date`, `source`, `error_message`, `error_stack` |
 | `score.league.completed` | INFO | One league was scored. Labels `league_id`, `week`. | `weeks_scored`, `documents_written`, `documents_unchanged` |
-| `score.league.failed` | ERROR | One league could not be scored. The run goes on with the others and then answers 500 `run/leagues_failed`. Label `league_id`, its own `error_ref`. A week-close run can write it too: it scores the leagues it moved. | `error_message`, `error_stack` |
+| `score.league.failed` | ERROR | One league could not be scored. The run goes on with the others and then answers 500 `run/leagues_failed`. Labels `league_id`, `week`, its own `error_ref`. A week-close run can write it too: it scores the leagues it moved. | `error_message`, `error_stack` |
 | `score.league.skipped` | WARNING | Week-close moved the league while the run was scoring it, so the run did not write its stale scores. The next run scores it. | `reason` |
-| `week_close.league.failed` | ERROR | One league could not be moved on. The run goes on with the others and then answers 500 `run/leagues_failed`. Label `league_id`, its own `error_ref`. | `error_message`, `error_stack` |
+| `week_close.league.failed` | ERROR | One league could not be moved on. The run goes on with the others and then answers 500 `run/leagues_failed`. Labels `league_id`, `week`, its own `error_ref`. | `error_message`, `error_stack` |
 | `track.failed` | ERROR | An event could not be written to Firestore or to the sink. The action it describes stays committed. Has its own `error_ref`. | `event`, `event_id`, `target` (`firestore` \| `sink`), `error_message`, `error_stack` |
 | `seed.completed`, `seed.skipped` | INFO | The seed ran, or found the league already there. | `duration_ms`, `reason` |
 
@@ -75,7 +75,7 @@ For a player action, the properties are what the route answers (without `league_
 | `server.swap.undone` | A swap the app sent as an undo: the earlier swap in reverse. | user, league, week | `team_id`, `drop_city_id`, `add_city_id` |
 | `server.team.renamed` | A person renamed their team. | user, league | `team_id`. Not the name. |
 | `server.user.renamed` | A person set their display name. | user | None. Not the name. |
-| `server.request.failed` | A request failed, and the caller was signed in or the fault was ours (5xx). A 4xx for a caller with no valid sign-in leaves its `api.request.failed` line only: anyone can send those, at any rate. | what the request knew, and the week the error names | `ref`, `code`, `status`, `method`, `route` |
+| `server.request.failed` | A request failed, and the caller was signed in with Google or a password, or the fault was ours (5xx). A 4xx for a caller with no valid sign-in, or with an anonymous account, leaves its `api.request.failed` line only: anyone can send those, at any rate. So does a body that is not JSON or is too large, which fails before sign-in is checked. | what the request knew, and the week the error names | `ref`, `code`, `status`, `method`, `route` |
 | `server.client_problem.received` | The app reported a problem. | user, league if sent | `ref` (the `C-` ref), `kind`, `problem_message`, `screen`, `app_version`, `platform`, `api_error_ref` |
 | `server.ingest.completed` | An ingest run ended. | | `source`, `from_date`, `to_date`, `days_requested`, `days_failed`, `stations_expected`, `stations_read`, `stations_missing`, `readings_written`, `readings_unchanged`, `duration_ms` |
 | `server.score.completed` | A score run ended. | | `leagues_scored`, `leagues_failed`, `weeks_scored`, `documents_written`, `documents_unchanged`, `duration_ms` |

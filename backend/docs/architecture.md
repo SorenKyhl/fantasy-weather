@@ -80,10 +80,10 @@ Normals and eligibility come from `data/cities.json`, built from the prototype's
 
 The rule is Michael's: if a failure cannot be diagnosed from the logs alone, the logging is not enough. [events.md](events.md) lists every name and field.
 
-- **One log line per request**, in Cloud Logging's JSON shape: `api.request.completed` or `api.request.failed`. Labels carry `user_id`, `league_id`, `week`, `request_id` and `error_ref`.
+- **One request line per request**, in Cloud Logging's JSON shape: `api.request.completed` or `api.request.failed`. Labels carry `user_id`, `league_id`, `week`, `request_id` and `error_ref`.
 - **One log line and one event per scheduler run**, plus a line per day ingested and per league scored.
-- **Every change a person makes** leaves a `server.*` event. Every event goes to both Firestore `/events/{uuidv7}` and the analytics sink.
-- **Every error** gets a ref `R-XXXXXXXX`. The client receives `{code, userMessage, ref}`. The log line and a `server.request.failed` event carry the same ref.
+- **Every change a person makes** leaves a `server.*` event. Every event goes to both Firestore `/events/{uuidv7}` and the analytics sink, and `track()` writes a log line of the same name first. So a request that changes something leaves its request line and one line per event.
+- **Every error** gets a ref `R-XXXXXXXX`. The client receives `{code, userMessage, ref}`. The log line carries the same ref, and so does a `server.request.failed` event when the caller was signed in with Google or a password, or the fault was ours.
 - **Client problems** arrive at `POST /client-problems` with the client's own `C-` ref, and leave a log line and an event under that ref.
 
 ## Environments

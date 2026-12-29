@@ -18,7 +18,11 @@ type Answer = EventProperties & {week?: number}
 
 async function act<C extends {league_id?: string}, A extends Answer>(deps: Deps, actor: Actor, event: string, context: C, fn: (tx: Transaction, now: Date) => Promise<A>): Promise<C & A> {
   const now = deps.now()
-  const answer = await deps.db.runTransaction(tx => fn(tx, now))
+  const answer = await deps.db.runTransaction(tx => fn(tx, now)).catch((error: unknown) => {
+    // A refusal names its league on the log line, also where the route does not (join).
+    if (error instanceof AppError) Object.assign(error.details, context)
+    throw error
+  })
   const {week, ...properties} = answer
   await deps.track(event, {user_id: actor.uid, request_id: actor.request_id, week, ...context}, properties as EventProperties)
   return {...context, ...answer}
