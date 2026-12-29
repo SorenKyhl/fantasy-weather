@@ -166,7 +166,23 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     closePanel();
   }
 
+  Offset _gameCenter = Offset.zero;
+  Offset? _lookCenter;
+
   void center(Offset offset) {
+    _gameCenter = offset;
+    if (_lookCenter == null) _sendCenter(offset);
+  }
+
+  // A city selection updates the game's hidden sheet during look
+  // development. Save its latest inset for the return to the game.
+  void centerForControls(Offset? offset) {
+    if (_disposed || _lookCenter == offset) return;
+    _lookCenter = offset;
+    _sendCenter(offset ?? _gameCenter);
+  }
+
+  void _sendCenter(Offset offset) {
     unawaited(_channel?.invokeMethod<void>('offset', [offset.dx, offset.dy]));
   }
 

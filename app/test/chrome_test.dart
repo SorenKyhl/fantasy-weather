@@ -237,6 +237,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test(
+    'only the visible sheet positions weather around a selected city',
+    () async {
+      final globe = GlobeController();
+      const channel = MethodChannel('earth/326');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final offsets = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'attach') return {'mode': 'offline'};
+        if (call.method == 'offset') offsets.add(call.arguments);
+        return null;
+      });
+      addTearDown(() {
+        globe.dispose();
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      await globe.attach(326);
+      globe.centerForControls(Offset.zero);
+      globe.center(const Offset(0, -0.16));
+      globe.centerForControls(const Offset(0, -0.3));
+      globe.center(const Offset(0, -0.2));
+      globe.centerForControls(Offset.zero);
+      globe.centerForControls(null);
+      expect(offsets, [
+        [0.0, 0.0],
+        [0.0, -0.3],
+        [0.0, 0.0],
+        [0.0, -0.2],
+      ]);
+    },
+  );
+
   test('renderer failures give the requested device message', () async {
     final globe = GlobeController();
     const channel = MethodChannel('earth/325');

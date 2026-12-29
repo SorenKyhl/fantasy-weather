@@ -22,8 +22,17 @@ class _GlobeChromeState extends State<GlobeChrome> {
   Offset _shift = Offset.zero;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.globe.mode.isEmpty) {
+      widget.globe.centerForControls(Offset.zero);
+    }
+  }
+
+  @override
   void dispose() {
     final globe = widget.globe;
+    globe.centerForControls(null);
     if (globe.weatherReplay) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => globe.setWeatherReplay(false),
@@ -58,7 +67,7 @@ class _GlobeChromeState extends State<GlobeChrome> {
     if (shift != _shift) {
       _shift = shift;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) globe.center(_shift);
+        if (mounted) globe.centerForControls(_shift);
       });
     }
     if (globe.mode == 'capture' &&
