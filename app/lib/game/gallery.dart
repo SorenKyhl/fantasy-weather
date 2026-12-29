@@ -4,6 +4,7 @@ import 'design/design.dart';
 import 'format.dart';
 import 'game_controller.dart';
 import 'model.dart';
+import 'week_picker.dart';
 
 /// One component in one state, as the gallery and its golden test show it.
 class GalleryEntry {
@@ -21,6 +22,7 @@ void _none() {}
 void _city(String _) {}
 void _metric(Metric _) {}
 void _tab(GameTab _) {}
+void _week(int _) {}
 
 /// Parts side by side, each at its own size as in a row of a screen.
 Widget _row(List<Widget> children) => Wrap(
@@ -138,8 +140,16 @@ final galleryEntries = <GalleryEntry>[
   ),
   GalleryEntry(
     'LeagueTitle',
-    'with the week',
-    (league) => LeagueTitle(league, week: 'Week ${league.week}'),
+    'with the week chip',
+    (league) => LeagueTitle(
+      league,
+      trailing: ChipButton(
+        'Week ${league.week}',
+        label: 'Week ${league.week}, choose a week',
+        menu: true,
+        onTap: _none,
+      ),
+    ),
   ),
   const GalleryEntry('LeagueTitle', 'alone', LeagueTitle.new),
   GalleryEntry(
@@ -163,6 +173,35 @@ final galleryEntries = <GalleryEntry>[
     'TitleRow',
     'another team',
     (_) => const TitleRow('Squall Line is picking…', quiet: true),
+  ),
+  GalleryEntry(
+    'ChipButton',
+    'a past week: Now, and the week',
+    (_) => _row(const [
+      ChipButton('Now', label: 'Week 4, now', accent: true, onTap: _none),
+      ChipButton(
+        'Week 3',
+        label: 'Week 3, choose a week',
+        menu: true,
+        onTap: _none,
+      ),
+    ]),
+  ),
+  GalleryEntry(
+    'WeekMenu',
+    'the week in play chosen',
+    (league) => Align(
+      alignment: Alignment.centerRight,
+      child: WeekMenu(
+        entries: weekEntries(league, league.week),
+        onSelected: _week,
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'CountText',
+    'a score',
+    (_) => _row([const CountText(106.9, style: Txt.numScore)]),
   ),
   GalleryEntry('Grabber', 'one handle', (_) => const Grabber()),
   const GalleryEntry('ScoreBlock', 'ahead', ScoreBlock.new),

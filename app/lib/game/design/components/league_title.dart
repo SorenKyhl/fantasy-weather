@@ -5,13 +5,18 @@ import '../design.dart';
 
 /// The league mark and name. Hold the mark for the review menu.
 class LeagueTitle extends StatelessWidget {
-  const LeagueTitle(this.league, {super.key, this.onLongPressMark, this.week});
+  const LeagueTitle(
+    this.league, {
+    super.key,
+    this.onLongPressMark,
+    this.trailing,
+  });
 
   final League league;
   final VoidCallback? onLongPressMark;
 
-  /// "Week 4", on This week only.
-  final String? week;
+  /// At the end of the row: the week chip, on This week only.
+  final Widget? trailing;
 
   static const height = 44.0;
 
@@ -48,7 +53,7 @@ class LeagueTitle extends StatelessWidget {
             ),
           ),
         ),
-        if (week != null) IgnorePointer(child: CapsPill(week!)),
+        ?trailing,
       ],
     ),
   );

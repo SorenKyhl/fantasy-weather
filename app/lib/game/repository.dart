@@ -27,6 +27,10 @@ abstract interface class LeagueRepository {
   /// Puts back the lineup from before the last change.
   Future<void> undo();
 
+  /// The league as it stood at the end of a week that ended: that week's
+  /// opponent, scores and weather. It does not change again.
+  Future<League> pastWeek(int week);
+
   void dispose();
 }
 
@@ -143,6 +147,10 @@ class SampleLeagueRepository implements LeagueRepository {
     _league = _league.withNext(before);
     _changes.add(_league);
   }
+
+  @override
+  Future<League> pastWeek(int week) async =>
+      League.fromJson(_source, state: 'week$week');
 
   @override
   void dispose() => unawaited(_changes.close());

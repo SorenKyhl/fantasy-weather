@@ -37,7 +37,7 @@ void main() {
     );
     // The league arrives and the bars take the weather of my best city.
     await tester.pumpAndSettle();
-    expect(globe.calls, ['metric snow']);
+    expect(globe.calls, ['league week 4 day 6 at once', 'metric snow']);
     expect(fill(tester, Metric.snow), Ink.metric(Metric.snow));
     expect(fill(tester, Metric.rain).a, 0);
     globe.calls.clear();

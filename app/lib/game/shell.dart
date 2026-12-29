@@ -16,6 +16,7 @@ import 'model.dart';
 import 'my_cities.dart';
 import 'perf.dart';
 import 'sheet_motion.dart';
+import 'week_picker.dart';
 
 /// The game above the globe. [background] is the live Earth: on This week it
 /// fills the screen behind the scores and the rows, and every touch that does
@@ -205,7 +206,8 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     }
     // The boards are an iPhone without a Dynamic Island: 62 to the header.
     final top = Space.top(inset.top);
-    final league = game.league;
+    // This week shows the week in play, or a week that ended.
+    final league = game.shown;
     final error = game.globe.error;
 
     if (_lookDevelopment) {
@@ -521,15 +523,38 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           right: Space.screen,
           child: LeagueTitle(
             league,
-            week: 'Week ${league.week}',
             onLongPressMark: _debugMenu,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (league.past) ...[
+                  ChipButton(
+                    'Now',
+                    label: 'Week ${game.league!.week}, now',
+                    accent: true,
+                    onTap: () => game.selectWeek(game.league!.week),
+                  ),
+                  const Gap.w(Space.s8),
+                ],
+                ChipButton(
+                  'Week ${league.week}',
+                  label: 'Week ${league.week}, choose a week',
+                  menu: true,
+                  onTap: () => game.setWeekMenu(!game.weekMenu),
+                ),
+              ],
+            ),
           ),
         ),
         Positioned(
           top: top + LeagueTitle.height,
           left: Space.screen,
           right: Space.screen,
-          child: ScoreBlock(league, onTapScores: game.toggleGuess),
+          // The app guesses only about a week that is still in play.
+          child: ScoreBlock(
+            league,
+            onTapScores: league.live ? game.toggleGuess : null,
+          ),
         ),
         Positioned(
           top: block + Space.s6,
@@ -554,6 +579,21 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             left: Space.screen,
             right: Space.screen,
             child: IgnorePointer(child: GuessCard(league)),
+          ),
+        ],
+        if (game.weekMenu) ...[
+          // A tap anywhere else closes the menu, as the system menu does.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => game.setWeekMenu(false),
+          ),
+          Positioned(
+            top: top + LeagueTitle.height + Space.s4,
+            right: Space.screen,
+            child: WeekMenu(
+              entries: weekEntries(game.league!, league.week),
+              onSelected: game.selectWeek,
+            ),
           ),
         ],
       ],

@@ -25,23 +25,35 @@ class ScoreBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 4),
+          // The sentence changes as one piece when the week changes.
           IgnorePointer(
-            child: Text.rich(
-              TextSpan(
-                text: '$words ',
-                children: [
-                  TextSpan(
-                    text: number,
-                    style: TextStyle(
-                      color: ahead
-                          ? Ink.accentBright
-                          : (behind ? Ink.soft : Ink.text),
-                    ),
-                  ),
-                ],
+            child: AnimatedSwitcher(
+              duration: Motion.unless(
+                MediaQuery.disableAnimationsOf(context),
+                Motion.week,
               ),
-              maxLines: 1,
-              style: Txt.verdict,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.centerLeft,
+                children: [...previous, ?current],
+              ),
+              child: Text.rich(
+                key: ValueKey('$words $number'),
+                TextSpan(
+                  text: '$words ',
+                  children: [
+                    TextSpan(
+                      text: number,
+                      style: Txt.verdict.tint(
+                        ahead
+                            ? Ink.accentBright
+                            : (behind ? Ink.soft : Ink.text),
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                style: Txt.verdict,
+              ),
             ),
           ),
           Semantics(
@@ -60,8 +72,8 @@ class ScoreBlock extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text(
-                          points(mine),
+                        CountText(
+                          mine,
                           style: Txt.numScore.tint(
                             league.day == 0 ? Ink.soft : Ink.text,
                           ),
@@ -82,10 +94,7 @@ class ScoreBlock extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          points(theirs),
-                          style: Txt.numScore.tint(Ink.soft),
-                        ),
+                        CountText(theirs, style: Txt.numScore.tint(Ink.soft)),
                       ],
                     ),
                     const SizedBox(height: 11),
@@ -120,12 +129,21 @@ class _ScoreBar extends StatelessWidget {
         ),
       ),
     );
-    return Row(
-      children: [
-        part((share * 1000).round(), none ? Ink.away : Ink.accent),
-        const SizedBox(width: 3),
-        part(1000 - (share * 1000).round(), Ink.away),
-      ],
+    // The shares move with the scores.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: share.toDouble()),
+      duration: Motion.unless(
+        MediaQuery.disableAnimationsOf(context),
+        Motion.week,
+      ),
+      curve: Motion.ease,
+      builder: (context, shown, _) => Row(
+        children: [
+          part((shown * 1000).round(), none ? Ink.away : Ink.accent),
+          const SizedBox(width: 3),
+          part(1000 - (shown * 1000).round(), Ink.away),
+        ],
+      ),
     );
   }
 }

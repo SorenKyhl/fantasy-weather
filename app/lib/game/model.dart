@@ -357,6 +357,34 @@ class Side {
   final double score;
 }
 
+/// The manager's game in a week that ended, as one line of the week menu.
+class WeekResult {
+  const WeekResult({
+    required this.week,
+    required this.opponent,
+    required this.score,
+    required this.against,
+  });
+
+  factory WeekResult.fromJson(Map<String, dynamic> json) => WeekResult(
+    week: json['week'] as int,
+    opponent: json['opponent'] as String,
+    score: (json['score'] as num).toDouble(),
+    against: (json['against'] as num).toDouble(),
+  );
+
+  final int week;
+  final String opponent;
+  final double score, against;
+
+  /// "Won", "Lost" or "Tied".
+  String get result {
+    final margin = score - against;
+    if (margin.abs() < 0.05) return 'Tied';
+    return margin > 0 ? 'Won' : 'Lost';
+  }
+}
+
 /// The manager's game in the week before this one.
 class LastWeek {
   const LastWeek({
@@ -422,6 +450,8 @@ class League {
     required this.home,
     required this.away,
     this.you = '',
+    this.current,
+    this.results = const [],
     this.big = 13,
     this.perPoint = const {},
     this.table = const [],
@@ -450,7 +480,12 @@ class League {
       id: league['id'] as String,
       name: league['name'] as String,
       mark: league['mark'] as String,
-      week: league['week'] as int,
+      week: now['week'] as int? ?? league['week'] as int,
+      current: league['week'] as int,
+      results: [
+        for (final row in json['results'] as List<dynamic>? ?? const [])
+          WeekResult.fromJson(row as Map<String, dynamic>),
+      ],
       weeks: league['weeks'] as int,
       weekStart: DateTime.parse('${league['weekStart']}T00:00:00Z'),
       deadline: DateTime.parse(league['deadline'] as String),
@@ -501,6 +536,13 @@ class League {
 
   final String id, name, mark;
   final int week, weeks;
+
+  /// The week in play. [week] is before it when this is a week that ended.
+  final int? current;
+  bool get past => current != null && week < current!;
+
+  /// The manager's games in the weeks that ended, oldest first.
+  final List<WeekResult> results;
   final DateTime weekStart;
 
   /// When next week's lineup locks, in the league's own time.
@@ -543,9 +585,16 @@ class League {
   double get margin => home.score - away.score;
 
   /// "You lead by", "You trail by" or "Tied at", and the number after it.
+  /// A week that ended is in the past tense: "You won by", "You lost by".
   (String, String) get verdict {
     if (margin.abs() < 0.05) return ('Tied at', points(home.score));
-    return (margin > 0 ? 'You lead by' : 'You trail by', points(margin.abs()));
+    final ahead = margin > 0;
+    return (
+      past
+          ? (ahead ? 'You won by' : 'You lost by')
+          : (ahead ? 'You lead by' : 'You trail by'),
+      points(margin.abs()),
+    );
   }
 
   static String points(double value) => value.toStringAsFixed(1);
@@ -667,6 +716,8 @@ class League {
     name: name,
     mark: mark,
     week: week,
+    current: current,
+    results: results,
     weeks: weeks,
     weekStart: weekStart,
     deadline: deadline,

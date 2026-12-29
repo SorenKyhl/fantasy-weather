@@ -54,7 +54,8 @@ class CityHead extends StatelessWidget {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            '$owner’s city',
+                            // "Jet Streamers’ city", "Dew Point Dynasty’s city".
+                            '$owner${owner!.endsWith('s') ? '’' : '’s'} city',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Txt.link.tint(Ink.soft),

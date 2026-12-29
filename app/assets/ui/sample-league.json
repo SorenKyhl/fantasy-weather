@@ -30,6 +30,7 @@
  },
  "states": {
   "monday": {
+   "week": 4,
    "asOf": "2026-12-20",
    "day": 0,
    "live": true,
@@ -1235,6 +1236,7 @@
    ]
   },
   "midweek": {
+   "week": 4,
    "asOf": "2026-12-23",
    "day": 3,
    "live": true,
@@ -2397,6 +2399,7 @@
    ]
   },
   "sunday": {
+   "week": 4,
    "asOf": "2026-12-27",
    "day": 6,
    "live": true,
@@ -3557,6 +3560,3496 @@
      }
     ]
    ]
+  },
+  "week1": {
+   "week": 1,
+   "asOf": "2026-12-06",
+   "day": 7,
+   "live": false,
+   "daysLeft": 0,
+   "marginError": 30,
+   "teams": [
+    {
+     "id": "lake-effect-mob",
+     "name": "Lake Effect Mob",
+     "cities": [
+      {
+       "name": "New Orleans",
+       "state": "LA",
+       "latitude": 29.9975,
+       "longitude": -90.2778,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 1.3,
+         "normal": 0.33,
+         "points": 13,
+         "projected": 20,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "New Orleans has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 65.2,
+         "normal": 58.4,
+         "points": 13.6,
+         "projected": 7.4,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 65.2,
+         "normal": 58.4,
+         "points": 13.6,
+         "projected": 20,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Seattle",
+       "state": "WA",
+       "latitude": 47.4447,
+       "longitude": -122.3144,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 0.65,
+         "normal": 1.24,
+         "points": 7,
+         "projected": 23,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 45.7,
+         "normal": 41.75,
+         "points": 8,
+         "projected": 6.4,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 45.7,
+         "normal": 41.75,
+         "points": 8,
+         "projected": 23,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Buffalo",
+       "state": "NY",
+       "latitude": 42.9489,
+       "longitude": -78.7367,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0.65,
+         "normal": 0.7,
+         "points": 7,
+         "projected": 8,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 1.6,
+         "points": 0,
+         "projected": 34.5,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 45.3,
+         "normal": 34.4,
+         "points": 21.8,
+         "projected": 11.93,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 45.3,
+         "normal": 34.4,
+         "points": 21.8,
+         "projected": 34.5,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Denver",
+       "state": "CO",
+       "latitude": 39.8467,
+       "longitude": -104.6561,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0.95,
+         "normal": 0.02,
+         "points": 9,
+         "projected": 1,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0.9,
+         "normal": 0,
+         "points": 4.5,
+         "projected": 7.83,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 37.6,
+         "normal": 33.57,
+         "points": 8,
+         "projected": 12.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 0.95,
+         "normal": 0.02,
+         "points": 9,
+         "projected": 18.23,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "Chicago",
+       "state": "IL",
+       "latitude": 41.9603,
+       "longitude": -87.9317,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 1.19,
+         "normal": 0.47,
+         "points": 12,
+         "projected": 3,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0.4,
+         "points": 0,
+         "projected": 12,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 46,
+         "normal": 32.29,
+         "points": 27.4,
+         "projected": 14.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 46,
+         "normal": 32.29,
+         "points": 27.4,
+         "projected": 18.77,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Phoenix",
+       "state": "AZ",
+       "latitude": 33.4278,
+       "longitude": -112.0036,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0.55,
+         "normal": 0.01,
+         "points": 6,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Phoenix has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 61.5,
+         "normal": 59.04,
+         "points": 5,
+         "projected": 7.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 0.55,
+         "normal": 0.01,
+         "points": 6,
+         "projected": 7.67,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "San Antonio",
+       "state": "TX",
+       "latitude": 29.5442,
+       "longitude": -98.4839,
+       "slot": "flex",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.15,
+         "points": 0,
+         "projected": 1.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 65.2,
+         "normal": 56.56,
+         "points": 17.2,
+         "projected": 5.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 65.2,
+         "normal": 56.56,
+         "points": 17.2,
+         "projected": 5.6,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Miami",
+       "state": "FL",
+       "latitude": 25.7881,
+       "longitude": -80.3169,
+       "slot": "bench",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.19,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Miami has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 80.6,
+         "normal": 72.96,
+         "points": 15.2,
+         "projected": 6.13,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 80.6,
+         "normal": 72.96,
+         "points": 15.2,
+         "projected": 6.13,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "fog-machine",
+     "name": "Fog Machine",
+     "cities": [
+      {
+       "name": "Washington",
+       "state": "DC",
+       "latitude": 38.8472,
+       "longitude": -77.0344,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 1.44,
+         "normal": 0.54,
+         "points": 14,
+         "projected": 7,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 1.83,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 51.8,
+         "normal": 44.06,
+         "points": 15.4,
+         "projected": 8.93,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 51.8,
+         "normal": 44.06,
+         "points": 15.4,
+         "projected": 12,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Savannah",
+       "state": "GA",
+       "latitude": 32.1314,
+       "longitude": -81.2022,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 0.02,
+         "normal": 0.35,
+         "points": 0,
+         "projected": 9,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Savannah had fewer than 5 snowy weeks in the baseline seasons",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 64.1,
+         "normal": 55.93,
+         "points": 16.4,
+         "projected": 11.73,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 64.1,
+         "normal": 55.93,
+         "points": 16.4,
+         "projected": 16.13,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Syracuse",
+       "state": "NY",
+       "latitude": 43.1111,
+       "longitude": -76.1039,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0.72,
+         "normal": 0.67,
+         "points": 7,
+         "projected": 5.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 1.4,
+         "points": 0,
+         "projected": 39.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 43.7,
+         "normal": 33.7,
+         "points": 20,
+         "projected": 12.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 43.7,
+         "normal": 33.7,
+         "points": 20,
+         "projected": 40.97,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Oklahoma City",
+       "state": "OK",
+       "latitude": 35.3883,
+       "longitude": -97.6003,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 1.28,
+         "normal": 0.04,
+         "points": 13,
+         "projected": 0.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0.5,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 52.6,
+         "normal": 43.59,
+         "points": 18,
+         "projected": 8.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 52.6,
+         "normal": 43.59,
+         "points": 18,
+         "projected": 8.6,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Albuquerque",
+       "state": "NM",
+       "latitude": 35.0419,
+       "longitude": -106.6156,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0.27,
+         "normal": 0.02,
+         "points": 3,
+         "projected": 0.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0.7,
+         "normal": 0,
+         "points": 3.5,
+         "projected": 2.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 43.4,
+         "normal": 40.09,
+         "points": 6.6,
+         "projected": 3.27,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 43.4,
+         "normal": 40.09,
+         "points": 6.6,
+         "projected": 5.33,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Caribou",
+       "state": "ME",
+       "latitude": 46.8706,
+       "longitude": -68.0172,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 1,
+         "normal": 0.92,
+         "points": 10,
+         "projected": 6.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 2.4,
+         "normal": 3.9,
+         "points": 12,
+         "projected": 28.83,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 29.4,
+         "normal": 23.31,
+         "points": 12.2,
+         "projected": 13.4,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 29.4,
+         "normal": 23.31,
+         "points": 12.2,
+         "projected": 28.83,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Richmond",
+       "state": "VA",
+       "latitude": 37.5117,
+       "longitude": -77.3233,
+       "slot": "flex",
+       "readings": {
+        "rain": {
+         "actual": 1.29,
+         "normal": 0.48,
+         "points": 13,
+         "projected": 13,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 3.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 52.5,
+         "normal": 45.09,
+         "points": 14.8,
+         "projected": 11.8,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 52.5,
+         "normal": 45.09,
+         "points": 14.8,
+         "projected": 20.53,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "New York",
+       "state": "NY",
+       "latitude": 40.7789,
+       "longitude": -73.9692,
+       "slot": "bench",
+       "readings": {
+        "rain": {
+         "actual": 1.16,
+         "normal": 0.75,
+         "points": 12,
+         "projected": 6.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 49.7,
+         "normal": 41.8,
+         "points": 15.8,
+         "projected": 9.93,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 49.7,
+         "normal": 41.8,
+         "points": 15.8,
+         "projected": 11.6,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "games": [
+    [
+     {
+      "name": "Squall Line",
+      "score": 66.2
+     },
+     {
+      "name": "Polar Vortex",
+      "score": 41.1
+     }
+    ],
+    [
+     {
+      "name": "Heat Dome",
+      "score": 69.4
+     },
+     {
+      "name": "Jet Streamers",
+      "score": 67.4
+     }
+    ],
+    [
+     {
+      "name": "Cold Front Crew",
+      "score": 93.3
+     },
+     {
+      "name": "Dew Point Dynasty",
+      "score": 76.6
+     }
+    ]
+   ]
+  },
+  "week2": {
+   "week": 2,
+   "asOf": "2026-12-13",
+   "day": 7,
+   "live": false,
+   "daysLeft": 0,
+   "marginError": 17.37,
+   "teams": [
+    {
+     "id": "lake-effect-mob",
+     "name": "Lake Effect Mob",
+     "cities": [
+      {
+       "name": "New Orleans",
+       "state": "LA",
+       "latitude": 29.9975,
+       "longitude": -90.2778,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 3.1,
+         "normal": 0.43,
+         "points": 31,
+         "projected": 8.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "New Orleans has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 57.9,
+         "normal": 57.96,
+         "points": 0.2,
+         "projected": 4.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 3.1,
+         "normal": 0.43,
+         "points": 31,
+         "projected": 9.87,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "Seattle",
+       "state": "WA",
+       "latitude": 47.4447,
+       "longitude": -122.3144,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 0.97,
+         "normal": 1.15,
+         "points": 10,
+         "projected": 14.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 46.2,
+         "normal": 40.83,
+         "points": 10.8,
+         "projected": 9.07,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 46.2,
+         "normal": 40.83,
+         "points": 10.8,
+         "projected": 15.53,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Buffalo",
+       "state": "NY",
+       "latitude": 42.9489,
+       "longitude": -78.7367,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0.32,
+         "normal": 0.7,
+         "points": 3,
+         "projected": 8,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 2.1,
+         "points": 0,
+         "projected": 13.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 41.4,
+         "normal": 33.25,
+         "points": 16.2,
+         "projected": 13.13,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 41.4,
+         "normal": 33.25,
+         "points": 16.2,
+         "projected": 17.2,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Denver",
+       "state": "CO",
+       "latitude": 39.8467,
+       "longitude": -104.6561,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.05,
+         "points": 0,
+         "projected": 0.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0.6,
+         "points": 0,
+         "projected": 1.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 33.8,
+         "normal": 30.65,
+         "points": 6.2,
+         "projected": 17.47,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 33.8,
+         "normal": 30.65,
+         "points": 6.2,
+         "projected": 17.47,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Chicago",
+       "state": "IL",
+       "latitude": 41.9603,
+       "longitude": -87.9317,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0.04,
+         "normal": 0.51,
+         "points": 0,
+         "projected": 3.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0.6,
+         "points": 0,
+         "projected": 0.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 38.8,
+         "normal": 30.65,
+         "points": 16.2,
+         "projected": 11.8,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 38.8,
+         "normal": 30.65,
+         "points": 16.2,
+         "projected": 12.13,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Phoenix",
+       "state": "AZ",
+       "latitude": 33.4278,
+       "longitude": -112.0036,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.01,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Phoenix has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 58.1,
+         "normal": 56.83,
+         "points": 2.6,
+         "projected": 9.73,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 58.1,
+         "normal": 56.83,
+         "points": 2.6,
+         "projected": 9.73,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "San Antonio",
+       "state": "TX",
+       "latitude": 29.5442,
+       "longitude": -98.4839,
+       "slot": "flex",
+       "readings": {
+        "rain": {
+         "actual": 0.01,
+         "normal": 0.19,
+         "points": 0,
+         "projected": 1.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 54.1,
+         "normal": 55.26,
+         "points": 2.4,
+         "projected": 5.13,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 54.1,
+         "normal": 55.26,
+         "points": 2.4,
+         "projected": 5.6,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Miami",
+       "state": "FL",
+       "latitude": 25.7881,
+       "longitude": -80.3169,
+       "slot": "bench",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.17,
+         "points": 0,
+         "projected": 10.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Miami has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 75.6,
+         "normal": 72.76,
+         "points": 5.6,
+         "projected": 1.73,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 75.6,
+         "normal": 72.76,
+         "points": 5.6,
+         "projected": 10.33,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "polar-vortex",
+     "name": "Polar Vortex",
+     "cities": [
+      {
+       "name": "Jacksonville",
+       "state": "FL",
+       "latitude": 30.4847,
+       "longitude": -81.7019,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 3.5,
+         "normal": 0.18,
+         "points": 35,
+         "projected": 15.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Jacksonville had fewer than 5 snowy weeks in the baseline seasons",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 60.7,
+         "normal": 58.66,
+         "points": 4,
+         "projected": 6.2,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 3.5,
+         "normal": 0.18,
+         "points": 35,
+         "projected": 18.87,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "Sacramento",
+       "state": "CA",
+       "latitude": 38.5067,
+       "longitude": -121.4961,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.28,
+         "points": 0,
+         "projected": 7,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Sacramento has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 44.3,
+         "normal": 47.45,
+         "points": 6.4,
+         "projected": 3.53,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 44.3,
+         "normal": 47.45,
+         "points": 6.4,
+         "projected": 9.73,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Salt Lake City",
+       "state": "UT",
+       "latitude": 40.7706,
+       "longitude": -111.965,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0.18,
+         "normal": 0.26,
+         "points": 2,
+         "projected": 0.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 3.5,
+         "normal": 1.3,
+         "points": 17.5,
+         "projected": 0.83,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 33.4,
+         "normal": 31.73,
+         "points": 3.4,
+         "projected": 15.47,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 3.5,
+         "normal": 1.3,
+         "points": 17.5,
+         "projected": 15.47,
+         "expected": null,
+         "days": 7,
+         "winner": "snow"
+        }
+       }
+      },
+      {
+       "name": "Memphis",
+       "state": "TN",
+       "latitude": 35.0564,
+       "longitude": -89.9864,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 1,
+         "normal": 0.98,
+         "points": 10,
+         "projected": 2.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 49,
+         "normal": 46.31,
+         "points": 5.4,
+         "projected": 8.13,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 1,
+         "normal": 0.98,
+         "points": 10,
+         "projected": 8.73,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "Tucson",
+       "state": "AZ",
+       "latitude": 32.1317,
+       "longitude": -110.9564,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.06,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Tucson had fewer than 5 snowy weeks in the baseline seasons",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 52.5,
+         "normal": 53.79,
+         "points": 2.6,
+         "projected": 10.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 52.5,
+         "normal": 53.79,
+         "points": 2.6,
+         "projected": 10.33,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Fairbanks",
+       "state": "AK",
+       "latitude": 64.8031,
+       "longitude": -147.8761,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0.08,
+         "normal": 0.08,
+         "points": 1,
+         "projected": 6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 3.1,
+         "normal": 1.4,
+         "points": 15.5,
+         "projected": 57.83,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 4.5,
+         "normal": -3.32,
+         "points": 15.6,
+         "projected": 21.87,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 4.5,
+         "normal": -3.32,
+         "points": 15.6,
+         "projected": 57.83,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Erie",
+       "state": "PA",
+       "latitude": 42.0803,
+       "longitude": -80.1822,
+       "slot": "flex",
+       "readings": {
+        "rain": {
+         "actual": 0.52,
+         "normal": 0.83,
+         "points": 5,
+         "projected": 9,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 2.3,
+         "points": 0,
+         "projected": 20.5,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 43.2,
+         "normal": 35.46,
+         "points": 15.4,
+         "projected": 12.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 43.2,
+         "normal": 35.46,
+         "points": 15.4,
+         "projected": 23.23,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Pittsburgh",
+       "state": "PA",
+       "latitude": 40.4847,
+       "longitude": -80.2144,
+       "slot": "bench",
+       "readings": {
+        "rain": {
+         "actual": 0.28,
+         "normal": 0.67,
+         "points": 3,
+         "projected": 6.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0.4,
+         "points": 0,
+         "projected": 13.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 40.2,
+         "normal": 35.88,
+         "points": 8.6,
+         "projected": 10.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "flex": {
+         "actual": 40.2,
+         "normal": 35.88,
+         "points": 8.6,
+         "projected": 15.67,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "games": [
+    [
+     {
+      "name": "Fog Machine",
+      "score": 46.9
+     },
+     {
+      "name": "Jet Streamers",
+      "score": 40
+     }
+    ],
+    [
+     {
+      "name": "Squall Line",
+      "score": 79.6
+     },
+     {
+      "name": "Dew Point Dynasty",
+      "score": 61.4
+     }
+    ],
+    [
+     {
+      "name": "Heat Dome",
+      "score": 44
+     },
+     {
+      "name": "Cold Front Crew",
+      "score": 55.2
+     }
+    ]
+   ]
+  },
+  "week3": {
+   "week": 3,
+   "asOf": "2026-12-20",
+   "day": 7,
+   "live": false,
+   "daysLeft": 0,
+   "marginError": 34.32,
+   "teams": [
+    {
+     "id": "lake-effect-mob",
+     "name": "Lake Effect Mob",
+     "cities": [
+      {
+       "name": "New Orleans",
+       "state": "LA",
+       "latitude": 29.9975,
+       "longitude": -90.2778,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 0.14,
+         "normal": 0.62,
+         "points": 1,
+         "projected": 6.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0.14,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "New Orleans has too little snowfall history to set a normal",
+         "daily": [
+          null,
+          null,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 51.4,
+         "normal": 56.39,
+         "points": 10,
+         "projected": 3.2,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          59.5,
+          48,
+          47.5,
+          54,
+          52.5,
+          48.5,
+          49.5
+         ]
+        },
+        "flex": {
+         "actual": 51.4,
+         "normal": 56.39,
+         "points": 10,
+         "projected": 8.27,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Seattle",
+       "state": "WA",
+       "latitude": 47.4447,
+       "longitude": -122.3144,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 3.37,
+         "normal": 0.95,
+         "points": 34,
+         "projected": 15.5,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0.15,
+          0,
+          0.48,
+          0.44,
+          0.24,
+          0.44,
+          1.62
+         ]
+        },
+        "snow": {
+         "actual": 5,
+         "normal": 0,
+         "points": 25,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          5
+         ]
+        },
+        "temperature": {
+         "actual": 43.6,
+         "normal": 40.33,
+         "points": 6.6,
+         "projected": 11.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          49,
+          45,
+          41.5,
+          46,
+          47,
+          41.5,
+          35.5
+         ]
+        },
+        "flex": {
+         "actual": 3.37,
+         "normal": 0.95,
+         "points": 34,
+         "projected": 14.33,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "Buffalo",
+       "state": "NY",
+       "latitude": 42.9489,
+       "longitude": -78.7367,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 1.03,
+         "normal": 0.65,
+         "points": 10,
+         "projected": 5,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0.92,
+          0.05,
+          0,
+          0,
+          0.03,
+          0,
+          0.03
+         ]
+        },
+        "snow": {
+         "actual": 0.2,
+         "normal": 3.1,
+         "points": 1,
+         "projected": 18.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0.1,
+          0,
+          0.1
+         ]
+        },
+        "temperature": {
+         "actual": 36.4,
+         "normal": 30.44,
+         "points": 12,
+         "projected": 3.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          50,
+          38,
+          33,
+          34.5,
+          33.5,
+          28.5,
+          37.5
+         ]
+        },
+        "flex": {
+         "actual": 36.4,
+         "normal": 30.44,
+         "points": 12,
+         "projected": 18.67,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Denver",
+       "state": "CO",
+       "latitude": 39.8467,
+       "longitude": -104.6561,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.05,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0.9,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 36.5,
+         "normal": 28.85,
+         "points": 15.4,
+         "projected": 30.47,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          26.5,
+          35.5,
+          28.5,
+          35.5,
+          33,
+          48,
+          48.5
+         ]
+        },
+        "flex": {
+         "actual": 36.5,
+         "normal": 28.85,
+         "points": 15.4,
+         "projected": 30.47,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Chicago",
+       "state": "IL",
+       "latitude": 41.9603,
+       "longitude": -87.9317,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0.03,
+         "normal": 0.44,
+         "points": 0,
+         "projected": 3,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0.01,
+          0,
+          0,
+          0.02,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0.5,
+         "normal": 0.7,
+         "points": 2.5,
+         "projected": 3.83,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0.2,
+          0,
+          0,
+          0.3,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 31.6,
+         "normal": 27.79,
+         "points": 7.6,
+         "projected": 10,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          33.5,
+          28,
+          26.5,
+          32.5,
+          29,
+          30.5,
+          41.5
+         ]
+        },
+        "flex": {
+         "actual": 31.6,
+         "normal": 27.79,
+         "points": 7.6,
+         "projected": 12,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Phoenix",
+       "state": "AZ",
+       "latitude": 33.4278,
+       "longitude": -112.0036,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0.01,
+         "points": 0,
+         "projected": 2.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Phoenix has too little snowfall history to set a normal",
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 57.2,
+         "normal": 55.78,
+         "points": 2.8,
+         "projected": 15.4,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          51,
+          55.5,
+          56.5,
+          58.5,
+          58,
+          60,
+          61
+         ]
+        },
+        "flex": {
+         "actual": 57.2,
+         "normal": 55.78,
+         "points": 2.8,
+         "projected": 15.4,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "San Antonio",
+       "state": "TX",
+       "latitude": 29.5442,
+       "longitude": -98.4839,
+       "slot": "flex",
+       "readings": {
+        "rain": {
+         "actual": 0.02,
+         "normal": 0.16,
+         "points": 0,
+         "projected": 3.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0.02
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 50.9,
+         "normal": 53.17,
+         "points": 4.6,
+         "projected": 15.93,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          46.5,
+          47,
+          49,
+          52.5,
+          54,
+          51,
+          56
+         ]
+        },
+        "flex": {
+         "actual": 50.9,
+         "normal": 53.17,
+         "points": 4.6,
+         "projected": 15.93,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Miami",
+       "state": "FL",
+       "latitude": 25.7881,
+       "longitude": -80.3169,
+       "slot": "bench",
+       "readings": {
+        "rain": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": 1.67,
+         "expected": null,
+         "days": 0,
+         "reason": "Waiting for reports",
+         "daily": [
+          0,
+          null,
+          null,
+          null,
+          2.16,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Miami has too little snowfall history to set a normal",
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 70.7,
+         "normal": 71.76,
+         "points": 2.2,
+         "projected": 3.73,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          82,
+          73.5,
+          67,
+          72,
+          72,
+          65,
+          63.5
+         ]
+        },
+        "flex": {
+         "actual": 70.7,
+         "normal": 71.76,
+         "points": 2.2,
+         "projected": 4.87,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "jet-streamers",
+     "name": "Jet Streamers",
+     "cities": [
+      {
+       "name": "Raleigh",
+       "state": "NC",
+       "latitude": 35.8922,
+       "longitude": -78.7819,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 1.26,
+         "normal": 0.59,
+         "points": 13,
+         "projected": 3.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          1.09,
+          0.17,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": 0,
+         "expected": null,
+         "days": 0,
+         "reason": "Waiting for reports",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 45,
+         "normal": 44.62,
+         "points": 0.8,
+         "projected": 5.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          62,
+          57,
+          39,
+          39,
+          42.5,
+          37,
+          38.5
+         ]
+        },
+        "flex": {
+         "actual": 1.26,
+         "normal": 0.59,
+         "points": 13,
+         "projected": 7,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "Burlington",
+       "state": "VT",
+       "latitude": 44.4683,
+       "longitude": -73.15,
+       "slot": "rain",
+       "readings": {
+        "rain": {
+         "actual": 0.49,
+         "normal": 0.54,
+         "points": 5,
+         "projected": 11.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0.09,
+          0.09,
+          0.3,
+          0,
+          0,
+          0.01,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0.9,
+         "normal": 3.7,
+         "points": 4.5,
+         "projected": 12,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0.9,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 35.1,
+         "normal": 26.49,
+         "points": 17.2,
+         "projected": 7.8,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          51.5,
+          52,
+          33.5,
+          25.5,
+          27.5,
+          29,
+          26.5
+         ]
+        },
+        "flex": {
+         "actual": 35.1,
+         "normal": 26.49,
+         "points": 17.2,
+         "projected": 21.5,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Milwaukee",
+       "state": "WI",
+       "latitude": 42.955,
+       "longitude": -87.9044,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0.02,
+         "normal": 0.27,
+         "points": 0,
+         "projected": 2.33,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0.02,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0.3,
+         "normal": 0.8,
+         "points": 1.5,
+         "projected": 7.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0.3,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 30.9,
+         "normal": 26.98,
+         "points": 7.8,
+         "projected": 12.27,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          33,
+          29,
+          26.5,
+          31,
+          28,
+          29,
+          39.5
+         ]
+        },
+        "flex": {
+         "actual": 30.9,
+         "normal": 26.98,
+         "points": 7.8,
+         "projected": 17.33,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Dallas",
+       "state": "TX",
+       "latitude": 32.8975,
+       "longitude": -97.0219,
+       "slot": "snow",
+       "readings": {
+        "rain": {
+         "actual": 0.05,
+         "normal": 0.2,
+         "points": 1,
+         "projected": 15,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0.05,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 48.2,
+         "normal": 47.41,
+         "points": 1.6,
+         "projected": 15.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          44.5,
+          44.5,
+          53,
+          48,
+          48,
+          47,
+          52.5
+         ]
+        },
+        "flex": {
+         "actual": 48.2,
+         "normal": 47.41,
+         "points": 1.6,
+         "projected": 20.27,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "El Paso",
+       "state": "TX",
+       "latitude": 31.8122,
+       "longitude": -106.3775,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0,
+         "normal": 0,
+         "points": 0,
+         "projected": 0,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 41.8,
+         "normal": 45.81,
+         "points": 8,
+         "projected": 16.93,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          35.5,
+          37,
+          41,
+          42,
+          44.5,
+          45,
+          47.5
+         ]
+        },
+        "flex": {
+         "actual": 41.8,
+         "normal": 45.81,
+         "points": 8,
+         "projected": 16.93,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Columbus",
+       "state": "OH",
+       "latitude": 39.9906,
+       "longitude": -82.8769,
+       "slot": "temperature",
+       "readings": {
+        "rain": {
+         "actual": 2,
+         "normal": 0.61,
+         "points": 20,
+         "projected": 6.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          1.96,
+          0.02,
+          0,
+          0.02,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0.2,
+         "normal": 0.4,
+         "points": 1,
+         "projected": 0.5,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0.2,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 36.4,
+         "normal": 33.85,
+         "points": 5.2,
+         "projected": 6.73,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          45,
+          35,
+          31.5,
+          33.5,
+          35,
+          34.5,
+          40
+         ]
+        },
+        "flex": {
+         "actual": 2,
+         "normal": 0.61,
+         "points": 20,
+         "projected": 8.93,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      },
+      {
+       "name": "Des Moines",
+       "state": "IA",
+       "latitude": 41.5339,
+       "longitude": -93.6531,
+       "slot": "flex",
+       "readings": {
+        "rain": {
+         "actual": 0.01,
+         "normal": 0.2,
+         "points": 0,
+         "projected": 2,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0,
+          0.01,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": 0.3,
+         "normal": 0.9,
+         "points": 1.5,
+         "projected": 0.67,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          0,
+          0,
+          0.1,
+          0.2,
+          0,
+          0,
+          0
+         ]
+        },
+        "temperature": {
+         "actual": 31.1,
+         "normal": 26,
+         "points": 10.2,
+         "projected": 16.6,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          30,
+          22.5,
+          27.5,
+          33,
+          28,
+          37.5,
+          39.5
+         ]
+        },
+        "flex": {
+         "actual": 31.1,
+         "normal": 26,
+         "points": 10.2,
+         "projected": 16.6,
+         "expected": null,
+         "days": 7,
+         "winner": "temperature"
+        }
+       }
+      },
+      {
+       "name": "Tampa",
+       "state": "FL",
+       "latitude": 27.9633,
+       "longitude": -82.54,
+       "slot": "bench",
+       "readings": {
+        "rain": {
+         "actual": 2.51,
+         "normal": 0.15,
+         "points": 25,
+         "projected": 1,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          1.92,
+          0.59,
+          0,
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        "snow": {
+         "actual": null,
+         "normal": null,
+         "points": null,
+         "projected": null,
+         "expected": null,
+         "days": 0,
+         "reason": "Tampa had fewer than 5 snowy weeks in the baseline seasons",
+         "daily": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "temperature": {
+         "actual": 60.1,
+         "normal": 65.21,
+         "points": 10.2,
+         "projected": 2.87,
+         "expected": null,
+         "days": 7,
+         "daily": [
+          72.5,
+          62.5,
+          53,
+          56.5,
+          63,
+          57,
+          56
+         ]
+        },
+        "flex": {
+         "actual": 2.51,
+         "normal": 0.15,
+         "points": 25,
+         "projected": 3.8,
+         "expected": null,
+         "days": 7,
+         "winner": "rain"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "games": [
+    [
+     {
+      "name": "Polar Vortex",
+      "score": 50.5
+     },
+     {
+      "name": "Dew Point Dynasty",
+      "score": 90.8
+     }
+    ],
+    [
+     {
+      "name": "Fog Machine",
+      "score": 70.2
+     },
+     {
+      "name": "Cold Front Crew",
+      "score": 76.1
+     }
+    ],
+    [
+     {
+      "name": "Squall Line",
+      "score": 58.9
+     },
+     {
+      "name": "Heat Dome",
+      "score": 34.5
+     }
+    ]
+   ]
   }
  },
  "table": [
@@ -3636,6 +7129,26 @@
   },
   "place": 3
  },
+ "results": [
+  {
+   "week": 1,
+   "opponent": "Fog Machine",
+   "score": 74.1,
+   "against": 47.6
+  },
+  {
+   "week": 2,
+   "opponent": "Polar Vortex",
+   "score": 62.2,
+   "against": 86.1
+  },
+  {
+   "week": 3,
+   "opponent": "Jet Streamers",
+   "score": 51,
+   "against": 42.9
+  }
+ ],
  "cities": [
   {
    "name": "Buffalo",

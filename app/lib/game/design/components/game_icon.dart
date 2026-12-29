@@ -12,6 +12,7 @@ enum GameIcon {
   forward(20, 2.2),
   expand(16, 1.8),
   plus(16, 2.2),
+  upDown(14, 1.8, width: 10),
   drop(14, 0, width: 12),
   snowflake(14, 1.8),
   thermometer(14, 0, width: 8);
@@ -105,6 +106,14 @@ enum GameIcon {
           ..lineTo(9, 7)
           ..moveTo(2.5, 13.5)
           ..lineTo(7, 9);
+      case upDown:
+        p
+          ..moveTo(1.5, 5)
+          ..lineTo(5, 1.5)
+          ..lineTo(8.5, 5)
+          ..moveTo(1.5, 9)
+          ..lineTo(5, 12.5)
+          ..lineTo(8.5, 9);
       case plus:
         p
           ..moveTo(8, 3)

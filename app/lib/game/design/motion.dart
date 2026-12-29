@@ -21,6 +21,10 @@ abstract final class Motion {
   /// One other team's turn in the sample draft.
   static const draftTurn = Duration(milliseconds: 280);
 
+  /// Another week on This week: the scores count, the rows cross-fade, and
+  /// the globe's bars move in the same time.
+  static const week = Duration(milliseconds: 300);
+
   static const ease = Curves.easeOut;
 
   /// [quick] and the like, or no time at all with Reduce Motion.

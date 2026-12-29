@@ -29,7 +29,8 @@ class GameController extends ChangeNotifier {
       league = next;
       best = next.bestLineup;
       free = next.free;
-      _frame();
+      // The week in play changed under a past week: the past week stays.
+      if (past == null) _show(next);
       notifyListeners();
     });
   }
@@ -38,7 +39,17 @@ class GameController extends ChangeNotifier {
   final GlobeLink globe;
   late final StreamSubscription<League> _watch;
 
+  /// The league in the week in play: My cities and League read this.
   League? league;
+
+  /// A week that ended, while This week shows it. Null on the week in play.
+  League? past;
+
+  /// What This week shows: [past], or the week in play.
+  League? get shown => past ?? league;
+
+  /// The week menu is open.
+  bool weekMenu = false;
   GameTab tab = GameTab.week;
   GamePage? page;
 
@@ -81,16 +92,50 @@ class GameController extends ChangeNotifier {
   Metric _weekMetric = Metric.rain;
 
   RosterCity? find(String? name) =>
-      name == null ? null : league?.home.city(name) ?? league?.away.city(name);
+      name == null ? null : shown?.home.city(name) ?? shown?.away.city(name);
 
-  bool isMine(String name) => league?.home.city(name) != null;
+  bool isMine(String name) => shown?.home.city(name) != null;
+
+  bool _sent = false;
+
+  /// Puts a week on This week and on the globe: its bars, and the weather
+  /// of my best city in it.
+  void _show(League week) {
+    globe.setLeague(week, animate: _sent);
+    _sent = true;
+    _frame();
+  }
 
   /// The bars on This week show the weather of my best city.
   void _frame() {
-    final now = league;
+    final now = shown;
     if (now == null) return;
     _weekMetric = now.barMetric;
     if (city == null && !fullGlobe) globe.setMetric(_weekMetric);
+  }
+
+  void setWeekMenu(bool open) {
+    if (weekMenu == open) return;
+    weekMenu = open;
+    guessOpen = false;
+    notifyListeners();
+  }
+
+  /// Shows another week on This week: a week that ended, frozen, or the
+  /// week in play. The camera stays where it is.
+  Future<void> selectWeek(int week) async {
+    weekMenu = false;
+    final live = league;
+    if (live == null || week == shown?.week) {
+      notifyListeners();
+      return;
+    }
+    unawaited(HapticFeedback.selectionClick());
+    if (city != null) closeCity();
+    guessOpen = false;
+    past = week == live.week ? null : await repository.pastWeek(week);
+    _show(shown!);
+    notifyListeners();
   }
 
   void show(GameTab next) {
@@ -100,6 +145,7 @@ class GameController extends ChangeNotifier {
     page = null;
     fullGlobe = false;
     guessOpen = false;
+    weekMenu = false;
     picked = null;
     adding = null;
     notice = null;
@@ -280,6 +326,7 @@ class GameController extends ChangeNotifier {
     if (sample is! SampleLeagueRepository) return;
     if (city != null) closeCity();
     tab = GameTab.week;
+    past = null;
     page = state == 'monday' ? GamePage.result : null;
     fullGlobe = false;
     guessOpen = false;

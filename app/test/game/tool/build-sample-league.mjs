@@ -36,7 +36,6 @@ const asOf = full.today
 const weekStart = mondayOf(asOf)
 const week = dates.indexOf(weekStart) + 1
 if (week < 1) throw new Error('The bundled reports end outside the season')
-const days = Array.from({length: 7}, (_, i) => plus(weekStart, i))
 
 // "mine" is the globe lane's bundled draft, in lineup order. The others are
 // the prefilled Fisher Hall rosters of public/demo.js. Two of them lost
@@ -78,8 +77,11 @@ function reading(scorer, name, key, date, live) {
   }
 }
 
-// The league as it stood when the reports ended on [through].
-function state(through) {
+// The league as it stood when the reports ended on [through], in week [w]:
+// the week in play by default, or a week that ended.
+function state(through, w = week) {
+  const start = dates[w - 1], past = w < week
+  const days = Array.from({length: 7}, (_, i) => plus(start, i))
   const history = through === asOf ? full : mergeLive(archive, {
     ...reports,
     dates: reports.dates.filter(d => d <= through),
@@ -101,8 +103,8 @@ function state(through) {
     // One reading for each slot the city can fill. Daily reports exist for
     // the three weather metrics only.
     const readings = Object.fromEntries(METRICS.map(m =>
-      [m, {...reading(scorer, name, m, weekStart, true), daily: daily(s.id, m)}]))
-    readings.flex = reading(scorer, name, 'flex', weekStart, true)
+      [m, {...reading(scorer, name, m, start, !past), daily: daily(s.id, m)}]))
+    readings.flex = reading(scorer, name, 'flex', start, !past)
     return {name, state: s.state, latitude: s.lat, longitude: s.lon, slot, readings}
   }
   // Starters only. An unscored slot adds nothing, as in the web game.
@@ -110,28 +112,31 @@ function state(through) {
     .reduce((sum, name, i) => sum + (reading(scorer, name, SLOTS[i], date, false)[field] ?? 0), 0)
   // public/demo.js marginError, in points.
   const errors = []
-  for (let w = 1; w < week; w++) {
-    const [a, b] = [TEAMS[0], TEAMS[4]], d = dates[w - 1]
+  const pair = games(w).find(g => g.includes(0))
+  for (let v = 1; v < w; v++) {
+    const [a, b] = pair.map(i => TEAMS[i]), d = dates[v - 1]
     errors.push(total(a, d, 'points') - total(b, d, 'points') - total(a, d, 'projected') + total(b, d, 'projected'))
   }
   const error = Math.sqrt(errors.reduce((sum, e) => sum + e * e, 0) / errors.length) || 30
-  const pair = games(week).find(g => g.includes(0))
   const teams = pair.map(i => ({id: TEAMS[i].id, name: TEAMS[i].name,
     cities: TEAMS[i].cities.map((name, at) => city(name, SLOTS[at]))}))
   const starters = teams.flatMap(t => t.cities.filter(c => c.slot !== 'bench'))
   // The scoring day in progress: the most common report count among starters.
   const counts = starters.map(c => c.readings[c.slot].days).filter(Boolean).sort((a, b) => a - b)
-  const day = counts[Math.floor(counts.length / 2)] ?? 0
+  const day = past ? 7 : counts[Math.floor(counts.length / 2)] ?? 0
   return {
-    asOf: through, day, live: day < 7, daysLeft: 7 - day, marginError: num(error), teams,
+    week: w, asOf: past ? plus(start, 6) : through, day, live: day < 7, daysLeft: 7 - day,
+    marginError: num(error), teams,
     // The week's other games, to date.
-    games: games(week).filter(g => !g.includes(0)).map(g => g.map(i =>
-      ({name: TEAMS[i].name, score: num(total(TEAMS[i], weekStart, 'points'), 1)}))),
+    games: games(w).filter(g => !g.includes(0)).map(g => g.map(i =>
+      ({name: TEAMS[i].name, score: num(total(TEAMS[i], start, 'points'), 1)}))),
     scorer,
   }
 }
 
 const states = {monday: state(plus(weekStart, -1)), midweek: state(plus(weekStart, 2)), sunday: state(asOf)}
+// The weeks that ended, each with its own opponent.
+for (let w = 1; w < week; w++) states['week' + w] = state(asOf, w)
 const scorer = states.sunday.scorer
 for (const s of Object.values(states)) delete s.scorer
 const final = (team, w) => team.cities.slice(0, 7)
@@ -157,6 +162,12 @@ const best = TEAMS[0].cities.slice(0, 7)
 return {week: last, opponent: rival.name, score: num(final(TEAMS[0], last), 1),
   against: num(final(rival, last), 1), best, place: table.findIndex(r => r.id === TEAMS[0].id) + 1}
 })()
+
+// One line for each week that ended: the manager's game.
+const results = Array.from({length: week - 1}, (_, i) => {
+  const w = i + 1, other = TEAMS[games(w).find(g => g.includes(0)).find(t => t !== 0)]
+  return {week: w, opponent: other.name, score: num(final(TEAMS[0], w), 1), against: num(final(other, w), 1)}
+})
 
 // Next week from the bundled forecast: the points each city would score in
 // each weather type if the forecast came true, and each day's share.
@@ -188,7 +199,7 @@ const body = JSON.stringify({
     you: TEAMS[0].id, deadline: plus(weekStart, 7) + 'T12:00', forecastLevels: forecast.levels,
     // The scorer's own rates: points for every `per` inches or °F from normal.
     rates: Object.fromEntries(METRICS.map(m => [m, scorer.config.fixed[m]]))},
-  states, table, lastWeek, cities,
+  states, table, lastWeek, results, cities,
 }, null, 1) + '\n'
 const old = await readFile(output, 'utf8').catch(() => null)
 if (body !== old) {

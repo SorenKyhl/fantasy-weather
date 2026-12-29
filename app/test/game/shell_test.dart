@@ -100,7 +100,7 @@ void main() {
       tester.getRect(find.byType(ScoreBlock)),
       const Rect.fromLTWH(16, 106, 358, 126),
     );
-    expect(find.text('WEEK 4'), findsOneWidget);
+    expect(find.text('Week 4'), findsOneWidget);
     expect(find.text('You lead by 2.3', findRichText: true), findsOneWidget);
     // Three tabs, with their names.
     for (final label in ['This week', 'My cities', 'League']) {
@@ -298,6 +298,130 @@ void main() {
     expect(game.fullGlobe, isFalse);
     // This week gets back its own bars.
     expect(globe.metric, Metric.snow);
+  });
+
+  testWidgets('the week chip opens a menu of the weeks that ended', (
+    tester,
+  ) async {
+    await start(tester);
+    // The globe got the week in play once, with no animation.
+    expect(globe.calls, contains('league week 4 day 6 at once'));
+    expect(find.byType(WeekMenu), findsNothing);
+    expect(find.text('Now'), findsNothing);
+    // The chip is a 44-point target.
+    final chip = find.bySemanticsLabel('Week 4, choose a week');
+    expect(tester.getSize(chip).height, 44);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    // Newest first. The week in play says "Now" and has the check. Weeks
+    // to come are not listed, and no line says "Final".
+    final menu = tester.widget<WeekMenu>(find.byType(WeekMenu));
+    expect(
+      [for (final e in menu.entries) '${e.title}: ${e.detail}'],
+      [
+        'Week 4: Now',
+        'Week 3: Won 51.0–42.9',
+        'Week 2: Lost 62.2–86.1',
+        'Week 1: Won 74.1–47.6',
+      ],
+    );
+    expect(
+      [for (final e in menu.entries) e.checked],
+      [true, false, false, false],
+    );
+    expect(find.textContaining('Final'), findsNothing);
+
+    // A tap anywhere else closes it and does nothing else.
+    await tester.tapAt(const Offset(60, 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(WeekMenu), findsNothing);
+    expect(game.city, isNull);
+    expect(globeTaps, 0);
+    expect(game.shown!.week, 4);
+  });
+
+  testWidgets('a week that ended is the same screen, frozen', (tester) async {
+    await start(tester);
+    await tester.tap(find.bySemanticsLabel('Week 4, choose a week'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Week 3'));
+    await tester.pump();
+    await tester.pump();
+    // The bars move to that week and the camera stays: no pose, no focus.
+    expect(globe.calls, contains('league week 3 day 7'));
+    expect(globe.calls.where((c) => c.startsWith('focus')), isEmpty);
+    // Half way, the scores are between the two weeks.
+    await tester.pump(const Duration(milliseconds: 150));
+    final mid = double.parse(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(CountText).first,
+              matching: find.byType(Text),
+            ),
+          )
+          .data!,
+    );
+    expect(mid, inExclusiveRange(51.0, 106.9));
+    await tester.pumpAndSettle();
+    expect(find.text('You won by 8.1', findRichText: true), findsOneWidget);
+    expect(find.text('51.0'), findsOneWidget);
+    expect(find.text('42.9'), findsOneWidget);
+    expect(find.text('Jet Streamers'), findsOneWidget);
+    // The chip names the week, and "Now" goes back. No "Final".
+    expect(find.text('Week 3'), findsOneWidget);
+    expect(find.text('Now'), findsOneWidget);
+    expect(find.textContaining('Final'), findsNothing);
+    // That week's rows: Seattle was my best city.
+    expect(
+      tester.widget<WeekRow>(find.byType(WeekRow).first).mine.name,
+      'Seattle',
+    );
+    // The app guesses only about a week in play.
+    await tester.tap(find.text('51.0'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GuessCard), findsNothing);
+    // My cities and League stay on the week in play.
+    expect(game.league!.week, 4);
+    await tab(tester, 'League');
+    expect(find.text('Squall Line'), findsWidgets);
+    expect(game.league!.games.first.first.name, 'Jet Streamers');
+    await tab(tester, 'This week');
+    expect(find.text('Week 3'), findsOneWidget);
+
+    // A city of that week's opponent opens its card.
+    await tester.tap(find.text('Raleigh'));
+    await tester.pumpAndSettle();
+    expect(game.city, 'Raleigh');
+    expect(find.text('Jet Streamers’ city'), findsOneWidget);
+    // Week 3 has its daily reports, so the card has its day bars.
+    expect(find.byType(DayBars), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.pumpAndSettle();
+
+    // "Now" goes back to the week in play.
+    await tester.tap(find.bySemanticsLabel('Week 4, now'));
+    await tester.pumpAndSettle();
+    expect(game.shown!.week, 4);
+    expect(find.text('Now'), findsNothing);
+    expect(find.text('You lead by 2.3', findRichText: true), findsOneWidget);
+    expect(globe.calls, contains('league week 4 day 6'));
+  });
+
+  testWidgets('Reduce Motion changes the week with no count', (tester) async {
+    await start(tester, reduceMotion: true);
+    await game.selectWeek(2);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('62.2'), findsOneWidget);
+    expect(find.text('86.1'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('You lost by 23.9', findRichText: true), findsOneWidget);
+    // Week 2 is from the archive: totals, and no day bars to draw.
+    game.openCity('New Orleans', haptic: false);
+    await tester.pumpAndSettle();
+    expect(find.text('3.10 in of rain, so 31.0 points.'), findsOneWidget);
+    expect(find.byType(DayBars), findsNothing);
   });
 
   testWidgets('Monday morning starts at 0.0 in lineup order', (tester) async {

@@ -121,22 +121,24 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`Space`**: 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 36. `Space.screen` (16) is the side margin of a screen, `Space.sheet` (20) of a sheet.
 - **`Sizes`**: a size that is not on the scale gets a name here, with a comment that says what it is.
 - **`Corners`**: 3 (legend key), 6 (tag), 9 (league mark), 12 and 14 (a row that can be picked), 16 (card, banner), 20 (card with a paragraph), 24 (top of a sheet), pill.
-- **`Motion`**: `quick` 160 ms (a layer or page fades), `fill` 180 ms (weather switch), `labelsOut` 120 ms and `labelsIn` 220 ms (labels on the globe), `reducedFade` 180 ms, the spring `settle` (stiffness 320, damping ratio 0.92).
+- **`Motion`**: `quick` 160 ms (a layer or page fades), `fill` 180 ms (weather switch), `labelsOut` 120 ms and `labelsIn` 220 ms (labels on the globe), `week` 300 ms (another week: the scores count and the rows cross-fade), `reducedFade` 180 ms, the spring `settle` (stiffness 320, damping ratio 0.92).
 
 ## Components
 
-50 components, one file each in [lib/game/design/components](../../lib/game/design/components). The pictures are the golden files of the gallery: the test suite draws them, so they are always the current look.
+53 components, one file each in [lib/game/design/components](../../lib/game/design/components). The pictures are the golden files of the gallery: the test suite draws them, so they are always the current look.
 
 - **`ActionBanner`** ([action_banner.dart](../../lib/game/design/components/action_banner.dart)): One line that offers one action: the best lineup, or Undo after a swap.
 - **`BarCallout`** ([callouts.dart](../../lib/game/design/components/callouts.dart)): An amount beside the top of a bar.
 - **`BarLegend`** ([bar_legend.dart](../../lib/game/design/components/bar_legend.dart)): Solid = this week, outline = normal, in the metric's colour.
 - **`BottomBar`** ([bottom_bar.dart](../../lib/game/design/components/bottom_bar.dart)): The bar at the foot of a screen with no tab bar: one action.
 - **`CapsPill`** ([caps_pill.dart](../../lib/game/design/components/caps_pill.dart)): A short label in capitals in a pill: the week, the pick number.
+- **`ChipButton`** ([chip_button.dart](../../lib/game/design/components/chip_button.dart)): A chip that does something: the week (it opens the week menu), or "Now" (back to the week in play).
 - **`ChoiceRow`** ([choice_row.dart](../../lib/game/design/components/choice_row.dart)): One of my cities as a choice: its place, its guess, and a mark when it is the one chosen.
 - **`CityHead`** ([city_head.dart](../../lib/game/design/components/city_head.dart)): The head of the city card: the name, the place (a tap explains it), whose city it is, and its points.
 - **`CityLabel`** ([city_label.dart](../../lib/game/design/components/city_label.dart)): A city's name and points, pinned beside its bar.
 - **`CityRow`** ([city_row.dart](../../lib/game/design/components/city_row.dart)): One of my cities next week: its place, its weather ahead, the app's guess.
 - **`ColumnLabel`** ([column_label.dart](../../lib/game/design/components/column_label.dart)): A small heading over a column of numbers.
+- **`CountText`** ([count_text.dart](../../lib/game/design/components/count_text.dart)): A number with one decimal that counts to a new value when it changes.
 - **`DayBars`** ([day_bars.dart](../../lib/game/design/components/day_bars.dart)): Monday to Sunday.
 - **`DimGlobe`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): The still, dim globe behind My cities and League.
 - **`FactRow`** ([fact_row.dart](../../lib/game/design/components/fact_row.dart)): One fact between two hairlines: a label and its value, or one sentence.
@@ -175,6 +177,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`TagPill`** ([tag_pill.dart](../../lib/game/design/components/tag_pill.dart)): A word in capitals on a small fill: a place, "YOU", "FREE".
 - **`TitleRow`** ([title_row.dart](../../lib/game/design/components/title_row.dart)): The title of a screen that has no tab, with one thing at its end.
 - **`ValueRow`** ([value_row.dart](../../lib/game/design/components/value_row.dart)): A soft label and one number, under a hairline: the foot of a card.
+- **`WeekMenu`** ([week_menu.dart](../../lib/game/design/components/week_menu.dart)): A pull-down menu drawn in Flutter, with the lines of the system menu.
 - **`WeekRow`** ([week_row.dart](../../lib/game/design/components/week_row.dart)): My city and theirs in one place of the lineup.
 - **`WeekRows`** ([week_rows.dart](../../lib/game/design/components/week_rows.dart)): The rows of This week in a glass sheet: a grabber, then my city and theirs for each place.
 
@@ -196,7 +199,7 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `LinkRow` | One row | ![LinkRow](../../test/game/goldens/components/linkrow-one-row.png) |
 | `ColumnLabel` | One label | ![ColumnLabel](../../test/game/goldens/components/columnlabel-one-label.png) |
 | `GroupTitle` | With and without a column | ![GroupTitle](../../test/game/goldens/components/grouptitle-with-and-without-a-column.png) |
-| `LeagueTitle` | With the week | ![LeagueTitle](../../test/game/goldens/components/leaguetitle-with-the-week.png) |
+| `LeagueTitle` | With the week chip | ![LeagueTitle](../../test/game/goldens/components/leaguetitle-with-the-week-chip.png) |
 | `LeagueTitle` | Alone | ![LeagueTitle](../../test/game/goldens/components/leaguetitle-alone.png) |
 | `ScreenTitle` | With a deadline, saved | ![ScreenTitle](../../test/game/goldens/components/screentitle-with-a-deadline-saved.png) |
 | `TitleRow` | My turn | ![TitleRow](../../test/game/goldens/components/titlerow-my-turn.png) |
@@ -244,6 +247,9 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `Scrim` | Light and deep | ![Scrim](../../test/game/goldens/components/scrim-light-and-deep.png) |
 | `ScoreShade` | Over a bright ground | ![ScoreShade](../../test/game/goldens/components/scoreshade-over-a-bright-ground.png) |
 | `DimGlobe` | The still globe | ![DimGlobe](../../test/game/goldens/components/dimglobe-the-still-globe.png) |
+| `ChipButton` | A past week: Now, and the week | ![ChipButton](../../test/game/goldens/components/chipbutton-a-past-week-now-and-the-week.png) |
+| `WeekMenu` | The week in play chosen | ![WeekMenu](../../test/game/goldens/components/weekmenu-the-week-in-play-chosen.png) |
+| `CountText` | A score | ![CountText](../../test/game/goldens/components/counttext-a-score.png) |
 
 ## The rules, and what each one catches
 

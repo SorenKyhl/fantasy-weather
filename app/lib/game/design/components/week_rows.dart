@@ -32,12 +32,17 @@ class WeekRows extends StatelessWidget {
       children: [
         const Grabber(),
         for (final (i, (mine, theirs)) in league.rows.indexed)
-          WeekRow(
-            mine: mine,
-            theirs: theirs,
-            started: league.day > 0,
-            first: i == 0,
-            onCity: onCity,
+          // Another week changes each row in its own place.
+          AnimatedSwitcher(
+            duration: Motion.week,
+            child: WeekRow(
+              key: ValueKey((league.week, mine.name, theirs.name)),
+              mine: mine,
+              theirs: theirs,
+              started: league.day > 0,
+              first: i == 0,
+              onCity: onCity,
+            ),
           ),
       ],
     ),

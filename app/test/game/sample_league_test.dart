@@ -83,6 +83,33 @@ void main() {
     expect(theirs.verdict, ('You trail by', '2.3'));
   });
 
+  test('each week that ended has its own opponent and result', () async {
+    final league = sampleLeague();
+    expect(league.current, 4);
+    expect(league.past, isFalse);
+    expect(
+      [for (final r in league.results) '${r.week} ${r.result}'],
+      ['1 Won', '2 Lost', '3 Won'],
+    );
+    final repository = sampleRepository();
+    for (final result in league.results) {
+      final week = await repository.pastWeek(result.week);
+      expect(week.week, result.week);
+      expect(week.past, isTrue);
+      expect(week.live, isFalse);
+      expect(week.away.name, result.opponent);
+      expect(week.home.score, closeTo(result.score, 0.05));
+      expect(week.away.score, closeTo(result.against, 0.05));
+      expect(
+        week.verdict.$1,
+        result.result == 'Won' ? 'You won by' : 'You lost by',
+      );
+    }
+    // Last week in League is the newest of them.
+    expect(league.lastWeek!.score, league.results.last.score);
+    repository.dispose();
+  });
+
   test('the table and last week agree', () {
     final league = sampleLeague();
     expect(league.table, hasLength(8));

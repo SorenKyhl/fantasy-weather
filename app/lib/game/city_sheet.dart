@@ -93,13 +93,17 @@ class _CitySheetState extends State<CitySheet> {
             quiet: _explained,
           ),
           StatCells(metric: metric, weather: weather),
-          const Gap.h(Space.s24),
-          DayBars(
-            metric: metric,
-            daily: weather?.daily ?? const [],
-            normal: weather?.normal,
-            today: league.day,
-          ),
+          // A week from the archive has totals and no days: no day bars.
+          if ((weather?.daily ?? const []).any((day) => day != null)) ...[
+            const Gap.h(Space.s24),
+            DayBars(
+              metric: metric,
+              daily: weather?.daily ?? const [],
+              normal: weather?.normal,
+              // No day is "today" in a week that ended.
+              today: league.past ? 0 : league.day,
+            ),
+          ],
           if (finish != null) ...[
             const Gap.h(Space.s20),
             ValueRow(label: 'The app’s guess', value: points(finish)),

@@ -46,6 +46,8 @@ void main() {
     expect(find.text('Lake Effect Mob'), findsOneWidget);
 
     await tester.pumpWidget(wide(ScoreBlock(sampleLeague(state: 'monday'))));
+    // The scores count to the new week's numbers.
+    await tester.pumpAndSettle();
     expect(find.text('Tied at 0.0', findRichText: true), findsOneWidget);
     expect(find.text('0.0'), findsNWidgets(2));
   });

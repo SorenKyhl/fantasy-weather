@@ -1,9 +1,9 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
-import '../globe/bar_sample.dart';
-import '../globe/city.dart';
+import '../globe/bar_values.dart';
 import '../globe/controller.dart';
 import '../globe/effect.dart';
 import 'model.dart';
@@ -25,6 +25,10 @@ abstract class GlobeLink implements Listenable {
   /// Where each visible city's bar top is on screen, in logical points.
   /// Null until the globe reports positions, and while the camera moves.
   Map<String, Offset>? get anchors;
+
+  /// Shows this league's cities and their week on the globe: the bars rise
+  /// or fall to it, and the camera stays. Without [animate] they cut.
+  void setLeague(League league, {required bool animate});
 
   /// Flies to the city and selects it.
   void focus(String city);
@@ -48,6 +52,9 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
 
   final GlobeController controller;
   bool _prepared = false;
+
+  // The week to show, kept until the globe can take it.
+  (League, bool)? _pending;
   Offset _shift = Offset.zero;
 
   /// The globe's capture, benchmark and measurement modes own the view:
@@ -62,6 +69,7 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
       if (!controller.showingBars) controller.toggle(Effect.cityBars, true);
       controller.pose('home');
       if (_shift != Offset.zero) controller.center(_shift);
+      if (_pending case (final league, _)?) setLeague(league, animate: false);
     }
     notifyListeners();
   }
@@ -87,16 +95,55 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
     if (controller.moving || controller.anchors.isEmpty) return null;
     return {
       for (final anchor in controller.anchors)
-        if (anchor.visible)
-          sampleDraft[anchor.index].name: Offset(anchor.x, anchor.y),
+        if (anchor.visible) anchor.city.name: Offset(anchor.x, anchor.y),
     };
   }
 
   @override
-  void focus(String city) {
-    final index = sampleDraft.indexWhere((c) => c.name == city);
-    if (index >= 0) controller.focus(index);
+  void setLeague(League league, {required bool animate}) {
+    if (!controller.ready || _tooling) {
+      _pending = (league, animate);
+      return;
+    }
+    _pending = null;
+    unawaited(
+      controller.setBarValues(
+        [
+          for (final team in [league.home, league.away])
+            for (final city in team.cities)
+              CityBarValues(
+                id: cityId(city.name),
+                ring: team == league.home
+                    ? DraftRoster.mine
+                    : DraftRoster.opponent,
+                readings: {
+                  for (final metric in Metric.values)
+                    BarMetric.values.byName(metric.name): switch (city.weather(
+                      metric,
+                    )) {
+                      final reading?
+                          when reading.actual != null &&
+                              reading.normal != null =>
+                        BarReading.report(
+                          reading.actual!,
+                          reading.normal!,
+                          reading.days,
+                        ),
+                      // No report, or no comparison: no bar. Never a zero.
+                      _ => null,
+                    },
+                },
+              ),
+        ],
+        animate: animate,
+        // Weather at this minute belongs to the week in play only.
+        liveWeather: league.live && !league.past,
+      ),
+    );
   }
+
+  @override
+  void focus(String city) => unawaited(controller.focusCity(cityId(city)));
 
   @override
   void release() => controller.back();

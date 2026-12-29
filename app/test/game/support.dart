@@ -85,6 +85,12 @@ class FakeGlobe extends ChangeNotifier implements GlobeLink {
   }
 
   @override
+  void setLeague(League league, {required bool animate}) => calls.add(
+    'league week ${league.week} day ${league.day}'
+    '${animate ? '' : ' at once'}',
+  );
+
+  @override
   void focus(String city) {
     calls.add('focus $city');
     selected = city;
