@@ -1,7 +1,7 @@
 // Scoring, ported from the prototype's public/scoring (index.js, methods.js, live.js)
 // with its default rules: fixed points per tenth, one snow slot, a dry week scores zero.
 // Pure: the same city, week and readings always give the same result, so a score run
-// can be repeated at any time. test/unit/scoring.test.ts holds it to the prototype's numbers.
+// can be repeated at any time. spec/unit/scoring.spec.ts holds it to the prototype's numbers.
 
 import {addDays, isoWeek} from './time.ts'
 

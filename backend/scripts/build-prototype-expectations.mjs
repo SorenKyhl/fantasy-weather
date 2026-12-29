@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes fixtures/prototype/season.json: what the prototype's own scorer (public/scoring,
-// read only) gives for the sample season, with the inputs it used. test/unit/scoring.test.ts
+// read only) gives for the sample season, with the inputs it used. spec/unit/scoring.spec.ts
 // feeds the same inputs to src/scoring.ts and requires the same numbers.
 //
 //   node scripts/build-prototype-expectations.mjs      (run from backend/)

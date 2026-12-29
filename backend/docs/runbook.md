@@ -147,3 +147,4 @@ These read the prototype at the repo root (read only) and write into `backend/`.
 - `make test` and `make dev` use the same ports. Stop one before the other.
 - firebase-tools 13 keeps its emulator jars in `~/.cache/firebase/emulators` and removes versions it does not use. Another project on this machine with a newer firebase-tools downloads its jar again on its next run.
 - The API reads the clock only through one function. Tests set it. Nothing else may call `new Date()` to decide a lock.
+- The tests are in `spec/` and end in `.spec.ts` on purpose. The prototype's `npm test` at the repo root runs every `*.test.*` file and everything under a folder named `test`, and the emulator tests cannot pass there.

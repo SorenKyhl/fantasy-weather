@@ -61,7 +61,7 @@ test-emulator: node_modules ## Firestore rules, routes and the full-week run, on
 	$(FIREBASE) emulators:exec --only auth,firestore "npm run -s test:emulator"
 
 play-week: node_modules ## Only the scripted full week, with its log lines printed
-	$(FIREBASE) emulators:exec --only auth,firestore "PRINT_LOGS=1 node --disable-warning=ExperimentalWarning --test test/emulator/full-week.test.ts"
+	$(FIREBASE) emulators:exec --only auth,firestore "PRINT_LOGS=1 node --disable-warning=ExperimentalWarning --test spec/emulator/full-week.spec.ts"
 
 lint: node_modules ## ESLint
 	npm run -s lint

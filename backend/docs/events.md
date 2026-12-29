@@ -5,7 +5,7 @@ Two records, two jobs.
 - **Events** say what happened in the game and the app. Each goes to both Mixpanel and Firestore `/events/{uuidv7}`. On the emulator a local file (`.local/mixpanel.jsonl`) stands in for Mixpanel.
 - **Log lines** say what the server did, one JSON line each on stdout, in the shape Cloud Logging parses.
 
-`test/unit/docs.test.ts` fails when the code has an event or log name that this page does not list.
+`spec/unit/docs.spec.ts` fails when the code has an event or log name that this page does not list.
 
 ## Shape of a log line
 

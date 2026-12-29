@@ -57,7 +57,7 @@ The three scheduler runs:
 
 A league with bad data does not stop a run: the run logs that league with its id and a ref, finishes the others, and then answers 500 so that the scheduler shows the failure.
 
-All three are idempotent. A second run with the same inputs writes nothing, and a late run catches up. `test/emulator/full-week.test.ts` proves both.
+All three are idempotent. A second run with the same inputs writes nothing, and a late run catches up. `spec/emulator/full-week.spec.ts` proves both.
 
 ## Scoring
 
@@ -70,7 +70,7 @@ All three are idempotent. A second run with the same inputs writes nothing, and 
 
 Normals and eligibility come from `data/cities.json`, built from the prototype's 20-year archive by `scripts/build-cities.mjs`.
 
-`test/unit/scoring.test.ts` feeds the prototype's own inputs to the port and requires the prototype's output for all 72 cities, 4 positions and 4 weeks of the sample season, and for every team total. Week 4 gives Lake Effect Mob 106.9 and Dew Point Dynasty 104.6.
+`spec/unit/scoring.spec.ts` feeds the prototype's own inputs to the port and requires the prototype's output for all 72 cities, 4 positions and 4 weeks of the sample season, and for every team total. Week 4 gives Lake Effect Mob 106.9 and Dew Point Dynasty 104.6.
 
 ## Records
 

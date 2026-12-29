@@ -203,7 +203,7 @@ Every other query is a single-field equality (`leagues.invite_code`, `leagues.st
 
 ## Rules
 
-`firestore.rules` is default deny. `test/emulator/rules.test.ts` covers it. In short:
+`firestore.rules` is default deny. `spec/emulator/rules.spec.ts` covers it. In short:
 
 - `app_config`: anyone reads. Nobody writes.
 - `cities`, `readings`: signed-in accounts read.

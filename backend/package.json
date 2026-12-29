@@ -12,8 +12,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test:unit": "node --disable-warning=ExperimentalWarning --test 'test/unit/*.test.ts'",
-    "test:emulator": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 'test/emulator/*.test.ts'"
+    "test:unit": "node --disable-warning=ExperimentalWarning --test 'spec/unit/*.spec.ts'",
+    "test:emulator": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 'spec/emulator/*.spec.ts'"
   },
   "dependencies": {
     "fastify": "^5.12.10",

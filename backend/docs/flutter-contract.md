@@ -141,7 +141,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `score/leagues_failed`, `week_close/leagues_failed` | 500 | Scheduler routes only. |
 | `server/internal` | 500 | A fault on our side. The ref finds it. |
 
-`test/unit/docs.test.ts` fails when the code has a code that this table does not list.
+`spec/unit/docs.spec.ts` fails when the code has a code that this table does not list.
 
 ## The tracker
 
