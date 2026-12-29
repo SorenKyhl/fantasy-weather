@@ -37,6 +37,18 @@ for (const w of weekStarts) {
   }))]))
 }
 
+// The prototype's snapshot of its last day, in the shape of the source's response. On
+// 27 December at 18:08 UTC a few stations had a morning report for that day, which the
+// source replaced the next morning. The seed ingests this file for 27 December so that
+// the seeded Fisher Hall shows the numbers the app's sample shows.
+const m = v => v ?? 'M'
+const sample = cities.filter(c => live.stations[c.station_id]?.[history.today]).map(c => {
+  const d = live.stations[c.station_id][history.today]
+  return {properties: {station: c.nws_cli_id, valid: history.today, product: live.issued[c.station_id]?.[history.today], high: m(d.high), low: m(d.low), precip: m(d.precip), snow: m(d.snow)}}
+})
+writeFileSync(new URL(`../fixtures/cli-sample/${history.today}.json`, import.meta.url), JSON.stringify({
+  type: 'FeatureCollection', note: `From the prototype's public/data/weather-live.json, updated ${live.updatedAt}`, features: sample}, null, 1) + '\n')
+
 // The eight prefilled Fisher Hall rosters (public/demo.js), then the globe's bundled draft
 // that the app shows as Lake Effect Mob. Order: rain, rain, snow, snow, temperature,
 // temperature, flex, bench.

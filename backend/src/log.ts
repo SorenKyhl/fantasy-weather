@@ -25,7 +25,8 @@ export function createLogger(write: (line: string) => void, base: LogFields = {}
       else if (value instanceof Error) Object.assign(flat, {error_message: value.message, error_stack: value.stack})
       else flat[key] = value
     }
-    write(JSON.stringify({severity, message: name, timestamp: new Date().toISOString(), ...flat, 'logging.googleapis.com/labels': labels}))
+    // The fixed keys come last, so a field of the same name cannot replace them.
+    write(JSON.stringify({...flat, severity, message: name, timestamp: new Date().toISOString(), 'logging.googleapis.com/labels': labels}))
   }
   return {
     info: (name, fields) => emit('INFO', name, fields),

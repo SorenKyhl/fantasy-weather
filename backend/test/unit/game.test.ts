@@ -71,3 +71,15 @@ test('ids: event ids sort by time and error refs can be read aloud', () => {
   assert.match(newErrorRef(), /^R-[2-9A-HJ-NP-Z]{8}$/)
   assert.ok(new RegExp(CLIENT_REF_PATTERN).test('C-ABCD2345'))
 })
+
+test('a log field cannot replace the line\'s name, severity or time', async () => {
+  // A client problem once carried a field called "message" and the line lost its name.
+  const {createLogger} = await import('../../src/log.ts')
+  const lines: string[] = []
+  createLogger(l => lines.push(l)).warn('client.problem.reported', {message: 'oops', severity: 'DEBUG', timestamp: 'never', user_id: 'u1', week: 3, empty: null})
+  const line = JSON.parse(lines[0]!)
+  assert.deepEqual([line.message, line.severity], ['client.problem.reported', 'WARNING'])
+  assert.notEqual(line.timestamp, 'never')
+  assert.deepEqual(line['logging.googleapis.com/labels'], {service_name: 'fs-api', source: 'server', user_id: 'u1', week: '3'})
+  assert.ok(!('empty' in line))
+})

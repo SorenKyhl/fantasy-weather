@@ -125,7 +125,7 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
     const league = await mustGet<LeagueDoc>(tx, r.league, notFound())
     const member = await mustGet<MemberDoc>(tx, r.member(actor.uid), notMember())
     const teams = (await tx.get(r.teams)).docs.map(d => ({id: d.id, ...(d.data() as TeamDoc)})).sort((a, b) => a.seat - b.seat)
-    if (league.status !== 'drafting') throw new AppError(409, 'draft/not_open', 'The draft is not open.', {status: league.status})
+    if (league.status !== 'drafting') throw new AppError(409, 'draft/not_open', 'The draft is not open.', {league_status: league.status})
     const pick_number = league.draft_picks.length + 1
     const turn = teamId(draftTurn(league.size, league.draft_picks.length)!)
     if (turn !== member.team_id) throw new AppError(409, 'draft/not_your_turn', 'It is not your pick.', {turn_team_id: turn, pick_number})
@@ -160,7 +160,7 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
 // The week a person may still change: the one after the current week, until it locks.
 // The lineup of the current week is locked.
 async function openWeek(tx: Transaction, r: ReturnType<typeof refs>, league: LeagueDoc, now: Date): Promise<number> {
-  if (league.status !== 'active') throw new AppError(409, 'lineup/league_not_active', league.status === 'complete' ? 'The season is over.' : 'The draft is not finished.', {status: league.status})
+  if (league.status !== 'active') throw new AppError(409, 'lineup/league_not_active', league.status === 'complete' ? 'The season is over.' : 'The draft is not finished.', {league_status: league.status})
   const week = league.current_week + 1
   if (week > league.weeks_count) throw new AppError(409, 'lineup/season_over', 'There is no next week to set.', {current_week: league.current_week})
   const locks_at = noonCentral(weekStartDate(league.season_start_date, week))

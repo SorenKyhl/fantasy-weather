@@ -1,0 +1,72 @@
+{
+ "type": "FeatureCollection",
+ "note": "From the prototype's public/data/weather-live.json, updated 2026-12-27T18:08:14.044Z",
+ "features": [
+  {
+   "properties": {
+    "station": "KDEN",
+    "valid": "2026-12-27",
+    "product": "202612271430",
+    "high": 37,
+    "low": 20,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KSAT",
+    "valid": "2026-12-27",
+    "product": "202612271331",
+    "high": 51,
+    "low": 36,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KBOI",
+    "valid": "2026-12-27",
+    "product": "202612271734",
+    "high": 36,
+    "low": 29,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KATT",
+    "valid": "2026-12-27",
+    "product": "202612271331",
+    "high": 57,
+    "low": 45,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KTUS",
+    "valid": "2026-12-27",
+    "product": "202612271426",
+    "high": "M",
+    "low": 32,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KTUL",
+    "valid": "2026-12-27",
+    "product": "202612271511",
+    "high": 42,
+    "low": 31,
+    "precip": 0,
+    "snow": 0
+   }
+  }
+ ]
+}
