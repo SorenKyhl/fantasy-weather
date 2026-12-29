@@ -204,6 +204,20 @@ func detailMap() {
     jpeg(bytes, "earth/variation.jpg", size, size, 0.89, true)
 }
 
+extension Raster {
+    func writeSurface(_ name: String, sRGB: Bool) throws {
+        precondition(!mono && width == 4096 && height == 2048)
+        let data = try ASTCWriter(width: width,height: height,bytes: bytes).ktx(name,sRGB: sRGB)
+        let levels = width.trailingZeroBitCount + 1
+        // Ocean and flat terrain contain many identical runs. Only this
+        // outer lossless layer comes off on the asset worker at startup.
+        let blob = try (data as NSData).compressed(using: .lzfse)
+        let file = output.appendingPathComponent("earth/\(name).ktx.lzfse")
+        try (blob as Data).write(to: file, options: .atomic)
+        print("Packed \(name), \(levels) mips, \(blob.length) bytes")
+    }
+}
+
 @main enum PackTextures {
     static func main() throws {
         try autoreleasepool { try baseMaps() }

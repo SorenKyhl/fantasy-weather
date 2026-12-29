@@ -37,6 +37,8 @@ class Mesh:
 
     def joint(self, name, center, parent=None):
         assert name not in self.bones
+        if parent is None and self.bones:
+            parent = 'base'
         assert parent in self.bones or parent is None
         self.bones[name] = (len(self.bones), np.float32(center), parent)
         return name
@@ -75,6 +77,7 @@ class Mesh:
         v['_SURFACE'][:, 3] = np.rint(np.clip(occlusion, 0, 1)*255).ravel()
         for name, delta in (targets or {}).items():
             self.morphs.setdefault(name, []).append((self.offset, np.float32(delta).reshape(n, 3)))
+        self.regions.append((str(next(iter(joint))), kind))
         self.verts.append(v)
         self.tris.append(tri + self.offset)
         self.offset += n

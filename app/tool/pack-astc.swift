@@ -3,9 +3,13 @@
 import AppleTextureEncoder
 import Foundation
 
-extension Raster {
-    func writeSurface(_ name: String, sRGB: Bool) throws {
-        precondition(!mono && width == 4096 && height == 2048)
+struct ASTCWriter {
+    let width, height: Int
+    let bytes: [UInt8]
+
+    func ktx(_ name: String, sRGB: Bool) throws -> Data {
+        precondition(width >= height && height > 0 && bytes.count == width*height*4)
+        precondition(width.nonzeroBitCount == 1 && height.nonzeroBitCount == 1)
         guard let encoder = at_encoder_create(at_texel_format_rgba8_unorm, at_alpha_opaque,
                                               at_block_format_astc_4x4_ldr, at_alpha_opaque, nil) else {
             fatalError("Cannot initialize the ASTC encoder")
@@ -45,12 +49,7 @@ extension Raster {
             data.append(blocks.assumingMemoryBound(to: UInt8.self), count: count)
             if w > 1 { pixels = filter.reduce(pixels, w, h) }
         }
-        // Ocean and flat terrain contain many identical runs. Only this
-        // outer lossless layer comes off on the asset worker at startup.
-        let blob = try (data as NSData).compressed(using: .lzfse)
-        let file = output.appendingPathComponent("earth/\(name).ktx.lzfse")
-        try (blob as Data).write(to: file, options: .atomic)
-        print("Packed \(name), \(levels) mips, \(blob.length) bytes")
+        return data
     }
 }
 
