@@ -1,16 +1,187 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
+import 'package:fantasy_weather/globe/bar_values.dart'
+    show BarWeather, CityBarValues;
+import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
 import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/effect.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final sample = BarSample.decode(
     File('assets/draft/city-bars.json').readAsStringSync(),
   );
+
+  group('one weekly snapshot per platform call', () {
+    const channel = MethodChannel('earth/702');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late GlobeController globe;
+    late List<MethodCall> calls;
+    setUp(() async {
+      globe = GlobeController();
+      calls = [];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'attach') return {'mode': 'offline'};
+        if (call.method == 'setBarValues' &&
+            call.arguments['bottomInset'] < 0) {
+          throw PlatformException(code: 'bar_values');
+        }
+        return null;
+      });
+      await globe.attach(702);
+      calls.clear();
+    });
+    tearDown(() {
+      globe.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    test(
+      'Monday, Wednesday and Sunday use city IDs, including missing reports',
+      () async {
+        final league = jsonDecode(
+          File('assets/ui/sample-league.json').readAsStringSync(),
+        );
+        for (final moment in ['monday', 'midweek', 'sunday']) {
+          final snapshot = league['states'][moment];
+          final rows = <CityBarValues>[];
+          for (final team in snapshot['teams']) {
+            for (final city in team['cities']) {
+              final readings = <BarMetric, BarReading?>{};
+              for (final metric in BarMetric.values) {
+                final raw = city['readings'][metric.name];
+                readings[metric] = BarReading.report(
+                  (raw?['actual'] as num?)?.toDouble(),
+                  (raw?['normal'] as num?)?.toDouble(),
+                  raw?['days'] as int? ?? 0,
+                );
+              }
+              rows.add(
+                CityBarValues(id: cityId(city['name']), readings: readings),
+              );
+            }
+          }
+          await globe.setBarValues(rows, animate: moment != 'monday');
+          final payload = calls.last.arguments as Map;
+          expect(payload['animate'], moment != 'monday');
+          expect(payload['bottomInset'], 0.0);
+          final cities = payload['cities'] as List;
+          expect(cities, hasLength(16));
+          expect(cities.first['id'], 'new-orleans');
+          expect((cities.first['readings'] as Map).keys, [
+            'rain',
+            'snow',
+            'temperature',
+          ]);
+          globe.selected = 7;
+          expect(globe.selectedRoster, DraftRoster.mine);
+          if (moment == 'monday') {
+            expect(globe.reading, isNull);
+            expect(cities.first['readings']['rain'], isNull);
+          } else {
+            expect(globe.reading!.days, moment == 'midweek' ? 3 : 6);
+            expect(globe.reading!.actual, 2.67);
+          }
+        }
+        expect(calls.map((c) => c.method), List.filled(3, 'setBarValues'));
+        globe.setBars(metric: BarMetric.temperature);
+        expect(calls.last.method, 'bars');
+        expect(globe.readingMetric, BarMetric.temperature);
+        expect(globe.reading, isNotNull);
+        await globe.hideBars();
+        expect(calls.last.arguments['cities'], isEmpty);
+        expect(globe.showingBars, isFalse);
+        expect(globe.reading, isNull);
+      },
+    );
+
+    test(
+      'all 72, weather, roster override and focus share stable IDs',
+      () async {
+        expect(globeCityIndex, hasLength(72));
+        expect(cityId('St. Louis'), 'st-louis');
+        final shuffled = globeCities.reversed.map(
+          (city) => CityBarValues(
+            id: city.id,
+            ring: city.name == 'Buffalo'
+                ? DraftRoster.opponent
+                : DraftRoster.none,
+            metric: BarMetric.snow,
+            readings: const {BarMetric.snow: BarReading(0, 1.2, 4)},
+            weather: const BarWeather(rain: .3, snow: .75, thunder: 1),
+          ),
+        );
+        await globe.setBarValues(shuffled, bottomInset: 190, liveWeather: true);
+        final args = calls.single.arguments as Map;
+        expect(args['cities'].length, 72);
+        expect(args['cities'].first['ring'], 'none');
+        expect(args['cities'].first['weather'], {
+          'rain': .3,
+          'snow': .75,
+          'thunder': 1.0,
+        });
+        expect(args['liveWeather'], isTrue);
+        expect(args['bottomInset'], 190.0);
+        expect(globe.rosters['opponent'], [0]);
+        expect(globe.rosters['none'], hasLength(71));
+        globe.selected = 0;
+        expect(globe.selectedRoster, DraftRoster.opponent);
+        expect(globe.reading!.actual, 0.0);
+        expect(globe.readingMetric, BarMetric.snow);
+        await globe.focusCity('honolulu');
+        expect(calls.last.method, 'focus');
+        final index = globeCityIndex['honolulu']!;
+        expect(calls.last.arguments, index);
+        final anchor = CityAnchor.parse({
+          'id': 'honolulu',
+          'index': index,
+          'x': 20,
+          'y': 23,
+          'visible': true,
+        });
+        expect(anchor!.city.name, 'Honolulu');
+        expect(
+          CityAnchor.parse({
+            'id': 'denver',
+            'index': index,
+            'x': 20,
+            'y': 23,
+            'visible': true,
+          }),
+          isNull,
+        );
+      },
+    );
+
+    test('invalid replacement keeps the previous week and does not move the camera', () async {
+      final city = CityBarValues(
+        id: 'buffalo',
+        readings: const {BarMetric.rain: BarReading(1, 1, 2)},
+      );
+      await globe.setBarValues([city]);
+      await expectLater(globe.setBarValues([city, city]), throwsArgumentError);
+      await expectLater(
+        globe.setBarValues([CityBarValues(id: 'unknown', readings: const {})]),
+        throwsArgumentError,
+      );
+      await expectLater(
+        globe.hideBars(bottomInset: -1),
+        throwsA(isA<PlatformException>()),
+      );
+      globe.selected = 0;
+      expect(globe.reading!.actual, 1);
+      expect(globe.showingBars, isTrue);
+      expect(calls.map((c) => c.method), ['setBarValues', 'setBarValues']);
+    });
+  });
 
   test('the layer is opt-in and independent of city dots and live feeds', () {
     final globe = GlobeController()..bars = sample;

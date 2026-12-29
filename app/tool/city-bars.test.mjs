@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {catalog} from '../../public/cities.js'
 import {createScorer} from '../../public/scoring/index.js'
 import {dates, history} from '../../public/scoring/replay.js'
 import {compare, metrics, rosters, sample} from './build-city-bars.mjs'
@@ -37,6 +38,22 @@ test('bundled observations match the draft, stations, week and scoring normals',
   }
 })
 
+
+test('city ids and map coordinates cover the complete scoring pool', async () => {
+  const extra = [...source.matchAll(/City\.neutral\('([^']+)', '([A-Z]+)', ([\d.-]+), ([\d.-]+)\)/g)]
+  const all = [...draft, ...extra]
+  const names = all.map(row => row[1])
+  assert.equal(all.length, 72)
+  assert.deepEqual(new Set(names), new Set(catalog.map(c => c.name)))
+  const cities = JSON.parse(await readFile(new URL('../../backend/data/cities.json', import.meta.url)))
+  for (const [, name, state, lat, lon] of all) {
+    const station = scorer.station(name)
+    assert.deepEqual([state,+lat,+lon], [station.state,station.lat,station.lon])
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    const reference = cities.find(c => c.city_id === id)
+    assert.deepEqual([reference.name,reference.latitude_deg,reference.longitude_deg], [name,+lat,+lon])
+  }
+})
 
 test('only real reports count, preserving zero precipitation and excluding incomplete seasons', () => {
   const dry = scorer.score('Denver', 'rain', '2026-12-07')

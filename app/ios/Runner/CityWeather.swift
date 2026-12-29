@@ -88,7 +88,7 @@ struct WeatherInstance {
 // Only the blend weights and discrete feedback edges live on the display
 // thread. The vertex shader reconstructs each drop from its seed and time.
 final class CityWeather {
-    static let capacity = 64
+    static let capacity = 72
     private struct State {
         var report = CityConditions()
         var levels = V3.zero

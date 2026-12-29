@@ -11,6 +11,7 @@ import '../weather/source.dart';
 import '../weather/station.dart';
 import '../weather/wind.dart';
 import 'bar_sample.dart';
+import 'bar_values.dart' show CityBarValues;
 import 'city.dart';
 import 'effect.dart';
 
@@ -60,9 +61,9 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   int? selected;
-  DraftRoster? get selectedRoster => city?.roster;
+  DraftRoster? get selectedRoster => _week?[selected]?.ring ?? city?.roster;
   Map<String, List<int>> rosters = Map.unmodifiable({
-    for (final roster in DraftRoster.values)
+    for (final roster in [DraftRoster.mine, DraftRoster.opponent])
       roster.name: List<int>.unmodifiable([
         for (final (index, city) in sampleDraft.indexed)
           if (city.roster == roster) index,
@@ -75,7 +76,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   bool moving = false;
   int? _destination;
   bool get atCity => selected != null && _destination == selected;
-  City? get city => selected == null ? null : sampleDraft[selected!];
+  City? get city => selected == null ? null : globeCities[selected!];
   String mode = '';
   bool nearRadar = true;
   String displayName = '';
@@ -94,8 +95,66 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   BarMetric metric = BarMetric.rain;
   BarPeriod period = BarPeriod.week;
   bool get showingBars => effects.contains(Effect.cityBars);
-  BarReading? get reading =>
-      city == null ? null : bars?.reading(city!.name, metric, period);
+  Map<int, CityBarValues>? _week;
+  bool get usingBarValues => _week != null && period == BarPeriod.week;
+  CityBarValues? get _selectedValues => _week?[selected];
+  BarMetric get readingMetric =>
+      usingBarValues ? _selectedValues?.metric ?? metric : metric;
+  BarReading? get reading => usingBarValues
+      ? _selectedValues?.readings[readingMetric]
+      : city == null
+      ? null
+      : bars?.reading(city!.name, metric, period);
+
+  /// Replaces the entire week, including team rings and any local weather.
+  /// The native clock animates from the last frame. Wait for ready first.
+  /// Acknowledgement means accepted, the anchors event marks settlement.
+  Future<void> setBarValues(
+    Iterable<CityBarValues> values, {
+    bool animate = true,
+    bool liveWeather = false,
+    double bottomInset = 0,
+  }) async {
+    final channel = _channel;
+    if (_disposed || !ready || channel == null) {
+      throw StateError('Wait for GlobeController.ready before setting bars.');
+    }
+    final next = <int, CityBarValues>{};
+    for (final row in values) {
+      final index = globeCityIndex[row.id];
+      if (index == null || next.containsKey(index)) {
+        throw ArgumentError.value(row.id, 'id', 'Unknown or duplicate city');
+      }
+      next[index] = row;
+    }
+    await channel.invokeMethod<void>('setBarValues', {
+      'cities': [for (final row in next.values) row.toMap()],
+      'animate': animate,
+      'liveWeather': liveWeather,
+      'bottomInset': bottomInset,
+    });
+    if (_disposed || channel != _channel) return;
+    _week = next;
+    period = BarPeriod.week;
+    if (next.isEmpty) {
+      effects.remove(Effect.cityBars);
+    } else {
+      effects.add(Effect.cityBars);
+    }
+    rosters = Map.unmodifiable({
+      for (final team in DraftRoster.values)
+        team.name: List<int>.unmodifiable([
+          for (var i = 0; i < globeCities.length; i++)
+            if (next.containsKey(i) &&
+                (next[i]?.ring ?? globeCities[i].roster) == team)
+              i,
+        ]),
+    });
+    notifyListeners();
+  }
+
+  Future<void> hideBars({bool animate = true, double bottomInset = 0}) =>
+      setBarValues(const [], animate: animate, bottomInset: bottomInset);
 
   void setBars({BarMetric? metric, BarPeriod? period}) {
     if ((metric ?? this.metric) == this.metric &&
@@ -231,8 +290,17 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> pose(String name) async =>
       _channel?.invokeMethod<void>('pose', name);
 
+  Future<void> focusCity(String id) async {
+    final index = globeCityIndex[id];
+    if (index == null) throw ArgumentError.value(id, 'id', 'Unknown city');
+    await focus(index);
+  }
+
   Future<void> focus(int index) async {
-    RangeError.checkValidIndex(index, sampleDraft, 'index');
+    RangeError.checkValidIndex(index, globeCities, 'index');
+    if (!(_week?.containsKey(index) ?? index < sampleDraft.length)) {
+      throw RangeError('City is outside the active lineup');
+    }
     _destination = index;
     if (!showingBars && !effects.contains(Effect.cities)) {
       toggle(Effect.cities, true);
@@ -287,7 +355,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
           int index => index, // Pre-roster builds.
           _ => -1,
         };
-        selected = id >= 0 && id < sampleDraft.length ? id : null;
+        selected = id >= 0 && id < globeCities.length ? id : null;
         if (selected != _destination) _destination = null;
         if (!_disposed) notifyListeners();
       }
@@ -302,7 +370,12 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final configuration = await channel.invokeMapMethod<String, dynamic>(
         'attach',
-        bars?.cities,
+        {
+          'sample': bars?.cities,
+          'extraCities': [
+            for (final c in globeCities.skip(sampleDraft.length)) c.toMap(),
+          ],
+        },
       );
       _barState(configuration);
       if (configuration?['rosters'] case Map indices) {

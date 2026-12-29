@@ -941,7 +941,7 @@ vertex CityVertex cityVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     CityVertex v;
     v.pos = float4((point/f.screen.xy-0.5f)*float2(2,-2),0,1);
     v.pt = local*16.f;
-    v.opponent = step(2.f,city.w);
+    v.opponent = floor(0.5f*city.w);
     v.selected = city.w-2.f*v.opponent;
     return v;
 }
@@ -957,7 +957,8 @@ fragment half4 cityFragment(CityVertex v [[stage_in]]) {
     float halo = exp(-r*r*0.018f);
     float outer = s*(1.f-smoothstep(0.54f-aa,0.54f+aa,abs(r-9.5f)));
     // Already past ACES. This linear triplet encodes #00CEB8 on sRGB.
-    float3 team = mix(float3(0.f,0.617207f,0.47932f),float3(1.f),v.opponent);
+    float3 team = v.opponent > 1.5f ? float3(0.33f,0.39f,0.47f)
+                                      : mix(float3(0.f,0.617207f,0.47932f),float3(1.f),v.opponent);
     float3 col = mix(float3(0.001f,0.013f,0.03f),team,ring);
     col = mix(col,team,fill);
     col = mix(col,team,outer);

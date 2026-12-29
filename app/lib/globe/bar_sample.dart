@@ -23,6 +23,12 @@ enum BarPeriod {
 class BarReading {
   const BarReading(this.actual, this.normal, this.days);
 
+  /// A scorer can have days but no calibrated comparison for the metric.
+  static BarReading? report(double? actual, double? normal, int days) =>
+      actual == null || normal == null || days == 0
+      ? null
+      : BarReading(actual, normal, days);
+
   final double actual;
   final double normal;
   final int days;

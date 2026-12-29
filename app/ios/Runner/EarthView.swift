@@ -65,10 +65,14 @@ final class EarthView: NSObject, FlutterPlatformView {
             scene.reducedMotion = reduced
             scene.load(device: device, assets: assets)
         }
-        channel.setMethodCallHandler { [display, scene] call, reply in
+        channel.setMethodCallHandler { [display, scene, weak metal] call, reply in
             display.post {
                 scene.command(call) { result in
-                    DispatchQueue.main.async { reply(result) }
+                    let inset = call.method == "setBarValues" && result == nil ? scene.bottomInset : nil
+                    DispatchQueue.main.async {
+                        if let inset { metal?.bottomInset = inset }
+                        reply(result)
+                    }
                 }
             }
         }

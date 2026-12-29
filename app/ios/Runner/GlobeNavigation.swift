@@ -56,26 +56,28 @@ struct GlobeNavigation {
 
 struct CityAnchor {
     let index: Int
+    let key: String
     let point: V2
     let visible: Bool
 
     var payload: [String:Any] {
-        ["index":index, "x":Double(point.x), "y":Double(point.y), "visible":visible]
+        ["id":key,"index":index, "x":Double(point.x), "y":Double(point.y), "visible":visible]
     }
 
     static func project(_ cities: [CityPoint], view: Projection, bars: [CityBar],
-                        markers: Bool) -> [Self] {
-        cities.enumerated().map { i,city in
+                        markers: Bool, ids: [Int]? = nil) -> [Self] {
+        (ids ?? Array(cities.indices)).map { i in
+            let city = cities[i]
             let axis = city.target.normal
             let tip = bars.first { $0.id == i }?.model.tip
             // Test the base separately. A very tall column must never
             // bring a city from the far side into the label list.
             guard (markers || tip != nil), view.project(axis) != nil,
                   let point = view.project(tip ?? axis) else {
-                return Self(index: i,point: .zero,visible: false)
+                return Self(index: i,key: city.key,point: .zero,visible: false)
             }
             let visible = point.x >= 0 && point.x < view.size.x && point.y >= 0 && point.y < view.size.y
-            return Self(index: i,point: point,visible: visible)
+            return Self(index: i,key: city.key,point: point,visible: visible)
         }
     }
 }

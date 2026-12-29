@@ -19,7 +19,9 @@ class BarControls extends StatelessWidget {
     final metric = globe.metric;
     final period = globe.period;
     final date = data.dateRange(period);
-    final labelLeft = period == BarPeriod.week
+    final labelLeft = globe.usingBarValues
+        ? 'Week'
+        : period == BarPeriod.week
         ? 'Week ${data.week}  ·  $date'
         : 'Season  ·  $date';
     return ConstrainedBox(
@@ -93,7 +95,7 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final metric = globe.metric;
+    final metric = globe.readingMetric;
     final reading = globe.reading;
     final selected = globe.city != null;
     final days = globe.period == BarPeriod.week ? 7 : globe.bars!.week * 7;

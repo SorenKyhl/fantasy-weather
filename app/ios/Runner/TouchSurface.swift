@@ -1,28 +1,34 @@
 import MetalKit
 import simd
 
-enum DraftRoster: String, CaseIterable { case mine, opponent }
+enum DraftRoster: String, CaseIterable { case mine, opponent, none }
 
 struct CityPoint {
-    let name: String
+    let name, key: String
     let target: Pose
     let roster: DraftRoster
 
-    static func rosters(_ cities: [CityPoint]) -> [String:[Int]] {
-        Dictionary(uniqueKeysWithValues: DraftRoster.allCases.map { team in
-            (team.rawValue, cities.indices.filter { cities[$0].roster == team })
+    static func rosters(_ cities: [CityPoint], week: BarWeek? = nil) -> [String:[Int]] {
+        let ids = week?.ids ?? cities.indices.filter { cities[$0].roster != .none }
+        let teams: [DraftRoster] = week == nil ? [.mine,.opponent] : DraftRoster.allCases
+        return Dictionary(uniqueKeysWithValues: teams.map { team in
+            (team.rawValue, ids.filter { (week?.rows[$0]?.ring ?? cities[$0].roster) == team })
         })
     }
 
-    static func selection(_ id: Int?, cities: [CityPoint]) -> [String:Any] {
+    static func selection(_ id: Int?, cities: [CityPoint], week: BarWeek? = nil) -> [String:Any] {
         guard let id, cities.indices.contains(id) else { return ["index":-1,"roster":NSNull()] }
-        return ["index":id,"roster":cities[id].roster.rawValue]
+        let ring = week?.rows[id]?.ring ?? cities[id].roster
+        return ["id":cities[id].key,"index":id,"roster":ring.rawValue]
     }
 
     init?(_ data: [String: Any]) {
         guard let name = data["name"] as? String,
               let lat = data["latitude"] as? NSNumber,
-              let lon = data["longitude"] as? NSNumber else { return nil }
+              let lon = data["longitude"] as? NSNumber,
+              (-90...90).contains(lat.floatValue), (-180...180).contains(lon.floatValue)
+        else { return nil }
+        key = data["id"] as? String ?? name
         self.name = name
         roster = DraftRoster(rawValue: data["roster"] as? String ?? "") ?? .mine
         target = Pose(lat.floatValue, lon.floatValue, 3.7)
@@ -34,6 +40,7 @@ struct Marker {
     let id: Int
     let selected: Bool
     let roster: DraftRoster
+    let scale: Float
 }
 
 struct TouchSample {
@@ -70,6 +77,14 @@ final class TouchSurface: UIView {
             metalLayer.drawableSize = pixels
         }
         viewport?(size, pixels, screen?.maximumFramesPerSecond ?? 60, window != nil && !bounds.isEmpty)
+    }
+
+    /// UIKit hit-tests each contact once. A pan begun in the clear region
+    /// can finish under the sheet without losing its velocity or release.
+    var bottomInset: CGFloat = 0
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        point.y < bounds.maxY - bottomInset && super.point(inside: point, with: event)
     }
 
     var input: ((TouchSample, UITouch.Phase) -> Void)?

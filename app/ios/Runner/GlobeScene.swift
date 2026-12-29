@@ -14,10 +14,15 @@ final class GlobeScene {
     var haptic: ((CGFloat?) -> Void)?
     var diagnostic: ((String?) -> Void)?
     private var quality: AdaptiveQuality
-    private let cities: [CityPoint]
+    private var cities: [CityPoint]
+    private let draft: [Int]
+    private var week: BarWeek?
+    var bottomInset: CGFloat { week?.bottomInset ?? 0 }
+    private var lineup: [Int] { week?.ids ?? draft }
     private var bars = CityBars()
-    private let local: CityWeather
-    private let sources: CityWeatherSources
+    private var lastBarFrame: Double?
+    private var local: CityWeather
+    private var sources: CityWeatherSources
     private var navigation = GlobeNavigation()
     private var anchorEvents = AnchorEvents()
     private var attached = false
@@ -51,6 +56,7 @@ final class GlobeScene {
         self.look = look
         quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
         self.cities = cities
+        draft = Array(cities.indices)
         local = CityWeather(cities: cities,study: look.weatherStudy)
         sources = CityWeatherSources(cities: cities)
         self.display = display
@@ -97,7 +103,7 @@ final class GlobeScene {
          "nearRadar": nearRadar,
          "weatherFixture": look.weatherStudy.isFixture,
          "quality": look.quality.rawValue,
-         "rosters": CityPoint.rosters(cities),
+         "rosters": CityPoint.rosters(cities,week: week),
          "metric": bars.metric.rawValue,
          "period": bars.period.rawValue,
          "name": Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
@@ -117,19 +123,29 @@ final class GlobeScene {
     private func markers() -> [Marker] {
         guard look.on("cities") && look.mode != "capture" && !look.clean else { return [] }
         let p = camera.projection
-        return cities.enumerated().compactMap { id, city in
-            // The 3D base replaces a duplicate screen-space dot. Keep
-            // markers for cities with no measurement for this period.
-            guard !bars.represents(id), !visibleBars.contains(where: { $0.id == id }) else { return nil }
+        let time = lastBarFrame ?? 0
+        let blending = week != nil && !bars.settled(at: time,reduced: reducedMotion)
+        return (blending ? bars.fadingDots : lineup).compactMap { id in
+            let city = cities[id]
+            let scale: Float
+            if week != nil {
+                scale = bars.dotScale(id,at: time,reduced: reducedMotion)
+                guard scale > 0.02 else { return nil }
+            } else {
+                guard !bars.represents(id), !visibleBars.contains(where: { $0.id == id }) else { return nil }
+                scale = 1
+            }
             guard let center = p.project(city.target.normal) else { return nil }
-            return Marker(center: center,id: id,selected: selected == id,roster: city.roster)
+            return Marker(center: center,id: id,selected: selected == id,
+                          roster: week?.rows[id]?.ring ?? city.roster,scale: scale)
         }
     }
 
     private func updateAnchors(_ view: Projection, time: Double) {
+        let ready = bars.settled(at: time,reduced: reducedMotion)
         guard attached, look.mode != "capture",
-              let event = anchorEvents.update(cameraMoving: camera.labelsMoving,
-                  barsSettled: bars.settled(at: time,reduced: reducedMotion)) else { return }
+              let event = anchorEvents.update(cameraMoving: camera.labelsMoving || (week != nil && !ready),
+                                               barsSettled: ready) else { return }
         switch event {
         case .moving:
             emit?("moving", nil)
@@ -138,7 +154,7 @@ final class GlobeScene {
             #endif
         case .anchors:
             let points = CityAnchor.project(cities,view: view,bars: visibleBars,
-                                            markers: look.on("cities") && !look.clean)
+                                            markers: look.on("cities") && !look.clean,ids: lineup)
             emit?("anchors",points.map(\.payload))
             #if targetEnvironment(simulator)
             if traceLabels {
@@ -157,7 +173,7 @@ final class GlobeScene {
             if feedback && look.on("haptics") { haptic?(0.65) }
             print("Selected \(cities[id].name)")
         }
-        emit?("city", CityPoint.selection(id,cities: cities))
+        emit?("city", CityPoint.selection(id,cities: cities,week: week))
     }
 
     func input(_ sample: TouchSample, _ phase: UITouch.Phase, received: Double, scripted: Bool = false) {
@@ -244,11 +260,12 @@ final class GlobeScene {
     }
 
     private func chooseMarker(at point: V2) {
-        if let bar = CityBar.pick(point, in: visibleBars, projection: camera.projection) {
+        if let bar = CityBar.pick(point, in: visibleBars, projection: camera.projection),
+           lineup.contains(bar) {
             select(bar)
             return
         }
-        let nearest = markers().min {
+        let nearest = markers().filter { lineup.contains($0.id) }.min {
             simd_distance_squared($0.center,point) < simd_distance_squared($1.center,point)
         }
         if let nearest, simd_distance(nearest.center,point)<23 {
@@ -258,12 +275,13 @@ final class GlobeScene {
         }
     }
 
-    private func setBars(_ metric: BarMetric, _ period: BarPeriod) {
+    private func setBars(_ metric: BarMetric, _ period: BarPeriod, animate: Bool = true) {
         let now = CACurrentMediaTime()
         anchorEvents.request()
-        camera.delayRotation(at: now)
+        if week == nil { camera.delayRotation(at: now) }
+        let cut = !animate || reducedMotion || look.frame != nil || (look.mode == "capture" && weatherPhase.isEmpty)
         bars.set(look.on("cityBars"), metric: metric, period: period, cities: cities, at: now,
-                 immediate: reducedMotion || look.frame != nil || (look.mode == "capture" && weatherPhase.isEmpty))
+                 immediate: cut, week: week, lastFrame: week == nil ? nil : lastBarFrame)
         interaction.wake(at: now)
     }
 
@@ -428,7 +446,7 @@ final class GlobeScene {
         #endif
         // Drain the final command buffers and presentation callbacks before
         // reading them. Timing has already stopped.
-        let draftCount = cities.count
+        let draftCount = lineup.count
         let powerSaving = pacing.lowPower
         let clock = display.source
         let mode = look.mode
@@ -483,7 +501,19 @@ final class GlobeScene {
             if let startupError { reply(startupError) }
             else {
                 let env = ProcessInfo.processInfo.environment
-                bars.load(call.arguments as? [String: Any] ?? [:],
+                let payload = call.arguments as? [String: Any] ?? [:]
+                if !attached, let extra = payload["extraCities"] as? [[String: Any]] {
+                    let full = cities + extra.compactMap(CityPoint.init)
+                    guard full.count == cities.count + extra.count, full.count <= CityWeather.capacity,
+                          Set(full.map(\.key)).count == full.count else {
+                        reply(FlutterError(code: "catalog",message: "Invalid city catalog",details: nil))
+                        return
+                    }
+                    cities = full
+                    local = CityWeather(cities: full,study: look.weatherStudy)
+                    sources = CityWeatherSources(cities: full)
+                }
+                bars.load(payload["sample"] as? [String: Any] ?? payload,
                           metric: BarMetric(rawValue: env["GLOBE_METRIC"] ?? "") ?? .rain,
                           period: BarPeriod(rawValue: env["GLOBE_PERIOD"] ?? "") ?? .week)
                 attached = true
@@ -535,6 +565,21 @@ final class GlobeScene {
                 }
             }
             reply(nil)
+        case "setBarValues":
+            guard attached, let next = BarWeek(call.arguments,cities: cities) else {
+                reply(FlutterError(code: "bar_values",message: "Invalid city or weekly reading",details: nil))
+                return
+            }
+            // Validate the whole batch before changing any state. No camera,
+            // saved pose or sheet offset changes as a side effect of new scores.
+            week = next
+            sources.week = next.conditions
+            if next.ids.isEmpty { look.flags.remove("cityBars") }
+            else { look.flags.insert("cityBars") }
+            if let selected, next.rows[selected] == nil { select(nil) }
+            setBars(bars.metric,.week,animate: next.animate)
+            refreshRate(interacting: true)
+            reply(nil)
         case "bars":
             if let data = call.arguments as? [String: String],
                let metric = BarMetric(rawValue: data["metric"] ?? ""),
@@ -577,7 +622,7 @@ final class GlobeScene {
             select(nil)
             reply(nil)
         case "rosters":
-            reply(CityPoint.rosters(cities))
+            reply(CityPoint.rosters(cities,week: week))
         case "pose":
             guard call.arguments as? String == "home" else {
                 reply(FlutterError(code: "pose",message: "Unknown pose",details: nil))
@@ -598,7 +643,7 @@ final class GlobeScene {
             anchorEvents.request()
             reply(nil)
         case "focus":
-            if let id = call.arguments as? Int, cities.indices.contains(id) {
+            if let id = call.arguments as? Int, lineup.contains(id) {
                 select(id)
                 focused = true
                 var target = cities[id].target
@@ -735,7 +780,8 @@ final class GlobeScene {
         visibleBars = bars.drawables(p, zoom: camera.pose.zoom, selected: selected,
                                      time: animationTime, reduced: reducedMotion)
         let utc = Date()
-        if !look.weatherStudy.isFixture && look.mode.isEmpty {
+        lastBarFrame = animationTime
+        if !look.weatherStudy.isFixture && (look.mode.isEmpty || week != nil) {
             sources.refresh(local,at: utc.timeIntervalSince1970,useWind: look.on("wind"))
         }
         let treatment = compare ? WeatherStudy.comparison(probe?.comparisonIndex ?? 0) : look.weatherStudy.variant

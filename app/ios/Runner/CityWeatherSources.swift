@@ -46,6 +46,11 @@ final class CityWeatherSources {
     private var lastWind = false
     private var lastUpdate = -Double.infinity
     private var expires = -Double.infinity
+    // A historical snapshot never acquires today's precipitation on a
+    // station refresh. nil entries opt specific cities back into live data.
+    var week: [CityConditions?]? {
+        didSet { expires = -.infinity }
+    }
     var replay = false {
         didSet { expires = -.infinity }
     }
@@ -98,6 +103,9 @@ final class CityWeatherSources {
             if let r = reports[i], valid(r.observed,minutes: 90) { weather = r.conditions }
             if lightning, detections.indices.contains(i), detections[i] { weather.levels.z = 1 }
             if useGrid, forecast.indices.contains(i) { weather.wind = forecast[i] }
+            if let week, week.indices.contains(i), let supplied = week[i] {
+                weather = supplied
+            }
             output[i] = weather
         }
         air.replace(output)

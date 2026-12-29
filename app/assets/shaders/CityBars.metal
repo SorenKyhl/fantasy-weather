@@ -4,7 +4,7 @@ struct Tower {
     float4 axisHeight;
     float4 eastWidth;
     float4 pigmentGlow;
-    float4 reference; // normal tick, selected, visibility, opponent
+    float4 reference; // normal tick, selection + ring fade, visibility, opponent
 };
 
 // One fixed-size record per visible tower. The app sends these together
@@ -166,7 +166,7 @@ float contour(float distance, float halfWidth, float aa) {
 fragment half4 barReference(BarVertex v [[stage_in]], constant Tower *cities [[buffer(2)]]) {
     Tower b = cities[v.id];
     float3 tint = b.pigmentGlow.xyz;
-    float selected = b.reference.y;
+    float selected = step(0.5f,b.reference.y);
     float2 xy = abs(v.local.xy);
     float alpha;
     float3 color;
@@ -182,6 +182,7 @@ fragment half4 barReference(BarVertex v [[stage_in]], constant Tower *cities [[b
         float line = max(edge,outer);
         alpha = max(0.60f*(1.f-smoothstep(0.43f,0.85f,r)),max(0.82f*rim,line));
         color = mix(float3(0.001f,0.003f,0.008f),team,line);
+        alpha *= saturate(1.f-abs(b.reference.y-selected));
     } else {
         float top = b.reference.x;
         float z = (top-v.local.z)/b.eastWidth.w;

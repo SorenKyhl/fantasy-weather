@@ -4,6 +4,8 @@ Use [GlobeController](../lib/globe/controller.dart) as a Listenable. It owns the
 
 ## Stable city indices
 
+The [catalog](../lib/globe/city.dart) has all 72 scoring stations. Use the backend `city_id` (for example `new-orleans` or `st-louis`) for game data. `cityId(city.name)` maps the sample's display names to these IDs. `globeCityIndex[id]` is the local platform index. It is independent of lineup order and the backend's pool index. `anchor.city.name` works across the full pool.
+
 The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` into `sampleDraft`. The [snapshot](../assets/draft/city-bars.json) contains the same rosters by name and observations from the same scorer. Index identity never changes with visibility, a missing report or a different metric.
 
 | Index | Mine · teal | Index | Opponent · white |
@@ -21,23 +23,62 @@ The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` i
 
 | Method | Argument | Result |
 | --- | --- | --- |
-| `attach` | Existing observation map | The existing configuration also contains `rosters`. |
-| `rosters` | null | `{mine: [0,1,2,3,4,5,6,7], opponent: [8,9,10,11,12,13,14,15]}`, also in `controller.rosters` |
+| `attach` | `{sample, extraCities}` from `controller.attach` | Appends the other 56 stations once and returns the initial configuration and `rosters`. The view creation parameters still hold the original 16. |
+| `setBarValues` | One full weekly snapshot, below | Applies atomically. Acknowledges acceptance before the animation settles. |
+| `bars` | `{metric: "rain"/"snow"/"temperature", period: "week"/"season"}` | Changes the comparison without resending the lineup. |
+| `rosters` | null | Active indices by team in `controller.rosters`. Initially mine 0–7 and opponent 8–15. `setBarValues` adds a `none` list for unowned cities. |
 | `pose` | `"home"` | Clear selection and temporary shifts. Frame North America at 1.92× with the upper limb at 41.8% of height. |
-| `focus` | int from 0 through 15 | Save the current pose, select that city and fly in. |
+| `focus` | int in the active roster, or use `controller.focusCity(id)` | Save the current pose, select that city and fly in. |
 | `back` | null | Clear the selection. Fly back to the saved pose, consuming it. Without a saved pose the camera stays put. |
 | `home` | null | Original centered view. |
 | `offset` | `[dx, dy]` as fractions of width and height | Apply a temporary sheet shift, positive downward. |
 
 Use `controller.pose('home')` once the globe is ready. Remove the earlier `0.13` vertical shift. `controller.center(Offset.zero)` clears only the temporary shift. `back()` restores the saved home layout even across a resize. It does not reopen a sheet. Calls acknowledge scheduling, so wait for the next anchor list to position labels.
 
+## Weekly values from Flutter
+
+Once `controller.ready` is true, send the **entire lineup** once per week, moment or roster change. Keep the existing nonempty `controller.mode` guard on game actions. One call carries all three metrics. Pass `animate: false` for initial placement. The call itself enables City bars for a nonempty set, so no preceding layer toggle is needed. It leaves the camera, selection of a retained city, saved pose and `center` offset alone.
+
+```dart
+import '../globe/bar_values.dart';
+
+// Inside the screens adapter. 'league' and 'Metric' are the game's models.
+await controller.setBarValues([
+  for (final team in [league.home, league.away])
+    for (final c in team.cities)
+      CityBarValues(
+        id: cityId(c.name),
+        ring: team == league.home ? DraftRoster.mine : DraftRoster.opponent,
+        readings: {
+          for (final type in Metric.values)
+            BarMetric.values.byName(type.name): switch (c.weather(type)) {
+              null => null,
+              final r => BarReading.report(r.actual, r.normal, r.days),
+            },
+        },
+      ),
+], animate: !firstSet, liveWeather: isCurrentWeek);
+
+// Existing switch, another week at the same pose, or a clean background.
+controller.setBars(metric: BarMetric.snow);
+await controller.hideBars();
+```
+
+- Use `ring` to override ownership after swaps. Omitting it keeps the sample team or defaults to `DraftRoster.none` for another city. None has no team ring. A muted dot represents an unowned station without a reading.
+- Leave `metric` unset to follow the switch. Give a row an explicit `BarMetric` to pin its color and height to one measurement in a mixed lineup. The Season switch in look development still uses the bundled season totals for matching cities. Returning to Week restores the supplied readings.
+- Rain and snow are inches, temperature is the signed mean in °F. Use the scorer's normal in the same units. A measured zero gets a solid base. A null report, missing comparison or zero reported days gives a marker if markers are enabled. Omitting a city removes it. `hideBars()` sends an empty lineup, removing markers, weather at bars, hits and anchors. Send a nonempty lineup to restore it.
+- Optional `weather: const BarWeather(rain: .67, thunder: 1)` sets independent rain, snow and thunder intensities in [0, 1]. Omitted strengths are zero. Never derive active weather from weekly totals. The default `liveWeather: false` keeps present-day local effects out of past weeks. With `true`, rows without explicit weather follow the existing live sources. The fixed airport batch covers the original 16. Recent lightning is sampled across the catalog. The Weather layer switch still applies.
+- Optional `bottomInset: 190` ignores touches starting in the bottom 190 logical points of the native view. Each call defaults to zero. Existing Flutter sheets consume their own touches and can omit it. Update once at rest if needed. Pans already in progress can finish normally.
+- The native display clock eases each roof, normal tick, color and ring from its last frame over 300 ms. A replacement mid-animation starts there. A removed station shrinks in place while its replacement rises at its own coordinates. Reduce Motion and `animate: false` apply the destination immediately. A change of weather or inset alone does not restart moving bars.
+- Raw `setBarValues` arguments are `{cities: List, animate: bool, liveWeather: bool, bottomInset: double}`. Each city is `{id: String, ring?: "mine"|"opponent"|"none", metric?: String, weather?: {rain, snow, thunder}, readings: {rain, snow, temperature}}`. Each reading is null or `{actual: number, normal: number, days: int}` with 0–7 days. Unknown or repeated IDs throw `ArgumentError` in Dart. Native rejects invalid batches with `PlatformException(code: 'bar_values')` and keeps the prior week.
+
 ## Native to Flutter
 
 | Event | Payload | Controller |
 | --- | --- | --- |
-| `city` | `{index: int, roster: "mine"}` or `{index: int, roster: "opponent"}`. Clearing sends `{index: -1, roster: null}`. | `selected`, `selectedRoster` and `city` are nullable. |
-| `moving` | null, once on motion start, including idle rotation | `moving == true` |
-| `anchors` | List of 16 maps `{index: int, x: double, y: double, visible: bool}` | `anchors` contains `CityAnchor` objects. `moving` returns to false. |
+| `city` | `{id: String, index: int, roster: "mine" / "opponent" / "none"}`. Clearing sends `{index: -1, roster: null}`. | `selected`, `selectedRoster` and `city` are nullable. |
+| `moving` | null, once on motion start, including idle rotation or a change in game bar heights | `moving == true` |
+| `anchors` | One map per active city `{id: String, index: int, x: double, y: double, visible: bool}` | `anchors` contains `CityAnchor` objects. `moving` returns to false. |
 
 The renderer projects each solid roof, or its marker when the bar is absent. Points use logical pixels from the top left. Skip hidden and off-screen anchors, including those on the far side. A new list arrives after the view settles, the size changes or the bars finish growing for a metric, period or visibility change. A flight or drag sends no per-frame positions. Reduce Motion skips the flight and still publishes the final list.
 
@@ -46,7 +87,7 @@ Map<String, Offset>? labelPositions(GlobeController controller) {
   if (controller.moving || controller.anchors.isEmpty) return null;
   return {
     for (final a in controller.anchors)
-      if (a.visible) sampleDraft[a.index].name: Offset(a.x, a.y),
+      if (a.visible) a.city.name: Offset(a.x, a.y),
   };
 }
 ```
@@ -62,6 +103,8 @@ In the [media folder](captures/README.md#media-folder), `media/globe/home/` incl
 The [native tests](../ios/RunnerTests/RunnerTests.swift) load the bundled scoring snapshot. They check both rosters, all three metrics and both periods on five portrait phone sizes from 320 to 440 points wide. Every station must have a visible anchor. For a column the base, cap and normal tick must clear the screen edges, and a ray along the column must pick that station.
 
 ## Simulator integration
+
+The Task V channel check used a temporary Flutter screen on the 402 × 874 point simulator with Metal validation enabled. Under `media/globe/values/`, `mon.jpg`, `wed.jpg` and `sun.jpg` use the three sample-league moments at one camera pose. `pool.jpg` is a synthetic capacity test, with 72 anchors and 70 roofs inside this crop. `hide.jpg` has zero. A UIKit swipe starting at y = 658 with a 380 point inset left the lens fixed. A second swipe starting at y = 320 panned it. See `inset.jpg`, `guard.jpg` and `pan.jpg`. A synthetic substitution removed Bangor and brought in New York. A tap on the new roof at (359, 414) selected New York as opponent, visible in `ny.jpg` and `events.log`. The tests send no score data to a service.
 
 With the game shell at `856357a`, tapping Bangor selected index 14 and placed the 4.19-inch label beside the roof. Back restored both home labels and all 16 projected positions. See `media/globe/teams/game-home.jpg`, `game-bangor.jpg`, `game-back.jpg` and `game-events.log`.
 

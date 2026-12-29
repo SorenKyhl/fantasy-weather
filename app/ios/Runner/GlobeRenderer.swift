@@ -40,8 +40,11 @@ final class GlobeRenderer {
     private let cloudLight: MTLRenderPipelineState
     private let stormCloud, cloudAtlas: MTLTexture
     private let cloudPass = MTLRenderPassDescriptor()
-    private var models = [BarInstance](repeating: BarInstance(axisHeight: .zero,eastWidth: .zero,
-        pigmentGlow: .zero,reference: .zero),count: CityWeather.capacity)
+    // 72 × 64 bytes exceeds Metal's 4 KiB inline constant limit. Each
+    // in-flight command buffer owns a slot shared by both rendering passes.
+    private static let airOffset = CityWeather.capacity * MemoryLayout<BarInstance>.stride
+    private let instances: [MTLBuffer]
+    private var instanceSlot = 0
     private var skyTargets: [MTLTexture] = []
     private let recordDepth, testDepth, readDepth: MTLDepthStencilState
     private var sceneDepth: MTLTexture?
@@ -67,6 +70,12 @@ final class GlobeRenderer {
         guard let queue = device.makeCommandQueue(), let uploads = device.makeCommandQueue()
         else { throw EarthError.gpu("queue") }
         commands = queue
+        let length = Self.airOffset + CityWeather.capacity * MemoryLayout<WeatherInstance>.stride
+        instances = try (0..<2).map { _ in
+            guard let buffer = device.makeBuffer(length: length,options: .storageModeShared)
+            else { throw EarthError.gpu("city instances") }
+            return buffer
+        }
         store = TextureStore(device: device, queue: uploads, assets: assets)
         let source = try ["Earth", "CityBars", "CityWeather"].map {
             String(decoding: try assets.load("shaders/\($0).metal"), as: UTF8.self)
@@ -301,7 +310,7 @@ final class GlobeRenderer {
 
     // One 256 × 192 quadrant per rising or fading cloud. Reuse the
     // target and descriptor. Every valid tile is completely overwritten.
-    private func cloudRays(_ cmd: MTLCommandBuffer, _ local: CityWeather, count: Int,
+    private func cloudRays(_ cmd: MTLCommandBuffer, _ local: CityWeather, instances: MTLBuffer,
                            indices: inout SIMD4<Int32>, frame: inout FrameUniforms) {
         guard local.cloudCount > 0 else { return }
         guard let encoder = cmd.makeRenderCommandEncoder(descriptor: cloudPass) else {
@@ -311,12 +320,12 @@ final class GlobeRenderer {
         encoder.label = "Local cloud transport"
         encoder.setRenderPipelineState(cloudLight)
         encoder.setVertexBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
-        encoder.setVertexBytes(models,length: count*MemoryLayout<BarInstance>.stride,index: 1)
-        encoder.setVertexBytes(local.cells,length: count*MemoryLayout<WeatherInstance>.stride,index: 2)
+        encoder.setVertexBuffer(instances,offset: 0,index: 1)
+        encoder.setVertexBuffer(instances,offset: Self.airOffset,index: 2)
         encoder.setVertexBytes(&indices,length: MemoryLayout<SIMD4<Int32>>.stride,index: 3)
         encoder.setFragmentBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
-        encoder.setFragmentBytes(models,length: count*MemoryLayout<BarInstance>.stride,index: 2)
-        encoder.setFragmentBytes(local.cells,length: count*MemoryLayout<WeatherInstance>.stride,index: 3)
+        encoder.setFragmentBuffer(instances,offset: 0,index: 2)
+        encoder.setFragmentBuffer(instances,offset: Self.airOffset,index: 3)
         encoder.setFragmentSamplerState(sampler,index: 0)
         encoder.setFragmentTexture(stormCloud,index: 0)
         encoder.setFragmentTexture(night,index: 3)
@@ -376,9 +385,18 @@ final class GlobeRenderer {
         let skySize = AdaptiveQuality.pixels(points,drawable: CGSize(width: w,height: h))
         var indices = local.cloudIndices
         let barCount = min(bars.count,CityWeather.capacity)
-        for i in 0..<barCount { models[i] = bars[i].model }
+        let buffer = instances[instanceSlot]
+        instanceSlot = (instanceSlot + 1) % instances.count
+        if barCount > 0 {
+            let models = buffer.contents().bindMemory(to: BarInstance.self,capacity: CityWeather.capacity)
+            for i in 0..<barCount { models[i] = bars[i].model }
+            local.cells.withUnsafeBytes { bytes in
+                (buffer.contents() + Self.airOffset).copyMemory(from: bytes.baseAddress!,
+                    byteCount: barCount * MemoryLayout<WeatherInstance>.stride)
+            }
+        }
         if zBuffer != nil && local.hasWeather {
-            cloudRays(cmd,local,count: barCount,indices: &indices,frame: &frame)
+            cloudRays(cmd,local,instances: buffer,indices: &indices,frame: &frame)
         }
         distantPass(cmd,frame: &frame,size: skySize,quality: quality)
         if let sample, sample.conditions != nil {
@@ -446,19 +464,17 @@ final class GlobeRenderer {
             }
             if geometry {
                 let count = barCount
-                let length = count * MemoryLayout<BarInstance>.stride
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
-                encoder.setVertexBytes(models, length: length, index: 1)
-                encoder.setFragmentBytes(models, length: length, index: 2)
-                let weatherBytes = count * MemoryLayout<WeatherInstance>.stride
-                encoder.setFragmentBytes(local.cells,length: weatherBytes,index: 3)
+                encoder.setVertexBuffer(buffer,offset: 0,index: 1)
+                encoder.setFragmentBuffer(buffer,offset: 0,index: 2)
+                encoder.setFragmentBuffer(buffer,offset: Self.airOffset,index: 3)
                 encoder.setRenderPipelineState(solid)
                 encoder.setDepthStencilState(testDepth)
                 // Eight walls and eight triangles on the roof.
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 72,
                                        instanceCount: count)
                 if local.hasWeather {
-                    encoder.setVertexBytes(local.cells,length: weatherBytes,index: 2)
+                    encoder.setVertexBuffer(buffer,offset: Self.airOffset,index: 2)
                     if local.cells.prefix(count).contains(where: { $0.flow.z*$0.levels.y > 0 && $0.style.y == 1 }) {
                         encoder.setRenderPipelineState(frost)
                         encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 32*4*6,instanceCount: count)
@@ -498,9 +514,10 @@ final class GlobeRenderer {
             }
             if pipeline === finish && !markers.isEmpty {
                 let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y
-                let points = markers.prefix(64).map { m in
-                    let flags: Float = (m.roster == .opponent ? 2 : 0) + (m.selected ? 1 : 0)
-                    return V4(m.center.x*sx,m.center.y*sy,sx,flags)
+                let points = markers.prefix(CityWeather.capacity).map { m in
+                    let team: Float = m.roster == .mine ? 0 : m.roster == .opponent ? 2 : 4
+                    let flags: Float = team + (m.selected ? 1 : 0)
+                    return V4(m.center.x*sx,m.center.y*sy,sx*m.scale,flags)
                 }
                 encoder.setRenderPipelineState(marker)
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)

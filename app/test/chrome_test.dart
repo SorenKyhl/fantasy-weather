@@ -91,7 +91,9 @@ void main() {
 
     await globe.attach(324);
     expect(globe.ready, isTrue);
-    expect((calls.first.arguments as Map).length, 16);
+    final initial = calls.first.arguments as Map;
+    expect((initial['sample'] as Map).length, 16);
+    expect((initial['extraCities'] as List).length, 56);
     expect(globe.rosters['mine'], List.generate(8, (i) => i));
     expect(globe.rosters['opponent'], List.generate(8, (i) => i + 8));
     await globe.pose('home');

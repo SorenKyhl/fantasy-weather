@@ -25,7 +25,7 @@ enum BarPeriod: String { case week, season }
 
 /// Dimensionless display heights. One is the city's own scoring normal.
 /// Retain a short plinth for a measured zero. Missing data has no geometry.
-struct BarComparison {
+struct BarComparison: Equatable {
     let actual, normal, glow: Float
 
     init?(metric: BarMetric, observed: Float, baseline: Float) {
@@ -48,7 +48,8 @@ struct BarComparison {
                 // Bounded, monotone mapping through (1,1). A storm several
                 // times the local normal cannot swallow the rest of the draft.
                 let ratio = observed/baseline
-                let power = pow(ratio,1.70)
+                // Avoid infinity divided by infinity for tiny baselines.
+                let power = pow(min(ratio,1e8),1.70)
                 actual = foot + 1.90*power / (1.90/(1-foot)-1+power)
                 glow = ramp(1.30,1.95,ratio)
             }
@@ -112,24 +113,56 @@ struct CityBar {
     }
 }
 
-/// Data arrives from the Flutter roster once. Animate on the native display
-/// clock with no round trips for frames or touch positions.
+/// Display-clock animation. All morphs use the city's local units so a
+/// simultaneous pan or pinch still projects the right height and hit area.
 struct CityBars {
-    private struct Tower {
+    private struct Tower: Equatable {
         let id: Int
-        let axis, east, pigment: V3
-        let roster: DraftRoster
-        let value: BarComparison
+        let axis, east: V3
+        var pigmentGlow: V4
+        var shape: V3 // solid height, normal height, presence
+        var ring: V2  // teal and white weights, zero for an unowned city
+
+        init(id: Int, city: CityPoint, metric: BarMetric, team: DraftRoster, value: BarComparison) {
+            self.id = id
+            axis = city.target.normal
+            let lon = city.target.longitude
+            east = V3(cos(lon),0,-sin(lon))
+            pigmentGlow = V4(metric.pigment,value.glow)
+            shape = V3(value.actual,value.normal,1)
+            ring = V2(team == .mine ? 1 : 0,team == .opponent ? 1 : 0)
+        }
+
+        func scaled(_ factor: Float) -> Self {
+            var item = self
+            item.shape *= factor
+            return item
+        }
+
+        func toward(_ target: Self, _ t: Float) -> Self {
+            var item = self
+            item.shape += t * (target.shape - shape)
+            item.pigmentGlow += t * (target.pigmentGlow - pigmentGlow)
+            item.ring += t * (target.ring - ring)
+            return item
+        }
     }
+
     private var rows: [String: Any] = [:]
     private var towers: [Tower] = []
-    private var outgoing: [(tower: Tower, height: Float)] = []
+    private var outgoing: [Tower] = []
+    private var morphs: [(from: Tower, to: Tower)] = []
     private var start = -Double.infinity
     private var transition = 0.0
     private var pairedDraft = false
+    private var gameValues = false
+    private var dots = Set<Int>()
+    private var oldDots: [Int:Float] = [:]
+    private(set) var fadingDots: [Int] = []
     private var lastDeparture = -Double.infinity
     private static let retract = 0.135
     private static let stagger = 0.026
+    static let duration = 0.300
     private(set) var metric: BarMetric = .rain
     private(set) var period: BarPeriod = .week
     private(set) var enabled = false
@@ -142,35 +175,82 @@ struct CityBars {
         self.period = period
     }
 
+    private func sample(_ city: CityPoint, metric: BarMetric, period: BarPeriod) -> BarComparison? {
+        guard let data = rows[city.name] as? [String: Any],
+              let series = data[metric.rawValue] as? [String: Any],
+              let row = series[period.rawValue] as? [String: Any],
+              let actual = row["actual"] as? NSNumber,
+              let normal = row["normal"] as? NSNumber else { return nil }
+        return BarComparison(metric: metric, observed: actual.floatValue, baseline: normal.floatValue)
+    }
+
     mutating func set(_ visible: Bool, metric next: BarMetric, period span: BarPeriod,
-                      cities: [CityPoint], at now: Double, immediate: Bool = false) {
-        guard visible != enabled || next != metric || span != period else { return }
-        // Snapshot the current heights. A second change during growth
-        // retracts from the actual displayed height of each column.
-        var current: [(Tower, Float)] = []
-        if !immediate { visit(at: now, reduced: false) { current.append(($0,$1)) } }
-        outgoing = current
-        transition = now
-        start = immediate ? -Double.infinity : now + (outgoing.isEmpty ? 0 : Self.retract)
-        lastDeparture = start + Self.stagger*Double(current.map { $0.0.id }.max() ?? 0)
+                      cities: [CityPoint], at now: Double, immediate: Bool = false,
+                      week: BarWeek? = nil, lastFrame: Double? = nil) {
+        guard week != nil || visible != enabled || next != metric || span != period else { return }
+        let ids = week?.ids ?? cities.indices.filter { cities[$0].roster != .none }
+        let target: [Tower] = !visible ? [] : ids.compactMap { id in
+            let city = cities[id]
+            let row = week?.rows[id]
+            let type = span == .week ? row?.metric ?? next : next
+            let value: BarComparison?
+            if let row, span == .week {
+                value = row.readings[type]
+            } else {
+                value = sample(city,metric: type,period: span)
+            }
+            guard let value else { return nil }
+            return Tower(id: id,city: city,metric: type,team: row?.ring ?? city.roster,value: value)
+        }
         enabled = visible
         pairedDraft = cities.count > 8
         metric = next
         period = span
-        towers = []
-        guard visible else { return }
-        let pigment = metric.pigment
-        for (id,city) in cities.enumerated() {
-            guard let data = rows[city.name] as? [String: Any],
-                  let series = data[metric.rawValue] as? [String: Any],
-                  let row = series[period.rawValue] as? [String: Any],
-                  let actual = row["actual"] as? NSNumber,
-                  let normal = row["normal"] as? NSNumber,
-                  let value = BarComparison(metric: metric, observed: actual.floatValue, baseline: normal.floatValue)
-            else { continue }
-            let lon = city.target.longitude
-            towers.append(Tower(id: id, axis: city.target.normal, east: V3(cos(lon),0,-sin(lon)),
-                                pigment: pigment, roster: city.roster, value: value))
+        // An inset or weather update alone must not restart a moving column.
+        let nextDots = Set(ids).subtracting(target.map(\.id))
+        if gameValues && week != nil && !immediate && towers == target && dots == nextDots { return }
+        if week != nil && !immediate {
+            // Shrink a missing-report dot as its first observation grows,
+            // keeping the same size on an interruption in either direction.
+            var previous: [Int:Float] = [:]
+            for i in cities.indices {
+                let scale = gameValues ? dotScale(i,at: lastFrame ?? now,reduced: false)
+                    : (cities[i].roster != .none && !represents(i) ? 1 : Float(0))
+                if scale > 0 { previous[i] = scale }
+            }
+            oldDots = previous
+            fadingDots = nextDots.union(previous.keys).sorted()
+        } else {
+            oldDots = [:]
+            fadingDots = []
+        }
+        dots = nextDots
+        gameValues = week != nil
+
+        var current: [Tower] = []
+        if !immediate {
+            visit(at: lastFrame ?? now, reduced: false) { current.append($0) }
+        }
+        towers = target
+        transition = now
+        if week != nil {
+            // Keep one interpolant per stable city, including departing ones.
+            // Match by ID rather than array position when a roster is swapped.
+            let from = Dictionary(uniqueKeysWithValues: current.map { ($0.id,$0) })
+            let to = Dictionary(uniqueKeysWithValues: target.map { ($0.id,$0) })
+            morphs = immediate ? [] : cities.indices.compactMap { id in
+                guard let item = from[id] ?? to[id] else { return nil }
+                return (from[id] ?? item.scaled(0), to[id] ?? item.scaled(0))
+            }
+            outgoing = []
+            start = -.infinity
+            lastDeparture = immediate ? -.infinity : now + Self.duration
+        } else {
+            // The look-development sample retains its original staggered spring.
+            morphs = []
+            outgoing = current
+            start = immediate ? -.infinity : now + (outgoing.isEmpty ? 0 : Self.retract)
+            lastDeparture = start + Self.stagger*Double(current.map(\.id).max() ?? 0)
         }
     }
 
@@ -193,18 +273,31 @@ struct CityBars {
     // ordinary teal marker flashes between retraction and spring growth.
     func represents(_ id: Int) -> Bool { towers.contains { $0.id == id } }
 
-    private func visit(at time: Double, reduced: Bool, _ block: (Tower, Float) -> Void) {
+    func dotScale(_ id: Int, at time: Double, reduced: Bool) -> Float {
+        let target: Float = dots.contains(id) ? 1 : 0
+        guard !reduced, time < lastDeparture else { return target }
+        let from = oldDots[id] ?? 0
+        return from + (target-from) * ramp(0,Float(Self.duration),Float(time-transition))
+    }
+
+    private func visit(at time: Double, reduced: Bool, _ block: (Tower) -> Void) {
         if !reduced, time < lastDeparture {
-            for (item, height) in outgoing {
+            if !morphs.isEmpty {
+                let t = ramp(0, Float(Self.duration), Float(time - transition))
+                for pair in morphs { block(pair.from.toward(pair.to,t)) }
+                return
+            }
+            for item in outgoing {
                 let age = time-transition-Double(item.id)*Self.stagger
                 if age < Self.retract {
-                    block(item, height*(1-ramp(0,Float(Self.retract),Float(age))))
+                    block(item.scaled(1-ramp(0,Float(Self.retract),Float(age))))
                 }
             }
         }
         for item in towers {
             let age = time-start-Double(item.id)*Self.stagger
-            if reduced || age > 0 { block(item, reduced ? 1 : Self.rise(age)) }
+            if reduced || age >= 0.9 { block(item) }
+            else if age > 0 { block(item.scaled(Self.rise(age))) }
         }
     }
 
@@ -227,23 +320,30 @@ struct CityBars {
         let widthScale: Float = pairedDraft ? 0.73+0.27*ramp(1.25,3.6,zoom) : 1
         let halfWidth = 0.0176*widthScale / (pow(zoom,0.66)*pow(ratio,0.34*transition))
         var result: [CityBar] = []
-        result.reserveCapacity(max(towers.count,outgoing.count))
-        visit(at: time, reduced: reduced) { item, growth in
+        result.reserveCapacity(max(towers.count,outgoing.count,morphs.count))
+        visit(at: time, reduced: reduced) { item in
             let n = item.axis
             // Suppress entire towers on the far side, even where a tall tip
             // could otherwise peek around the geometric limb.
             let cosView = dot(n,normalize(projection.eye-n))
             guard cosView > 0 else { return }
-            let visibility = ramp(0,0.068,cosView)*growth
+            let limb = ramp(0,0.068,cosView)
+            let visibility = limb * item.shape.z
             guard visibility > 0.002 else { return }
             let highlighted = item.id == selected
             let w = halfWidth * (highlighted ? 1.14 : 1) * ramp(0,0.18,visibility)
-            let h = size * visibility
+            let h = size * limb
+            var pigment = item.pigmentGlow
+            pigment.w *= min(visibility,1)
+            let weight = item.ring.x + item.ring.y
+            // Preserve the 64-byte instance. Selected lives at >= 1,
+            // unselected at <= 0. Distance from that bit fades the ring.
+            let fade = 1 - clamp(weight)
             let model = BarInstance(
-                axisHeight: V4(n, h*item.value.actual), eastWidth: V4(item.east, w),
-                pigmentGlow: V4(item.pigment, item.value.glow*min(visibility,1)),
-                reference: V4(h*item.value.normal, highlighted ? 1 : 0, min(visibility,1),
-                              item.roster == .opponent ? 1 : 0))
+                axisHeight: V4(n,h*item.shape.x), eastWidth: V4(item.east,w),
+                pigmentGlow: pigment,
+                reference: V4(h*item.shape.y,highlighted ? 1+fade : -fade,min(visibility,1),
+                              item.ring.y / max(0.00001,weight)))
             result.append(CityBar(id: item.id, model: model))
         }
         return result

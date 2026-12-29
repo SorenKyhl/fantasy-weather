@@ -1053,6 +1053,135 @@ struct CityBarTests {
     }
 }
 
+struct BarWeekTests {
+    private let cities = [
+        CityPoint(["id":"buffalo","name":"Buffalo","latitude":42.9489,"longitude":-78.7367])!,
+        CityPoint(["id":"new-orleans","name":"New Orleans","latitude":29.9975,
+                   "longitude":-90.2778,"roster":"opponent"])!,
+        CityPoint(["id":"atlanta","name":"Atlanta","latitude":33.63,"longitude":-84.44,"roster":"none"])!,
+    ]
+    private let view = Projection(pose: CityBars.orbit,size: V2(402,874),tilt: true)
+
+    private func row(_ id: String, _ actual: Double, _ ring: String? = nil) -> [String: Any] {
+        var data: [String: Any] = ["id":id,"readings":[
+            "rain":["actual":actual,"normal":1,"days":3],
+            "temperature":["actual": -7,"normal": -9,"days":2],
+            "snow":NSNull()
+        ] as [String: Any]]
+        if let ring { data["ring"] = ring }
+        return data
+    }
+
+    @Test func keyedByCityAndMissingIsDifferentFromZero() throws {
+        var neutral = row("atlanta",2)
+        neutral["metric"] = "temperature"
+        neutral["weather"] = ["rain":0.25,"thunder":1.0]
+        var monday = row("new-orleans",1)
+        monday["readings"] = ["rain":["actual":NSNull(),"normal":NSNull(),"days":0] as [String: Any]]
+        let list = [neutral,monday,row("buffalo",0,"opponent")]
+        let week = try #require(BarWeek(["cities":list,"animate":false,"bottomInset":180],cities: cities))
+        #expect(week.ids == [0,1,2])
+        #expect(!week.animate && week.bottomInset == 180)
+        #expect(week.conditions[2] == CityConditions(rain: 0.25,thunder: 1))
+        #expect(week.conditions[0] == CityConditions())
+        let live = try #require(BarWeek(["cities":list,"liveWeather":true],cities: cities))
+        #expect(live.conditions[2] == week.conditions[2] && live.conditions[0] == nil)
+        #expect(CityPoint.rosters(cities,week: week)["opponent"] == [0,1])
+        #expect(CityPoint.rosters(cities,week: week)["none"] == [2])
+        #expect(CityPoint.selection(2,cities: cities,week: week)["roster"] as? String == "none")
+        var layer = CityBars()
+        layer.set(true,metric: .rain,period: .week,cities: cities,at: 0,immediate: true,week: week)
+        let items = layer.drawables(view,zoom: 1,selected: nil,time: 0,reduced: false)
+        #expect(items.map(\.id) == [0,2])
+        let foot = try #require(items.first?.model)
+        let temp = try #require(items.last?.model)
+        #expect(foot.height > 0 && foot.height < foot.tick && foot.reference.w == 1)
+        #expect(temp.pigmentGlow.x == BarMetric.temperature.pigment.x && temp.height > temp.tick)
+        #expect(temp.reference.y == -1)
+        let anchors = CityAnchor.project(cities,view: view,bars: items,markers: true,ids: week.ids)
+        #expect(anchors[1].point == view.project(cities[1].target.normal))
+        #expect(anchors[2].point == view.project(temp.tip))
+        #expect(anchors[2].payload["id"] as? String == "atlanta")
+        layer.set(true,metric: .snow,period: .week,cities: cities,at: 1,week: week)
+        #expect(layer.dotScale(0,at: 1,reduced: false) == 0)
+        #expect(abs(layer.dotScale(0,at: 1.15,reduced: false)-0.5) < 0.0001)
+        #expect(layer.dotScale(0,at: 1,reduced: true) == 1)
+        let snow = layer.drawables(view,zoom: 1,selected: nil,time: 1,reduced: true)
+        #expect(snow.map(\.id) == [2])
+    }
+
+    @Test func retargetsLastPresentedHeightsWithNoDipOrStagger() throws {
+        var layer = CityBars()
+        func frame(_ time: Double) -> [BarInstance] {
+            layer.drawables(view,zoom: 1,selected: nil,time: time,reduced: false).map(\.model)
+        }
+        let first = try #require(BarWeek(["cities":[row("buffalo",0),row("atlanta",3)]],cities: cities))
+        let second = try #require(BarWeek(["cities":[row("atlanta",0),row("buffalo",3,"opponent")]],cities: cities))
+        layer.set(true,metric: .rain,period: .week,cities: cities,at: 0,immediate: true,week: first)
+        let low = frame(0)
+        layer.set(true,metric: .rain,period: .week,cities: cities,at: 1,week: second)
+        let middle = frame(1.15)
+        #expect(middle.count == 2 && !layer.settled(at: 1.299,reduced: false))
+        #expect(layer.settled(at: 1.300,reduced: false))
+        #expect(abs(middle[0].height - (low[0].height+low[1].height)*0.5) < 0.000001)
+        #expect(abs(middle[0].height-middle[1].height) < 0.000001)
+        #expect(abs(middle[0].reference.w-0.5) < 0.00001)
+        // The input arrived after the last frame but before its successor.
+        layer.set(true,metric: .rain,period: .week,cities: cities,at: 1.157,week: first,lastFrame: 1.15)
+        for (a,b) in zip(middle,frame(1.157)) {
+            #expect(a.axisHeight == b.axisHeight && a.eastWidth == b.eastWidth)
+            #expect(a.reference == b.reference && a.pigmentGlow == b.pigmentGlow)
+        }
+        var height = middle[0].height
+        for tick in 1...36 {
+            let now = 1.157+Double(tick)/120
+            let next = frame(now)
+            #expect(next[0].height <= height && next[0].height >= low[0].height - 0.000001)
+            #expect(next[1].height >= middle[1].height && next[1].height <= low[1].height + 0.000001)
+            height = next[0].height
+        }
+        let empty = try #require(BarWeek(["cities":[]],cities: cities))
+        layer.set(false,metric: .rain,period: .week,cities: cities,at: 2,week: empty)
+        let shrinking = frame(2.16)
+        #expect(shrinking.count == 2 && shrinking[1].height < low[1].height)
+        layer.set(true,metric: .rain,period: .week,cities: cities,at: 2.16,week: second)
+        #expect(frame(2.16)[1].height == shrinking[1].height)
+        layer.set(false,metric: .rain,period: .week,cities: cities,at: 3,week: empty)
+        #expect(frame(3.301).isEmpty)
+    }
+
+    @Test func invalidBatchRejectedAsAUnit() {
+        let first = row("buffalo",1)
+        func invalid(_ entry: [String:Any]) -> Bool {
+            BarWeek(["cities":[first,entry]],cities: cities) == nil
+        }
+        #expect(invalid(first) && invalid(row("missing",1)))
+        #expect(invalid(row("atlanta",.infinity)) && invalid(row("atlanta",.nan)))
+        #expect(invalid(row("atlanta",-0.1)) && invalid(row("atlanta",1,"red")))
+        var bad = row("atlanta",1)
+        bad["weather"] = ["snow":1.1]
+        #expect(invalid(bad))
+        bad["weather"] = ["rain":true]
+        #expect(invalid(bad))
+        bad["weather"] = nil
+        bad["readings"] = ["rain":["days":0.5,"actual":0,"normal":0]]
+        #expect(invalid(bad))
+        #expect(BarWeek(["cities":[first],"bottomInset": -1],cities: cities) == nil)
+        #expect(BarWeek(["cities":[first],"animate":1],cities: cities) == nil)
+    }
+
+    @MainActor @Test func nativeInsetUsesTheLiveBoundsAndOnlyChangesHitTesting() {
+        let view = TouchSurface(frame: CGRect(x: 0,y: 0,width: 402,height: 874))
+        let point = CGPoint(x: 300,y: 684)
+        #expect(view.point(inside: point,with: nil))
+        view.bottomInset = 190
+        #expect(!view.point(inside: point,with: nil))
+        #expect(view.point(inside: CGPoint(x: 300,y: 683),with: nil))
+        view.bounds.size.height = 900
+        #expect(view.point(inside: point,with: nil))
+    }
+}
+
 struct SatelliteTests {
     func scene(_ pose: Pose, daylight: Bool = true, width: Float = 1179) -> MapPyramid {
         let p = Projection(pose: pose,size: V2(width,width*2.165),tilt: true)
@@ -1285,6 +1414,26 @@ struct CityWeatherTests {
         input.refresh(air,at: t+5410,useWind: true)
         frame(air,4,fixed: true)
         #expect(!air.hasWeather)
+    }
+
+    @Test func weekWeatherIsIndependentOfTheLatestStationRefresh() {
+        let air = scene([])
+        let input = CityWeatherSources(cities: cities)
+        let t = 1_798_540_000.0
+        let row: [String:Any] = ["observed":t,"rain":2,"snow":0,"thunder":false,
+                                 "from":270,"knots":10]
+        input.week = [CityConditions(),CityConditions(snow: 0.8)]
+        input.stations([row,row])
+        input.lightning([true,true], observed: t)
+        input.refresh(air,at: t,useWind: false)
+        frame(air,1,fixed: true)
+        #expect(!air.cells[0].active && air.cells[1].levels.y == 0.8)
+        #expect(air.cells[1].levels.x == 0 && air.cells[1].levels.z == 0)
+        input.week = [nil,CityConditions()]
+        input.refresh(air,at: t+1,useWind: false)
+        frame(air,2,fixed: true)
+        #expect(air.cells[0].levels.x == 0.67 && air.cells[0].levels.z == 1)
+        #expect(!air.cells[1].active)
     }
 
     @Test func nearLightningAndForecastUseTheCorrectGeographicCell() {
