@@ -70,7 +70,11 @@ class _GlobeChromeState extends State<GlobeChrome> {
         ),
       );
     }
-    if (globe.clean || globe.mode == 'capture' || globe.mode == 'replay') {
+    if (globe.clean ||
+        globe.mode == 'capture' ||
+        globe.mode == 'replay' ||
+        globe.mode == 'weather' ||
+        globe.mode == 'weatherCost') {
       return const SizedBox.shrink();
     }
     return Stack(

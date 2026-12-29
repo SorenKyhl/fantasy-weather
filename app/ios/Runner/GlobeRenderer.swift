@@ -36,6 +36,10 @@ final class GlobeRenderer {
     private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
     private let landscapePipeline, transitionPipeline: MTLRenderPipelineState
+    private let weatherPatch, drops, splashes, frost, lightningBolt: MTLRenderPipelineState
+    private let stormCloud: MTLTexture
+    private var models = [BarInstance](repeating: BarInstance(axisHeight: .zero,eastWidth: .zero,
+        pigmentGlow: .zero,reference: .zero),count: CityWeather.capacity)
     private var skyTargets: [MTLTexture] = []
     private let recordDepth, testDepth, readDepth: MTLDepthStencilState
     private var sceneDepth: MTLTexture?
@@ -62,7 +66,7 @@ final class GlobeRenderer {
         else { throw EarthError.gpu("queue") }
         commands = queue
         store = TextureStore(device: device, queue: uploads, assets: assets)
-        let source = try ["Earth", "CityBars"].map {
+        let source = try ["Earth", "CityBars", "CityWeather"].map {
             String(decoding: try assets.load("shaders/\($0).metal"), as: UTF8.self)
         }.joined(separator: "\n")
         let library = try device.makeLibrary(source: source, options: nil)
@@ -74,7 +78,7 @@ final class GlobeRenderer {
             if geometry { spec.depthAttachmentPixelFormat = .depth32Float }
             if vertex != "fullscreen", fragment != "barSolid", let blend = spec.colorAttachments[0] {
                 blend.isBlendingEnabled = true
-                if vertex == "windVertex" || fragment == "barReference" {
+                if vertex != "cityVertex" && vertex != "boltVertex" {
                     // Preserve the planet's emission mask for the bloom pass.
                     blend.writeMask = [.red, .green, .blue]
                 }
@@ -113,6 +117,12 @@ final class GlobeRenderer {
         windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
         solid = try pipeline("barSolid", .rgba16Float, vertex: "barVertex", geometry: true)
         reference = try pipeline("barReference", .rgba16Float, vertex: "barVertex", geometry: true)
+        weatherPatch = try pipeline("patchFragment", .rgba16Float, vertex: "patchVertex", geometry: true)
+        drops = try pipeline("dropFragment", .rgba16Float, vertex: "dropVertex", geometry: true)
+        splashes = try pipeline("splashFragment", .rgba16Float, vertex: "splashVertex", geometry: true)
+        frost = try pipeline("frostFragment", .rgba16Float, vertex: "frostVertex", geometry: true)
+        lightningBolt = try pipeline("boltFragment", .rgba16Float, vertex: "boltVertex", geometry: true)
+        stormCloud = try Self.makeStormCloud(library: library, queue: uploads)
         func depthState(_ compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
             let spec = MTLDepthStencilDescriptor()
             spec.depthCompareFunction = compare
@@ -154,6 +164,34 @@ final class GlobeRenderer {
         regional = try weatherMaps.clouds(assets.load("weather/goes.jpg"), regional: true)
         radar = try weatherMaps.radar(assets.load("weather/radar.png"))
         lightning = try weatherMaps.lightning(assets.load("weather/lightning.png"))
+    }
+
+    // A reusable 576 KiB scalar field. Creation and shader compilation
+    // are on the asset worker before the display clock starts.
+    private static func makeStormCloud(library: MTLLibrary, queue: MTLCommandQueue) throws -> MTLTexture {
+        let spec = MTLTextureDescriptor()
+        spec.textureType = .type3D
+        spec.pixelFormat = .r8Unorm
+        spec.width = 128
+        spec.height = 96
+        spec.depth = 48
+        spec.usage = [.shaderRead,.shaderWrite]
+        spec.storageMode = .private
+        guard let volume = queue.device.makeTexture(descriptor: spec),
+              let kernel = library.makeFunction(name: "buildCloud"),
+              let cmd = queue.makeCommandBuffer(),let work = cmd.makeComputeCommandEncoder()
+        else { throw EarthError.gpu("local cloud") }
+        volume.label = "Local cloud density"
+        let pipeline = try queue.device.makeComputePipelineState(function: kernel)
+        work.setComputePipelineState(pipeline)
+        work.setTexture(volume,index: 0)
+        work.dispatchThreadgroups(.init(width: 16,height: 12,depth: 12),
+                                  threadsPerThreadgroup: .init(width: 8,height: 8,depth: 4))
+        work.endEncoding()
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        if let error = cmd.error { throw error }
+        return volume
     }
 
     private static func makeSunlightTable(library: MTLLibrary, queue: MTLCommandQueue) throws -> MTLTexture {
@@ -265,7 +303,7 @@ final class GlobeRenderer {
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
               quality: AdaptiveQuality, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
-              sample: FrameSample?) {
+              local: CityWeather, sample: FrameSample?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
         guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return }
@@ -287,6 +325,11 @@ final class GlobeRenderer {
         stream.update(MapPyramid(view: p,sun: light,night: frame.surface.z > 0,zoom: pose.zoom),
                       enabled: startNetwork && look.on("network") && look.on("detail"),command: cmd)
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
+        if local.flash.w > 0 {
+            frame.flash = local.flash
+            frame.weather.y = 1
+            frame.layers.w = CityBars.displayUnit(pose.zoom)
+        }
         let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
         let points = CGSize(width: CGFloat(camera.size.x),height: CGFloat(camera.size.y))
         let skySize = AdaptiveQuality.pixels(points,drawable: CGSize(width: w,height: h))
@@ -354,21 +397,56 @@ final class GlobeRenderer {
                                        instanceCount: seeds)
             }
             if geometry {
-                let instances = bars.prefix(64).map(\.model)
-                let length = instances.count * MemoryLayout<BarInstance>.stride
+                let count = min(bars.count,CityWeather.capacity)
+                for i in 0..<count { models[i] = bars[i].model }
+                let length = count * MemoryLayout<BarInstance>.stride
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
-                encoder.setVertexBytes(instances, length: length, index: 1)
-                encoder.setFragmentBytes(instances, length: length, index: 2)
+                encoder.setVertexBytes(models, length: length, index: 1)
+                encoder.setFragmentBytes(models, length: length, index: 2)
+                let weatherBytes = count * MemoryLayout<WeatherInstance>.stride
+                encoder.setFragmentBytes(local.cells,length: weatherBytes,index: 3)
                 encoder.setRenderPipelineState(solid)
                 encoder.setDepthStencilState(testDepth)
                 // Eight walls and eight triangles on the roof.
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 72,
-                                       instanceCount: instances.count)
+                                       instanceCount: count)
+                if local.hasWeather {
+                    encoder.setVertexBytes(local.cells,length: weatherBytes,index: 2)
+                    if local.cells.prefix(count).contains(where: { $0.flow.z*$0.levels.y > 0 && $0.style.y == 1 }) {
+                        encoder.setRenderPipelineState(frost)
+                        encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 32*4*6,instanceCount: count)
+                    }
+                }
                 encoder.setRenderPipelineState(reference)
                 encoder.setDepthStencilState(readDepth)
                 // Four hollow sides, a normal tick and the ground contact.
                 encoder.drawPrimitives(type: .triangle, vertexStart: 72, vertexCount: 36,
-                                       instanceCount: instances.count)
+                                       instanceCount: count)
+                if local.hasWeather {
+                    encoder.setRenderPipelineState(weatherPatch)
+                    encoder.setFragmentTexture(stormCloud,index: 0)
+                    encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4,instanceCount: count)
+                    encoder.setVertexTexture(night,index: 3)
+                    for i in 0..<count {
+                        let cell = local.cells[i]
+                        let base = i << 11
+                        if cell.dropCount > 0 {
+                            encoder.setRenderPipelineState(drops)
+                            encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4,
+                                                   instanceCount: cell.dropCount,baseInstance: base)
+                            if cell.style.y == 1 && cell.levels.x > 0 {
+                                encoder.setRenderPipelineState(splashes)
+                                encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4,
+                                                       instanceCount: 4*min(64,cell.dropCount),baseInstance: base)
+                            }
+                        }
+                        if cell.style.y == 1 && cell.clock.y > 0 {
+                            encoder.setRenderPipelineState(lightningBolt)
+                            encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4,
+                                                   instanceCount: 28+6*11,baseInstance: base)
+                        }
+                    }
+                }
             }
             if pipeline === finish && !markers.isEmpty {
                 let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y
@@ -397,6 +475,9 @@ final class GlobeRenderer {
         #if targetEnvironment(simulator)
         if look.mode == "capture", !announcedCapture, tiles.captureSettled, stream.settled {
             print("Earth detail \(stream.count) pages, \(stream.downloads) fetched, \(stream.diskHits) cached, \(stream.errors) unavailable")
+            if let example = look.weatherStudy.example {
+                print("Weather still \(look.weatherStudy.variant.label) \(example.rawValue) \(local.rendered) cells, \(local.drops) particles, \(local.flash.w) flash")
+            }
             announcedCapture = true
             cmd.addCompletedHandler { buffer in
                 if buffer.status == .completed { print("Earth capture settled") }

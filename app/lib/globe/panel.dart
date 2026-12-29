@@ -13,6 +13,7 @@ enum Section {
     Effect.lightning,
     Effect.goes,
     Effect.wind,
+    Effect.cityWeather,
     Effect.shadows,
     Effect.parallax,
     Effect.crests,
@@ -428,6 +429,8 @@ class _Switch extends StatelessWidget {
         ? (globe.bars == null
               ? 'Draft data unavailable'
               : 'Rain, snow and temperature vs normal')
+        : effect == Effect.cityWeather
+        ? 'Observed intensity · Simulated drops, flakes and bolts'
         : effect == Effect.goes && !globe.goesAvailable
         ? 'Using newer global clouds'
         : effect == Effect.wind && !value

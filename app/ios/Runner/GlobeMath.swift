@@ -130,6 +130,7 @@ struct Look {
     var pose = Pose(25, -73)
     var frame: Float?
     var clean = false
+    var weatherStudy = WeatherStudy()
     var flags = Look.defaults
     var quality: RenderQuality = .automatic
     // Explicit simulator rehearsal only. The trace keeps its actual system
@@ -144,7 +145,7 @@ struct Look {
         "terrain", "water", "night", "atmosphere", "clouds", "shadows", "drift",
         "radar", "lightning", "bloom", "stars", "vignette", "tilt", "rotation", "cities", "detail", "network", "tone", "haptics",
         "fresnel", "parallax", "crests", "fineClouds", "goes", "rayleigh", "mie", "limb", "aerial",
-        "twilight", "sunset", "inertia", "flight", "elastic",
+        "twilight", "sunset", "inertia", "flight", "elastic", "cityWeather",
     ]
 
     static let allowed = defaults.union(["wind", "cityBars"])
@@ -154,6 +155,7 @@ struct Look {
         let env = ProcessInfo.processInfo.environment
         stage = Int(env["GLOBE_STAGE"] ?? "") ?? 6
         mode = env["GLOBE_MODE"] ?? ""
+        weatherStudy = WeatherStudy(env)
         #if targetEnvironment(simulator)
         rehearseTransition = mode == "bars" && env["GLOBE_REHEARSE_SKY"] == "1"
         #endif
@@ -175,9 +177,25 @@ struct Look {
             ?? (keys("GLOBE_ENABLE").contains("efficient") ? .efficient : .automatic)
         flags.formUnion(Self.allowed.intersection(keys("GLOBE_ENABLE")))
         if mode == "replay" { flags.insert("cityBars") }
+        if weatherStudy.isFixture {
+            flags.insert("cityBars")
+            flags.remove("network")
+            flags.remove("rotation")
+            if weatherStudy.benchmark || weatherStudy.film {
+                pose = Pose(10,-73,1.02)
+                flags.remove("radar")
+                flags.remove("lightning")
+                flags.remove("wind")
+                if fixedUTC == nil {
+                    fixedUTC = ISO8601DateFormatter().date(from: "2026-05-24T00:46:00Z")
+                }
+            }
+        }
         flags.subtract(keys("GLOBE_DISABLE"))
         if Self.barRoutes.contains(mode) { flags.insert("cityBars") }
-        if flags.contains("cityBars"), coords.count != 3 { pose = CityBars.orbit }
+        if flags.contains("cityBars"), coords.count != 3, !weatherStudy.benchmark && !weatherStudy.film {
+            pose = CityBars.orbit
+        }
     }
 
     func on(_ id: String, since: Int = 1) -> Bool { stage >= since && flags.contains(id) }

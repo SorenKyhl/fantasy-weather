@@ -208,6 +208,12 @@ struct CityBars {
         }
     }
 
+    // One normal unit in the scoreboard miniature. Local cloud bases,
+    // wind displacement and ground splashes all use this same length.
+    static func displayUnit(_ zoom: Float) -> Float {
+        0.144 / (pow(zoom,0.61)*pow(max(1,zoom/6),0.39*ramp(6,11,zoom)))
+    }
+
     func drawables(_ projection: Projection, zoom: Float, selected: Int?,
                    time: Double, reduced: Bool) -> [CityBar] {
         guard enabled || time < lastDeparture else { return [] }
@@ -215,7 +221,7 @@ struct CityBars {
         // cap on screen and in front of the eye through elastic overtravel.
         let ratio = max(1,zoom/6)
         let transition = ramp(6,11,zoom)
-        let size = 0.144 / (pow(zoom,0.61)*pow(ratio,0.39*transition))
+        let size = Self.displayUnit(zoom)
         // Portland and Seattle are only 1.85° apart. Give both rings room at
         // orbit and return to full thickness before reaching the skyline.
         let widthScale: Float = pairedDraft ? 0.73+0.27*ramp(1.25,3.6,zoom) : 1

@@ -273,7 +273,11 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       if (mode == 'capture') _systemBars(false);
       ready = true;
       notifyListeners();
-      if (mode == 'capture' || mode == 'offline' || mode == 'benchmark') {
+      if (mode == 'capture' ||
+          mode == 'offline' ||
+          mode == 'benchmark' ||
+          mode == 'weather' ||
+          mode == 'weatherCost') {
         if (effects.contains(Effect.wind)) unawaited(_wind());
         return;
       }
@@ -284,7 +288,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       WidgetsBinding.instance.addObserver(this);
       _activate();
     } on PlatformException {
-      error = 'The Earth renderer couldn’t start on this device.';
+      error = "Couldn't load the globe on this device.";
       if (!_disposed) notifyListeners();
     }
   }

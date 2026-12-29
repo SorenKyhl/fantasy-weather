@@ -16,6 +16,7 @@ final class GlobeScene {
     private var quality: AdaptiveQuality
     private let cities: [CityPoint]
     private var bars = CityBars()
+    private let local: CityWeather
     private var navigation = GlobeNavigation()
     private var anchorEvents = AnchorEvents()
     private var attached = false
@@ -24,6 +25,9 @@ final class GlobeScene {
     #endif
     private var visibleBars: [CityBar] = []
     private var selected: Int?
+    private var weatherStart = Double.infinity
+    private var weatherPhase = ""
+    private var weatherSecond = -1
     private var focused = false
     private var nearRadar: Bool
     private var previousTouch, tapOrigin, lastTap: TouchSample?
@@ -46,6 +50,7 @@ final class GlobeScene {
         self.look = look
         quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
         self.cities = cities
+        local = CityWeather(cities: cities,study: look.weatherStudy)
         self.display = display
         self.layer = layer
         camera = GlobeCamera(pose: look.pose, at: CACurrentMediaTime())
@@ -255,7 +260,7 @@ final class GlobeScene {
         anchorEvents.request()
         camera.delayRotation(at: now)
         bars.set(look.on("cityBars"), metric: metric, period: period, cities: cities, at: now,
-                 immediate: reducedMotion || look.frame != nil || look.mode == "capture")
+                 immediate: reducedMotion || look.frame != nil || (look.mode == "capture" && weatherPhase.isEmpty))
         interaction.wake(at: now)
     }
 
@@ -305,7 +310,8 @@ final class GlobeScene {
         pacing.updatePower()
         probe = FrameProbe(now: now, home: look.pose, manual: manual, study: study,
                            mode: mode, thermal: pacing.thermalName, rehearsing: look.rehearseTransition)
-        if mode == "sustained" || mode == "costs" { diagnostic?(mode) }
+        if mode == "sustained" || mode == "costs" || mode == "weatherCost" { diagnostic?(mode) }
+        if mode == "weather" { weatherStart = probe?.start ?? .infinity }
         print("Earth measurement started")
     }
 
@@ -354,6 +360,37 @@ final class GlobeScene {
             setBars(cue.3,cue.4)
             emit?("bars", ["metric": cue.3.rawValue, "period": cue.4.rawValue])
         }
+    }
+
+    // No Flutter camera, touch or weather messages on the study route.
+    // It still uses normal geometry, projections, springs and occlusion.
+    private func weatherTour(at time: Double) {
+        let t = time-weatherStart
+        guard t >= 0 else { return }
+        let cue = WeatherCue(time: t,film: look.weatherStudy.film)
+        guard weatherPhase != cue.phase else { return }
+        weatherPhase = cue.phase
+        _ = probe?.enter(cue.phase)
+        selected = cue.subject.flatMap { example in cities.firstIndex { $0.name == example.city } }
+        if cue.duration > 0 { camera.fly(to: cue.pose,at: time,duration: cue.duration) }
+        let metric: BarMetric = cue.subject == .snow ? .snow : .rain
+        if bars.metric != metric { setBars(metric,.week) }
+        if look.weatherStudy.film { print("Weather film \(cue.phase)") }
+    }
+
+    private func weatherCost(_ run: FrameProbe, at time: Double) {
+        let second = max(0,Int(time-run.start))
+        guard second != weatherSecond else { return }
+        weatherSecond = second
+        let view = WeatherComparison(second: second)
+        _ = run.enter(view.phase + (view.night ? "-night" : "-day"))
+        selected = cities.firstIndex { $0.name == view.subject.city }
+        camera.restore(GlobeCamera.Viewpoint(time: 0,longitude: Double(view.pose.longitude),
+            latitude: Double(view.pose.latitude),logZoom: log(Double(view.pose.zoom)),
+            pitch: 1,framing: 0,x: 0,y: 0,selected: selected))
+        look.frame = view.subject == .lightning ? 1.20 : 2.30
+        look.fixedUTC = view.night ? WeatherComparison.nightUTC : WeatherComparison.dayUTC
+        setBars(view.subject == .snow ? .snow : .rain,.week)
     }
 
     private func cancelProbe() {
@@ -436,6 +473,10 @@ final class GlobeScene {
                           metric: BarMetric(rawValue: env["GLOBE_METRIC"] ?? "") ?? .rain,
                           period: BarPeriod(rawValue: env["GLOBE_PERIOD"] ?? "") ?? .week)
                 attached = true
+                if let report = look.weatherStudy.example {
+                    selected = cities.firstIndex { $0.name == report.city }
+                }
+                if look.weatherStudy.film { weatherStart = CACurrentMediaTime()+2.75 }
                 setBars(bars.metric,bars.period)
                 if env["GLOBE_POSE"] == "home" {
                     navigation.moveHome(&camera,at: CACurrentMediaTime())
@@ -447,7 +488,7 @@ final class GlobeScene {
                     display.rate = 15
                     diagnostic?("rest")
                 } else if ["benchmark","liveRoute","gestures","motion","metro","replay"].contains(look.mode)
-                    || Look.barRoutes.contains(look.mode) {
+                    || Look.barRoutes.contains(look.mode) || look.weatherStudy.benchmark {
                     beginProbe(manual: look.mode == "gestures", study: look.mode == "motion", mode: look.mode)
                 }
                 reply(configuration)
@@ -595,6 +636,7 @@ final class GlobeScene {
 
     func draw() {
         guard active, visible, let renderer else { return }
+        if look.weatherStudy.isFixture && !attached { return }
         let now = CACurrentMediaTime()
         if let began = waitingForCool {
             if pacing.heat == .nominal { nominalSince = nominalSince ?? now }
@@ -611,7 +653,10 @@ final class GlobeScene {
         // Motion and lighting follow the scheduled presentation time, even
         // when a drag has changed the instant at which this frame is encoded.
         let animationTime = max(now,display.presentation)
-        let seconds = look.frame ?? Float(animationTime-started)
+        let compare = probe?.mode == "weatherCost"
+        if let probe, compare { weatherCost(probe, at: now) }
+        if look.weatherStudy.film || probe?.mode == "weather" { weatherTour(at: animationTime) }
+        let seconds = look.frame ?? Float(animationTime-(weatherStart.isFinite ? min(weatherStart,animationTime) : started))
         configureCamera()
         var active = look
         if camera.reducedMotion {
@@ -622,7 +667,9 @@ final class GlobeScene {
         if let probe, now >= probe.start+probe.duration {
             finishProbe(probe, effects: Array(active.flags))
         }
-        if let probe, Look.barRoutes.contains(probe.mode) {
+        if look.weatherStudy.benchmark {
+            // The controlled views above own the camera.
+        } else if let probe, Look.barRoutes.contains(probe.mode) {
             if now >= probe.start { barStudy(probe, at: animationTime) }
         } else if let probe, probe.study {
             if now >= probe.start { replay(probe, at: animationTime) }
@@ -649,12 +696,29 @@ final class GlobeScene {
         let changed = quality.update(at: now, heat: heat, mode: look.quality,
                                      pressure: pacing.pressure, zoom: camera.pose.zoom)
         if changed { pacing.changingQuality() }
-        let animating = quality.fading || !bars.settled(at: animationTime,reduced: reducedMotion)
+        let p = camera.projection
+        let ready = bars.settled(at: animationTime,reduced: reducedMotion)
+        visibleBars = bars.drawables(p, zoom: camera.pose.zoom, selected: selected,
+                                     time: animationTime, reduced: reducedMotion)
+        let treatment = compare ? WeatherStudy.comparison(probe?.comparisonIndex ?? 0) : look.weatherStudy.variant
+        let enabled = active.on("cityWeather",since: 5) && treatment != nil
+        local.update(visibleBars,selected: selected,view: p,zoom: camera.pose.zoom,
+                     settled: ready && !camera.moving,time: animationTime,seconds: seconds,
+                     fixed: look.frame != nil,enabled: enabled,
+                     reduced: reducedMotion || look.weatherStudy.still,heat: heat,pressure: pacing.pressure,
+                     variant: treatment)
+        if local.feedback && look.on("haptics") { haptic?(0.62) }
+        let animating = quality.fading || !ready || local.needsMotion
         let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
                                         scripted: probe?.manual == false)
         refreshRate(interacting: moving)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
         if let sample { probe?.markTransition(sample,began: changed,quality: quality) }
+        if let sample, look.weatherStudy.benchmark {
+            sample.local = WeatherReading(variant: enabled ? (treatment?.label ?? "off") : "off",
+                cells: local.rendered,particles: local.drops,pulse: local.flash.w,
+                haptic: local.feedback && look.on("haptics"))
+        }
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
         if let sample, let probe, probe.manual || probe.study {
@@ -662,9 +726,6 @@ final class GlobeScene {
                                          feedback: limitTap, event: probe.handoff)
             probe.handoff = nil
         }
-        let p = camera.projection
-        visibleBars = bars.drawables(p, zoom: camera.pose.zoom, selected: selected,
-                                     time: animationTime, reduced: reducedMotion)
         updateAnchors(p,time: animationTime)
         if look.on("cityBars"), let sample {
             sample.bars = BarSample(metric: bars.metric, period: bars.period, items: visibleBars, view: p)
@@ -677,7 +738,8 @@ final class GlobeScene {
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
                       look: active, quality: quality, camera: camera, now: look.fixedUTC ?? Date(),
                       seconds: seconds, markers: markers(),
-                      bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars, sample: sample)
+                      bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
+                      local: local,sample: sample)
     }
 
 }

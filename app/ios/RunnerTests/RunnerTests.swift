@@ -1093,3 +1093,136 @@ struct SatelliteTests {
         #expect(rgb[i] < 128 && rgb[i+1] > 128 && rgb[i+2] == 0 && rgb[i+3] == 255)
     }
 }
+
+struct CityWeatherTests {
+    private let cities = [
+        CityPoint(["name":"One","latitude":37,"longitude":-90])!,
+        CityPoint(["name":"Two","latitude":37.3,"longitude":-89])!,
+    ]
+
+    private func scene(_ reports: [CityConditions]) -> CityWeather {
+        let air = CityWeather(cities: cities,study: WeatherStudy())
+        air.replace(reports)
+        return air
+    }
+
+    private func frame(_ air: CityWeather, _ t: Double, selected: Int? = 0, zoom: Float = 12,
+                       settled: Bool = true, fixed: Bool = false, enabled: Bool = true,
+                       reduced: Bool = false, heat: ProcessInfo.ThermalState = .nominal) {
+        let view = Projection(pose: Pose(37,-90,zoom),size: V2(402,874),tilt: true)
+        let bars = cities.enumerated().map { i, city in
+            CityBar(id: i,model: BarInstance(axisHeight: V4(city.target.normal,0.02),
+                eastWidth: V4(0,0,1,0.003),pigmentGlow: V4.zero,reference: V4(0.02,0,1,0)))
+        }
+        air.update(bars,selected: selected,view: view,zoom: zoom,settled: settled,time: t,
+                   seconds: Float(t),fixed: fixed,enabled: enabled,reduced: reduced,heat: heat,pressure: false)
+    }
+
+    @Test func studyIsExplicitAndPairsEveryDrawingWithControls() {
+        #expect(MemoryLayout<WeatherInstance>.stride == 64)
+        #expect(!WeatherStudy().isFixture)
+        #expect(WeatherStudy(["GLOBE_LOCAL_VARIANT":"C"]).variant == .B)
+        #expect(WeatherStudy(["GLOBE_MODE":"capture","GLOBE_LOCAL_STUDY":"film"]).film)
+        #expect(!WeatherStudy(["GLOBE_LOCAL_STUDY":"film"]).film)
+        for chunk in 0..<16 {
+            let order = (0..<8).map { WeatherStudy.comparison(chunk*8+$0)?.label ?? "-" }
+            #expect(order == Array(order.reversed()))
+            #expect(order[0] == "-")
+            #expect(Set(order.prefix(4)) == ["-","A","B","C"])
+        }
+        let views = (0..<18).map { WeatherComparison(second: $0) }
+        #expect(Set(views.map(\.phase)).count == 9)
+        #expect(views.filter(\.night).count == 9)
+    }
+
+    @Test func missingReportsAndSwitchNeverInventAnEvent() {
+        let air = scene([])
+        frame(air,2,fixed: true)
+        #expect(!air.hasWeather && !air.needsMotion && air.focus == nil)
+        air.replace([CityConditions(rain: 0.65)])
+        frame(air,3,fixed: true)
+        #expect(air.rendered == 1 && air.cells[0].levels.x == 0.65 && !air.cells[1].active)
+        let moderate = air.drops
+        air.replace([CityConditions(rain: 1)])
+        frame(air,3.1,fixed: true)
+        #expect(air.drops > moderate && air.drops == 900)
+        frame(air,3.2,fixed: true,enabled: false)
+        #expect(air.drops == 0 && !air.hasWeather && air.flash == .zero)
+        air.replace([])
+        frame(air,4,fixed: true)
+        #expect(!air.hasWeather)
+    }
+
+    @Test func orbitToApproachOnlyAddsParticlesToTheFocusedColumn() {
+        let air = scene([CityConditions(snow: 1),CityConditions(rain: 1)])
+        frame(air,1,selected: nil,zoom: 1,fixed: true)
+        #expect(air.rendered == 2 && air.focus == nil && air.drops == 0)
+        var previous: Float = 0
+        for i in 0...120 {
+            frame(air,1.2,zoom: 1+Float(i)/30,fixed: true)
+            let weight = air.cells[0].clock.w
+            #expect(weight >= previous && weight-previous < 0.02)
+            #expect(air.cells[1].dropCount == 0)
+            previous = weight
+        }
+        frame(air,2,selected: nil,zoom: 8,fixed: true)
+        #expect(air.focus == 0 && air.drops == 520)
+        frame(air,2.1,selected: 1,zoom: 8,fixed: true)
+        #expect(air.focus == 1 && air.cells[0].dropCount == 0 && air.drops == 900)
+        #expect(distance(CityConditions.wind(from: 270,knots: 10), V2(5.14444,0)) < 0.0001)
+    }
+
+    @Test func interruptionStartsAtThePreviousSnowHeightAndWaitsForSettlement() {
+        let air = scene([CityConditions(snow: 1),CityConditions(rain: 1)])
+        for f in 0...80 { frame(air,Double(f)/120,settled: false) }
+        #expect(air.drops == 0 && air.cells[0].flow.z == 0)
+        for f in 81...222 { frame(air,Double(f)/120) }
+        let cap = air.cells[0].flow.z
+        #expect(cap > 0.5 && cap < 1)
+        frame(air,223.0/120,selected: 1,settled: false)
+        let falling = air.cells[0].flow.z
+        #expect(falling < cap && cap-falling < 0.1 && air.cells[1].dropCount == 0)
+        for f in 224...360 { frame(air,Double(f)/120,selected: 1) }
+        #expect(air.cells[0].flow.z == 0 && air.cells[0].dropCount == 0)
+        #expect(air.cells[1].dropCount == 900)
+    }
+
+    @Test func singleImpactDelayedThunderAndCancellation() {
+        let air = scene([CityConditions(rain: 1,thunder: 1)])
+        var peaks = [Double](), requests = [Double]()
+        var previous: Float = 0
+        for f in 0...400 {
+            let t = Double(f)/120
+            frame(air,t)
+            if air.flash.w > 0.95 { peaks.append(t) }
+            if air.feedback { requests.append(t) }
+            if previous > 0 { #expect(air.flash.w < previous) }
+            previous = air.flash.w
+        }
+        #expect(peaks.count == 1 && requests.count == 1)
+        if let a = peaks.first, let b = requests.first { #expect(abs(b-a-0.245) < 0.009) }
+        let cut = scene([CityConditions(thunder: 1)])
+        for f in 0...145 { frame(cut,Double(f)/120) }
+        #expect(cut.flash.w > 0.4)
+        frame(cut,146.0/120,selected: 1)
+        #expect(cut.flash.w > 0)
+        for f in 147...288 {
+            frame(cut,Double(f)/120,selected: 1)
+            #expect(!cut.feedback)
+        }
+    }
+
+    @Test func reduceMotionFreezesWeatherAndPressureShedsParticlesFirst() {
+        let air = scene([CityConditions(rain: 1,thunder: 1)])
+        frame(air,1.2,fixed: true,reduced: true)
+        #expect(air.hasWeather && air.drops == 0 && air.cells[0].clock == .zero)
+        #expect(!air.feedback && !air.needsMotion)
+        for f in 0...600 { frame(air,2+Double(f)/120,heat: .fair) }
+        #expect(air.hasWeather && air.drops > 0 && air.drops <= 316)
+        for f in 601...810 { frame(air,2+Double(f)/120,heat: .fair) }
+        #expect(air.hasWeather && air.drops == 0 && air.cells[0].levels.w == 0)
+        #expect(!air.needsMotion && air.flash == .zero)
+        for f in 811...2000 { frame(air,2+Double(f)/120) }
+        #expect(air.drops == 900)
+    }
+}

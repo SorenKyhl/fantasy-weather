@@ -176,6 +176,54 @@ void main() {
     });
   }
 
+  testWidgets(
+    'city weather switch distinguishes measured and illustrated detail',
+    (tester) async {
+      final globe = await mount(tester, const Size(320, 568));
+      globe.show(ControlPanel.layers);
+      await tester.pumpAndSettle();
+      final control = find.text('City weather');
+      await tester.scrollUntilVisible(
+        control,
+        70,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Observed intensity'), findsOneWidget);
+      expect(
+        find.textContaining('Simulated drops, flakes and bolts'),
+        findsOneWidget,
+      );
+      expect(globe.effects, contains(Effect.cityWeather));
+      expect(Effect.cityWeather.moves, isFalse);
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(globe.effects, isNot(contains(Effect.cityWeather)));
+      expect(
+        globe.effects,
+        containsAll([Effect.lightning, Effect.clouds, Effect.radar]),
+      );
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(globe.effects, contains(Effect.cityWeather));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('renderer failures give the requested device message', () async {
+    final globe = GlobeController();
+    const channel = MethodChannel('earth/325');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      throw PlatformException(code: 'renderer');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    addTearDown(globe.dispose);
+    await globe.attach(325);
+    expect(globe.error, "Couldn't load the globe on this device.");
+  });
+
   testWidgets('cloud relief is optional independently of the IR deck', (
     tester,
   ) async {

@@ -7,6 +7,16 @@ struct Tower {
     float4 reference; // normal tick, selected, visibility, opponent
 };
 
+// One fixed-size record per visible tower. The app sends these together
+// with the tower array. Only position, weather and animation controls cross
+// the boundary. All local geometry is generated inside Metal.
+struct LocalAir {
+    float4 levels;  // rain, snow, storm, selection envelope
+    float4 flow;    // east/north drift, accumulation, seed
+    float4 clock;   // time, flash, strike number, moving particle weight
+    float4 style;   // unit, variant, near blend, budget
+};
+
 struct BarVertex {
     float4 pos [[position]];
     float3 world;
@@ -85,7 +95,8 @@ vertex BarVertex barVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
 
 // HDR target alpha is the emission mask read by extractBloom.
 fragment half4 barSolid(BarVertex v [[stage_in]], constant Frame &f [[buffer(0)]],
-                        constant Tower *cities [[buffer(2)]]) {
+                        constant Tower *cities [[buffer(2)]],
+                        constant LocalAir *air [[buffer(3)]]) {
     Tower b = cities[v.id];
     // Preserve the separation of the blue and cyan pigments in the
     // shoulder of the filmic response. Leave the brightest channel alone.
@@ -126,7 +137,24 @@ fragment half4 barSolid(BarVertex v [[stage_in]], constant Frame &f [[buffer(0)]
         abs((b.axisHeight.w-v.local.z)/b.eastWidth.w-0.29f)));
     color *= 1.f-0.37f*under;
     color += glow*tint*(0.34f*pow(t,8.f));
-    return half4(half3(color),half(glow*(cap+0.24f*pow(t,12.f))));
+    LocalAir w = air[v.id];
+    float flash = 0.f;
+    if (w.style.y == 1.f && w.levels.w > 0.f) {
+        // A film of water reflects a narrow strip of sky and darkens the
+        // glass below it. Keep the scoring color and normal tick legible.
+        float wet = w.levels.x*w.levels.w;
+        glow *= 1.f-0.92f*w.levels.y*w.flow.z;
+        float waterline = dot(v.normal,view);
+        float streak = sin((v.local.x+v.local.y)*13.f+0.24f*sin(t*7.f-w.clock.x*1.7f));
+        float reflection = pow(saturate(1.f-abs(waterline-0.42f)*2.3f),3.f);
+        float sheen = wet*(0.27f*reflection + 0.13f*rim + 0.65f*gloss + 0.10f*lid)*
+                      (0.66f+0.15f*streak+0.19f*t);
+        color = color*(1.f-0.13f*wet) + float3(0.55f,0.79f,1.f)*sheen;
+        float3 impact = normalize(b.eastWidth.xyz + 0.06f*axis);
+        flash = w.clock.y*(0.030f+0.94f*saturate(dot(v.normal,impact))+0.16f*lid);
+        color += flash*float3(0.76f,0.82f,1.38f);
+    }
+    return half4(half3(color),half(glow*(cap+0.24f*pow(t,12.f))+0.35f*flash));
 }
 
 float contour(float distance, float halfWidth, float aa) {

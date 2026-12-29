@@ -13,6 +13,7 @@ enum Effect {
   radar('US radar', layer: WeatherLayer.radar),
   lightning(recentLightningLabel, layer: WeatherLayer.lightning),
   wind('Surface wind', layer: WeatherLayer.wind),
+  cityWeather('City weather'),
   shadows('Cloud shadows', parent: clouds),
   parallax('Cloud parallax', parent: clouds),
   crests('Sunlit cloud edges', parent: clouds),

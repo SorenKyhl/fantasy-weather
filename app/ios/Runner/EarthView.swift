@@ -101,13 +101,14 @@ final class EarthView: NSObject, FlutterPlatformView {
             UIApplication.shared.isIdleTimerDisabled = previousIdlePolicy
             self.previousIdlePolicy = nil
         }
-        if mode == "costs" || mode == "rest" {
+        if mode == "costs" || mode == "weatherCost" || mode == "rest" {
             let cover = UILabel(frame: metal.bounds)
             cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             cover.backgroundColor = UIColor(red: 0.02, green: 0.05, blue: 0.09, alpha: 1)
             cover.textColor = .white
             cover.textAlignment = .center
-            cover.text = mode == "rest" ? "Cooling before the 5-minute test" : "Measuring GPU time · 16 s"
+            let duration = mode == "weatherCost" ? 18 : 16
+            cover.text = mode == "rest" ? "Cooling before the 5-minute test" : "Measuring GPU time · \(duration) s"
             metal.addSubview(cover)
             studyCover = cover
         } else if let cover = studyCover {

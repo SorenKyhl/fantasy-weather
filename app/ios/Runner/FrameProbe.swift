@@ -18,6 +18,7 @@ final class FrameSample {
     var presented: Double?
     var motion: MotionRecord?
     var bars: BarSample?
+    var local: WeatherReading?
     var conditions: FrameConditions?
     var surface: SurfaceReading?
     var quality: QualityReading?
@@ -101,11 +102,13 @@ struct FrameSummary {
         let conditions = frames.contains { $0.conditions != nil }
         let surface = frames.contains { $0.surface != nil }
         let quality = frames.contains { $0.quality != nil }
+        let local = frames.contains { $0.local != nil }
         let suffix = (capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : "")
             + (capturesBars ? ",metric,period,instances,on_screen" : "")
             + (conditions ? ",thermal,low_power,gpu_boost,omit" : "")
             + (surface ? "," + SurfaceReading.columns.joined(separator: ",") : "")
             + (quality ? "," + QualityReading.columns.joined(separator: ",") : "")
+            + (local ? ",city_weather,weather_cells,particles,flash_intensity,thunder_request" : "")
         var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
@@ -119,7 +122,8 @@ struct FrameSummary {
             let map = surface ? (f.surface?.fields ?? Array(repeating: "",count: SurfaceReading.columns.count)) : []
             let row = cells + (f.motion?.fields ?? []) + barFields + details
             let air = quality ? (f.quality?.fields ?? Array(repeating: "",count: QualityReading.columns.count)) : []
-            lines.append((row+map+air).joined(separator: ","))
+            let weather = local ? (f.local?.fields ?? ["","","","",""]) : []
+            lines.append((row+map+air+weather).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -223,6 +227,7 @@ final class FrameProbe {
     var comparisonCount: Int { track.count }
     private let initial: Pose
     private var phase = ""
+    var comparisonIndex: Int { samples.count }
     private var previousAmount: Float = 0
     private var samples = [FrameSample]()
     private var thermal = Set<String>()
@@ -268,7 +273,8 @@ final class FrameProbe {
         self.study = study
         self.mode = mode
         initialThermal = thermal
-        duration = mode == "sustained" ? 300 : (mode == "metro" ? 22 : (study ? 18 : Self.cycle))
+        duration = mode == "sustained" ? 300 : (mode == "metro" ? 22 :
+            (study || mode == "weatherCost" ? 18 : Self.cycle))
         initial = home
         samples.reserveCapacity(Int(duration*120)+80)
     }
@@ -312,7 +318,7 @@ final class FrameProbe {
         guard time >= start else { return nil }
         let sample = FrameSample(tick: time, phase: phase, target: target, input: lastInput)
         let state = pacing.thermalName
-        if manual || mode == "replay" || mode == "sustained" || mode == "costs" || mode == "metro" || mode == "bars" {
+        if manual || mode == "replay" || mode == "sustained" || mode == "costs" || mode == "metro" || mode == "bars" || WeatherStudy.routes.contains(mode) {
             sample.conditions = FrameConditions(thermal: state, lowPower: pacing.lowPower, boost: pacing.boost,
                 omit: mode == "costs" ? Self.omission(index: samples.count) : "")
         }
@@ -429,7 +435,8 @@ final class FrameProbe {
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),
             "hardwareModel": hardware, "deviceModel": Self.modelName(for: hardware),
             "displayLink": clock, "launchMode": mode,
-            "route": mode == "metro" ? "metro-tiles-pan" : (mode == "replay" ? "bare-camera" : route),
+            "route": WeatherStudy.routes.contains(mode) ? "local-weather" :
+                (mode == "metro" ? "metro-tiles-pan" : (mode == "replay" ? "bare-camera" : route)),
             "maximumZoom": GlobeCamera.maxZoom, "comparisonFrames": comparisonCount,
             "durationSeconds": duration, "warmupSeconds": mode == "replay" ? 5.5 : 1.5, "drawablePixels": sizes.sorted(),
             "thermalBeforeWarmup": initialThermal, "coolStartRestSeconds": FrameSummary.round3(restSeconds),

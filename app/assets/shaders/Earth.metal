@@ -813,7 +813,10 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     }
     if (f.weather.y>0.5f && f.flash.w>0.f) {
         float3 delta = litPoint-f.flash.xyz;
+        // A local storm is a miniature like the bars. Scale its spill
+        // to the same tangent patch as the point of impact.
         float r2 = dot(delta,delta);
+        if (f.layers.w>0.f) r2 *= 0.00165f/(f.layers.w*f.layers.w);
         float corona = exp(-r2*1800.f) * (0.12f+1.6f*cloudOpacity);
         float bolt = exp(-r2*38000.f);
         emission += f.flash.w*(corona+4.f*bolt);
