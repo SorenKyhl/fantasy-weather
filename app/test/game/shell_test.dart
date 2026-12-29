@@ -368,6 +368,74 @@ void main() {
     expect(sheetTop(tester), closeTo(844, 0.01));
   });
 
+  testWidgets(
+    'the globe hears when the card starts to move and when it rests',
+    (tester) async {
+      await start(tester);
+      expect(globe.sheetEdges, isEmpty);
+      // The spring that opens the card: one edge up, one edge down.
+      globe.tap('New Orleans');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(globe.sheetEdges, [true]);
+      await tester.pumpAndSettle();
+      expect(globe.sheetEdges, [true, false]);
+
+      // A drag: active from the touch, through the release spring, to rest.
+      final finger = await tester.startGesture(const Offset(195, cardTop + 22));
+      await finger.moveBy(const Offset(0, 30));
+      await finger.moveBy(const Offset(0, 60));
+      await tester.pump();
+      expect(globe.sheetEdges, [true, false, true]);
+      await finger.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(globe.sheetEdges, [true, false, true]);
+      // A finger that takes the sheet from its spring keeps it active.
+      final again = await tester.startGesture(const Offset(195, cardTop + 40));
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(globe.sheetEdges, [true, false, true]);
+      // A drag that the system takes away ends as a release does.
+      await again.cancel();
+      await tester.pumpAndSettle();
+      expect(globe.sheetEdges, [true, false, true, false]);
+
+      // Closing is one more pair, and nothing after it.
+      await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+      await tester.pumpAndSettle();
+      expect(globe.sheetEdges, [true, false, true, false, true, false]);
+    },
+  );
+
+  testWidgets('the globe hears when the rows or a duel move', (tester) async {
+    await start(tester);
+    expect(globe.sheetEdges, isEmpty);
+    // A drag of the rows: active while the finger holds it, at rest after
+    // the sheet reaches a rest height.
+    final rows = find.byKey(const ValueKey('week-rows'));
+    final finger = await tester.startGesture(
+      tester.getTopLeft(rows) + const Offset(195, 10),
+    );
+    await finger.moveBy(const Offset(0, 30));
+    await finger.moveBy(const Offset(0, 40));
+    await tester.pump();
+    expect(globe.sheetEdges, [true]);
+    // A finger that holds the sheet still keeps it active.
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(globe.sheetEdges, [true]);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(globe.sheetEdges, [true, false]);
+
+    // The move to a caption and back is one pair each.
+    await tester.tap(find.text('Chicago'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(globe.sheetEdges, [true, false, true]);
+    await tester.pumpAndSettle();
+    expect(globe.sheetEdges, [true, false, true, false]);
+  });
+
   testWidgets('the card drags with the finger and a pull down dismisses it', (
     tester,
   ) async {

@@ -52,6 +52,43 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
   Rect? _duelFrom;
   double _swipe = 0, _pull = 0;
 
+  // The rows sheet moves: a finger drags it, or it goes to a rest height.
+  late final _watch = createTicker(_watchRows);
+  int _fingers = 0, _stillFrames = 0;
+  double _seen = 0;
+  Duration _since = Duration.zero;
+
+  void _rowsMoved() {
+    if (_watch.isActive) return;
+    _seen = _rowsShown;
+    _since = Duration.zero;
+    _stillFrames = 0;
+    widget.game.sheetMoves(#rows, true);
+    unawaited(_watch.start());
+  }
+
+  // Still means: no finger on the sheet, and the same height for a moment
+  // and for some frames (a spring to a rest height starts a frame late).
+  void _watchRows(Duration now) {
+    if (_rowsShown != _seen || _fingers > 0) {
+      _seen = _rowsShown;
+      _since = now;
+      _stillFrames = 0;
+    } else if (++_stillFrames > 2 && now - _since >= Motion.quick) {
+      _watch.stop();
+      widget.game.sheetMoves(#rows, false);
+    }
+  }
+
+  void _duelMoves(AnimationStatus status) =>
+      widget.game.sheetMoves(#duel, status.isAnimating);
+
+  @override
+  void initState() {
+    super.initState();
+    _duel.addStatusListener(_duelMoves);
+  }
+
   /// How much of the rows sheet shows, in points.
   double get _rowsShown => rows.isAttached ? rows.pixels : WeekRows.tall;
 
@@ -71,6 +108,10 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
   void dispose() {
     rows.dispose();
     _duel.dispose();
+    _watch.dispose();
+    widget.game
+      ..sheetMoves(#rows, false)
+      ..sheetMoves(#duel, false);
     super.dispose();
   }
 
@@ -137,24 +178,30 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
             child: NotificationListener<DraggableScrollableNotification>(
               onNotification: (_) {
                 widget.onRows(_rowsShown);
+                _rowsMoved();
                 return false;
               },
-              child: LayoutBuilder(
-                builder: (context, box) => DraggableScrollableSheet(
-                  controller: rows,
-                  minChildSize: WeekRows.short / box.maxHeight,
-                  maxChildSize: WeekRows.tall / box.maxHeight,
-                  initialChildSize: WeekRows.tall / box.maxHeight,
-                  snap: true,
-                  builder: (context, scroll) => WeekRows(
-                    league: league,
-                    scroll: scroll,
-                    onCity: game.openCity,
-                    onPair: (row, at) {
-                      // With Reduce Motion the caption does not travel.
-                      _duelFrom = widget.reduced ? null : at;
-                      game.openDuel(row);
-                    },
+              child: Listener(
+                onPointerDown: (_) => _fingers++,
+                onPointerUp: (_) => _fingers--,
+                onPointerCancel: (_) => _fingers--,
+                child: LayoutBuilder(
+                  builder: (context, box) => DraggableScrollableSheet(
+                    controller: rows,
+                    minChildSize: WeekRows.short / box.maxHeight,
+                    maxChildSize: WeekRows.tall / box.maxHeight,
+                    initialChildSize: WeekRows.tall / box.maxHeight,
+                    snap: true,
+                    builder: (context, scroll) => WeekRows(
+                      league: league,
+                      scroll: scroll,
+                      onCity: game.openCity,
+                      onPair: (row, at) {
+                        // With Reduce Motion the caption does not travel.
+                        _duelFrom = widget.reduced ? null : at;
+                        game.openDuel(row);
+                      },
+                    ),
                   ),
                 ),
               ),

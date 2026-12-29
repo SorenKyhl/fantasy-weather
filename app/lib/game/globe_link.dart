@@ -60,6 +60,10 @@ abstract class GlobeLink implements Listenable {
   /// is the place of the button on the screen.
   Future<void> share(String text, {Uint8List? png, Rect? from});
 
+  /// Tells the globe that a sheet above it moves ([active]) or is still
+  /// again, so it can draw less while the sheet moves. Edges only.
+  void sheetActive(bool active);
+
   /// Clears the selection and returns the camera.
   void release();
 
@@ -231,6 +235,9 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
   @override
   Future<void> share(String text, {Uint8List? png, Rect? from}) =>
       shareResult(text: text, png: png, sourceRect: from);
+
+  @override
+  void sheetActive(bool active) => controller.sheetActive(active);
 
   @override
   void release() => controller.back();

@@ -104,6 +104,12 @@ class FakeGlobe extends ChangeNotifier implements GlobeLink {
   @override
   void clearPair() => calls.add('clear pair');
 
+  /// Each edge the shell reported: true when a sheet starts to move.
+  final sheetEdges = <bool>[];
+
+  @override
+  void sheetActive(bool active) => sheetEdges.add(active);
+
   @override
   int pairExits = 0;
 

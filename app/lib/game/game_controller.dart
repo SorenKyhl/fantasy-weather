@@ -122,6 +122,17 @@ class GameController extends ChangeNotifier {
     if (city == null && !fullGlobe) globe.setMetric(_weekMetric);
   }
 
+  // The sheets that move now. The globe hears only the first and the last.
+  final _moving = <Object>{};
+
+  /// A sheet ([who]) starts to move, or is still again. The globe draws
+  /// less while any sheet moves. Edges only, never for each frame.
+  void sheetMoves(Object who, bool active) {
+    final before = _moving.isNotEmpty;
+    active ? _moving.add(who) : _moving.remove(who);
+    if (_moving.isNotEmpty != before) globe.sheetActive(!before);
+  }
+
   // ---- Duel --------------------------------------------------------------
 
   /// The rows that can be compared, as indices into the shown week's rows.

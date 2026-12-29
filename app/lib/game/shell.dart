@@ -46,7 +46,9 @@ class GameShell extends StatefulWidget {
 }
 
 class GameShellState extends State<GameShell> with TickerProviderStateMixin {
-  late final sheet = SheetMotion(this)..onClosing = widget.game.closeCity;
+  late final sheet = SheetMotion(this)
+    ..onClosing = widget.game.closeCity
+    ..onActive = (active) => widget.game.sheetMoves(#card, active);
   late final _fade = AnimationController(
     vsync: this,
     duration: Motion.reducedFade,

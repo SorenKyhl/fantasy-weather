@@ -35,8 +35,24 @@ class SheetMotion {
   /// before it has finished moving, so the camera can leave with it.
   VoidCallback? onClosing;
 
+  /// Called with true when the sheet starts to move (a finger takes it, or
+  /// a spring starts) and with false when it is still again. Edges only.
+  ValueChanged<bool>? onActive;
+
   double _finger = 0;
-  bool _open = false;
+  bool _open = false, _held = false, _active = false;
+
+  void _setActive(bool active) {
+    if (active == _active) return;
+    _active = active;
+    onActive?.call(active);
+  }
+
+  // Still means: no finger on the sheet and no spring that moves it.
+  void _rest() {
+    if (!_held && !position.isAnimating) _setActive(false);
+  }
+
   bool get isOpen => _open;
 
   /// 0 closed, 1 open. Never past 1 during the rubber band.
@@ -52,6 +68,8 @@ class SheetMotion {
   void close({bool animate = true}) => _go(false, position.velocity, animate);
 
   void hold() {
+    _held = true;
+    _setActive(true);
     position.stop();
     final shown = position.value;
     _finger = shown <= height
@@ -67,6 +85,7 @@ class SheetMotion {
   /// [velocity] is the finger's vertical speed in points per second, down
   /// positive, as Flutter reports it.
   void release(double velocity, {bool animate = true}) {
+    _held = false;
     final up = -velocity;
     // Where the finger's momentum would carry the sheet in about 180 ms.
     final projected = _finger + up * 0.18;
@@ -82,21 +101,30 @@ class SheetMotion {
     final target = open ? height : 0.0;
     if (!animate) {
       position.value = target;
+      _rest();
       return;
     }
-    position.animateWith(
-      SpringSimulation(
-        Motion.settle,
-        position.value,
-        target,
-        velocity,
-        tolerance: _tolerance,
-        // End exactly on the rest point: the last step is under a third
-        // of a point.
-        snapToEnd: true,
-      ),
-    );
+    _setActive(true);
+    // An interrupted spring ends here too. Another spring or a finger
+    // keeps the sheet active.
+    position
+        .animateWith(
+          SpringSimulation(
+            Motion.settle,
+            position.value,
+            target,
+            velocity,
+            tolerance: _tolerance,
+            // End exactly on the rest point: the last step is under a third
+            // of a point.
+            snapToEnd: true,
+          ),
+        )
+        .whenCompleteOrCancel(_rest);
   }
 
-  void dispose() => position.dispose();
+  void dispose() {
+    position.dispose();
+    _setActive(false);
+  }
 }
