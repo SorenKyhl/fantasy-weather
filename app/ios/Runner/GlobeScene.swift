@@ -14,6 +14,7 @@ final class GlobeScene {
     var haptic: ((CGFloat?) -> Void)?
     var diagnostic: ((String?) -> Void)?
     private var quality: AdaptiveQuality
+    private var scenery = GameScenery()
     private var cities: [CityPoint]
     private let draft: [Int]
     private var week: BarWeek?
@@ -620,6 +621,11 @@ final class GlobeScene {
             }
             // Validate the whole batch before changing any state. No camera,
             // saved pose or sheet offset changes as a side effect of new scores.
+            if week == nil && look.quality == .automatic {
+                // Start the game on a single grid rather than switching on
+                // the first expensive frame under the animated sheet.
+                quality = AdaptiveQuality(.efficient,zoom: camera.pose.zoom)
+            }
             week = next
             sources.week = next.conditions
             if next.ids.isEmpty { look.flags.remove("cityBars") }
@@ -847,8 +853,12 @@ final class GlobeScene {
                 camera.delayRotation(at: animationTime)
             }
         }
-        let changed = quality.update(at: now, heat: heat, mode: look.quality,
+        let shared = week != nil && look.quality == .automatic
+        let mode = GameScenery.mode(look.quality,week: week != nil)
+        let changed = quality.update(at: now, heat: heat, mode: mode,
                                      pressure: pacing.pressure, zoom: pose.zoom)
+        let viewport = scenery.update(at: animationTime,
+            moving: camera.moving || duel?.animating == true, zoom: pose.zoom, enabled: shared)
         if changed { pacing.changingQuality() }
         let ready = duel?.settled ?? bars.settled(at: animationTime,reduced: reducedMotion)
         visibleBars = pair?.bars ?? list
@@ -868,7 +878,8 @@ final class GlobeScene {
         let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true
         let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
                                         scripted: probe?.manual == false || (duel != nil && probe != nil))
-        refreshRate(interacting: moving)
+        let sheetOnly = sheetActive && !camera.moving && !animating
+        refreshRate(interacting: moving && !sheetOnly)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
         if let sample, look.weatherStudy.benchmark || duel != nil || probe?.manual == true {
             let variant = duel?.request.aid.rawValue ?? (enabled ? (treatment?.label ?? "off") : "off")
@@ -898,7 +909,7 @@ final class GlobeScene {
                       seconds: seconds, markers: markers(view: p,weight: lastDots),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
                       arc: pair?.arc,comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
-                      local: local,sample: sample,probe: probe)
+                      local: local,sample: sample,probe: probe,shared: shared,viewport: viewport)
     }
 
 }

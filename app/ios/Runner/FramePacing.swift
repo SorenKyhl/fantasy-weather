@@ -102,6 +102,32 @@ struct AdaptiveQuality {
     }
 }
 
+/// The live game draws a second, translucent scene above Metal. Budget
+/// for it before the first 120 Hz callback. A cold GPU cannot pay for
+/// two copies of the ground during a quality change as the card opens.
+struct GameScenery {
+    private var motion: Float = 0
+    private var previous: Double?
+    private var restoreAfter = -Double.infinity
+
+    // The projected terrain and lighting already share a 2x grid in
+    // Efficient. Change only its viewport, never its texture allocation,
+    // during a flight. Full restores the original inline shading path.
+    static func mode(_ preference: RenderQuality, week: Bool) -> RenderQuality {
+        week && preference == .automatic ? .efficient : preference
+    }
+
+    mutating func update(at time: Double, moving: Bool, zoom: Float, enabled: Bool) -> Float {
+        let dt = Float(max(0,min(1.0/30,time-(previous ?? time))))
+        previous = time
+        guard enabled else { motion = 0; restoreAfter = -.infinity; return 1 }
+        if moving { restoreAfter = time+0.065 }
+        motion = clamp(motion + (time < restoreAfter ? 1/0.085 : -1/0.32)*dt)
+        // Reach the normal 2x viewport before the native terrain handoff.
+        return 1 - 0.375*ramp(0,1,motion)*(1-ramp(5.9,6.4,zoom))
+    }
+}
+
 /// Ambient drift, radar and wind can tick slowly when the camera rests.
 /// Move back to the interactive request on contact, before the first delta.
 struct InteractionClock {

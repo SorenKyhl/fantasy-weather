@@ -678,17 +678,27 @@ constexpr sampler screenSampler(filter::linear, address::clamp_to_edge);
 
 // Five bilinear taps retain a cubic centre and the four side lobes. Omit
 // the tiny corner products and renormalize. Keep light and emission in linear HDR.
+// The moving viewport occupies the upper left of a persistent target.
+// Keep every bilinear footprint inside its written rectangle, including
+// the outer reconstruction lobes and pixels next to the bottom edge.
+float2 gridCoord(float2 p, float2 size, float2 texel) {
+    return clamp(p,0.5f,size-0.5f)*texel;
+}
+
 float4 reconstructLight(texture2d<float> image, float2 uv, float2 size) {
     float2 pixel = uv*size-0.5f;
     float2 t = fract(pixel), base = floor(pixel)+0.5f;
     float2 side = -0.35f*t*(1.f-t);
     float2 neg = side*(1.f-t), pos = side*t, mid = 1.f-side;
-    float2 centre = (base+t*(0.35f+t*(2.3f-1.65f*t))/mid)/size;
+    float2 texel = 1.f/float2(image.get_width(),image.get_height());
+    float2 centre = gridCoord(base+t*(0.35f+t*(2.3f-1.65f*t))/mid,size,texel);
+    float2 lower = gridCoord(base-1.f,size,texel);
+    float2 upper = gridCoord(base+2.f,size,texel);
     float4 sum = image.sample(screenSampler,centre)*mid.x*mid.y;
-    sum += image.sample(screenSampler,float2((base.x-1.f)/size.x,centre.y))*neg.x*mid.y;
-    sum += image.sample(screenSampler,float2((base.x+2.f)/size.x,centre.y))*pos.x*mid.y;
-    sum += image.sample(screenSampler,float2(centre.x,(base.y-1.f)/size.y))*neg.y*mid.x;
-    sum += image.sample(screenSampler,float2(centre.x,(base.y+2.f)/size.y))*pos.y*mid.x;
+    sum += image.sample(screenSampler,float2(lower.x,centre.y))*neg.x*mid.y;
+    sum += image.sample(screenSampler,float2(upper.x,centre.y))*pos.x*mid.y;
+    sum += image.sample(screenSampler,float2(centre.x,lower.y))*neg.y*mid.x;
+    sum += image.sample(screenSampler,float2(centre.x,upper.y))*pos.y*mid.x;
     sum /= 1.f-side.x*side.y;
     return max(0.f,sum);
 }
@@ -763,8 +773,10 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
             float weight = blend*(1.f-f.quality.w)/max(1.f-distant,1e-6f);
             sky.cloud = mix(sky.cloud,deck,weight);
         }
-        sky.air = mix(sky.air,airBuffer.sample(screenSampler,point),blend);
-        sky.path = mix(sky.path,pathBuffer.sample(screenSampler,point),blend);
+        float2 texel = 1.f/float2(airBuffer.get_width(),airBuffer.get_height());
+        float2 sampleAt = gridCoord(point*f.quality.xy,f.quality.xy,texel);
+        sky.air = mix(sky.air,airBuffer.sample(screenSampler,sampleAt),blend);
+        sky.path = mix(sky.path,pathBuffer.sample(screenSampler,sampleAt),blend);
     }
     float cloudOpacity = sky.air.a;
     float cloudDepth = sky.path.a*0.0026f;

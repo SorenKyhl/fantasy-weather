@@ -49,6 +49,7 @@ final class GlobeRenderer {
     private let instances: [MTLBuffer]
     private var instanceSlot = 0
     private var skyTargets: [MTLTexture] = []
+    private var lastScenery: FrameUniforms?
     private let recordDepth, testDepth, readDepth: MTLDepthStencilState
     private var sceneDepth: MTLTexture?
     private let sampler: MTLSamplerState
@@ -261,21 +262,36 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
+    // The weather shell, bar shadows, radar, points and lighting strikes
+    // are composited later. Only the slowly drifting IR map and sunlight
+    // can change on this grid at rest. At city-card distance over 90 ms,
+    // drift is less than a tenth of a screen pixel. Never reuse a moving
+    // projection, a partly faded layer or a surface streaming new pages.
+    private func reusable(_ f: FrameUniforms) -> Bool {
+        guard let old = lastScenery, f.screen.w >= old.screen.w, f.screen.w-old.screen.w < 0.09,
+              f.clouds.w <= 6, f.quality.w == 1, old.quality == f.quality else { return false }
+        return f.eye == old.eye && f.forward == old.forward && f.right == old.right && f.up == old.up
+            && f.geometry == old.geometry && f.surface == old.surface && f.clouds == old.clouds
+            && f.layers == old.layers && f.optics == old.optics && f.sun.w == old.sun.w
+    }
+
     // Allocate the fourth target only for the brief ground transition.
     // The two steady reduced modes share the same three allocations.
     // Failure at any point leaves inline shading at native resolution.
     private func distantPass(_ cmd: MTLCommandBuffer, frame: inout FrameUniforms, size: CGSize,
-                             quality: AdaptiveQuality) {
+                             quality: AdaptiveQuality, shared: Bool, viewport: Float) -> Bool {
         let distant = quality.groundBlend > 0
         let fading = distant && quality.groundBlend < 1
         guard quality.blend > 0, (distant || frame.surface.w > 0 || frame.clouds.x > 0),
               Float(size.width) < frame.screen.x else {
             if !skyTargets.isEmpty { skyTargets = [] }
-            return
+            lastScenery = nil
+            return false
         }
         let width = Int(size.width), height = Int(size.height)
         if skyTargets.first?.width != width || skyTargets.first?.height != height {
             skyTargets = []
+            lastScenery = nil
         }
         let count = fading ? 4 : 3
         if skyTargets.count > count { skyTargets.removeLast() }
@@ -286,18 +302,34 @@ final class GlobeRenderer {
                 width: width, height: height, mipmapped: false)
             spec.storageMode = .private
             spec.usage = [.renderTarget, .shaderRead]
-            guard let texture = store.device.makeTexture(descriptor: spec) else { skyTargets = []; return }
+            guard let texture = store.device.makeTexture(descriptor: spec) else {
+                skyTargets = []
+                lastScenery = nil
+                return false
+            }
             texture.label = ["Light", "Scattering and cover", "Transmission and height", "Cloud light and shadow"][i]
             skyTargets.append(texture)
         }
+        let scale = shared && !fading && distant ? viewport : 1
+        let columns = max(1,Int((Float(width)*scale).rounded()))
+        let rows = max(1,Int((Float(height)*scale).rounded()))
+        frame.quality = V4(Float(columns),Float(rows),quality.blend,quality.groundBlend)
+        if shared && reusable(frame) { return true }
         let pass = MTLRenderPassDescriptor()
+        pass.renderTargetWidth = columns
+        pass.renderTargetHeight = rows
         for (i,texture) in skyTargets.enumerated() {
             pass.colorAttachments[i].texture = texture
             pass.colorAttachments[i].loadAction = .dontCare
             pass.colorAttachments[i].storeAction = .store
         }
-        guard let encoder = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
-        frame.quality = V4(Float(width),Float(height),quality.blend,quality.groundBlend)
+        guard let encoder = cmd.makeRenderCommandEncoder(descriptor: pass) else {
+            frame.quality = .zero
+            lastScenery = nil
+            return false
+        }
+        encoder.setViewport(MTLViewport(originX: 0,originY: 0,width: Double(columns),height: Double(rows),
+                                        znear: 0,zfar: 1))
         let pipeline = fading ? transitionPipeline : (distant ? landscapePipeline : skyPipeline)
         encoder.label = pipeline.label
         encoder.setRenderPipelineState(pipeline)
@@ -312,6 +344,8 @@ final class GlobeRenderer {
         }
         encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
         encoder.endEncoding()
+        lastScenery = shared ? frame : nil
+        return false
     }
 
     // One 256 × 192 quadrant per rising or fading cloud. Reuse the
@@ -359,7 +393,7 @@ final class GlobeRenderer {
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
               quality: AdaptiveQuality, view: Projection, pose: Pose, now: Date, seconds: Float,
               markers: [Marker], bars: [CityBar], arc: DuelLine?, comparison: Float, dissolve: DuelDissolve,
-              local: CityWeather, sample: FrameSample?, probe: FrameProbe?) {
+              local: CityWeather, sample: FrameSample?, probe: FrameProbe?, shared: Bool, viewport: Float) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
         guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return }
@@ -406,12 +440,13 @@ final class GlobeRenderer {
         if zBuffer != nil && local.hasWeather {
             cloudRays(cmd,local,instances: buffer,indices: &indices,frame: &frame)
         }
-        distantPass(cmd,frame: &frame,size: skySize,quality: quality)
+        let reused = distantPass(cmd,frame: &frame,size: skySize,quality: quality,shared: shared,viewport: viewport)
         if let sample, sample.conditions != nil {
-            let sky = frame.quality.z > 0 ? skySize : CGSize(width: w,height: h)
+            let sky = frame.quality.z > 0
+                ? CGSize(width: CGFloat(frame.quality.x),height: CGFloat(frame.quality.y)) : CGSize(width: w,height: h)
             sample.quality = QualityReading(mode: look.quality,weight: frame.quality.z,
                 width: w,height: h,skyWidth: Int(sky.width),skyHeight: Int(sky.height),
-                ground: frame.quality.w,zoom: pose.zoom)
+                ground: frame.quality.w,zoom: pose.zoom,reused: reused)
         }
         if let sample, look.mode == "metro" || look.mode == "replay" || (look.mode.isEmpty && sample.conditions != nil) {
             let earth = [day,relief,depth,night,sunlight,variation,cloudRelief].reduce(0) { $0+$1.allocatedSize }

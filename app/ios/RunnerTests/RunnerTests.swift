@@ -778,6 +778,35 @@ struct RunnerTests {
     }
 }
 
+struct GameSceneryTests {
+    @Test func reserveCompositionTimeOnlyForAutomaticInTheGame() {
+        #expect(GameScenery.mode(.automatic,week: true) == .efficient)
+        #expect(GameScenery.mode(.automatic,week: false) == .automatic)
+        #expect(GameScenery.mode(.full,week: true) == .full)
+        #expect(GameScenery.mode(.efficient,week: true) == .efficient)
+    }
+
+    @Test func movementEasesTheViewportAndNeverReducesNearGround() {
+        var grid = GameScenery()
+        var last: Float = 1
+        for i in 0...150 {
+            let active = (1...45).contains(i) || (68...83).contains(i)
+            let value = grid.update(at: Double(i)/120,moving: active,zoom: 5.8,enabled: true)
+            #expect(abs(value-last) < 0.06)
+            if active { #expect(value <= last) }
+            if i == 32 { #expect(value == 0.625) }
+            if i == 67 { #expect(value < 1 && value > 0.63) }
+            last = value
+        }
+        #expect(last == 1)
+        for i in 151...195 {
+            let value = grid.update(at: Double(i)/120,moving: true,zoom: 6.4,enabled: true)
+            #expect(value == 1)
+        }
+        #expect(grid.update(at: 2,moving: true,zoom: 2,enabled: false) == 1)
+    }
+}
+
 struct GlobeNavigationTests {
     private let mine = CityPoint(["name":"Buffalo","latitude":42.9489,"longitude":-78.7367,"roster":"mine"])!
     private let other = CityPoint(["name":"Cleveland","latitude":41.4133,"longitude":-81.86,"roster":"opponent"])!
