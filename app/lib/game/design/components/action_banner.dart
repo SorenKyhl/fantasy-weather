@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design.dart';
 
+/// One line that offers one action: the best lineup, or Undo after a swap.
 class ActionBanner extends StatelessWidget {
   const ActionBanner({
     super.key,

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design.dart';
 
+/// The title of a group of rows, and the label of its number column.
 class GroupTitle extends StatelessWidget {
   const GroupTitle(this.title, this.column, {super.key});
 

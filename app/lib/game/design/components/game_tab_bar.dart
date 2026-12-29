@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../game_controller.dart';
 import '../design.dart';
 
+/// The three tabs. Glass over the live globe, solid over a list.
 class GameTabBar extends StatelessWidget {
   const GameTabBar({
     super.key,

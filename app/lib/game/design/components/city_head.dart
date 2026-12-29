@@ -4,6 +4,8 @@ import '../../format.dart';
 import '../../model.dart';
 import '../design.dart';
 
+/// The head of the city card: the name, the place (a tap explains it), whose
+/// city it is, and its points.
 class CityHead extends StatelessWidget {
   const CityHead({
     super.key,

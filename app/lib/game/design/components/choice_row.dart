@@ -4,6 +4,8 @@ import '../../format.dart';
 import '../../model.dart';
 import '../design.dart';
 
+/// One of my cities as a choice: its place, its guess, and a mark when it is
+/// the one chosen.
 class ChoiceRow extends StatelessWidget {
   const ChoiceRow({
     super.key,

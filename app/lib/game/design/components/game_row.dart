@@ -4,6 +4,8 @@ import '../../format.dart';
 import '../../model.dart';
 import '../design.dart';
 
+/// Another game of the week: two teams and their scores, the higher one
+/// brighter.
 class GameRow extends StatelessWidget {
   const GameRow(this.a, this.b, {super.key, required this.started});
 

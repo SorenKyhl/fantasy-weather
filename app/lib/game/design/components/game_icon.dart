@@ -147,6 +147,7 @@ enum GameIcon {
   }
 }
 
+/// One of the line icons, in a colour role.
 class GameIconView extends StatelessWidget {
   const GameIconView(this.icon, {super.key, required this.color});
 

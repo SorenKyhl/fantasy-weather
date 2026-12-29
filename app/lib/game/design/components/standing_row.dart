@@ -4,6 +4,8 @@ import '../../format.dart';
 import '../../model.dart';
 import '../design.dart';
 
+/// A team in the table: place, name, record and points. The manager's own
+/// team has a card behind it and a YOU tag.
 class StandingRow extends StatelessWidget {
   const StandingRow({
     super.key,

@@ -41,7 +41,7 @@ class MetricSwitch extends StatelessWidget {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(item),
-                  // The drawn Corners.pill is 40 high as on the board. The target
+                  // The drawn pill is 40 high as on the board. The target
                   // is the full 48 of the switch.
                   child: SizedBox(
                     height: 48,

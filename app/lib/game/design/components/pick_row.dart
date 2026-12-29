@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../../model.dart';
 import '../design.dart';
 
+/// A city that can be picked in the draft: its best weather type and what it
+/// usually scores in a week.
 class PickRow extends StatelessWidget {
   const PickRow({
     super.key,

@@ -369,6 +369,18 @@ void main() {
       expect(dead, isEmpty, reason: 'Delete the component, or use it.');
     });
 
+    test('every component says what it is for', () {
+      final silent = [
+        for (final source in sources.where((s) => s.component))
+          for (final match in RegExp(
+            r'^(?!///)[^\n]*\nclass ([A-Z]\w*) extends (?:StatelessWidget|StatefulWidget|CustomPainter)',
+            multiLine: true,
+          ).allMatches(File(source.path).readAsStringSync()))
+            '${match[1]} (${source.path})',
+      ];
+      expect(silent, isEmpty, reason: 'Start the class with a /// comment.');
+    });
+
     test('every other design file is used', () {
       final dead = [
         for (final source in sources.where((s) => s.design && !s.component))

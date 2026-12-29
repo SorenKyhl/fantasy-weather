@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../../format.dart';
 import '../design.dart';
 
+/// A city in a list of all cities: one line under its name, the app's guess,
+/// and an action when it is free.
 class FreeRow extends StatelessWidget {
   const FreeRow({
     super.key,

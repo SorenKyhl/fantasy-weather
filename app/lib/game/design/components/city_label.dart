@@ -24,7 +24,7 @@ class CityLabel extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      // The Corners.pill is 26 high. The padding makes the target 44.
+      // The pill is 26 high. The padding makes the target 44.
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Container(

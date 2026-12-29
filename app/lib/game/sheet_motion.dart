@@ -1,6 +1,8 @@
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
+import 'design/design.dart';
+
 /// The resistance UIKit scroll views use past a limit: the sheet follows the
 /// finger less and less, and never further than [dimension].
 double rubberBand(double over, double dimension, [double c = 0.55]) =>
@@ -40,11 +42,6 @@ class SheetMotion {
   /// 0 closed, 1 open. Never past 1 during the rubber band.
   double get progress => (position.value / height).clamp(0.0, 1.0);
 
-  static final _settle = SpringDescription.withDampingRatio(
-    mass: 1,
-    stiffness: 320,
-    ratio: 0.92,
-  );
   static const _tolerance = Tolerance(distance: 0.3, velocity: 3);
 
   double _shown(double finger) =>
@@ -89,7 +86,7 @@ class SheetMotion {
     }
     position.animateWith(
       SpringSimulation(
-        _settle,
+        Motion.settle,
         position.value,
         target,
         velocity,

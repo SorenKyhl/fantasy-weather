@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design.dart';
 
-/// A 54-point Corners.pill: teal for the one action, slate for the other.
+/// A 54-point pill: teal for the one action, slate for the other.
 class PillButton extends StatelessWidget {
   const PillButton(
     this.text, {
