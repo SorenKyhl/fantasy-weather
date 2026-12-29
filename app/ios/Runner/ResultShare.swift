@@ -117,6 +117,7 @@ enum ResultShare {
                 return
             }
             let sheet = UIActivityViewController(activityItems: card.items, applicationActivities: nil)
+            sheet.overrideUserInterfaceStyle = .dark
             if let popover = sheet.popoverPresentationController {
                 popover.sourceView = view
                 popover.sourceRect = card.anchor(in: view.bounds)

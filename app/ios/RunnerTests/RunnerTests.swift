@@ -1458,7 +1458,9 @@ struct NativeControlTests {
         let button = UIButton(type: .custom)
         var selected: [String] = []
         let first = try #require(PullDownItems(["label": "Choose a week", "items": initial]))
+        button.overrideUserInterfaceStyle = .light
         first.apply(to: button) { selected.append($0) }
+        #expect(button.overrideUserInterfaceStyle == .dark)
         #expect(button.accessibilityLabel == "Choose a week")
         #expect(button.accessibilityValue == "Week 4")
         let actions = try #require(button.menu?.children as? [UIAction])

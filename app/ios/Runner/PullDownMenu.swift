@@ -34,6 +34,8 @@ struct PullDownItems {
     }
 
     func apply(to button: UIButton, onSelect: @escaping (String) -> Void) {
+        // The Flutter surface stays dark even with a light system appearance.
+        button.overrideUserInterfaceStyle = .dark
         if let label { button.accessibilityLabel = label }
         button.accessibilityValue = items.first(where: \.checked)?.title
         button.isEnabled = !items.isEmpty
