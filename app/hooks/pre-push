@@ -12,7 +12,12 @@ check() {
   local app=$1 log step
   log=$(mktemp)
   for step in format analyze rules test; do
-    if ! make -C "$app" "$step" >"$log" 2>&1; then
+    # Without git's own variables for this push: Flutter reads its version
+    # from its own checkout with git, and they would point it at this one.
+    if ! (
+      unset $(git rev-parse --local-env-vars)
+      make -C "$app" "$step"
+    ) >"$log" 2>&1; then
       # The names of the tests that failed, or the first finding.
       local what
       what=$(grep -E '\[E\]$' "$log" | sed -E 's/^([0-9:]+ )?\+[0-9]+( -[0-9]+)?: //; s/ \[E\]$//' |
