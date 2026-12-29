@@ -117,6 +117,16 @@ struct GameScenery {
         week && preference == .automatic ? .efficient : preference
     }
 
+    // The UIKit sheet composites above the drawable. Reserve part of the
+    // pixel budget for it while the camera moves. The linear scene retains
+    // more samples than the light grid so even thin towers stay readable.
+    static func coverage(_ viewport: Float, drawable: SIMD2<Float>) -> SIMD2<Float> {
+        guard viewport < 1 else { return drawable }
+        let weight = clamp((1-viewport)/0.375)
+        let dimensions = drawable*(1-0.45*weight)
+        return SIMD2(max(1,dimensions.x.rounded()),max(1,dimensions.y.rounded()))
+    }
+
     mutating func update(at time: Double, moving: Bool, zoom: Float, enabled: Bool) -> Float {
         let dt = Float(max(0,min(1.0/30,time-(previous ?? time))))
         previous = time

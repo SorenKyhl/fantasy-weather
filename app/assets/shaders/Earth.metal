@@ -16,7 +16,7 @@ struct Frame {
     float4 flash;
     float4 geometry;     // projected center, cloud parallax, cloud crests
     float4 quality;      // reduced pixel size, sky mix, ground mix
-    float4 comparison;   // duel blend, keeps both score origins legible
+    float4 comparison;   // duel visibility, optional written HDR extent, spare
     float4 optics;       // Rayleigh, Mie, aerial perspective, control contrast
     float4 layers;       // fine clouds, twilight color, sunset limb
 };
@@ -883,8 +883,15 @@ fragment Scenery scenery(float4 pixel [[position]], constant Frame &f [[buffer(0
     return result;
 }
 
-float3 bright(texture2d<float> source, float2 uv) {
-    float4 value = source.sample(screenSampler,uv);
+// Both bloom and tone mapping must stay inside the same written area.
+// Never let bilinear filtering pick up last frame's larger viewport.
+float2 hdrUV(float2 uv, constant Frame &f) {
+    float2 size = f.comparison.yz;
+    return size.x > 0.f ? gridCoord(uv*size,size,1.f/f.screen.xy) : uv;
+}
+
+float3 bright(texture2d<float> source, float2 uv, constant Frame &f) {
+    float4 value = source.sample(screenSampler,hdrUV(uv,f));
     return value.rgb*saturate(value.a*1.5f);
 }
 
@@ -892,8 +899,8 @@ fragment half4 extractBloom(float4 pixel [[position]], constant Frame &f [[buffe
                             texture2d<float> hdr [[texture(0)]]) {
     float2 uv = pixel.xy / ceil(f.screen.xy*0.25f);
     float2 d = 1.f/f.screen.xy;
-    float3 c = bright(hdr,uv+d) + bright(hdr,uv-d) +
-               bright(hdr,uv+float2(d.x,-d.y)) + bright(hdr,uv+float2(-d.x,d.y));
+    float3 c = bright(hdr,uv+d,f) + bright(hdr,uv-d,f) +
+               bright(hdr,uv+float2(d.x,-d.y),f) + bright(hdr,uv+float2(-d.x,d.y),f);
     return half4(half3(c*0.25f),1.h);
 }
 
@@ -953,7 +960,8 @@ fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
                       texture2d<float> hdr [[texture(0)]],
                       texture2d<float> bloom [[texture(1)]]) {
     float2 uv = pixel.xy / f.screen.xy;
-    float4 src = hdr.read(uint2(pixel.xy));
+    float4 src = f.comparison.y > 0.f ? hdr.sample(screenSampler,hdrUV(uv,f))
+                                      : hdr.read(uint2(pixel.xy));
     float3 color = src.rgb;
     if (src.a<0.f && f.post.y>0.5f) {
         float shortSide = min(f.screen.x,f.screen.y);

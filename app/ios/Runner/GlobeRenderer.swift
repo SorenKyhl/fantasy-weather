@@ -293,8 +293,9 @@ final class GlobeRenderer {
     private func distantPass(_ cmd: MTLCommandBuffer, frame: inout FrameUniforms, size: CGSize,
                              quality: AdaptiveQuality, shared: Bool, viewport: Float) -> Bool {
         sceneryRows = 0
-        let distant = quality.groundBlend > 0
-        let fading = distant && quality.groundBlend < 1
+        let moving = shared && viewport < 1 && quality.blend == 1
+        let distant = moving || quality.groundBlend > 0
+        let fading = !moving && distant && quality.groundBlend < 1
         guard quality.blend > 0, (distant || frame.surface.w > 0 || frame.clouds.x > 0),
               Float(size.width) < frame.screen.x else {
             if !skyTargets.isEmpty { skyTargets = [] }
@@ -323,11 +324,10 @@ final class GlobeRenderer {
             texture.label = ["Light", "Scattering and cover", "Transmission and height", "Cloud light and shadow"][i]
             skyTargets.append(texture)
         }
-        let scale = shared && !fading && distant ? viewport : 1
+        let scale = moving ? viewport : 1
         let columns = max(1,Int((Float(width)*scale).rounded()))
         let rows = max(1,Int((Float(height)*scale).rounded()))
-        frame.quality = V4(Float(columns),Float(rows),quality.blend,quality.groundBlend)
-        let moving = scale < 1
+        frame.quality = V4(Float(columns),Float(rows),quality.blend,moving ? 1 : quality.groundBlend)
         // Reuse two of the existing targets during motion. Project all
         // light on the same ray instead of sampling three intermediate
         // textures again on every native pixel under the sliding glass.
@@ -463,17 +463,29 @@ final class GlobeRenderer {
                     byteCount: barCount * MemoryLayout<WeatherInstance>.stride)
             }
         }
+        let reused = distantPass(cmd,frame: &frame,size: skySize,quality: quality,shared: shared,viewport: viewport)
+        let prepared = shared && viewport < 1 && frame.quality.z == 1 && frame.quality.w == 1
+        let native = frame
+        let raster = GameScenery.coverage(prepared ? viewport : 1,drawable: p.size)
+        if prepared {
+            // Render the HDR color, weather and depth in the same rectangle.
+            // Post restores the exact native projection for stars and markers.
+            let scene = p.scaled(to: raster)
+            frame.screen = V4(raster.x,raster.y,scene.focal,seconds)
+            frame.geometry.x = scene.center.x
+            frame.geometry.y = scene.center.y
+            frame.forward.w *= scene.focal/p.focal
+        }
         if zBuffer != nil && local.hasWeather {
             cloudRays(cmd,local,instances: buffer,indices: &indices,frame: &frame)
         }
-        let reused = distantPass(cmd,frame: &frame,size: skySize,quality: quality,shared: shared,viewport: viewport)
-        let prepared = shared && viewport < 1 && frame.quality.w == 1
         if let sample, sample.conditions != nil {
             let sky = frame.quality.z > 0
                 ? CGSize(width: CGFloat(frame.quality.x),height: CGFloat(frame.quality.y)) : CGSize(width: w,height: h)
             sample.quality = QualityReading(mode: look.quality,weight: frame.quality.z,
                 width: w,height: h,skyWidth: Int(sky.width),skyHeight: Int(sky.height),
-                ground: frame.quality.w,zoom: pose.zoom,reused: reused,rows: sceneryRows)
+                ground: frame.quality.w,zoom: pose.zoom,reused: reused,rows: sceneryRows,
+                rasterWidth: Int(raster.x),rasterHeight: Int(raster.y))
         }
         if let sample, look.mode == "metro" || look.mode == "replay" || (look.mode.isEmpty && sample.conditions != nil) {
             let earth = [day,relief,depth,night,sunlight,variation,cloudRelief].reduce(0) { $0+$1.allocatedSize }
@@ -500,6 +512,10 @@ final class GlobeRenderer {
             let d = MTLRenderPassDescriptor()
             let earth = pipeline === planet
             let geometry = earth && zBuffer != nil
+            if earth && prepared {
+                d.renderTargetWidth = Int(raster.x)
+                d.renderTargetHeight = Int(raster.y)
+            }
             if geometry {
                 d.depthAttachment.texture = zBuffer
                 // Every pixel gets a depth from the full-screen triangle.
@@ -512,6 +528,8 @@ final class GlobeRenderer {
             guard let encoder = cmd.makeRenderCommandEncoder(descriptor: d) else { return }
             encoder.label = pipeline.label
             if earth && prepared {
+                encoder.setViewport(MTLViewport(originX: 0,originY: 0,width: Double(raster.x),height: Double(raster.y),
+                                                znear: 0,zfar: 1))
                 encoder.setRenderPipelineState(geometry ? sceneryDepth : scenery)
             } else {
                 encoder.setRenderPipelineState(geometry ? globeDepth : pipeline)
@@ -629,6 +647,11 @@ final class GlobeRenderer {
             encoder.endEncoding()
         }
         pass(hdr, planet, [day, relief, depth, night, sunlight, cover, variation, radar])
+        if prepared {
+            frame = native
+            frame.comparison.y = raster.x
+            frame.comparison.z = raster.y
+        }
         if frame.post.x > 0, let glow, let scratch {
             pass(glow, extract, [hdr])
             pass(scratch, blurX, [glow])

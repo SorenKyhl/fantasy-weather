@@ -857,8 +857,12 @@ final class GlobeScene {
         let mode = GameScenery.mode(look.quality,week: week != nil)
         let changed = quality.update(at: now, heat: heat, mode: mode,
                                      pressure: pacing.pressure, zoom: pose.zoom)
+        // The duel can cross the near-ground boundary twice in under
+        // a second. Its transient view follows the same ramp throughout
+        // the move, then recovers the close terrain at the actual pose.
         let viewport = scenery.update(at: animationTime,
-            moving: camera.moving || duel?.animating == true, zoom: pose.zoom, enabled: shared)
+            moving: camera.moving || duel?.animating == true,
+            zoom: duel == nil ? pose.zoom : 1, enabled: shared)
         if changed { pacing.changingQuality() }
         let ready = duel?.settled ?? bars.settled(at: animationTime,reduced: reducedMotion)
         visibleBars = pair?.bars ?? list

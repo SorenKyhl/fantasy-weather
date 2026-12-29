@@ -803,6 +803,22 @@ struct GameSceneryTests {
         #expect(refresh.rows(at: 0,height: height,matching: true) == 0..<height)
     }
 
+    @Test func movingHDRAlwaysFitsTheDrawableAndPreservesFraming() {
+        let drawable = V2(1179,2556)
+        var previous = V2.zero
+        for i in 0...100 {
+            let weight = 0.625 + Float(i)*0.00375
+            let size = GameScenery.coverage(weight,drawable: drawable)
+            #expect(size.x >= previous.x && size.y >= previous.y)
+            #expect(size.x >= 648 && size.x <= drawable.x)
+            #expect(abs(size.x/drawable.x-size.y/drawable.y) < 0.0007)
+            previous = size
+        }
+        #expect(previous == drawable)
+        #expect(GameScenery.coverage(1,drawable: drawable) == drawable)
+        #expect(GameScenery.coverage(0,drawable: V2(1,1)) == V2(1,1))
+    }
+
     @Test func movementEasesTheViewportAndNeverReducesNearGround() {
         var grid = GameScenery()
         var last: Float = 1
