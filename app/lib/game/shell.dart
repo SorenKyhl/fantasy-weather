@@ -315,7 +315,8 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     // offstage, so opening a card never pays for its first build.
     final card = game.find(_card) ?? league?.home.cities.firstOrNull;
     final quick = Duration(milliseconds: _reduced ? 0 : 160);
-    final page = league == null ? null : _page(league, top, tabHeight, bottom);
+    final pagePadding = EdgeInsets.only(top: top, bottom: tabHeight);
+    final page = league == null ? null : _page(pagePadding, bottom);
     final week = game.tab == GameTab.week && game.page == null;
     final bar = game.page != GamePage.draft && !game.fullGlobe;
     return PopScope(
@@ -454,11 +455,31 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                       fit: BoxFit.cover,
                       excludeFromSemantics: true,
                     ),
+                    // Both tab pages stay laid out, so a tab change never
+                    // pays for a first build.
+                    for (final (tab, base) in [
+                      (
+                        GameTab.cities,
+                        MyCitiesPage(game: game, padding: pagePadding),
+                      ),
+                      (
+                        GameTab.league,
+                        LeaguePage(
+                          game: game,
+                          padding: pagePadding,
+                          onLongPressMark: _debugMenu,
+                        ),
+                      ),
+                    ])
+                      Offstage(
+                        offstage: game.tab != tab || game.page != null,
+                        child: base,
+                      ),
                     AnimatedSwitcher(
                       duration: quick,
                       child: KeyedSubtree(
-                        key: ValueKey((game.tab, game.page)),
-                        child: page ?? const SizedBox.expand(),
+                        key: ValueKey(game.page),
+                        child: page ?? const SizedBox.shrink(),
                       ),
                     ),
                   ],
@@ -513,32 +534,23 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     );
   }
 
-  /// The page of the open tab, or the page above it.
-  Widget? _page(League league, double top, double tabHeight, double bottom) {
-    final padding = EdgeInsets.only(top: top, bottom: tabHeight);
-    return switch ((game.page, game.tab)) {
-      (GamePage.free, _) => FreeCitiesPage(game: game, padding: padding),
-      (GamePage.all, _) => AllCitiesPage(game: game, padding: padding),
-      (GamePage.howTo, _) => HowToPlayPage(game: game, padding: padding),
-      (GamePage.settings, _) => SettingsPage(
-        game: game,
-        padding: padding,
-        tools: _tools,
-      ),
-      (GamePage.result, _) => ResultPage(game: game, padding: padding),
-      (GamePage.draft, _) => PickPage(
-        game: game,
-        padding: EdgeInsets.only(top: top, bottom: bottom),
-      ),
-      (null, GameTab.cities) => MyCitiesPage(game: game, padding: padding),
-      (null, GameTab.league) => LeaguePage(
-        game: game,
-        padding: padding,
-        onLongPressMark: _debugMenu,
-      ),
-      (null, GameTab.week) => null,
-    };
-  }
+  /// The page above the open tab.
+  Widget? _page(EdgeInsets padding, double bottom) => switch (game.page) {
+    GamePage.free => FreeCitiesPage(game: game, padding: padding),
+    GamePage.all => AllCitiesPage(game: game, padding: padding),
+    GamePage.howTo => HowToPlayPage(game: game, padding: padding),
+    GamePage.settings => SettingsPage(
+      game: game,
+      padding: padding,
+      tools: _tools,
+    ),
+    GamePage.result => ResultPage(game: game, padding: padding),
+    GamePage.draft => PickPage(
+      game: game,
+      padding: EdgeInsets.only(top: padding.top, bottom: bottom),
+    ),
+    null => null,
+  };
 
   Widget _week(League league, double top, double tabHeight) {
     final block = top + 44 + ScoreBlock.height;
