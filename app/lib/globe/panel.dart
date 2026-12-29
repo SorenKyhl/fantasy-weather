@@ -169,10 +169,16 @@ class _ControlSheetState extends State<ControlSheet> {
                         builder: (context, box) {
                           // Leave two lines for the lightning explanation.
                           // Shorter screens and larger fonts can scroll.
-                          final inset = section == Section.weather ? 45 : 9;
+                          final replay =
+                              globe.ready &&
+                              globe.showingBars &&
+                              globe.mode.isEmpty;
+                          final inset = section == Section.weather
+                              ? 58 + (replay ? 94 : 0)
+                              : 9;
                           final row =
                               ((box.maxHeight - inset) /
-                                      WeatherLayer.values.length)
+                                      (WeatherLayer.values.length + 1))
                                   .clamp(48.0, 62.0);
                           return _Effects(section, globe, row);
                         },

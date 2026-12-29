@@ -463,21 +463,26 @@ void main() {
     },
   );
 
-  testWidgets(
-    'all five sources fit above the home indicator on iPhone 18 Pro',
-    (tester) async {
-      final globe = await mount(tester, const Size(402, 874));
-      tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
-      globe.show(ControlPanel.layers);
-      await tester.pumpAndSettle();
-      final last = find.byType(CupertinoSwitch).at(4);
-      expect(tester.getBottomLeft(last).dy, lessThanOrEqualTo(840.1));
-      await tester.tap(last);
-      await tester.pumpAndSettle();
-      expect(globe.effects.contains(Effect.wind), isTrue);
-    },
-  );
-
+  for (final ready in [false, true]) {
+    testWidgets(
+      'all six sources fit above the home indicator on iPhone 18 Pro (replay $ready)',
+      (tester) async {
+        final globe = await mount(tester, const Size(402, 874));
+        tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+        if (ready) {
+          globe.ready = true;
+          globe.toggle(Effect.cityBars, true);
+        }
+        globe.show(ControlPanel.layers);
+        await tester.pumpAndSettle();
+        final last = find.byType(CupertinoSwitch).at(5);
+        expect(tester.getBottomLeft(last).dy, lessThanOrEqualTo(840.1));
+        await tester.tap(last);
+        await tester.pumpAndSettle();
+        expect(globe.effects.contains(Effect.wind), isTrue);
+      },
+    );
+  }
   testWidgets('saved images and disabled weather are labelled', (tester) async {
     final globe = await mount(tester, const Size(402, 874));
     globe.observations[WeatherLayer.radar] = Observation(

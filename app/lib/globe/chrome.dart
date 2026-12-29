@@ -39,7 +39,14 @@ class _GlobeChromeState extends State<GlobeChrome> {
     final size = MediaQuery.sizeOf(context);
     final wide = size.width > size.height;
     final width = wide ? math.min(418.0, size.width * 0.47) : size.width;
-    final height = wide ? size.height : math.min(510.0, size.height * 0.48);
+    // Keep all six weather sources above the home indicator on tall
+    // phones. The dated replay row only appears with active city bars.
+    final replay = globe.ready && globe.showingBars && globe.mode.isEmpty;
+    final height = wide
+        ? size.height
+        : globe.panel == ControlPanel.cities
+        ? math.min(510.0, size.height * 0.48)
+        : math.min(612.0, size.height * (replay ? 0.69 : 0.58));
     final shift = !visible
         ? Offset.zero
         : wide
