@@ -11,7 +11,6 @@ import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/duel.dart'
     show DuelAid, DuelBar, PairState;
 import 'package:fantasy_weather/globe/effect.dart';
-import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
