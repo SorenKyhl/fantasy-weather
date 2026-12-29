@@ -23,6 +23,7 @@ flutter:
     - assets/tiles/
     - assets/weather/
     - assets/shaders/
+    - assets/cast/
     - assets/fonts/Nunito-OFL.txt
     - assets/fonts/Inter-OFL.txt
   fonts:
