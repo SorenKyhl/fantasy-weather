@@ -93,6 +93,10 @@ The GPU measurement uses the sum of the two actual `MTLTexture.allocatedSize` va
 
 For the source check, decode each base level to 8-bit samples. Compare the three stored channels to the inputs to the offline compiler at the same size, before encoding. PSNR uses the mean squared error across all RGB samples with a peak of 255. Count a water change when the blue relief channel crosses 128 in either direction. The files `globe/polish/astc-mac.txt` and `astc-source.txt` in the media folder hold the readings.
 
+### iPhone allocation with compressed maps
+
+In the [29 December 100× device traces](sharpness.md#frame-and-texture-measurement), the serious thermal state limited the request to 60 Hz. The base Earth and scattering textures used 60.83 MiB. The high-resolution local tiles used up to 40.31 MiB and the streamed atlas with its fallback used 61.00 MiB. These are measurements of the installed compressed maps. There is no paired uncompressed device run.
+
 ### Repeat the comparisons
 
 Run `bash tool/capture-polish.sh "$SIM" astc-a` with the pre-compression app from `c6022d0` installed, then `bash tool/capture-polish.sh "$SIM" astc-b` with the compressed app. Use the current capture script for both. It checks the assets in the installed app and refuses a mixed bundle. The nine `globe/polish/astc-*-{a,b}.jpg` pairs cover the whole planet, Rockies, Himalayas, Bahamas, Greenland, the matchup, Oregon, New York at night and the 100× San Francisco **offline** fallback. The other [100× study](sharpness.md#two-places-three-zooms) includes streamed ground.

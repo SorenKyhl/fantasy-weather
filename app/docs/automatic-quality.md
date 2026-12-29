@@ -13,7 +13,7 @@ Long-press the league mark for the globe controls. Open **Layers → Camera → 
 
 1. [FramePacing.swift](../ios/Runner/FramePacing.swift) watches the thermal state and the [GPU budget](game-pacing.md#cause). Leaving nominal or exceeding the budget for three consecutive windows starts a 360 ms fade to a 2× sky. A new GPU trial runs with the cheaper sky.
 2. One continuous second of elevated heat after the sky settles, or renewed GPU pressure, triggers a separate 300 ms fade on the ground. Serious heat skips the extra second. At 2×, the sky and distant ground each shade 44% as many pixels as at 3×.
-3. Crossing 7× toward a city restores full terrain. A second limit on blend weight guarantees native ground by 11× even on a fast zoom. Zoom back below 6.4× for the cheaper ground again. This gap prevents a stationary view near 7× from running both paths indefinitely. [Network tile selection](sharpness.md) always follows the native projection.
+3. Crossing 7× toward a city restores full terrain. A second limit on blend weight guarantees native ground by 11× even on a fast zoom. Zoom back below 6.4× for the cheaper ground again. This gap prevents a stationary view near 7× from running both paths indefinitely. [Network tile selection](sharpness.md) follows the native projection. Full starts bringing in streamed detail at 3.5× and reaches full weight at 6×. On the reduced grid, the local 12K mosaic carries distant views. The remote blend starts at 6× and reaches full weight by 8.5×. The current ground blend interpolates between these curves.
 4. After 45 continuous nominal seconds free of GPU pressure, ground returns first and the sky follows. A new warm interval restarts the clock. Manual choices bypass the timer. A reversal starts from the displayed blend.
 5. When the camera, sheet, bars and quality transitions settle, a short 800 ms grace period lets a second touch continue at speed. The globe then requests 30 Hz for quiet weather and drift. A touch down, a new sheet offset or a flight command asks for the interactive rate immediately. A passive timing probe leaves this policy in effect. The five-minute route remains an active animation through its scripted pauses.
 
@@ -21,20 +21,20 @@ Long-press the league mark for the globe controls. Open **Layers → Camera → 
 
 The two half-float targets and one 8-bit target use about 25.5 MiB on the iPhone 15 Pro. The brief ground transition needs a separate cloud layer of about 10.2 MiB. It is released at either endpoint. Full releases all three remaining targets. A display at 2× or lower needs no additional buffers. Allocation failure falls back to inline shading.
 
-A fair phone can continue to request 120 Hz. A transition allows eight windows of eight submitted frames for clock changes and the fade. Low Power Mode and serious heat cap active motion at 60 Hz. Critical heat requests 30 Hz in motion and 15 Hz at rest. The [rate policy](rendering-route.md#rendering-quality) separates these requests from measured presentations.
+A fair phone can continue to request 120 Hz. Under repeated pressure the [governor](game-pacing.md#cause) tries 80 Hz before 60 Hz. A transition allows eight windows of eight submitted frames for clock changes and the fade. Low Power Mode and serious heat cap active motion at 60 Hz. Critical heat requests 30 Hz in motion and 15 Hz at rest. The [rate policy](rendering-route.md#rendering-quality) separates these requests from measured presentations.
 
 ## Simulator checks
 
-Use `bash tool/capture-quality.sh "$SIM"` on the iPhone 18 Pro simulator. Compare the original PNG frames in the command output. The [media folder](captures/README.md#media-folder) under `globe/quality/` contains the full-size JPEGs with credit intact. The current pairs include [cloud, light and texture changes](photographic-detail.md), with the prior study under `globe/quality/before-astc/`. Every network-enabled frame finished with 148 pages and zero unavailable pages.
+Use `bash tool/capture-quality.sh "$SIM"` on the iPhone 18 Pro simulator. Compare the original PNG frames in the command output. The [media folder](captures/README.md#media-folder) under `globe/quality/` contains the full-size JPEGs with credit intact. The current pairs include [cloud, light and texture changes](photographic-detail.md), with the two earlier sets under `globe/quality/before-astc/` and `globe/quality/before-distance-fade/`. On `92c1392` the 100× pairs finished with 148 pages per frame in both modes. The 4.9× and 5.4× bar scenes loaded 148 pages in Full and zero in Efficient. No requested page was unavailable.
 
 | Full and Efficient at the same pose | Mean absolute RGB difference on 0–255 scale | 99th percentile |
 | --- | ---: | ---: |
-| San Francisco, 100× day • `sf-*.jpg` | 0.1378 | 2 |
-| New York, 100× night • `ny-*.jpg` | 0.0235 | 1 |
+| San Francisco, 100× day • `sf-*.jpg` | 0.1703 | 3 |
+| New York, 100× night • `ny-*.jpg` | 0.0245 | 1 |
 | San Francisco without clouds or air • `ground-*.jpg` | 0 | 0 |
-| Orbit • `orbit-*.jpg` | 0.7911 | 15 |
-| Daytime columns, 4.9× • `day-bars-*.jpg` | 1.4732 | 12 |
-| Nighttime columns, 5.4× • `night-bars-*.jpg` | 0.7006 | 14 |
+| Orbit • `orbit-*.jpg` | 0.8187 | 16 |
+| Daytime columns, 4.9× • `day-bars-*.jpg` | 1.9915 | 15 |
+| Nighttime columns, 5.4× • `night-bars-*.jpg` | 2.9509 | 32 |
 
 The matched 1206 × 2622 frames use [the same poses and sun](sharpness.md#two-places-three-zooms) at 100×. The comparison covers all columns and rows 160–2369, excluding the cutout and attribution. The ground-only control had zero changed RGB values. At distance, the difference is most visible in small lights. The silhouettes and the bars retain the same framing.
 
@@ -51,6 +51,24 @@ EOxCloudless [https://cloudless.eox.at](https://cloudless.eox.at) by [EOX IT Ser
 Use a phone with Low Power Mode off. Run `GLOBE_COOL_START=1 bash tool/measure-device.sh "$DEVICE" sustained`. The optional preflight pauses the renderer until 45 consecutive nominal seconds have elapsed. It cancels if the phone has not cooled within six minutes. The rest time is separate from the 1.5 s warmup and 300 s study. Without this flag the test begins immediately. It loops the camera, both periods and three metrics with City bars and the live layers. Use `python3 tool/check-bars.py "$RUN/metrics.json" --timeline "$RUN/thermal.svg"`.
 
 The CSV records requested refresh, actual presentation time, thermal state, power, camera zoom, quality, both blend weights and actual dimensions. The original `surface_width` and `surface_height` describe the native drawable. `ground_width` and `ground_height` describe the terrain shading grid. The sustained launch copies the app’s finished Metal layer at both endpoints of each reduction. These draws are included in the timings. JPEG encoding and the credit footer happen after the run. Normal launches use framebuffer-only drawables. A run with no quality change has no pair. Compare the recorded thermal and sky events, since the GPU budget can also trigger a switch. The device timing uses presentation timestamps, and the simulator can only measure draw cadence.
+
+### Current status on 29 December
+
+**No five-minute result is claimed for the latest renderer.** The phone had just begun charging from empty. Only the [short routes](performance.md#short-measurements-while-charging) were measured after reconnection. The acceptance study needs a separate run above 80% battery and a nominal thermal start.
+
+Two earlier exploratory runs preceded the change to distant network detail and the new 80 Hz fallback in `ce80eed`. Neither establishes a 60 fps floor.
+
+| Minute | `c4b025b` thermal · request | fps · longest gap, ms | `9cd97a9` thermal · request | fps · longest gap, ms |
+| ---: | --- | ---: | --- | ---: |
+| 1 | nominal · 120 Hz | 119.542 · 25.005 | nominal · 120 / 60 Hz | 72.422 · 58.345 |
+| 2 | nominal → fair · 120 / 60 Hz | 87.718 · 66.681 | nominal → fair · 120 / 60 Hz | 54.330 · 79.183 |
+| 3 | fair · 120 / 60 Hz | 80.906 · 29.173 | fair · 120 / 60 Hz | 45.812 · 104.188 |
+| 4 | fair · 120 / 60 Hz | 67.350 · 45.843 | fair · 120 / 60 Hz | 46.016 · 70.848 |
+| 5 | fair · 60 Hz | 65.021 · 45.843 | fair · 120 / 60 Hz | 40.036 · 79.183 |
+
+The first trial rested for 45.008 s. It reached fair at 64.615 s and first requested 60 Hz at 79.142 s in minute two. Its worst rolling second had only 22 presentations. The next trial rested for 145.623 s. It first requested 60 Hz at 11.311 s in minute one, reached fair at 103.505 s and had a low of 14 presentations in one second. The battery emptied shortly afterward. The traces do not isolate the effect of battery state. Original reports and traces are in `media/globe/acceptance/c4b025b/sustained/` and `media/globe/acceptance/9cd97a9/sustained2/`.
+
+The second trial also missed the fully reduced sky capture when a callback skipped submission. The checker rejected the incomplete pair. On `92c1392` an endpoint is consumed only after Metal has encoded the copy. The strict checker still rejects a missing image. On the `9a7aa96` simulator rehearsal, 960 frames submitted in 16 seconds. Draw intervals were 16.667 ms median, 16.984 ms p95 and 17.257 ms maximum. All four images passed inspection. The sky changed from 4.360 to 4.727 s, the ground from 5.727 to 6.044 s. This uses synthetic pressure on a nominal simulator.
 
 The [earlier five-minute evidence](sustained.md) covers the whole-drawable renderer. The first attempt with a separate sky is recorded below.
 

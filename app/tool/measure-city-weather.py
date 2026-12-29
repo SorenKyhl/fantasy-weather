@@ -16,6 +16,8 @@ from pathlib import Path
 from statistics import mean, median, quantiles
 import subprocess
 
+from evidence import open_text
+
 ROOT = Path(__file__).resolve().parents[1]
 TREATMENTS = ("off", "A", "B")
 ROUTES = {"views-off": "weatherViews", "views-B": "weatherViews",
@@ -48,8 +50,9 @@ def run(target, identifier, kind, output):
     return read(output, kind, "iOS Simulator" if prefix else "iOS device")
 
 
-def read(output, kind, environment=None):
-    data = json.loads((output / (kind + ".json")).read_text())
+def read(output, kind, environment=None, *, allow_curtains=False):
+    with open_text(output / (kind + ".json")) as report:
+        data = json.load(report)
     with gzip.open(output / (kind + ".csv.gz"), "rt", newline="") as stream:
         rows = list(csv.DictReader(stream))
     if ((environment and data["environment"] != environment) or data["launchMode"] != ROUTES[kind]
@@ -64,7 +67,16 @@ def read(output, kind, environment=None):
            for r in rows if r["city_weather"] == "off"):
         raise ValueError("Off frame contains active local weather")
     if not kind.endswith("off") and not any(int(r["particles"]) for r in rows):
-        raise ValueError("No particles. Check Reduce Motion and thermal state.")
+        # A serious or critical device is deliberately curtain-only after
+        # warm-up. Preserve the strict study check unless the analyst
+        # explicitly selects the recorded thermal fallback for inspection.
+        if not (allow_curtains and data["environment"] == "iOS device"
+                and data["thermalBeforeWarmup"] in ("serious", "critical")
+                and all(r["thermal"] in ("serious", "critical") for r in rows)
+                and any(int(r["weather_cells"]) for r in rows)
+                and not any(float(r["flash_intensity"]) or int(r["thunder_request"]) for r in rows)):
+            raise ValueError("No particles. Check Reduce Motion and thermal state.")
+        print(f"{kind}: thermal fallback only. No timing of particles or flashes.")
     phases = {r["phase"] for r in rows}
     if len(phases) != (5 if ROUTES[kind] == "weather" else 18):
         raise ValueError(f"Incomplete route {phases}")
@@ -159,19 +171,25 @@ def main():
     targets.add_argument("--simulator", metavar="UDID")
     targets.add_argument("--device", metavar="DEVICE_ID")
     targets.add_argument("--read", action="store_true", help="Use files only")
+    cli.add_argument("--allow-curtains", action="store_true",
+                     help="Read a serious or critical device trace with active curtains only")
     cli.add_argument("output", type=Path)
     cli.add_argument("--route", choices=ROUTES, action="append")
     args = cli.parse_args()
+    if args.allow_curtains and not args.read:
+        cli.error("--allow-curtains requires --read")
     result = {}
     env = None
     for kind in args.route or ROUTES:
         if args.read:
-            data, rows = read(args.output, kind, env)
+            data, rows = read(args.output, kind, env, allow_curtains=args.allow_curtains)
         else:
             data, rows = run("simulator" if args.simulator else "device",
                              args.simulator or args.device, kind, args.output)
         env = data["environment"]
         entry = describe(data, rows)
+        if not kind.endswith("off") and entry["max_particles"] == 0:
+            entry["thermal_fallback_only"] = True
         if kind.startswith("views-"):
             entry["views"] = views(rows)
         if kind == "comparison":
@@ -181,7 +199,11 @@ def main():
         result[kind] = entry
     name = "summary" if not args.route else "-".join(args.route) + "-summary"
     payload = json.dumps(result, indent=2, sort_keys=True) + "\n"
-    (args.output / (name + ".json")).write_text(payload)
+    if args.read and not (args.output / (next(iter(result)) + ".json")).exists():
+        # Keep read-only, compressed evidence in a checkout unchanged.
+        print(payload, end="")
+    else:
+        (args.output / (name + ".json")).write_text(payload)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,14 @@ From `app/`, run `HOST=0.0.0.0 PORT=4317 npm start` on a trusted network. Set `G
 
 The iPhone CSV and JSON files here are compressed individually with gzip. The [bar checker](../../tool/check-bars.py) and [motion checker](../../tool/check-motion.py) accept gzip or plain text. To read a report without extracting it, run `gzip -dc docs/captures/iphone-bars-full.json.gz` from `app/`.
 
+## City weather
+
+[Weather at the bar](../city-weather.md) has the observations, timing tables and reproduction commands. The [local gallery](../../tool/preview.html#city-weather) links to the 11.63-second silent B flight and the three close views. Use the gallery server above to play it on the same Wi-Fi.
+
+- `media/globe/weather/final/` contains `B.mp4` (804 × 1748, 60 fps), 18 full-size stills, and the Reduce Motion checks. The historical comparison in `media/weather-study/` has all 54 stills and three recordings. Source credits are in `media/weather-refs/SOURCES.md`.
+- `media/globe/weather/92c1392/` contains the simulator and device traces. The [compressed phone evidence](iphone-city/92c1392/) also includes the two 100× pans and the 18-second pinch sequence. The [earlier set](iphone-city/c4b025b/) shows full-detail weather while the phone was nominal.
+- `media/globe/acceptance/92c1392/` has the original reports, compressed traces and analysis of the 100× routes and camera motion. `media/globe/acceptance/9a7aa96/rehearsal/` holds the simulator's four quality transition captures.
+
 ## Satellite detail
 
 The [San Francisco day](zoom-sf.jpg) and [New York night](zoom-ny.jpg) plates compare the bundled and streamed images at 6.35×, 30× and 100×. Each plate shows equal centre crops. Full-height originals, including the sky, are under `media/globe/sharpness/`. See the [lens notes](../sharpness.md) for the exact poses and timing procedure.

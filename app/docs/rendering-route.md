@@ -62,7 +62,9 @@ To compare the clocks again use `GLOBE_CLOCK=display` or `GLOBE_CLOCK=metal` wit
 
 The [earlier hardware comparison](sustained.md) identified clouds and scattering as the largest costs. **Layers → Camera → Rendering quality** now defaults to Automatic. A [thermal controller](../ios/Runner/FramePacing.swift) cross-fades these layers over 360 ms when the system leaves nominal or repeated GPU windows exceed the budget for full detail. If pressure continues, distant ground fades to 2× over 300 ms. The controller waits 45 consecutive nominal seconds without pressure to restore full quality. Ground returns before the sky. The Full and Efficient overrides use the same transitions.
 
-[UIKit](../ios/Runner/TouchSurface.swift) always keeps native pixel density. Efficient draws sky transport at up to 2× and reconstructs cloud light with a five-tap cubic filter. Rays close to the silhouette retain full precision. At distance the warm path combines terrain and sky on the 2× grid. Close terrain, map LOD, radar, lightning, post-processing, geometry and UI stay native. The [implementation and evidence](automatic-quality.md) include 100× controls and the diagnostic method.
+[UIKit](../ios/Runner/TouchSurface.swift) always keeps native pixel density. Efficient draws sky transport at up to 2× and reconstructs cloud light with a five-tap cubic filter. Rays close to the silhouette retain full precision. At distance the warm path combines terrain and sky on the 2× grid. Radar, wide-area lightning, post-processing, geometry and UI stay native. Network detail fades out with the distant ground and returns in full on approach. The [implementation and evidence](automatic-quality.md) include 100× controls and the diagnostic method.
+
+The [city weather pass](city-weather.md#rendering) projects its volume into up to four 256 × 192 regions. Particle coverage, opaque depth, bar reflections, rings and lightning geometry remain at display resolution. Thermal pressure reduces the number of particles first, then retains only the distant curtain.
 
 ### Adding geometry
 

@@ -6,9 +6,24 @@ For the current build see [game screen timing](game-pacing.md), the [five-minute
 
 ## Physical iPhone 15 Pro
 
+### Short measurements while charging
+
+On 29 December 2026, `92c1392` ran on the iPhone 15 Pro with iOS 27.2.1. The battery had emptied and the phone was charging. The [city weather tables](city-weather.md#iphone-15-pro) separate measured station intensity, thermal state, local detail, actual frame intervals and GPU cost.
+
+| Route | Thermal state · request | Observed fps | Display p95, ms |
+| --- | --- | ---: | ---: |
+| 18 weather views off / on | fair · 120 Hz | 119.920 / 119.753 | 8.335 / 8.335 |
+| Moving off / on | serious · 60 Hz | 59.487 / 45.964 | 20.838 / 29.173 |
+| [100× San Francisco and New York](sharpness.md#frame-and-texture-measurement) | serious · 60 Hz | 59.988 each | 16.671 each |
+| [18 s camera study](camera-motion.md#physical-iphone-15-pro) | serious · 60 Hz | 59.988 | 16.670 |
+
+Weather detail reduced during the first set and the hot moving test drew only curtains. **The moving weather test fell below 60 fps.** The latest five-minute [Automatic study](automatic-quality.md#five-minute-hardware-protocol) is deferred until a separate cool start. The charging measurements cannot establish a sustained floor.
+
+### Before the 100× extension
+
 **[Five minutes with City bars](sustained.md)** started at 120 Hz. The app requested 60 Hz in minute two, at 92.538 seconds on `beb8f82` and 79.346 seconds on `c61563b`, when the iPhone reported `fair`. The [full-resolution chart](captures/iphone-bars-full.svg) shows the transition. With [Efficient rendering](captures/iphone-bars-efficient.svg) on `beb8f82`, the phone stayed nominal with a 120 Hz request throughout and presented all 35,992 frames at 119.972 fps. Two intervals reached 12.503 ms. [Compare the complete traces and cost by effect](sustained.md).
 
-### Final short routes
+### Previous short routes
 
 The following three tests used normal 3× rendering on the installed `beb8f82` release build. They ran after the lower-resolution test. Each requested a single refresh rate. All draws presented exactly once, with zero missed or late commits.
 

@@ -4,11 +4,11 @@ Paths starting with `media/` refer to the [media folder](captures/README.md#medi
 
 Watch the 16.8-second simulator recording (`media/motion.mp4`) · [iPhone report](captures/iphone-motion-optical.json.gz) · [Every device frame](captures/iphone-motion-optical.csv.gz) · [Graph](captures/iphone-motion-optical.svg)
 
-**Measurement scope.** The physical iPhone 15 Pro pinch traces are 16-second scripted routes after a 1.5-second warm-up. There is no human-touch trace. The [five-minute thermal test](sustained.md) uses the separate City bars route. The app samples thermal state during each short test. A separate simulator run injects UIKit gestures. Only a person can judge the feel of the haptics.
+**Measurement scope.** The physical iPhone 15 Pro pinch traces are scripted routes after a 1.5-second warm-up. The extended 100× route takes 18 seconds. Earlier routes took 16 seconds. There is no human-touch trace. The [five-minute thermal test](sustained.md) uses the separate City bars route. The app samples thermal state during each short test. A separate simulator run injects UIKit gestures. Only a person can judge the feel of the haptics.
 
 ## What changed
 
-The old pinch saturated quickly. On release its first correction could nearly stop the camera or reverse it immediately. The new camera accumulates finger separation in log space. Beyond 0.87× or 6.35×, excess distance `d` maps to `atan(3.7d)/3.7`. The slope starts at one, stays positive and tends to zero. Spreading the fingers farther continues to move the globe with progressively more resistance. The camera retains the excess so the return path follows the gesture.
+The old pinch saturated quickly. On release its first correction could nearly stop the camera or reverse it immediately. The new camera accumulates finger separation in log space. Beyond 0.87× or 100× (6.35× in the early studies), excess distance `d` maps to `atan(3.7d)/3.7`. The slope starts at one, stays positive and tends to zero. Spreading the fingers farther continues to move the globe with progressively more resistance. The camera retains the excess so the return path follows the gesture.
 
 A moving pinch keeps its velocity at lift, including when one finger stays down. Free zoom decelerates exponentially. A coast that reaches a limit splits the frame at the exact crossing time. Beyond the limit, a critically damped spring starts at the incoming position and speed. Its rest point relaxes to the limit to ease in the restoring force. One light impact is requested per excursion. Motion is integrated analytically so the same trajectory works at 60 and 120 Hz.
 
@@ -16,7 +16,19 @@ The pan axes carry velocity into a coast, a new touch or a flight. A flight blen
 
 ## Physical iPhone 15 Pro
 
-### Final development build
+### 100× while charging
+
+On 29 December the iPhone 15 Pro ran the 18 s study on `92c1392`, iOS 27.2.1. With the phone charging, thermal state stayed **serious**, Low Power Mode off, and the renderer requested 60 Hz. All 1,080 callbacks submitted on time and presented at 59.988 fps. Display p50 / p95 / maximum were 16.670 / 16.670 / 16.670 ms in the device report. GPU p50 / p95 / maximum were 11.238 / 13.796 / 15.190 ms.
+
+| Motion | Moving intervals | Lift | Speed immediately before / after lift, ×/s | Furthest | Settled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wide limit | 83 | 0.614920× | −0.039078 / −0.039078 | 0.614694× | 0.869999× |
+| Free coast | 77 | 2.461508× | +2.071256 / +2.071256 | 2.836060× | 2.836060× |
+| Close limit | 92 | 137.100815× | +19.501237 / +19.501237 | 137.308838× | 100.000031× |
+
+Every moving interval advanced. All 17 handoffs preserved position and velocity at the recorded precision. The largest fractional difference from integrating adjacent velocities was 0.04035%. Both limit excursions issued one feedback request each. The test records requests, not the sensation. [Frame trace](captures/iphone-city/92c1392/motion.csv.gz) · [Report](captures/iphone-city/92c1392/motion.json.gz) · [Plot](captures/iphone-city/92c1392/motion.svg). Run `python3 tool/check-motion.py docs/captures/iphone-city/92c1392/motion.csv.gz` to repeat the checks.
+
+### Earlier 6.35× development build
 
 On `beb8f82` the [full-resolution replay](captures/iphone-motion-optical.json.gz) presented [all 1,919 draws](captures/iphone-motion-optical.csv.gz) at 119.913 fps over 16 seconds. The request stayed at 120 Hz and thermal state was nominal. The median and p95 display intervals were 8.335 ms. Two intervals reached 12.503 ms on the flight home, after the pinches.
 
@@ -28,7 +40,7 @@ On `beb8f82` the [full-resolution replay](captures/iphone-motion-optical.json.gz
 
 All 507 moving intervals progressed without a pause. All 16 handoffs matched in zoom, zoom speed, tilt speed and pan speed at recorded precision. Each limit release requested one light impact, turned once and settled. Integrating the measured speeds predicted each adjacent change of zoom to within 0.000224×.
 
-[![Latest raw zoom and velocity curves, including movement past both limits](captures/iphone-motion-optical.svg)](captures/iphone-motion-optical.svg)
+[![Earlier raw zoom and velocity curves, including movement past both limits](captures/iphone-motion-optical.svg)](captures/iphone-motion-optical.svg)
 
 ### Earlier lighting build
 

@@ -10,6 +10,8 @@ The [adaptive quality study](docs/automatic-quality.md) keeps close terrain and 
 | --- | --- | --- |
 | [![The Americas with atmospheric and weather layers](docs/captures/hero-live.jpg)](docs/captures/hero-live.jpg) | [![Rain against each city's normal](docs/captures/bars-orbit.jpg)](docs/captures/bars-orbit.jpg) | [![Selected rain column at the Gulf Coast](docs/captures/bars-skyline.jpg)](docs/captures/bars-skyline.jpg) |
 
+The [latest short iPhone traces](docs/performance.md#short-measurements-while-charging) include local weather at three distances, 100× camera pans and both zoom limits. The phone was charging. At serious thermal state, the moving weather test fell below 60 fps.
+
 ## Run on iOS
 
 Use Flutter 3.50.4 and an iOS simulator or development device with Metal. The simulator captures used Xcode 27.3 and iOS 27.2. Commands below start in `app/`. Choose the specific target from the device list.

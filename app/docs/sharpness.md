@@ -58,6 +58,24 @@ In San Francisco the Golden Gate, peninsula and nearby ridges separate at 30×. 
 
 ## Frame and texture measurement
 
+### iPhone 15 Pro at 100×
+
+Development-signed Release `92c1392`, 29 December 2026, iOS 27.2.1, while charging. Low Power Mode was off. Both 22 s routes ran at **serious** thermal state throughout, with a 60 Hz request. The centre of the first daylight view was 37.77° N, 122.42° W. The night view began at 40.735° N, 73.98° W. Every draw presented. All 787 intervals next to a tile upload stayed within one 60 Hz period at clock precision.
+
+| City | Thermal state · request | Presented | fps | Display median / p95 / max, ms | GPU median / p95 / max, ms | Intervals next to upload · max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [San Francisco day](captures/iphone-city/92c1392/sf.csv.gz) | serious · 60 Hz | 1,320 | 59.988 | 16.670 / 16.671 / 16.671 | 12.416 / 13.872 / 15.740 | 337 · 16.671 ms |
+| [New York night](captures/iphone-city/92c1392/ny.csv.gz) | serious · 60 Hz | 1,319 | 59.988 | 16.670 / 16.671 / 16.671 | 12.698 / 13.872 / 15.978 | 450 · 16.671 ms |
+
+| City | Thermal state | Online / cached / unavailable pages | Peak pages | Texture sum peak | All Metal allocations peak |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [San Francisco](captures/iphone-city/92c1392/sf.json.gz) | serious | 2 / 509 / 0 | 169 | 244.66 MiB | 437.53 MiB |
+| [New York](captures/iphone-city/92c1392/ny.json.gz) | serious | 200 / 155 / 0 | 157 | 243.97 MiB | 436.69 MiB |
+
+The frame intervals above come from differences of rounded microsecond presentation timestamps. Each draw uploaded at most two pages. The San Francisco route relied almost entirely on cached data. The New York run included considerably more network traffic. These warm runs do not test a 120 Hz request. To verify locally, run `python3 tool/check-metro.py docs/captures/iphone-city/92c1392/sf.csv.gz` and repeat with `ny.csv.gz`.
+
+### Method and simulator
+
 Use `tool/measure-simulator.sh "$SIM" metro` or `tool/measure-device.sh "$DEVICE" metro`, then run `python3 tool/check-metro.py PATH/frames.csv`. This 22 s route holds 100× throughout. It starts with one second of the local surface, opens the atlas during the timed window, then pans 1.4 widths away and back. The checker uses actual drawable presentation times on hardware and draw timestamps on the simulator. An interval is adjacent to an upload if either adjacent frame bound a new page. A gap is more than 1.5 requested periods. Missed submissions remain in the trace.
 
 Per-frame allocation columns sum `MTLTexture.allocatedSize` for base Earth and scattering data, resident local tiles, weather, the network atlas and stub, decoded pages ready to copy, and HDR/bloom targets. These columns exclude system drawables, memoryless depth, general buffers and loader or GPU work still in flight. The independent device column is `MTLDevice.currentAllocatedSize` including nontexture allocations. The largest individual categories can occur on different frames.
