@@ -1,55 +1,110 @@
 import 'package:fantasy_weather/game/design/design.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+
+void _none() {}
 
 void main() {
   setUpAll(loadFonts);
 
   Widget wide(Widget child) => inApp(SizedBox(width: 358, child: child));
 
-  testWidgets('the score block says who leads, in words', (tester) async {
+  const chip = ChipButton(
+    'Week 4',
+    label: 'Week 4, choose a week',
+    menu: true,
+    onTap: _none,
+  );
+
+  Color colorOf(WidgetTester tester, String text) =>
+      tester.widget<Text>(find.text(text)).style!.color!;
+
+  testWidgets('the score bar shows the lead with no sentence', (tester) async {
     var taps = 0;
     await tester.pumpWidget(
-      wide(ScoreBlock(sampleLeague(), onTapScores: () => taps++)),
+      wide(
+        ScoreBar(
+          mine: 106.9,
+          theirs: 104.6,
+          opponent: 'Dew Point Dynasty',
+          center: chip,
+          onTapScores: () => taps++,
+        ),
+      ),
     );
-    expect(find.text('You lead by 2.3', findRichText: true), findsOneWidget);
-    expect(find.text('106.9'), findsOneWidget);
-    expect(find.text('You'), findsOneWidget);
-    expect(find.text('Dew Point Dynasty'), findsOneWidget);
-    expect(find.text('104.6'), findsOneWidget);
-    // No odds and no projection on the first screen.
-    expect(find.textContaining('%'), findsNothing);
-    expect(find.textContaining('Projected'), findsNothing);
-    expect(tester.getSize(find.byType(ScoreBlock)).height, 126);
-
-    // The scores are the control. The verdict is not.
-    await tester.tap(find.text('106.9'));
-    expect(taps, 1);
-    await tester.tap(
-      find.text('You lead by 2.3', findRichText: true),
-      warnIfMissed: false,
-    );
-    expect(taps, 1);
+    expect(tester.getSize(find.byType(ScoreBar)).height, 82);
+    // Mine is left, with the lead beside it. The leader is bright.
+    expect(find.text('+2.3'), findsOneWidget);
+    expect(colorOf(tester, '106.9'), Ink.text);
+    expect(colorOf(tester, '104.6'), Ink.soft);
     expect(
-      find.bySemanticsLabel('You 106.9, Dew Point Dynasty 104.6'),
-      findsOneWidget,
+      tester.getCenter(find.text('106.9')).dx,
+      lessThan(tester.getCenter(find.text('104.6')).dx),
+    );
+    // The two scores sit on one baseline, and the name fits in full.
+    expect(
+      tester.getBottomLeft(find.text('106.9')).dy,
+      tester.getBottomLeft(find.text('104.6')).dy,
+    );
+    final name = tester.renderObject<RenderParagraph>(
+      find.text('Dew Point Dynasty'),
+    );
+    expect(name.didExceedMaxLines, isFalse);
+    // No sentence, no odds, no league name on the first screen.
+    expect(find.textContaining('lead by'), findsNothing);
+    expect(find.textContaining('%'), findsNothing);
+    expect(find.text('Fisher Hall'), findsNothing);
+
+    // The scores are the control, with a 44-point target. "You" is not.
+    await tester.tap(find.text('106.9'));
+    await tester.tap(find.text('104.6'));
+    expect(taps, 2);
+    await tester.tap(find.text('You'), warnIfMissed: false);
+    expect(taps, 2);
+    expect(
+      tester
+          .getSize(find.bySemanticsLabel('You 106.9, Dew Point Dynasty 104.6'))
+          .height,
+      44,
     );
   });
 
-  testWidgets('behind and tied have their own words', (tester) async {
+  testWidgets('behind and tied', (tester) async {
     await tester.pumpWidget(
-      wide(ScoreBlock(sampleLeague(you: 'dew-point-dynasty'))),
+      wide(
+        const ScoreBar(
+          mine: 98.2,
+          theirs: 104.6,
+          opponent: 'Dew Point Dynasty',
+          center: chip,
+        ),
+      ),
     );
-    expect(find.text('You trail by 2.3', findRichText: true), findsOneWidget);
-    expect(find.text('Lake Effect Mob'), findsOneWidget);
+    // A true minus sign, and the other team is the bright one.
+    expect(find.text('−6.4'), findsOneWidget);
+    expect(colorOf(tester, '98.2'), Ink.soft);
+    expect(colorOf(tester, '104.6'), Ink.text);
+    expect(colorOf(tester, 'Dew Point Dynasty'), Ink.text);
 
-    await tester.pumpWidget(wide(ScoreBlock(sampleLeague(state: 'monday'))));
-    // The scores count to the new week's numbers.
+    await tester.pumpWidget(
+      wide(
+        const ScoreBar(
+          mine: 0,
+          theirs: 0,
+          opponent: 'Dew Point Dynasty',
+          center: chip,
+        ),
+      ),
+    );
+    // The scores count to the new numbers.
     await tester.pumpAndSettle();
-    expect(find.text('Tied at 0.0', findRichText: true), findsOneWidget);
     expect(find.text('0.0'), findsNWidgets(2));
+    // Tied: no lead beside my score.
+    expect(find.textContaining('+'), findsNothing);
+    expect(find.textContaining('−'), findsNothing);
   });
 
   testWidgets('the guess gives both finals and the chance', (tester) async {

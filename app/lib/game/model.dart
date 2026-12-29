@@ -584,21 +584,6 @@ class League {
 
   double get margin => home.score - away.score;
 
-  /// "You lead by", "You trail by" or "Tied at", and the number after it.
-  /// A week that ended is in the past tense: "You won by", "You lost by".
-  (String, String) get verdict {
-    if (margin.abs() < 0.05) return ('Tied at', points(home.score));
-    final ahead = margin > 0;
-    return (
-      past
-          ? (ahead ? 'You won by' : 'You lost by')
-          : (ahead ? 'You lead by' : 'You trail by'),
-      points(margin.abs()),
-    );
-  }
-
-  static String points(double value) => value.toStringAsFixed(1);
-
   /// The web game's live odds (public/demo.js winChance): a logistic curve on
   /// the expected margin, narrower as the week runs out.
   int get winChance {

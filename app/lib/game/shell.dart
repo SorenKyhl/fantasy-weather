@@ -180,12 +180,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ),
   ];
 
-  /// A hold of the league mark opens Settings, where the review tools are.
-  void _debugMenu() {
-    game.show(GameTab.league);
-    game.open(GamePage.settings);
-  }
-
   // ---- Layout -------------------------------------------------------------
 
   @override
@@ -377,11 +371,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                       ),
                       (
                         GameTab.league,
-                        LeaguePage(
-                          game: game,
-                          padding: pagePadding,
-                          onLongPressMark: _debugMenu,
-                        ),
+                        LeaguePage(game: game, padding: pagePadding),
                       ),
                     ])
                       Offstage(
@@ -464,7 +454,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   };
 
   Widget _week(League league, double top, double tabHeight) {
-    final block = top + LeagueTitle.height + ScoreBlock.height;
+    final block = top + ScoreBar.height;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -521,10 +511,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           top: top,
           left: Space.screen,
           right: Space.screen,
-          child: LeagueTitle(
-            league,
-            onLongPressMark: _debugMenu,
-            trailing: Row(
+          child: ScoreBar(
+            mine: league.home.score,
+            theirs: league.away.score,
+            opponent: league.away.name,
+            // The app guesses only about a week that is still in play.
+            onTapScores: league.live ? game.toggleGuess : null,
+            center: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (league.past) ...[
@@ -534,7 +527,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                     accent: true,
                     onTap: () => game.selectWeek(game.league!.week),
                   ),
-                  const Gap.w(Space.s8),
+                  const Gap.w(Space.s6),
                 ],
                 ChipButton(
                   'Week ${league.week}',
@@ -544,16 +537,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                 ),
               ],
             ),
-          ),
-        ),
-        Positioned(
-          top: top + LeagueTitle.height,
-          left: Space.screen,
-          right: Space.screen,
-          // The app guesses only about a week that is still in play.
-          child: ScoreBlock(
-            league,
-            onTapScores: league.live ? game.toggleGuess : null,
           ),
         ),
         Positioned(
@@ -587,12 +570,16 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             behavior: HitTestBehavior.opaque,
             onTap: () => game.setWeekMenu(false),
           ),
+          // Under the chip, in the centre.
           Positioned(
-            top: top + LeagueTitle.height + Space.s4,
+            top: top + ScoreBar.line + Space.s4,
+            left: Space.screen,
             right: Space.screen,
-            child: WeekMenu(
-              entries: weekEntries(game.league!, league.week),
-              onSelected: game.selectWeek,
+            child: Center(
+              child: WeekMenu(
+                entries: weekEntries(game.league!, league.week),
+                onSelected: game.selectWeek,
+              ),
             ),
           ),
         ],

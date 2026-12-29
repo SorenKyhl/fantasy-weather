@@ -8,16 +8,10 @@ import 'repository.dart';
 
 /// The table, the week's other games, the rules and the settings.
 class LeaguePage extends StatelessWidget {
-  const LeaguePage({
-    super.key,
-    required this.game,
-    required this.padding,
-    this.onLongPressMark,
-  });
+  const LeaguePage({super.key, required this.game, required this.padding});
 
   final GameController game;
   final EdgeInsets padding;
-  final VoidCallback? onLongPressMark;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +20,7 @@ class LeaguePage extends StatelessWidget {
     return ListView(
       padding: padding + const EdgeInsets.symmetric(horizontal: Space.s16),
       children: [
-        LeagueTitle(league, onLongPressMark: onLongPressMark),
+        LeagueTitle(league),
         const Gap.h(Space.s6),
         if (last != null)
           SummaryCard(

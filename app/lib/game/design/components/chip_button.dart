@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../design.dart';
 
 /// A chip that does something: the week (it opens the week menu), or "Now"
-/// (back to the week in play). The chip is 36 high and its target is 44.
+/// (back to the week in play). The chip is 30 high and its target is 44.
 class ChipButton extends StatelessWidget {
   const ChipButton(
     this.text, {
@@ -26,7 +26,7 @@ class ChipButton extends StatelessWidget {
   /// Two small chevrons at its end: it opens a menu.
   final bool menu;
 
-  static const height = 36.0;
+  static const height = 30.0;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -42,9 +42,9 @@ class ChipButton extends StatelessWidget {
           widthFactor: 1,
           child: Container(
             height: height,
-            padding: EdgeInsets.only(left: 14, right: menu ? 10 : 14),
+            padding: EdgeInsets.only(left: 12, right: menu ? 9 : 12),
             decoration: BoxDecoration(
-              color: accent ? Ink.accentWash : Ink.pop,
+              color: accent ? Ink.accentWash : Ink.rule,
               borderRadius: Corners.pill,
             ),
             child: Row(
@@ -53,7 +53,7 @@ class ChipButton extends StatelessWidget {
                 Text(
                   text,
                   maxLines: 1,
-                  style: Txt.small.tint(accent ? Ink.accentBright : Ink.text),
+                  style: Txt.link.tint(accent ? Ink.accentBright : Ink.text),
                 ),
                 if (menu) ...[
                   const SizedBox(width: 6),

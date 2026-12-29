@@ -95,13 +95,15 @@ void main() {
 
   testWidgets('This week sits where the board puts it', (tester) async {
     await start(tester);
-    expect(tester.getTopLeft(find.text('Fisher Hall')).dy, closeTo(72, 1));
+    // The header is 144 points with the status bar: 62, then the score bar.
     expect(
-      tester.getRect(find.byType(ScoreBlock)),
-      const Rect.fromLTWH(16, 106, 358, 126),
+      tester.getRect(find.byType(ScoreBar)),
+      const Rect.fromLTWH(16, 62, 358, 82),
     );
+    // The league's mark and name are on League, not here.
+    expect(find.text('Fisher Hall').hitTestable(), findsNothing);
     expect(find.text('Week 4'), findsOneWidget);
-    expect(find.text('You lead by 2.3', findRichText: true), findsOneWidget);
+    expect(find.text('+2.3'), findsOneWidget);
     // Three tabs, with their names.
     for (final label in ['This week', 'My cities', 'League']) {
       expect(find.bySemanticsLabel(label), findsOneWidget);
@@ -125,12 +127,12 @@ void main() {
 
   testWidgets('only real controls take touches', (tester) async {
     await start(tester);
-    // Open space, the league name, the verdict and the shadow above the
+    // Open space, the other team's name and the shadow above the
     // rows all belong to the globe.
     await tester.tapAt(const Offset(195, 330));
     await tester.tapAt(const Offset(300, 270));
-    await tester.tapAt(tester.getCenter(find.text('Fisher Hall')));
-    await tester.tapAt(const Offset(120, 128));
+    await tester.tapAt(tester.getCenter(find.text('Dew Point Dynasty').first));
+    await tester.tapAt(tester.getCenter(find.text('You').first));
     await tester.tapAt(const Offset(195, rowsTop - 6));
     expect(globeTaps, 5);
     // The rows keep their touches.
@@ -364,7 +366,7 @@ void main() {
     );
     expect(mid, inExclusiveRange(51.0, 106.9));
     await tester.pumpAndSettle();
-    expect(find.text('You won by 8.1', findRichText: true), findsOneWidget);
+    expect(find.text('+8.1'), findsOneWidget);
     expect(find.text('51.0'), findsOneWidget);
     expect(find.text('42.9'), findsOneWidget);
     expect(find.text('Jet Streamers'), findsOneWidget);
@@ -404,7 +406,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(game.shown!.week, 4);
     expect(find.text('Now'), findsNothing);
-    expect(find.text('You lead by 2.3', findRichText: true), findsOneWidget);
+    expect(find.text('+2.3'), findsOneWidget);
     expect(globe.calls, contains('league week 4 day 6'));
   });
 
@@ -416,7 +418,7 @@ void main() {
     expect(find.text('62.2'), findsOneWidget);
     expect(find.text('86.1'), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(find.text('You lost by 23.9', findRichText: true), findsOneWidget);
+    expect(find.text('−23.9'), findsOneWidget);
     // Week 2 is from the archive: totals, and no day bars to draw.
     game.openCity('New Orleans', haptic: false);
     await tester.pumpAndSettle();
@@ -426,7 +428,8 @@ void main() {
 
   testWidgets('Monday morning starts at 0.0 in lineup order', (tester) async {
     await start(tester, state: 'monday');
-    expect(find.text('Tied at 0.0', findRichText: true), findsOneWidget);
+    expect(find.text('0.0').hitTestable(), findsAtLeastNWidgets(2));
+    expect(find.textContaining('+').hitTestable(), findsNothing);
     final first = tester.widget<WeekRow>(find.byType(WeekRow).first);
     expect(first.mine.name, 'New Orleans');
     expect(first.started, isFalse);
@@ -618,7 +621,7 @@ void main() {
     await tester.tap(find.text('Wednesday'));
     await tester.pumpAndSettle();
     expect(game.tab, GameTab.week);
-    expect(find.text('You lead by 16.2', findRichText: true), findsOneWidget);
+    expect(find.text('+16.2'), findsOneWidget);
     expect(globe.metric, Metric.temperature);
 
     // Monday opens on last week's result, with the tab bar.
@@ -629,7 +632,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('You won.'), findsOneWidget);
     await tab(tester, 'This week');
-    expect(find.text('Tied at 0.0', findRichText: true), findsOneWidget);
+    expect(find.text('0.0').hitTestable(), findsAtLeastNWidgets(2));
+    expect(find.textContaining('+').hitTestable(), findsNothing);
   });
 
   testWidgets('Pick your 8: eight turns, no tab bar', (tester) async {

@@ -36,7 +36,7 @@ export 'components/pick_slot.dart';
 export 'components/pill_button.dart';
 export 'components/reason_line.dart';
 export 'components/round_button.dart';
-export 'components/score_block.dart';
+export 'components/score_bar.dart';
 export 'components/screen_title.dart';
 export 'components/sheet_shadow.dart';
 export 'components/slot_tag.dart';

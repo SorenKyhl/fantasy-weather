@@ -48,7 +48,7 @@ void main() {
     expect(league.week, 4);
     expect(league.day, 6);
     expect(league.daysLeft, 1);
-    expect(league.verdict, ('You lead by', '2.3'));
+    expect(league.margin, closeTo(2.3, 0.001));
   });
 
   test('a daily report that is missing stays missing', () {
@@ -62,7 +62,7 @@ void main() {
     final monday = sampleLeague(state: 'monday');
     expect(monday.day, 0);
     expect(monday.home.score, 0);
-    expect(monday.verdict, ('Tied at', '0.0'));
+    expect(monday.margin, 0);
     expect(monday.barMetric, Metric.rain);
     // Monday lists the places in lineup order.
     expect(monday.rows.first.$1.name, 'New Orleans');
@@ -80,7 +80,7 @@ void main() {
     expect(sunday.rows.first.$2.name, 'Cleveland');
 
     final theirs = sampleLeague(you: 'dew-point-dynasty');
-    expect(theirs.verdict, ('You trail by', '2.3'));
+    expect(theirs.margin, closeTo(-2.3, 0.001));
   });
 
   test('each week that ended has its own opponent and result', () async {
@@ -100,10 +100,7 @@ void main() {
       expect(week.away.name, result.opponent);
       expect(week.home.score, closeTo(result.score, 0.05));
       expect(week.away.score, closeTo(result.against, 0.05));
-      expect(
-        week.verdict.$1,
-        result.result == 'Won' ? 'You won by' : 'You lost by',
-      );
+      expect(week.margin > 0, result.result == 'Won');
     }
     // Last week in League is the newest of them.
     expect(league.lastWeek!.score, league.results.last.score);

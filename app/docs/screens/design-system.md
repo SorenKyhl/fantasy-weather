@@ -152,7 +152,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`GroupTitle`** ([group_title.dart](../../lib/game/design/components/group_title.dart)): The title of a group of rows, and the label of its number column.
 - **`GuessCard`** ([guess_card.dart](../../lib/game/design/components/guess_card.dart)): The finals the app expects, behind a tap on the scores.
 - **`InfoCard`** ([info_card.dart](../../lib/game/design/components/info_card.dart)): A heading and a short paragraph on a card.
-- **`LeagueTitle`** ([league_title.dart](../../lib/game/design/components/league_title.dart)): The league mark and name.
+- **`LeagueTitle`** ([league_title.dart](../../lib/game/design/components/league_title.dart)): The league mark and name, at the top of League.
 - **`LinkRow`** ([link_row.dart](../../lib/game/design/components/link_row.dart)): A full-width row that opens something: text, then a chevron.
 - **`MetricSwitch`** ([metric_switch.dart](../../lib/game/design/components/metric_switch.dart)): Rain / Snow / Temp: chooses what the globe's bars measure.
 - **`NoticeLine`** ([notice_line.dart](../../lib/game/design/components/notice_line.dart)): Why the last tap changed nothing, in the notice colour.
@@ -163,8 +163,8 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`Readout`** ([callouts.dart](../../lib/game/design/components/callouts.dart)): A readout of a measurement, for review.
 - **`ReasonLine`** ([reason_line.dart](../../lib/game/design/components/reason_line.dart)): One sentence that explains, with room for a second line.
 - **`RoundButton`** ([round_button.dart](../../lib/game/design/components/round_button.dart)): A round button with one icon: back, expand, add.
-- **`ScoreBlock`** ([score_block.dart](../../lib/game/design/components/score_block.dart)): Who leads, in words, then the two scores and their shares.
 - **`ScoreShade`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): The shade behind the scores, so type stays readable on a bright globe.
+- **`ScoreBar`** ([score_bar.dart](../../lib/game/design/components/score_bar.dart)): The header of This week in two lines: "You", the week chip and the other team's name, then the two scores with the lead and a hairline bar of the shares.
 - **`ScreenTitle`** ([screen_title.dart](../../lib/game/design/components/screen_title.dart)): The title of a tab, one line under it, and a "Saved" mark at its end.
 - **`Scrim`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): Dims what is behind a card or a sheet.
 - **`SheetSurface`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): A solid sheet that rises over a screen, round at its top.
@@ -199,13 +199,10 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `LinkRow` | One row | ![LinkRow](../../test/game/goldens/components/linkrow-one-row.png) |
 | `ColumnLabel` | One label | ![ColumnLabel](../../test/game/goldens/components/columnlabel-one-label.png) |
 | `GroupTitle` | With and without a column | ![GroupTitle](../../test/game/goldens/components/grouptitle-with-and-without-a-column.png) |
-| `LeagueTitle` | With the week chip | ![LeagueTitle](../../test/game/goldens/components/leaguetitle-with-the-week-chip.png) |
-| `LeagueTitle` | Alone | ![LeagueTitle](../../test/game/goldens/components/leaguetitle-alone.png) |
 | `ScreenTitle` | With a deadline, saved | ![ScreenTitle](../../test/game/goldens/components/screentitle-with-a-deadline-saved.png) |
 | `TitleRow` | My turn | ![TitleRow](../../test/game/goldens/components/titlerow-my-turn.png) |
 | `TitleRow` | Another team | ![TitleRow](../../test/game/goldens/components/titlerow-another-team.png) |
 | `Grabber` | One handle | ![Grabber](../../test/game/goldens/components/grabber-one-handle.png) |
-| `ScoreBlock` | Ahead | ![ScoreBlock](../../test/game/goldens/components/scoreblock-ahead.png) |
 | `GuessCard` | Both finals | ![GuessCard](../../test/game/goldens/components/guesscard-both-finals.png) |
 | `WeekRow` | Ahead, behind, any weather | ![WeekRow](../../test/game/goldens/components/weekrow-ahead-behind-any-weather.png) |
 | `WeekRow` | Before the first report | ![WeekRow](../../test/game/goldens/components/weekrow-before-the-first-report.png) |
@@ -250,6 +247,12 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `ChipButton` | A past week: Now, and the week | ![ChipButton](../../test/game/goldens/components/chipbutton-a-past-week-now-and-the-week.png) |
 | `WeekMenu` | The week in play chosen | ![WeekMenu](../../test/game/goldens/components/weekmenu-the-week-in-play-chosen.png) |
 | `CountText` | A score | ![CountText](../../test/game/goldens/components/counttext-a-score.png) |
+| `LeagueTitle` | The league | ![LeagueTitle](../../test/game/goldens/components/leaguetitle-the-league.png) |
+| `ScoreBar` | Ahead | ![ScoreBar](../../test/game/goldens/components/scorebar-ahead.png) |
+| `ScoreBar` | Behind | ![ScoreBar](../../test/game/goldens/components/scorebar-behind.png) |
+| `ScoreBar` | Tied on Monday | ![ScoreBar](../../test/game/goldens/components/scorebar-tied-on-monday.png) |
+| `ScoreBar` | A past week | ![ScoreBar](../../test/game/goldens/components/scorebar-a-past-week.png) |
+| `ScoreBar` | A long name in a past week | ![ScoreBar](../../test/game/goldens/components/scorebar-a-long-name-in-a-past-week.png) |
 
 ## The rules, and what each one catches
 

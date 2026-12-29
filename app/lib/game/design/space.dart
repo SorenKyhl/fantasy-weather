@@ -51,7 +51,7 @@ abstract final class Sizes {
   static const globeClear = 150.0;
 
   /// The shade behind the scores, and behind Back over an open city card.
-  static const shadeTall = 188.0;
+  static const shadeTall = 122.0;
   static const shadeShort = 60.0;
 
   /// A row under the header: a round button and its room.

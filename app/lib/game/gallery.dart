@@ -35,6 +35,44 @@ Widget _row(List<Widget> children) => Wrap(
 Widget _tall(double height, Widget child) =>
     SizedBox(height: height, child: child);
 
+/// The score bar with the week chip, and "Now" beside it in a past week.
+GalleryEntry _scoreBar(
+  String state,
+  double mine,
+  double theirs, {
+  String opponent = 'Dew Point Dynasty',
+  int? past,
+}) => GalleryEntry(
+  'ScoreBar',
+  state,
+  (_) => ScoreBar(
+    mine: mine,
+    theirs: theirs,
+    opponent: opponent,
+    onTapScores: _none,
+    center: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (past != null) ...[
+          const ChipButton(
+            'Now',
+            label: 'Week 4, now',
+            accent: true,
+            onTap: _none,
+          ),
+          const Gap.w(Space.s6),
+        ],
+        ChipButton(
+          'Week ${past ?? 4}',
+          label: 'Week ${past ?? 4}, choose a week',
+          menu: true,
+          onTap: _none,
+        ),
+      ],
+    ),
+  ),
+);
+
 /// Every component of the design system in every state. The reference that
 /// a person compares with the design, and that the golden tests hold.
 final galleryEntries = <GalleryEntry>[
@@ -138,20 +176,7 @@ final galleryEntries = <GalleryEntry>[
       ],
     ),
   ),
-  GalleryEntry(
-    'LeagueTitle',
-    'with the week chip',
-    (league) => LeagueTitle(
-      league,
-      trailing: ChipButton(
-        'Week ${league.week}',
-        label: 'Week ${league.week}, choose a week',
-        menu: true,
-        onTap: _none,
-      ),
-    ),
-  ),
-  const GalleryEntry('LeagueTitle', 'alone', LeagueTitle.new),
+  const GalleryEntry('LeagueTitle', 'the league', LeagueTitle.new),
   GalleryEntry(
     'ScreenTitle',
     'with a deadline, saved',
@@ -204,7 +229,11 @@ final galleryEntries = <GalleryEntry>[
     (_) => _row([const CountText(106.9, style: Txt.numScore)]),
   ),
   GalleryEntry('Grabber', 'one handle', (_) => const Grabber()),
-  const GalleryEntry('ScoreBlock', 'ahead', ScoreBlock.new),
+  _scoreBar('ahead', 106.9, 104.6),
+  _scoreBar('behind', 98.2, 104.6),
+  _scoreBar('tied on Monday', 0, 0),
+  _scoreBar('a past week', 51, 42.9, opponent: 'Jet Streamers', past: 3),
+  _scoreBar('a long name in a past week', 62.2, 86.1, past: 2),
   const GalleryEntry('GuessCard', 'both finals', GuessCard.new),
   GalleryEntry(
     'WeekRow',

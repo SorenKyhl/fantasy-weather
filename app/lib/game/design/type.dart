@@ -172,6 +172,28 @@ abstract final class Txt {
     leadingDistribution: TextLeadingDistribution.even,
   );
 
+  /// "You" over my score.
+  static const linkBlack = TextStyle(
+    fontFamily: 'Nunito',
+    fontSize: 13,
+    height: 18 / 13,
+    fontVariations: [FontVariation.weight(900)],
+    color: Ink.text,
+    decoration: TextDecoration.none,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+
+  /// The lead beside my score: "+2.3".
+  static const numLead = TextStyle(
+    fontFamily: 'Inter',
+    fontSize: 13,
+    height: 18 / 13,
+    fontVariations: [FontVariation.weight(800)],
+    color: Ink.text,
+    decoration: TextDecoration.none,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+
   /// A text link.
   static const link = TextStyle(
     fontFamily: 'Nunito',
@@ -593,18 +615,6 @@ abstract final class Txt {
     height: 34 / 20,
     fontVariations: [FontVariation.weight(900)],
     letterSpacing: -0.01 * 20,
-    color: Ink.text,
-    decoration: TextDecoration.none,
-    leadingDistribution: TextLeadingDistribution.even,
-  );
-
-  /// Who leads.
-  static const verdict = TextStyle(
-    fontFamily: 'Nunito',
-    fontSize: 30,
-    height: 36 / 30,
-    fontVariations: [FontVariation.weight(900)],
-    letterSpacing: -0.01 * 30,
     color: Ink.text,
     decoration: TextDecoration.none,
     leadingDistribution: TextLeadingDistribution.even,
