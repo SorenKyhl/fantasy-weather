@@ -56,6 +56,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   // The height of the rows sheet at its last rest.
   double _rowsRest = WeekRows.tall;
   bool _lookDevelopment = false;
+  bool _opening = false;
   bool _reduced = false;
   String? _card;
   String? _measured;
@@ -87,9 +88,18 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final open = game.city;
     if (open != null) {
       _card = open;
-      if (!sheet.isOpen) {
-        sheet.open(animate: !_reduced);
-        if (_reduced) unawaited(_fade.forward(from: 0));
+      if (!sheet.isOpen && _reduced) {
+        sheet.open(animate: false);
+        unawaited(_fade.forward(from: 0));
+      } else if (!sheet.isOpen && !_opening) {
+        // The frame that builds the card for a new city is the longest
+        // one. The spring starts in the frame after it, so that no frame
+        // of the move carries that cost.
+        _opening = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _opening = false;
+          if (mounted && game.city != null && !sheet.isOpen) sheet.open();
+        });
       }
     } else if (sheet.isOpen) {
       sheet.close(animate: !_reduced);

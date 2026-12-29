@@ -81,8 +81,9 @@ The globe lane measured the installed release with the scripted routes of `measu
 | Duel: first row and back | 0 | 0 | 15.8 ms | 11.7 ms | 3 of 899 |
 
 - The screens tell the globe when a sheet starts to move and when it rests (`sheetActive`), and the globe draws less in that time. The globe lane also lowered the globe's own cost in motion.
-- **What remains:** in two more runs, one interval over 17 ms as a city card opens (17.9 ms in a second fly-to, 26.0 ms in a drag during a storm). The cause is not found. The first frame of the card in Flutter is the next thing to check if a person sees a stutter.
-- Idle This week and the rows sheet drag were clean on ff1e376 (table below) and were not run again on this build.
+- **The one long frame as a card opens is fixed.** Four more fly-to runs on c427636 each had one interval over 17 ms (17.4 to 25.0 ms), at the frame that builds the card for a new city (a build of 8 to 10 ms). The card's spring now starts one frame after that build. On that build (the commit after `bbb6916`), three fly-to runs and one drag run had no interval and no raster frame over 17 ms (longest interval 16.7 ms).
+- Idle This week on c427636: Flutter draws nothing, the globe holds 30 Hz with no frame over its GPU budget. Rows sheet drag on c427636: 461 frames, longest interval 9.0 ms, longest raster frame 7.3 ms.
+- Reports: `media/screens/iphone-c427636/` and `media/screens/iphone-late-spring/` in the orchestrate folder (not in git).
 
 ### iPhone 15 Pro, 29 December 2026, build ff1e376 (duel, system menu, Share)
 
