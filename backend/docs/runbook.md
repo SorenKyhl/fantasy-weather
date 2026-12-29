@@ -1,0 +1,146 @@
+# Runbook
+
+Everything here runs on this Mac against the Firebase emulators. Nothing reaches a cloud project.
+
+## What you need
+
+- Node 24 or later.
+- Java 17 or later, for the emulators. The repo pins `firebase-tools` 13, the last major version that runs on Java 17. Version 14 and later need Java 21.
+- Nothing global. `make` installs the project's own packages with `npm ci`.
+
+## Run it
+
+From `backend/`:
+
+```
+make dev        # emulators + API in the background, then the Fisher Hall seed
+make dev-stop   # stops both, by the pids make dev saved
+```
+
+`make dev` prints where things are:
+
+| Thing | Where |
+| --- | --- |
+| API | http://127.0.0.1:8090 |
+| Firestore emulator | 127.0.0.1:8188 |
+| Auth emulator | 127.0.0.1:9199 |
+| API log (JSON lines) | `.local/api.log` |
+| Emulator log | `.local/emulators.log` |
+| Events, the stand-in for Mixpanel | `.local/mixpanel.jsonl` |
+
+The emulators keep data in memory. `make dev-stop` discards it, and the next `make dev` seeds again.
+
+Ports 3000 and 4317 belong to other work on this machine. The API refuses to start on either.
+
+## Test it
+
+```
+make test          # lint, typecheck, unit tests, then the emulator tests on fresh emulators
+make play-week     # only the scripted full week, with every log line printed
+```
+
+`make test` starts its own emulators on the same ports, so run `make dev-stop` first.
+
+## The seeded league
+
+Fisher Hall (`leagues/fisher-hall`) is eight teams, played through the API's own services to **Sunday 27 December 2026, day 6 of week 4**. That is the moment the app's bundled sample shows: Lake Effect Mob 106.9, Dew Point Dynasty 104.6, week still live.
+
+Sign in on the Auth emulator with any of these, password `fisher-hall`:
+
+`soren@`, `michael@`, `nick@`, `brent@`, `jack@`, `rohit@`, `jordan@`, `patrick@` `fisher-hall.test`
+
+Soren owns Lake Effect Mob (`team-1`). Jack owns Dew Point Dynasty (`team-5`).
+
+```
+TOKEN=$(curl -s -X POST 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator' \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"soren@fisher-hall.test","password":"fisher-hall","returnSecureToken":true}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["idToken"])')
+```
+
+**The seed stops in the past.** Today is after week 5's Monday noon, so the API answers `lineup/locked` for Fisher Hall until you move it to today:
+
+```
+curl -s -X POST http://127.0.0.1:8090/internal/week-close
+```
+
+After that, `PUT /leagues/fisher-hall/lineup` edits the week after the current one. The recorded weather ends on 27 December, so later weeks stay `pending` unless you ingest live data (below).
+
+## Run the scheduler jobs by hand
+
+On the emulator the OIDC check is bypassed, and each bypass leaves an `auth.oidc.bypassed` line.
+
+```
+curl -s -X POST http://127.0.0.1:8090/internal/ingest
+curl -s -X POST http://127.0.0.1:8090/internal/score
+curl -s -X POST http://127.0.0.1:8090/internal/week-close
+```
+
+Ingest reads recorded reports from `fixtures/cli/` (30 November to 27 December 2026). A day with no recording fails like a failed request. To read the real source in place of the recordings:
+
+```
+make dev-stop && INGEST_SOURCE=live make dev
+```
+
+That makes one request per day to Iowa Environmental Mesonet, 8 per run.
+
+## Find an error by its ref
+
+A person sends a screenshot with `R-7K2M9QXA` (from the server) or `C-7K2M9QXA` (minted by the app).
+
+**On this Mac:**
+
+```
+grep R-7K2M9QXA .local/api.log | python3 -m json.tool      # the log line: code, route, user, league, week, details
+grep R-7K2M9QXA .local/mixpanel.jsonl                       # the server.request.failed event
+```
+
+The log line has a `request_id` label. Everything else that request did has the same id:
+
+```
+grep <request_id> .local/api.log .local/mixpanel.jsonl
+```
+
+**In the cloud, later** (Logs Explorer):
+
+```
+labels.error_ref="R-7K2M9QXA"
+labels.request_id="<request_id>"
+labels.league_id="<league_id>" AND labels.week="4"
+```
+
+And in Firestore, `events` where `properties.ref == "R-7K2M9QXA"`. In Mixpanel, filter any event on `ref`.
+
+What the line tells you:
+
+- `code` is the stable reason (`lineup/locked`, `draft/not_your_turn`, …). [flutter-contract.md](flutter-contract.md) lists them.
+- The details of that reason are on the same line: `locks_at`, `turn_team_id`, `pick_number`, `league_status`, `validation`.
+- A 5xx line has `error_stack`.
+
+## Find out why a city has no points
+
+1. Open the matchup: `leagues/{id}/weeks/{n}/matchups/{m}`. The slot has `status` and `reason`.
+2. `pending` with "Waiting for reports" or "No complete report this week": look at `cities/{city_id}/readings/` for the week's seven dates. A missing date is a missing report.
+3. The ingest lines say whether the station reported: `grep ingest.day.read .local/api.log` shows `missing_station_ids` for each day.
+4. A reason that names the city ("… has too little snowfall history …") is eligibility, from `data/cities.json`. It is not a fault.
+
+Fairbanks, Juneau and Jackson have no climate report station in the prototype's list (`nws_cli_id` is null). They never get a reading.
+
+## Find out why a week did not close
+
+`grep 'server.week' .local/api.log`. Each run leaves `server.week_close.completed` with `leagues_checked`, `weeks_closed`, `weeks_opened`. A league moves only when its `status` is `active` and the Monday noon of its next week has passed. The run is safe to repeat: `curl -X POST …/internal/week-close`.
+
+## Rebuild the data files
+
+These read the prototype at the repo root (read only) and write into `backend/`. Run them from `backend/`.
+
+| Command | Writes |
+| --- | --- |
+| `node scripts/build-cities.mjs` | `data/cities.json`: eligibility and weekly normals from the prototype's archive. |
+| `node scripts/build-prototype-expectations.mjs` | `fixtures/prototype/season.json` (what the prototype's scorer gives) and `fixtures/cli-sample/2026-12-27.json`. |
+| `node scripts/record-cli-fixtures.mjs <from> <to>` | `fixtures/cli/<date>.json`: recorded climate reports, cut down to our stations. Makes one request per day. |
+
+## Traps
+
+- `make test` and `make dev` use the same ports. Stop one before the other.
+- firebase-tools 13 keeps its emulator jars in `~/.cache/firebase/emulators` and removes versions it does not use. Another project on this machine with a newer firebase-tools downloads its jar again on its next run.
+- The API reads the clock only through one function. Tests set it. Nothing else may call `new Date()` to decide a lock.

@@ -1,0 +1,106 @@
+# Architecture
+
+Fantasy Snowfall's backend is one HTTP service, `fs-api`, in front of Firebase Auth and Firestore. Today it runs only on the Firebase emulators on a Mac. No cloud project exists. [deploy.md](deploy.md) lists what Michael must approve before one does.
+
+## The parts
+
+| Part | What it is |
+| --- | --- |
+| `fs-api` | Node 24, TypeScript, Fastify. One Cloud Run service later. Every authoritative write goes through it. |
+| Firebase Auth | Anonymous on first launch, linked to Google when a person creates or joins a league. Email and password only for debugging and agents. |
+| Firestore | The default database. The app reads it directly with listeners. [data-model.md](data-model.md) |
+| Cloud Scheduler (later) | Calls three routes with an OIDC token: ingest and score hourly, week-close on Monday at 12:00 America/Chicago. |
+| Mixpanel (later) | Receives every event. On the emulator a local file stands in for it. |
+
+There are no Cloud Functions, no triggers and no second deploy unit.
+
+## Who writes what
+
+- **The app writes three things itself:** its own display name, its own team's name, and its own `client.*` events. `firestore.rules` allows exactly these.
+- **Everything else goes through `fs-api`:** create and join a league, the draft, next week's lineup, a free-city swap and its undo. Each is one Firestore transaction, so two people cannot both take the last seat, the same pick or the same free city.
+- **Only the scheduler runs write** readings, scores, standings and the current week.
+
+The app reads leagues, teams, lineups, matchups, standings, cities and readings straight from Firestore.
+
+## Code map
+
+All of it is in `backend/src`.
+
+| File | Job |
+| --- | --- |
+| `server.ts`, `runtime.ts`, `config.ts` | Start the process. The config stops the process on a missing or contradictory setting. |
+| `app.ts` | Routes, sign-in, request ids, the one log line per request, the error contract. |
+| `auth.ts` | Who may play (Google, or password where allowed) and the Cloud Scheduler OIDC check. |
+| `leagues.ts` | Create, join, draft, lineup, swap, undo. |
+| `ingest.ts` | Reads NWS daily climate reports and stores raw readings. |
+| `scoring.ts` | The pure scoring function, ported from the prototype. No database, no clock. |
+| `score.ts` | The score run: lineups + readings → matchups and standings. |
+| `week_close.ts` | Moves leagues to the next week at Monday noon Central. |
+| `game.ts`, `time.ts` | League rules and the calendar, with no database. |
+| `log.ts`, `track.ts`, `errors.ts`, `ids.ts` | Log lines, events, error refs, UUIDv7. |
+| `seed.ts` | The sample league "Fisher Hall" on the emulator. |
+
+## A week
+
+A scoring week is Monday to Sunday. The league turns to the next week on **Monday at 12:00 America/Chicago**, after Sunday's reports are in. Server time decides.
+
+- `current_week` on the league is the week being played. Its lineups are locked.
+- A person edits only the lineup of `current_week + 1`, until that week's Monday noon.
+- Before the season, `current_week` is 0 and week 1 is the one to edit.
+
+The three scheduler runs:
+
+1. **Ingest** (hourly). Fetches the last 8 days of NWS Daily Climate Reports from Iowa Environmental Mesonet, one request per day, the same source as the prototype's `scripts/update-live.mjs`. It writes a reading only when it changed.
+2. **Score** (hourly). For every active league, recomputes every begun week from the stored readings and that week's lineups, then rebuilds the standings from the closed weeks. It keeps nothing from the last run. It writes a document only when its content changed.
+3. **Week-close** (Monday noon). For every active league, for every week whose Monday noon has passed: the week before becomes final, the new week's lineups lock, each team gets a copy of its lineup for the week after, and the league is scored. After week 7 the league becomes `complete`.
+
+All three are idempotent. A second run with the same inputs writes nothing, and a late run catches up. `test/emulator/full-week.test.ts` proves both.
+
+## Scoring
+
+`scoring.ts` is a port of the prototype's `public/scoring` with its default rules.
+
+- Rain: 1 point per 0.1 in. Snow: 0.5 points per 0.1 in. Temperature: 0.2 points per 0.1 °F away from the city's normal for that ISO week.
+- Flex takes the best of the three, once. A tie keeps rain, then snow, then temperature.
+- A week in progress is scored to date. A closed week needs all 7 days for rain and snow and 6 for temperature. **A missing report is never a dry day**: the slot stays `pending` with no points.
+- A city can start at snow only if it had 5 snowy weeks in the baseline seasons.
+
+Normals and eligibility come from `data/cities.json`, built from the prototype's 20-year archive by `scripts/build-cities.mjs`.
+
+`test/unit/scoring.test.ts` feeds the prototype's own inputs to the port and requires the prototype's output for all 72 cities, 4 positions and 4 weeks of the sample season, and for every team total. Week 4 gives Lake Effect Mob 106.9 and Dew Point Dynasty 104.6.
+
+## Records
+
+The rule is Michael's: if a failure cannot be diagnosed from the logs alone, the logging is not enough. [events.md](events.md) lists every name and field.
+
+- **One log line per request**, in Cloud Logging's JSON shape: `api.request.completed` or `api.request.failed`. Labels carry `user_id`, `league_id`, `week`, `request_id` and `error_ref`.
+- **One log line and one event per scheduler run**, plus a line per day ingested and per league scored.
+- **Every change a person makes** leaves a `server.*` event. Every event goes to both Firestore `/events/{uuidv7}` and the analytics sink.
+- **Every error** gets a ref `R-XXXXXXXX`. The client receives `{code, userMessage, ref}`. The log line and a `server.request.failed` event carry the same ref.
+- **Client problems** arrive at `POST /client-problems` with the client's own `C-` ref, and leave a log line and an event under that ref.
+
+## Environments
+
+| | `emulator` | `dev` (later) |
+| --- | --- | --- |
+| Project id | `demo-fantasy-snowfall` | the one real project |
+| Auth, Firestore | emulators on this Mac | cloud |
+| Scheduler OIDC check | bypassed, and each bypass is logged | enforced |
+| Events | local file | Mixpanel |
+| Weather | recorded fixtures (or live, by choice) | live |
+| Password sign-in | on | on only if `ALLOW_PASSWORD_SIGN_IN=true` |
+
+`config.ts` refuses a mix: an emulator run with a real project id or a Mixpanel token does not start, and a dev run with emulator hosts does not start.
+
+## What changed from the proposal
+
+1. **Readings are daily, not hourly.** `cities/{city_id}/readings/{YYYY-MM-DD}`. The game scores NWS daily climate reports. There is no hourly reading to store.
+2. **A lineup holds all eight cities, not only starters.** A free-city swap changes the roster from next week on, and the current week must keep scoring its locked lineup. So each week's lineup is a full snapshot.
+3. **Week-close does not compute scores itself.** It moves the week and calls the same score run. One code path makes final scores.
+4. **Lineups lock when their week begins**, not at week-close of the week before. That is the ruling: a person chooses for next week until Monday noon.
+5. **`leagues/{id}/swaps/{uuidv7}` is new.** Undo needs a record of the swap.
+6. **Standings hold team ids, not names.** A team name is client-editable. The app joins the name from `teams`.
+7. **The league document holds the draft** (`draft_picks`, `city_ids`). One document makes a pick atomic.
+8. **Server events were added** next to the client events: `server.league.created`, `server.draft.picked` and so on. The server knows an action committed even when the app crashes before it tracks.
+9. **`client.problem.reported` is a log line name here.** The event the server writes for it is `server.client_problem.received`.
+10. **Three cities have no daily report** (see open questions in the done report), so they never score from ingest.

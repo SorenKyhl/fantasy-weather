@@ -18,7 +18,7 @@ export INGEST_SOURCE ?= fixtures
 export EVENT_SINK_PATH := $(LOCAL)/mixpanel.jsonl
 export PORT := $(API_PORT)
 
-.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week lint typecheck build deploy-dev
+.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week lint typecheck build deploy-dev seed-reference-dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -86,3 +86,8 @@ deploy-dev: ## Deploy fs-api to the dev project (needs Michael's approval; see d
 		--set-env-vars RUNTIME_ENV=dev,GCLOUD_PROJECT=$(PROJECT_DEV),INGEST_SOURCE=live,ALLOW_PASSWORD_SIGN_IN=true,SCHEDULER_AUDIENCE=$(SERVICE_URL),SCHEDULER_SERVICE_ACCOUNT=fs-scheduler@$(PROJECT_DEV).iam.gserviceaccount.com \
 		--set-secrets MIXPANEL_TOKEN=mixpanel-token:latest
 	npx firebase deploy --project $(PROJECT_DEV) --only firestore:rules,firestore:indexes
+
+seed-reference-dev: ## Write the 72 cities and app_config/mobile to the dev project (see docs/deploy.md)
+	@test -n "$(PROJECT_DEV)" || { echo "PROJECT_DEV is not set. No cloud project exists yet: read docs/deploy.md."; exit 1; }
+	@test "$(CONFIRM)" = "$(PROJECT_DEV)" || { echo "Add CONFIRM=$(PROJECT_DEV). This writes to a cloud project."; exit 1; }
+	env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST GCLOUD_PROJECT=$(PROJECT_DEV) npm run -s seed:reference

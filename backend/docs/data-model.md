@@ -1,0 +1,213 @@
+# Data model
+
+Firestore, default database. Field names are snake_case. `*_at` is a Timestamp, `*_date` is an ISO date string (`YYYY-MM-DD`), a unit is part of a number's name (`snow_in`, `high_f`). Append-only logs use UUIDv7 ids, which sort by creation time.
+
+"Who writes" is `api` (fs-api through the Admin SDK), `run` (a scheduler run), `seed`, or `app` (the client SDK, allowed by `firestore.rules`).
+
+## Tree
+
+```
+app_config/mobile
+cities/{city_id}
+  readings/{YYYY-MM-DD}
+users/{uid}
+leagues/{league_id}
+  members/{uid}
+  teams/{team_id}
+  weeks/{week}
+    lineups/{team_id}
+    matchups/{matchup_id}
+  standings/current
+  swaps/{swap_id}
+events/{event_id}
+```
+
+## app_config/mobile
+
+Readable before sign-in. Written by the seed, and by hand in the console later.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `minimum_build` | number | The app asks for an update below this build. |
+| `kill_switch` | bool | The app shows a maintenance screen when true. |
+| `updated_at` | Timestamp | |
+
+## cities/{city_id}
+
+72 cities. `city_id` is the name as a slug: `new-orleans`, `st-louis`. Written by the seed from `data/cities.json`. fs-api itself reads the JSON file, not these documents.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name`, `state`, `region` | string | "Buffalo", "NY", "Lakes" |
+| `pool_index` | number | Order in the draft pool (0–71). |
+| `station_id` | string | NOAA GHCN station, the source of the normals. |
+| `nws_cli_id` | string \| null | NWS climate report station (`KBUF`). null for Fairbanks, Juneau and Jackson: they get no readings. |
+| `latitude_deg`, `longitude_deg` | number | |
+| `eligible` | map | `{rain, snow, temperature}` → bool. 17 cities cannot start at snow. |
+| `ineligible_reason` | map | A sentence for each `false` above. |
+| `normals` | map | `rain_in`, `snow_in`, `temperature_f`: arrays of 53, index = ISO week − 1. null = too little history. Rain and snow are the median week; temperature is the mean, unrounded, because points count tenths of a degree from it. |
+
+### cities/{city_id}/readings/{YYYY-MM-DD}
+
+One NWS daily climate report. Written by ingest only. Raw: no score is stored here.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `city_id`, `date` | string | |
+| `high_f`, `low_f` | number \| null | |
+| `precip_in`, `snow_in` | number \| null | A trace is 0. null = the report did not give it. |
+| `source` | string | `nws_cli` |
+| `report_id` | string \| null | The NWS product the values came from. |
+| `ingested_at` | Timestamp | When the reading last changed. |
+
+A missing document means no report for that day. Scoring never reads that as zero.
+
+## users/{uid}
+
+| Field | Type | Who writes |
+| --- | --- | --- |
+| `display_name` | string, 1–32 | app (own document only) |
+| `leagues` | map `{league_id: {role, team_id}}` | api. This is the list of the person's leagues. |
+| `created_at`, `updated_at` | Timestamp | api, app |
+
+The document is created by the API when the person first creates or joins a league. A person reads only their own.
+
+## leagues/{league_id}
+
+Written by api and run. Read by members, and by any signed-in account when `is_sample` is true.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | string | |
+| `size` | number | 2, 4, 6 or 8 teams. |
+| `status` | string | `forming` → `drafting` → `active` → `complete` |
+| `is_sample` | bool | True only for Fisher Hall. |
+| `invite_code` | string | 32 hex characters. Anyone signed in with Google who has it can take an open seat. |
+| `season_start_date` | string | A Monday. |
+| `weeks_count` | number | 7 |
+| `current_week` | number | 0 before the season. The week being played; its lineups are locked. |
+| `team_count` | number | Seats taken. |
+| `city_ids` | string[] | The draft pool: the first `size × 9` cities, so one roster's worth stays free. |
+| `draft_picks` | `{team_id, city_id}[]` | In pick order. |
+| `created_by_uid` | string | |
+| `created_at`, `updated_at` | Timestamp | |
+
+### members/{uid}
+
+`role` (`owner` \| `member`), `team_id`, `joined_at`. The API reads this document inside each transaction, so access follows it at once. Members only.
+
+### teams/{team_id}
+
+`team_id` is `team-1` … `team-8` by seat.
+
+| Field | Type | Who writes |
+| --- | --- | --- |
+| `name` | string, 1–32 | api at join; app (the owner only) afterwards |
+| `owner_uid` | string | api |
+| `seat` | number | api. Join order, 0-based. Decides draft order and the schedule. |
+| `city_ids` | string[8] | api. The roster **from next week on**. |
+| `updated_at` | Timestamp | |
+
+### weeks/{week}
+
+Documents `1` … `7`, created when the draft completes.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `week` | number | |
+| `start_date` | string | The Monday. Scoring days are this date and the six after. |
+| `locks_at` | Timestamp | Monday 12:00 America/Chicago. The week begins and its lineups lock. |
+| `ends_at` | Timestamp | The next Monday noon. |
+| `status` | string | `upcoming` → `live` → `final` |
+
+### weeks/{week}/lineups/{team_id}
+
+A full snapshot of the team's eight cities for that week. Written by api (save, swap, undo) and by week-close (lock, copy forward).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `week`, `team_id` | | |
+| `slots` | map | `rain_1`, `rain_2`, `snow_1`, `snow_2`, `temperature_1`, `temperature_2`, `flex`, `bench` → `city_id` |
+| `locked_at` | Timestamp \| null | Set when the week begins. |
+| `updated_by_uid` | string \| null | null when the system made it (draft order, copy forward). |
+| `updated_at` | Timestamp | |
+
+Week 1's lineup is the draft order. When week *n* begins, each team's lineup for *n* is copied to *n + 1* as the starting point.
+
+### weeks/{week}/matchups/{matchup_id}
+
+`m1` … `m4`. Created with the season, filled by the score run.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `week`, `home_team_id`, `away_team_id` | | |
+| `status` | string | `upcoming`, `live` (scored to date), `final` |
+| `home_points`, `away_points` | number \| null | Sum of the seven starters that have points. |
+| `home_slots`, `away_slots` | array of 7 | One entry per starter, below. Empty until first scored. |
+| `updated_at` | Timestamp | Changes only when the content changed. |
+
+A slot entry:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `slot` | string | `rain_1` … `flex` |
+| `city_id` | string | |
+| `position` | string | `rain`, `snow`, `temperature`, `flex` |
+| `winner` | string \| null | For flex: the category that counted. |
+| `status` | string | `upcoming`, `pending` (waiting for reports), `live`, `final` |
+| `points` | number \| null | |
+| `observed` | number \| null | The week's inches, or mean °F. |
+| `value` | number \| null | What the points count: inches, or °F from normal. |
+| `normal` | number \| null | |
+| `signed_deviation_f` | number \| null | Temperature only: observed − normal. |
+| `days_reported` | number | |
+| `reason` | string \| null | Why there are no points, as a sentence. |
+
+### standings/current
+
+Rebuilt by the score run from closed weeks only.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `through_week` | number | The last closed week. |
+| `rows` | array | `{team_id, wins, losses, ties, points_for, points_against}`, best first: wins, then ties, then points for. |
+| `updated_at` | Timestamp | |
+
+### swaps/{swap_id}
+
+One free-city swap. UUIDv7. Members only.
+
+`team_id`, `week` (the week it first applies to), `dropped_city_id`, `added_city_id`, `created_by_uid`, `created_at`, `undone_at` (null until undone).
+
+## events/{event_id}
+
+Append-only. UUIDv7. Nobody reads it through the client SDK.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `event` | string | `client.<feature>.<action>` or `server.<feature>.<action>` |
+| `source` | string | `client` or `server` |
+| `user_id` | string \| null | Always set on client events. |
+| `session_id` | string \| null | Client only. |
+| `league_id`, `week` | string, number \| null | |
+| `request_id` | string \| null | Server only. Joins the event to its log lines. |
+| `platform`, `app_version` | string | Client only. |
+| `properties` | map | Flat: strings, numbers, booleans. |
+| `created_at` | Timestamp | A client must send the server timestamp. |
+
+## Indexes
+
+`firestore.indexes.json` has one entry. The score run reads every city's readings for a date range in one collection-group query (`collectionGroup('readings').where('date', …)`), and Firestore needs a collection-group index on `readings.date` for that. JSON has no comments, so the reason is written here.
+
+Every other query is a single-field equality (`leagues.invite_code`, `leagues.status`) and uses the automatic indexes.
+
+## Rules
+
+`firestore.rules` is default deny. `test/emulator/rules.test.ts` covers it. In short:
+
+- `app_config`: anyone reads. Nobody writes.
+- `cities`, `readings`: signed-in accounts read.
+- `users/{uid}`: the person reads their own and changes only `display_name`.
+- `leagues` and below: members read. Any signed-in account reads a sample league, except its `members` and `swaps`. A list query must filter on `is_sample == true`.
+- `teams/{id}`: the owner changes only `name`.
+- `events`: a signed-in account creates `client.*` events for itself with an allowed set of fields. No read, update or delete.

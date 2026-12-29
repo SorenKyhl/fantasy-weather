@@ -1,0 +1,197 @@
+# What the Flutter app needs from the backend
+
+For lane screens. The app does three things with the backend: it signs in, it **reads Firestore directly**, and it **calls fs-api for every change to a league**. It also writes its own events.
+
+Document shapes are in [data-model.md](data-model.md). Event names are in [events.md](events.md). This page is the rest.
+
+## Run against it
+
+`make dev` in `backend/` gives the simulator everything on the Mac's loopback:
+
+| | |
+| --- | --- |
+| API | `http://127.0.0.1:8090` |
+| Firestore emulator | `127.0.0.1:8188` → `FirebaseFirestore.instance.useFirestoreEmulator('127.0.0.1', 8188)` |
+| Auth emulator | `127.0.0.1:9199` → `FirebaseAuth.instance.useAuthEmulator('127.0.0.1', 9199)` |
+| Project id | `demo-fantasy-snowfall` |
+
+A phone on the same Wi-Fi uses the Mac's LAN address in place of `127.0.0.1` for the API. The emulators listen on loopback only.
+
+The seeded league is `fisher-hall`. See [runbook.md](runbook.md) for its accounts.
+
+## Sign-in
+
+1. **First launch:** `signInAnonymously()`. An anonymous account can read the sample league (`leagues/fisher-hall` and below), `cities`, readings and `app_config/mobile`. It can report problems and write events. It cannot create or join a league: the API answers 403 `auth/google_required`.
+2. **When the person taps Create or Join:** link the anonymous account to Google (`linkWithCredential`). The uid stays the same.
+3. **Debug builds and agents only:** email and password. The API accepts it on the emulator, and in dev only when configured. The release UI never offers it.
+
+Every API call carries `Authorization: Bearer <Firebase ID token>`.
+
+The API does not trust roles in the token. It reads `leagues/{id}/members/{uid}` on each call.
+
+## Reading
+
+Listen to these documents. All are in [data-model.md](data-model.md).
+
+| For | Listen to |
+| --- | --- |
+| Kill switch, minimum build | `app_config/mobile` (readable before sign-in) |
+| The person's leagues | `users/{uid}` → `leagues` map. The document does not exist until they create or join one. |
+| A league | `leagues/{league_id}` → `current_week`, `status`, `draft_picks` |
+| Teams and rosters | `leagues/{league_id}/teams` |
+| This week's games and scores | `leagues/{league_id}/weeks/{current_week}/matchups` |
+| A lineup | `leagues/{league_id}/weeks/{week}/lineups/{team_id}` |
+| Standings | `leagues/{league_id}/standings/current` |
+| The seven day bars of a city | `cities/{city_id}/readings` where `date` is in the week (`weeks/{n}.start_date` and the six days after) |
+| Normals, eligibility | `cities/{city_id}` |
+
+How this maps to `LeagueRepository`:
+
+- `watch()` → a stream that combines the league, its teams, the current week's matchup that has the person's team, and both teams' lineups.
+- `setStarting()` → build the new `slots` map and call `PUT /leagues/{id}/lineup`. This edits **next week**, never the week on screen as "live".
+
+**What changes against the bundled sample:**
+
+- The current week's lineup is locked. Start and Bench on the current week must act on next week's lineup (`current_week + 1`), or be shown as locked. Michael's ruling of December 29.
+- A matchup slot has `points`, `observed`, `normal`, `value`, `status`, `reason`, `days_reported`, `winner`. It does **not** have `projected`, `expected`, `winChance` or `marginError`. The backend does not compute projections or odds yet. See open questions in the done report.
+- City ids are slugs (`new-orleans`), and team ids are `team-1` … `team-8`.
+- Scores can be null. `status: pending` with a `reason` means a report is missing. Never show that as zero.
+
+Two things the app may write directly, with the client SDK:
+
+- `users/{uid}.display_name` (1–32 characters), and `updated_at`.
+- `leagues/{id}/teams/{team_id}.name` (1–32 characters) and `updated_at`, on its own team.
+
+## Calling fs-api
+
+JSON in, JSON out. A body must match exactly: an unknown field or a wrong type is a 400, never ignored.
+
+| Call | Body | Answer |
+| --- | --- | --- |
+| `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, invite_code, season_start_date}` |
+| `POST /leagues/join` | `{invite_code, team_name}` | 200 `{league_id, team_id}` |
+| `POST /leagues/{league_id}/draft/start` | none | 200 `{status: "drafting"}` · owner only, when every seat is taken |
+| `POST /leagues/{league_id}/draft/picks` | `{city_id}` | 200 `{team_id, pick_number, complete}` |
+| `PUT /leagues/{league_id}/lineup` | `{slots: {rain_1, rain_2, snow_1, snow_2, temperature_1, temperature_2, flex, bench}}` · each value a `city_id`, together exactly the team's eight cities | 200 `{week, team_id}` · `week` is the week that was edited |
+| `POST /leagues/{league_id}/swaps` | `{drop_city_id, add_city_id}` | 201 `{swap_id, week, team_id}` |
+| `POST /leagues/{league_id}/swaps/{swap_id}/undo` | none | 200 `{swap_id, week, team_id}` |
+| `POST /client-problems` | `{ref, kind, message, league_id?, screen?, app_version?, platform?, api_error_ref?, detail?}` | 202 `{ref}` |
+| `GET /healthz` | | 200 `{ok: true}` · no token |
+
+Notes:
+
+- **Draft.** Picks follow seat order and reverse each round. Whose turn it is: with `n = draft_picks.length` and `size`, the round is `n ÷ size` and the seat is `n mod size`, counted from the other end in odd rounds. The pool is `leagues/{id}.city_ids`; a city is free when no entry of `draft_picks` has it. The draft fills slots in order: a team's first pick is `rain_1`, its eighth is `bench`.
+- **Lineup.** Always the week after `current_week`. It locks on that week's Monday at 12:00 America/Chicago by the server clock (`weeks/{n}.locks_at`). After the lock the API answers 409 `lineup/locked`.
+- **Free-city swap.** Trades one of the team's cities for a city no team holds. A city is free when it is in `leagues/{id}.city_ids` and in no team's `city_ids`. It applies from next week on: the current week keeps scoring its locked lineup. The added city takes the dropped city's slot.
+- **Undo.** Works until that week locks, and only while the two cities still trade back cleanly.
+- **Client problems.** Mint the ref in the app: `C-` and 8 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. Show the same ref to the person. `message` is at most 2000 characters and `detail` 8000. An anonymous account may call it.
+
+## Errors
+
+Every failure answers with a 4xx or 5xx and this body:
+
+```json
+{"code": "lineup/locked", "userMessage": "Week 5 is locked.", "ref": "R-7K2M9QXA"}
+```
+
+- `code` is stable. Branch on it.
+- `userMessage` is a sentence that can be shown as it is.
+- `ref` is what support asks for. Show it small on the error surface, and put it in the `client.api.failed` event.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `auth/missing_token` | 401 | No `Authorization` header. |
+| `auth/invalid_token` | 401 | Expired or bad ID token. Refresh it and retry once. |
+| `auth/google_required` | 403 | Anonymous account, or a provider that is not allowed. Start the Google link flow. |
+| `auth/invalid_scheduler_token`, `auth/not_scheduler` | 401, 403 | Scheduler routes only. The app never sees these. |
+| `request/invalid` | 400 | The body does not match the table above. A bug in the app. |
+| `request/invalid_name` | 400 | A league or team name is empty or longer than 32 characters. |
+| `request/not_found` | 404 | No such route. |
+| `league/invalid_size` | 400 | Size is not 2, 4, 6 or 8. |
+| `league/invalid_start` | 400 | `season_start_date` is not a Monday. |
+| `league/exists` | 409 | Seed only. |
+| `league/not_found` | 404 | |
+| `league/not_member` | 403 | The person is not in this league. |
+| `league/invite_not_found` | 404 | |
+| `league/already_member` | 409 | |
+| `league/full` | 409 | No open seat, or the draft has started. |
+| `league/team_name_taken` | 409 | Another team in the league has the name (any letter case). |
+| `league/week_missing` | 500 | A fault on our side. |
+| `draft/owner_only` | 403 | |
+| `draft/already_started` | 409 | |
+| `draft/league_not_full` | 409 | |
+| `draft/not_open` | 409 | Not started, or over. |
+| `draft/not_your_turn` | 409 | |
+| `draft/city_unavailable` | 409 | Taken, or not in this league's pool. |
+| `lineup/league_not_active` | 409 | The draft is not finished, or the season is over. |
+| `lineup/season_over` | 409 | The current week is the last. |
+| `lineup/locked` | 409 | Monday noon Central has passed. Also for a swap or an undo after the lock. |
+| `lineup/not_your_roster` | 400 | The slots are not exactly the team's eight cities. |
+| `swap/not_on_team` | 409 | |
+| `swap/city_taken` | 409 | A team holds it, or it is not in the pool. |
+| `swap/not_found` | 404 | |
+| `swap/not_yours` | 403 | |
+| `swap/already_undone` | 409 | |
+| `swap/locked` | 409 | The swap's week has begun. |
+| `swap/not_undoable` | 409 | A later swap moved one of its cities. |
+| `ingest/source_unavailable` | 502 | Scheduler routes only. |
+| `server/internal` | 500 | A fault on our side. The ref finds it. |
+
+`test/unit/docs.test.ts` fails when the code has a code that this table does not list.
+
+## The tracker
+
+One interface. Every `track()` writes to **both** Mixpanel and Firestore `/events`. The screens call only this.
+
+```dart
+abstract class Tracker {
+  /// A user action. [event] is `client.<feature>.<action>`, from docs/events.md.
+  /// [properties] is flat: String, num or bool values only.
+  void track(String event, {String? leagueId, int? week, Map<String, Object> properties = const {}});
+
+  /// Call when an account exists (anonymous or Google), and again after the Google link.
+  void identify(String uid);
+
+  /// Call on sign-out. Starts a new session id.
+  void reset();
+}
+
+/// Writes to Mixpanel and to Firestore /events.
+class DualTracker implements Tracker { … }
+
+/// For tests and for running without Firebase: keeps events in memory.
+class DebugTracker implements Tracker { final List<TrackedEvent> events = []; … }
+```
+
+The Firestore half writes one document. The rules refuse anything else:
+
+```dart
+FirebaseFirestore.instance.collection('events').doc(uuidV7()).set({
+  'event': event,                       // must match ^client\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$
+  'source': 'client',
+  'user_id': uid,                       // must be the signed-in uid
+  'session_id': sessionId,              // one UUID per app launch, new after reset()
+  'league_id': leagueId,                // optional
+  'week': week,                         // optional
+  'platform': 'ios',                    // optional
+  'app_version': '1.0.0+12',            // optional
+  'properties': properties,             // a map
+  'created_at': FieldValue.serverTimestamp(),   // must be the server timestamp
+});
+```
+
+No other field is allowed. The app cannot read events back.
+
+Rules for the screens:
+
+- `client.page.viewed` once per screen, from the shell, not from each widget.
+- `identify` on sign-in, `reset` on sign-out.
+- A failed `track()` must never break a screen. Catch it and report it as a client problem.
+- Track the action **after** the API confirms it (`client.lineup.saved` on the 200), and `client.api.failed` with the `ref` on a failure.
+
+## When something goes wrong in the app
+
+1. An API call fails → show `userMessage`, keep `ref`, `track('client.api.failed', {ref, code, status, route})`.
+2. The app itself fails (an exception, a listener error, no answer from the API) → mint a `C-` ref, show it, `track('client.problem.reported', {ref, kind})`, and `POST /client-problems` with the same ref, the message, and the stack in `detail`. Put the server's `R-` ref in `api_error_ref` when there is one.
+
+Either way, one ref finds the log line and the events. [runbook.md](runbook.md) shows how.

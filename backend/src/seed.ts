@@ -12,6 +12,7 @@ import type {Actor, Deps} from './deps.ts'
 import {SLOT_KEYS, draftTurn} from './game.ts'
 import {fixtureSource, runIngest} from './ingest.ts'
 import {createLeague, draftPick, joinLeague, startDraft} from './leagues.ts'
+import {writeReference} from './reference.ts'
 import {FIXTURES_DIR, createDeps} from './runtime.ts'
 import {runScore} from './score.ts'
 import {runWeekClose} from './week_close.ts'
@@ -55,10 +56,7 @@ export async function seed(deps: Deps, setNow: (at: Date) => void): Promise<'see
 
   // Reference data the app reads.
   setNow(new Date('2026-11-23T15:00:00Z'))
-  const batch = deps.db.batch()
-  for (const {city_id, ...city} of CITIES) batch.set(deps.db.collection('cities').doc(city_id), city)
-  batch.set(deps.db.doc('app_config/mobile'), {minimum_build: 1, kill_switch: false, updated_at: deps.now()})
-  await batch.commit()
+  await writeReference(deps.db, deps.now())
 
   // Eight debug accounts, then the league through the same services as the API.
   const actors: Actor[] = []
