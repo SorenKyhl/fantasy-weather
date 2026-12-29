@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/bar_values.dart'
     show BarWeather, CityBarValues;
+import 'package:fantasy_weather/globe/cast.dart';
 import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
 import 'package:fantasy_weather/globe/controller.dart';
@@ -81,6 +82,50 @@ void main() {
       globe.dispose();
       messenger.setMockMethodCallHandler(channel, null);
     });
+
+    test(
+      'the cast sends only discrete commands on the globe channel',
+      () async {
+        await globe.cast.prepare(CastModel.mascot);
+        await globe.cast.place(clip: CastClip.welcome);
+        await globe.cast.play(CastClip.dance);
+        await globe.cast.score();
+        await globe.cast.setFill(.42);
+        await globe.cast.place(
+          slot: 'point',
+          anchor: const CastAnchor.location(latitude: 43, longitude: -77),
+        );
+        await globe.cast.clear(slot: 'point');
+        await globe.cast.clear();
+        expect(calls.map((call) => call.method), everyElement('cast'));
+        expect(calls.map((call) => call.arguments['action']), [
+          'prepare',
+          'place',
+          'play',
+          'score',
+          'fill',
+          'place',
+          'clear',
+          'clear',
+        ]);
+        expect(calls[1].arguments['clip'], 'welcome');
+        expect(calls[1].arguments['plane'], 'globe');
+        expect(calls[2].arguments['slot'], 'hero');
+        expect(calls[4].arguments['value'], .42);
+        expect(calls[5].arguments['x'], 43.0);
+        expect(calls[5].arguments['plane'], 'location');
+        expect(calls[6].arguments['slot'], 'point');
+        expect(calls.last.arguments.containsKey('slot'), isFalse);
+        expect(() => globe.cast.setFill(double.nan), throwsRangeError);
+        expect(
+          () => globe.cast.place(
+            anchor: const CastAnchor.card(x: -1, y: .5, height: 20),
+          ),
+          throwsArgumentError,
+        );
+        expect(calls, hasLength(8));
+      },
+    );
 
     test(
       'Monday, Wednesday and Sunday use city IDs, including missing reports',

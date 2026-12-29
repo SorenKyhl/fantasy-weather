@@ -178,8 +178,8 @@ float3 castNormal(ToyFragment v, float2 map) {
 fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buffer(0)]],
                              constant CastFrame &c [[buffer(5)]],
                              texture2d<float> night [[texture(3)]],
-                             texture2d<half> albedo [[texture(6)]],
-                             texture2d<half> surface [[texture(7)]]) {
+                             texture2d<half> albedo [[texture(9)]],
+                             texture2d<half> surface [[texture(10)]]) {
     constexpr sampler tile(filter::linear,mip_filter::linear,max_anisotropy(4),address::clamp_to_edge);
     constexpr sampler city(filter::linear,address::repeat,mip_filter::linear);
     int kind = int(v.surface.z+.5h);
@@ -191,10 +191,15 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
     }
     float3 base = float3(albedo.sample(tile,uv).rgb);
     float3 grain = float3(surface.sample(tile,uv).rgb);
-    float3 n = castAxes(castNormal(v,grain.xy*2.f-1.f),f);
-    float3 eye = normalize(castAxes(f.eye.xyz-v.world,f));
+    // Aim the softboxes at the face even at the very top of a phone.
+    // The solar vector remains in world space when the actor turns.
+    float3 axis = normalize(f.eye.xyz-c.model[3].xyz-f.up.xyz*length(c.model[0].xyz));
+    float3 right = normalize(cross(f.up.xyz,axis));
+    float3x3 studioAxes = transpose(float3x3(right,cross(axis,right),axis));
+    float3 n = studioAxes*castNormal(v,grain.xy*2.f-1.f);
+    float3 eye = normalize(studioAxes*(f.eye.xyz-v.world));
     float3 r = reflect(-eye,n);
-    float3 sun = castAxes(f.sun.xyz,f);
+    float3 sun = studioAxes*f.sun.xyz;
     float3 root = normalize(c.model[3].xyz);
     float cityLight = night.sample(city,lonLat(root),level(3.f)).x;
     float day = smoothstep(-.14f,.24f,dot(root,f.sun.xyz));
@@ -308,4 +313,40 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
     float shine = score*(box+strip*.36f+sparks);
     float3 result = body+gloss+shine*2.1f;
     return half4(half3(result),half(saturate(emission+shine)));
+}
+
+struct ShadowVertex {
+    float4 clip [[position]];
+    float2 disc;
+};
+
+vertex ShadowVertex contactVertex(uint i [[vertex_id]], constant float4 &bounds [[buffer(5)]]) {
+    float2 uv = 2.f*float2(i&1u,i>>1u)-1.f;
+    float2 q = bounds.xy+bounds.zw*uv;
+    return {float4((q-.5f)*float2(2,-2),0,1),uv};
+}
+
+struct ShadowOutput {
+    half4 color [[color(0)]];
+    float depth [[depth(any)]];
+};
+
+fragment ShadowOutput contactFragment(ShadowVertex v [[stage_in]],
+                                      constant Frame &f [[buffer(0)]],
+                                      constant float4 &options [[buffer(5)]]) {
+    float z = 0.f;
+    if (options.y>0.5f) {
+        float2 p = (v.clip.xy-f.geometry.xy)/f.screen.z;
+        float3 d = normalize(f.forward.xyz+f.right.xyz*p.x-f.up.xyz*p.y);
+        float t = -dot(f.eye.xyz,d);
+        float h = t*t-dot(f.eye.xyz,f.eye.xyz)+1.f;
+        if (h<0.f || t<0.f) discard_fragment();
+        float depth = dot(d,f.forward.xyz)*(t-sqrt(h));
+        z = 1.f-clipNear/max(clipNear,depth*.996f);
+    }
+    float2 distance = float2(abs(v.disc.x)-.38f,v.disc.y);
+    float body = .42f*exp(-3.6f*dot(v.disc,v.disc));
+    float shoes = .57f*exp(-dot(distance*distance,float2(15.f,7.f)));
+    float shadow = (body+shoes*options.z)*options.x*(1.f-smoothstep(.78f,1.f,length(v.disc)));
+    return {half4(0.h,0.h,0.h,half(shadow)),z};
 }

@@ -58,8 +58,8 @@ final class CastFigure {
             encoder.setVertexBuffer(morphs ?? vertices,offset: 0,index: 4)
         }
         if let albedo, let surface {
-            encoder.setFragmentTexture(albedo,index: 6)
-            encoder.setFragmentTexture(surface,index: 7)
+            encoder.setFragmentTexture(albedo,index: 9)
+            encoder.setFragmentTexture(surface,index: 10)
         }
         encoder.setFragmentBytes(&parameters,length: MemoryLayout<CastFrame>.stride,index: 5)
         encoder.drawIndexedPrimitives(type: .triangle,indexCount: mesh.indices.count/2,indexType: .uint16,

@@ -23,6 +23,7 @@ final class FrameSample {
     var surface: SurfaceReading?
     var quality: QualityReading?
     var photo: QualityCapture?
+    var cast: CastReading?
 
     init(tick: Double, phase: String, target: Int, input: Double?) {
         self.tick = tick
@@ -107,12 +108,14 @@ struct FrameSummary {
         let surface = frames.contains { $0.surface != nil }
         let quality = frames.contains { $0.quality != nil }
         let local = frames.contains { $0.local != nil }
+        let cast = frames.contains { $0.cast != nil }
         let suffix = (capturesMotion ? "," + MotionRecord.columns.joined(separator: ",") : "")
             + (capturesBars ? ",metric,period,instances,on_screen" : "")
             + (conditions ? ",thermal,low_power,gpu_boost,omit" : "")
             + (surface ? "," + SurfaceReading.columns.joined(separator: ",") : "")
             + (quality ? "," + QualityReading.columns.joined(separator: ",") : "")
             + (local ? "," + WeatherReading.columns.joined(separator: ",") : "")
+            + (cast ? "," + CastReading.columns.joined(separator: ",") : "")
         var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
@@ -127,7 +130,8 @@ struct FrameSummary {
             let row = cells + (f.motion?.fields ?? []) + barFields + details
             let air = quality ? (f.quality?.fields ?? Array(repeating: "",count: QualityReading.columns.count)) : []
             let weather = local ? (f.local?.fields ?? Array(repeating: "",count: WeatherReading.columns.count)) : []
-            lines.append((row+map+air+weather).joined(separator: ","))
+            let actor = cast ? (f.cast?.fields ?? Array(repeating: "",count: CastReading.columns.count)) : []
+            lines.append((row+map+air+weather+actor).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
     }

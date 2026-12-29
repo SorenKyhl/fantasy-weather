@@ -12,6 +12,7 @@ import '../weather/station.dart';
 import '../weather/wind.dart';
 import 'bar_sample.dart';
 import 'bar_values.dart' show CityBarValues;
+import 'cast.dart';
 import 'city.dart';
 import 'duel.dart';
 import 'effect.dart';
@@ -20,6 +21,15 @@ import 'effect.dart';
 /// side. The channel carries discrete state changes only.
 class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   MethodChannel? _channel;
+
+  late final GlobeCast cast = GlobeCast((payload) async {
+    final channel = _channel;
+    if (_disposed || !ready || channel == null) {
+      throw StateError('Globe is not ready');
+    }
+    await channel.invokeMethod<void>('cast', payload);
+  });
+
   WeatherRepository? _repository;
   StationWeather? _stations;
   StationBatch stationReports = const {};

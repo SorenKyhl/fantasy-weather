@@ -2063,3 +2063,38 @@ struct CastAnimationTests {
         }
     }
 }
+
+struct CastCommandTests {
+    @Test func malformedModelAndLocationStayOutsideTheAssetLoader() {
+        var request: [String:Any] = ["action":"place","model":"mascot","slot":"hero",
+                                     "clip":"wave","x":0.5,"y":0.3,"height":160,"plane":"globe","fill":0.4]
+        #expect(CastCommand.read(request) != nil)
+        for (key,value) in ["slot":"" as Any,"model":"../other","plane":"unknown",
+                            "height":true,"fill":1.2,"x":Double.nan,"clip":"unknown"] {
+            let previous = request.updateValue(value,forKey: key)
+            #expect(CastCommand.read(request) == nil)
+            request[key] = previous
+        }
+        #expect(CastCommand.read(["action":"fill","value":Double.infinity,"slot":"hero"]) == nil)
+        #expect(CastCommand.read(["action":"prepare","model":"../file"]) == nil)
+        #expect(CastCommand.read(["action":"clear"]) != nil)
+    }
+
+    @Test func anchorsOccludeTheFarSideAndStayAtTheSpecifiedScreenHeight() throws {
+        for zoom: Float in [1,5,100] {
+            let view = Projection(pose: Pose(0,0,zoom),size: V2(393,852),tilt: true)
+            let anchor = CastAnchor(plane: .card,coordinate: V2(0.4,0.52),height: 161)
+            let point = try #require(anchor.resolve(view))
+            let model = anchor.model(view,foot: point,rise: 0,angle: 0)
+            func project(_ h: Float) -> V2 {
+                let q = model*V4(0,h,0,1)
+                let ray = V3(q.x,q.y,q.z)-view.eye
+                return view.center+V2(dot(ray,view.right),-dot(ray,view.up))*(view.focal/dot(ray,view.forward))
+            }
+            #expect(simd_distance(project(0),point) < 0.015)
+            #expect(abs(project(0).y-project(2).y-161) < 0.03)
+            let back = CastAnchor(plane: .location,coordinate: V2(0,180),height: 160)
+            #expect(back.resolve(view) == nil)
+        }
+    }
+}

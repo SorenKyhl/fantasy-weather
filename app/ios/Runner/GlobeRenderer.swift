@@ -33,6 +33,7 @@ private struct FrameUniforms {
 
 final class GlobeRenderer {
     let store: TextureStore
+    let cast: CastStage
     private let commands: MTLCommandQueue
     private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
@@ -95,6 +96,7 @@ final class GlobeRenderer {
             return buffer
         }
         store = TextureStore(device: device, queue: uploads, assets: assets)
+        cast = CastStage(store: store,display: display)
         var source = try ["Earth", "CityBars", "CityWeather"].map {
             String(decoding: try assets.load("shaders/\($0).metal"), as: UTF8.self)
         }.joined(separator: "\n")
@@ -471,9 +473,9 @@ final class GlobeRenderer {
         }
         #if targetEnvironment(simulator)
         castStudy?.prepare(cmd,view: p,seconds: seconds,sun: light)
-        let drawCast = castStudy?.visible == true
+        let drawCast = castStudy?.visible == true || cast.visible
         #else
-        let drawCast = false
+        let drawCast = cast.visible
         #endif
         let zBuffer = bars.isEmpty && !drawCast ? nil : depthTarget(w,h)
         let points = CGSize(width: CGFloat(view.size.x),height: CGFloat(view.size.y))
@@ -593,17 +595,16 @@ final class GlobeRenderer {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: seeds)
             }
-            if earth && drawCast, zBuffer != nil {
-                #if targetEnvironment(simulator)
+            if geometry && drawCast {
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
-                encoder.setDepthStencilState(testDepth)
                 encoder.setFragmentTexture(night,index: 3)
-                castStudy?.encode(encoder)
-                if local.hasWeather {
-                    encoder.setFragmentTexture(cover,index: 5)
-                    encoder.setFragmentTexture(regional,index: 14)
+                #if targetEnvironment(simulator)
+                if let castStudy {
+                    encoder.setDepthStencilState(testDepth)
+                    castStudy.encode(encoder)
                 }
                 #endif
+                cast.encode(encoder,shadowDepth: readDepth,solidDepth: testDepth)
             }
             if geometry && barCount > 0 {
                 let count = barCount

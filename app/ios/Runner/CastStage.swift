@@ -1,0 +1,263 @@
+import Foundation
+import MetalKit
+import simd
+
+/// Owned exclusively by the asset queue. Compiling the optional program
+/// and decoding packages never blocks the display loop in the game.
+private final class CastLoader {
+    let store: TextureStore
+    private var library: MTLLibrary?
+    private var shadow: MTLRenderPipelineState?
+    init(store: TextureStore) { self.store = store }
+
+    func load(_ name: CastModel) throws -> (CastFigure,MTLRenderPipelineState) {
+        let gpu = store.device
+        if library == nil {
+            let text = try ["Earth","Cast"].map {
+                String(decoding: try store.assets.load("shaders/\($0).metal"),as: UTF8.self)
+            }.joined(separator: "\n")
+            library = try gpu.makeLibrary(source: text,options: nil)
+        }
+        guard let library else { throw CastMesh.Failure.resources }
+        if shadow == nil {
+            let p = MTLRenderPipelineDescriptor()
+            p.label = "Cast contact"
+            p.vertexFunction = library.makeFunction(name: "contactVertex")
+            p.fragmentFunction = library.makeFunction(name: "contactFragment")
+            p.depthAttachmentPixelFormat = .depth32Float
+            let blend = p.colorAttachments[0]!
+            blend.pixelFormat = .rgba16Float
+            blend.writeMask = [.red,.green,.blue]
+            blend.isBlendingEnabled = true
+            blend.sourceRGBBlendFactor = .zero
+            blend.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            shadow = try gpu.makeRenderPipelineState(descriptor: p)
+        }
+        guard let shadow else { throw CastMesh.Failure.resources }
+        let bytes = try store.assets.load("cast/\(name.rawValue).cast")
+        let asset = try CastAsset(device: gpu,package: bytes)
+        let model = try CastFigure(device: gpu,library: library,mesh: asset.mesh,asset: asset)
+        return (model,shadow)
+    }
+}
+
+private final class CastActor {
+    let slot: String
+    let model: CastModel
+    var anchor: CastAnchor
+    var motion: CastAnimator
+    private var from, target: Float
+    private var began: Double
+    var currentClip: CastClip { motion.clip }
+
+    init(_ name: CastModel, slot: String, anchor: CastAnchor, clip: CastClip, fill: Float, now: Double) {
+        self.slot = slot
+        model = name
+        self.anchor = anchor
+        motion = CastAnimator(clip,at: now)
+        from = fill
+        target = fill
+        began = now
+    }
+
+    func amount(_ now: Double, reduced: Bool) -> Float {
+        if reduced { return target }
+        return from+(target-from)*clamp(Float((now-began)/1.2))
+    }
+
+    func fill(_ value: Float, at now: Double, reduced: Bool) {
+        from = amount(now,reduced: reduced)
+        target = value
+        began = now
+    }
+}
+
+private struct CastDraw {
+    var bounds, options: V4
+    let figure: CastFigure
+    let frame: CastFrame
+    let bones: [CastMatrix]
+}
+
+/// All UIKit, Flutter and test launch paths feed the same command model.
+/// Rendering uses the scheduled display time. No per-frame channel traffic.
+final class CastStage {
+    private let display: DisplayLoop
+    private let loader: CastLoader
+    private let worker = DispatchQueue(label: "Cast assets",qos: .userInitiated)
+    private var residents: [CastModel:CastFigure] = [:]
+    private var loading = Set<CastModel>()
+    private var failed = Set<CastModel>()
+    private var shadow: MTLRenderPipelineState?
+    private var actors = [CastActor]()
+    private var draws = [CastDraw]()
+    private var stills = [CastStill]()
+    private var memoryLimited = false
+    private var reel: CastReel?
+    private(set) var moving = false
+    var visible: Bool { !draws.isEmpty }
+    var reportStills: (([CastStill]) -> Void)?
+
+    init(store: TextureStore, display: DisplayLoop) {
+        self.display = display
+        loader = CastLoader(store: store)
+    }
+
+    private func request(_ model: CastModel) {
+        guard !memoryLimited, residents[model] == nil, !failed.contains(model),
+              loading.insert(model).inserted else { return }
+        worker.async { [loader,display,weak self] in
+            let result = Result { try autoreleasepool { try loader.load(model) } }
+            display.post { [weak self] in
+                guard let self else { return }
+                self.loading.remove(model)
+                guard !self.memoryLimited else { return }
+                self.complete(model,result)
+            }
+        }
+    }
+
+    private func complete(_ model: CastModel, _ result: Result<(CastFigure,MTLRenderPipelineState),Error>) {
+        switch result {
+        case .success(let pair):
+            residents[model] = pair.0
+            shadow = pair.1
+            failed.remove(model)
+            let now = CACurrentMediaTime()
+            for a in actors where a.model == model {
+                a.motion = CastAnimator(a.currentClip,at: now)
+            }
+        case .failure(let error):
+            failed.insert(model)
+            print("Cast fallback for \(model.rawValue) (\(error))")
+        }
+    }
+
+    func memoryWarning() {
+        memoryLimited = true
+        draws.removeAll()
+        residents.removeAll()
+    }
+
+    @discardableResult
+    func apply(_ command: CastCommand, now: Double, reduced: Bool) -> Bool {
+        func find(_ key: String) -> CastActor? { actors.first { $0.slot == key } }
+        switch command {
+        case .prepare(let name):
+            memoryLimited = false
+            failed.remove(name)
+            request(name)
+        case .place(let slot,let name,let anchor,let clip,let fill):
+            if let a = find(slot), a.model == name {
+                a.anchor = anchor
+                if clip != a.currentClip { a.motion.play(clip,at: now,reduced: reduced) }
+                a.fill(fill,at: now,reduced: reduced)
+            } else {
+                guard actors.count < 16 || find(slot) != nil else { return false }
+                actors.removeAll { $0.slot == slot }
+                actors.append(CastActor(name,slot: slot,anchor: anchor,clip: clip,fill: fill,now: now))
+            }
+            request(name)
+        case .play(let slot,let clip):
+            guard let a = find(slot) else { return false }
+            a.motion.play(clip,at: now,reduced: reduced)
+        case .score(let slot):
+            guard let a = find(slot) else { return false }
+            a.motion.score(at: now)
+        case .fill(let slot,let value):
+            guard let a = find(slot) else { return false }
+            a.fill(value,at: now,reduced: reduced)
+        case .clear(let slot):
+            actors.removeAll { slot == nil || $0.slot == slot }
+            if slot == nil {
+                residents.removeAll()
+                failed.removeAll()
+                memoryLimited = false
+            }
+        }
+        return true
+    }
+
+    /// Instrumented launches can load synchronously before the first tick.
+    /// Real displays use the asynchronous path above, including prewarming.
+    func configure(_ env: [String:String]) {
+        guard let demo = CastReel(env) else { return }
+        reel = demo
+        if demo.control { return }
+        if demo.fault {
+            failed.insert(demo.model)
+        } else {
+            complete(demo.model,Result { try loader.load(demo.model) })
+        }
+        print("Cast \(demo.model.rawValue) \(residents[demo.model]?.mesh.indices.count ?? 0) index bytes")
+    }
+
+    func begin(at t: Double) {
+        guard let reel else { return }
+        reel.start = t+reel.delay
+        if !reel.control {
+            apply(.place("demo",reel.model,reel.anchor,reel.initial,0.74),now: reel.start,reduced: false)
+        }
+    }
+
+    func sample(now: Double, view: Projection, hot: Bool, reduced: Bool) -> CastReading? {
+        moving = false
+        guard !actors.isEmpty || !stills.isEmpty || !draws.isEmpty || reel != nil else { return nil }
+        draws.removeAll(keepingCapacity: true)
+        let time = reel?.tick(now,stage: self,reduced: reduced) ?? now
+        let quiet = reduced || reel?.reduced == true
+        var flat = [CastStill]()
+        var triangles = 0
+        for a in actors {
+            let anchor = a.anchor, h = anchor.height
+            guard let p = anchor.resolve(view) else { continue }
+            if hot || memoryLimited || failed.contains(a.model) || reel?.flat == true {
+                // The untrimmed Paper square includes ~18% transparent margin.
+                let size = h*1.22
+                let rect = CGRect(x: CGFloat(p.x-0.47*size),y: CGFloat(p.y-0.89*size),
+                                  width: CGFloat(size),height: CGFloat(size))
+                flat.append(CastStill(slot: a.slot,model: a.model,rect: rect))
+                continue
+            }
+            guard let figure = residents[a.model] else { continue }
+            let pose = a.motion.pose(at: time,reduced: quiet)
+            let angle = !quiet ? reel?.angle ?? 0 : 0
+            var frame = CastFrame(model: anchor.model(view,foot: p,rise: pose.rise,angle: angle))
+            frame.expression = pose.expression
+            frame.mesh.z = quiet ? 0 : Float((time-(reel?.start ?? a.motion.started)).truncatingRemainder(dividingBy: 600))
+            frame.mesh.w = a.motion.shine(at: time,reduced: quiet)
+            frame.detail = pose.detail
+            frame.detail.x = a.amount(time,reduced: quiet)
+            frame.accent = pose.accent
+            let shape = V4(p.x/view.size.x,p.y/view.size.y,0.49*h/view.size.x,0.074*h/view.size.y)
+            let options = V4(pose.shadow,anchor.plane == .card ? 0 : 1,a.model == .mascot ? 1 : 0,0)
+            draws.append(CastDraw(bounds: shape,options: options,figure: figure,frame: frame,
+                                  bones: pose.matrices(figure.mesh)))
+            moving = !quiet
+            triangles += figure.mesh.indices.count/6
+        }
+        if flat != stills {
+            stills = flat
+            reportStills?(flat)
+        }
+        guard let reel else { return nil }
+        moving = true // The off control must request the same rate.
+        return CastReading(actor: reel.control ? "off" : reel.model.rawValue,
+                           clip: reel.action,time: time-reel.start,count: draws.count,
+                           triangles: triangles,stills: flat.count)
+    }
+
+    func encode(_ encoder: MTLRenderCommandEncoder, shadowDepth: MTLDepthStencilState,
+                solidDepth: MTLDepthStencilState) {
+        guard let shadow, !draws.isEmpty else { return }
+        encoder.setDepthStencilState(shadowDepth)
+        encoder.setRenderPipelineState(shadow)
+        for var draw in draws {
+            encoder.setVertexBytes(&draw.bounds,length: 16,index: 5)
+            encoder.setFragmentBytes(&draw.options,length: 16,index: 5)
+            encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4)
+        }
+        encoder.setDepthStencilState(solidDepth)
+        for draw in draws { draw.figure.encode(encoder,frame: draw.frame,bones: draw.bones) }
+    }
+}

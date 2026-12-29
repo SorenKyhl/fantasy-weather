@@ -32,6 +32,9 @@
 		AA1700AB0000B00000000048 /* CityWeatherSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000048 /* CityWeatherSources.swift */; };
 		AA1700AB0000B00000000054 /* ResultShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000054 /* ResultShare.swift */; };
 		AA1700AB0000B00000000053 /* PullDownMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000053 /* PullDownMenu.swift */; };
+		AA1700AB0000B00000000066 /* CastAnchor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000066 /* CastAnchor.swift */; };
+		AA1700AB0000B00000000067 /* CastStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000067 /* CastStage.swift */; };
+		AA1700AB0000B00000000068 /* CastReel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000068 /* CastReel.swift */; };
 		AA1700AB0000B00000000065 /* CastAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000065 /* CastAnimation.swift */; };
 		AA1700AB0000B00000000064 /* CastAsset.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000064 /* CastAsset.swift */; };
 		AA1700AB0000B00000000060 /* CastMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000060 /* CastMesh.swift */; };
@@ -109,6 +112,9 @@
 		AA1700AB0000F00000000048 /* CityWeatherSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityWeatherSources.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000054 /* ResultShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultShare.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000053 /* PullDownMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullDownMenu.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000066 /* CastAnchor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastAnchor.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000067 /* CastStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastStage.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000068 /* CastReel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastReel.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000065 /* CastAnimation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastAnimation.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000064 /* CastAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastAsset.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000060 /* CastMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastMesh.swift; sourceTree = "<group>"; };
@@ -212,6 +218,9 @@
 				AA1700AB0000F00000000048 /* CityWeatherSources.swift */,
 				AA1700AB0000F00000000054 /* ResultShare.swift */,
 				AA1700AB0000F00000000053 /* PullDownMenu.swift */,
+				AA1700AB0000F00000000066 /* CastAnchor.swift */,
+				AA1700AB0000F00000000067 /* CastStage.swift */,
+				AA1700AB0000F00000000068 /* CastReel.swift */,
 				AA1700AB0000F00000000065 /* CastAnimation.swift */,
 				AA1700AB0000F00000000064 /* CastAsset.swift */,
 				AA1700AB0000F00000000060 /* CastMesh.swift */,
@@ -407,6 +416,9 @@
 				AA1700AB0000B00000000048 /* CityWeatherSources.swift in Sources */,
 				AA1700AB0000B00000000054 /* ResultShare.swift in Sources */,
 				AA1700AB0000B00000000053 /* PullDownMenu.swift in Sources */,
+				AA1700AB0000B00000000066 /* CastAnchor.swift in Sources */,
+				AA1700AB0000B00000000067 /* CastStage.swift in Sources */,
+				AA1700AB0000B00000000068 /* CastReel.swift in Sources */,
 				AA1700AB0000B00000000065 /* CastAnimation.swift in Sources */,
 				AA1700AB0000B00000000064 /* CastAsset.swift in Sources */,
 				AA1700AB0000B00000000060 /* CastMesh.swift in Sources */,

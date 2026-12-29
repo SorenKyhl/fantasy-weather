@@ -30,6 +30,7 @@ final class EarthView: NSObject, FlutterPlatformView {
     private let scene: GlobeScene
     private var previousIdlePolicy: Bool?
     private var studyCover: UILabel?
+    private var stillViews = [String:UIImageView]()
 
     init(frame: CGRect, identifier: Int64, messenger: FlutterBinaryMessenger, args: Any?) {
         let cities = (args as? [[String: Any]] ?? []).compactMap(CityPoint.init)
@@ -48,6 +49,9 @@ final class EarthView: NSObject, FlutterPlatformView {
 
         scene.emit = { [weak self] event, arguments in
             DispatchQueue.main.async { self?.channel.invokeMethod(event, arguments: arguments) }
+        }
+        scene.castStills = { [weak self] stills in
+            DispatchQueue.main.async { self?.setCastStills(stills) }
         }
         scene.diagnostic = { [weak self] mode in
             DispatchQueue.main.async { self?.setDiagnostic(mode) }
@@ -96,6 +100,28 @@ final class EarthView: NSObject, FlutterPlatformView {
         center.addObserver(self, selector: #selector(powerChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         center.addObserver(self, selector: #selector(motionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    }
+
+    /// Recovery path independent of shader compilation and mesh decoding.
+    /// These noninteractive views never take a recognizer from the planet.
+    private func setCastStills(_ stills: [CastStill]) {
+        for key in Array(stillViews.keys) where !stills.contains(where: { $0.slot == key }) {
+            stillViews.removeValue(forKey: key)?.removeFromSuperview()
+        }
+        for still in stills {
+            let view = stillViews[still.slot] ?? UIImageView()
+            if view.accessibilityIdentifier != still.model.rawValue {
+                view.accessibilityIdentifier = still.model.rawValue
+                view.isUserInteractionEnabled = false
+                view.isAccessibilityElement = false
+                let url = Assets.bundled.url("cast/\(still.model.rawValue).webp")
+                view.image = UIImage(contentsOfFile: url.path)
+                view.contentMode = .scaleAspectFit
+                if view.superview == nil { metal.addSubview(view) }
+                stillViews[still.slot] = view
+            }
+            view.frame = still.rect
+        }
     }
 
     // Test launches only. Never expose alternating layers as flashes, and

@@ -1,0 +1,97 @@
+/// Names in the signed native model catalog. Asset paths never cross the
+/// platform channel.
+enum CastModel { mascot }
+
+enum CastClip {
+  wave,
+  point,
+  rain,
+  snow,
+  heat,
+  cheer,
+  gauge,
+  wait,
+  oops,
+  dance,
+  shuffle,
+  welcome,
+  landing,
+}
+
+/// The anchor is the centre of the actor's feet. A screen fraction stays
+/// stable when the drawable changes resolution. Heights use logical points.
+final class CastAnchor {
+  const CastAnchor.globe({this.x = .493, this.y = .295, this.height = 164})
+    : _plane = 'globe';
+
+  const CastAnchor.card({
+    required this.x,
+    required this.y,
+    required this.height,
+  }) : _plane = 'card';
+
+  const CastAnchor.location({
+    required double latitude,
+    required double longitude,
+    this.height = 84,
+  }) : _plane = 'location',
+       x = latitude,
+       y = longitude;
+
+  final String _plane;
+  final double x, y, height;
+
+  Map<String, Object> _payload() {
+    final valid = _plane == 'location'
+        ? x.abs() <= 90 && y.abs() <= 180
+        : x >= 0 && x <= 1 && y >= 0 && y <= 1;
+    if (!valid || !height.isFinite || height < 8 || height > 1600) {
+      throw ArgumentError('Invalid cast anchor');
+    }
+    return {'plane': _plane, 'x': x, 'y': y, 'height': height};
+  }
+}
+
+/// Commands only. The display link on iOS owns the pose and playback clock.
+final class GlobeCast {
+  const GlobeCast(this._send);
+  final Future<void> Function(Map<String, Object>) _send;
+
+  Future<void> prepare(CastModel model) =>
+      _send({'action': 'prepare', 'model': model.name});
+
+  Future<void> place({
+    String slot = 'hero',
+    CastModel model = CastModel.mascot,
+    CastClip clip = CastClip.wave,
+    CastAnchor anchor = const CastAnchor.globe(),
+    double fill = 0,
+  }) => _send({
+    'action': 'place',
+    'slot': slot,
+    'model': model.name,
+    'clip': clip.name,
+    'fill': _level(fill),
+    ...anchor._payload(),
+  });
+
+  Future<void> play(CastClip clip, {String slot = 'hero'}) =>
+      _send({'action': 'play', 'slot': slot, 'clip': clip.name});
+
+  Future<void> setFill(double fraction, {String slot = 'hero'}) =>
+      _send({'action': 'fill', 'slot': slot, 'value': _level(fraction)});
+
+  Future<void> score({String slot = 'hero'}) =>
+      _send({'action': 'score', 'slot': slot});
+
+  /// A missing slot clears the entire cast and releases resident meshes.
+  Future<void> clear({String? slot}) =>
+      _send({'action': 'clear', 'slot': ?slot});
+
+  double _level(double value) {
+    if (!value.isFinite || value < 0 || value > 1) {
+      throw RangeError.range(value, 0, 1, 'fraction');
+    }
+    return value;
+  }
+}

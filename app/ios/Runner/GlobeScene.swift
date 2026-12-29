@@ -73,11 +73,15 @@ final class GlobeScene {
         nearRadar = look.pose.nearRadar(retaining: false)
     }
 
+    var castStills: (([CastStill]) -> Void)?
+
     func load(device: MTLDevice?, assets: Assets) {
         guard let device else { failure("Metal is unavailable"); return }
         do {
             let engine = try GlobeRenderer(device: device, assets: assets, display: display)
             renderer = engine
+            engine.cast.reportStills = castStills
+            engine.cast.configure(ProcessInfo.processInfo.environment)
             started = CACurrentMediaTime()
             interaction.wake(at: started)
             engine.gpuLoad = { [weak self, display] ms, frequency in
@@ -518,6 +522,7 @@ final class GlobeScene {
     }
 
     func memoryWarning() {
+        renderer?.cast.memoryWarning()
         renderer?.tiles.releaseForMemoryPressure()
         renderer?.stream.releaseForMemoryPressure()
     }
@@ -576,9 +581,19 @@ final class GlobeScene {
                     beginProbe(manual: ["gestures","cast"].contains(look.mode),
                                study: look.mode == "motion", mode: look.mode)
                 }
+                renderer?.cast.begin(at: probe?.start ?? CACurrentMediaTime())
                 reply(configuration)
                 print("Earth ready on \(display.source)")
             }
+        case "cast":
+            guard let operation = CastCommand.read(call.arguments),
+                  renderer?.cast.apply(operation,now: CACurrentMediaTime(),reduced: reducedMotion) == true else {
+                reply(FlutterError(code: "cast", message: "Invalid cast command or inactive slot", details: nil))
+                return
+            }
+            interaction.wake(at: CACurrentMediaTime())
+            refreshRate(interacting: true)
+            reply(nil)
         case "measure":
             beginProbe(manual: (call.arguments as? String) == "touch", reply: reply)
         case "cancelMeasure":
@@ -886,7 +901,9 @@ final class GlobeScene {
                      reduced: reducedMotion || look.weatherStudy.still,heat: heat,pressure: pacing.pressure,
                      variant: treatment,pair: pair?.weather)
         if local.feedback && look.on("haptics") { haptic?(0.62) }
-        let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true || renderer.castTrial
+        let cast = renderer.cast.sample(now: animationTime,view: p,hot: pacing.hot,reduced: reducedMotion)
+        let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true
+            || renderer.castTrial || renderer.cast.moving
         let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
                                         scripted: probe?.manual == false)
         let sheetOnly = sheetActive && !camera.moving && !animating
@@ -899,6 +916,7 @@ final class GlobeScene {
                 haptic: local.feedback && look.on("haptics"),
                 moving: camera.moving || duel?.animating == true, sheet: sheetActive, close: local.cloudCount)
         }
+        sample?.cast = cast
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
         if let sample, let probe, probe.manual || probe.study {
