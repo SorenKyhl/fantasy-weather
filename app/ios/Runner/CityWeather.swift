@@ -117,6 +117,23 @@ final class CityWeather {
     private(set) var focus: Int?
     private(set) var rendered = 0
     private(set) var drops = 0
+    // Only one city can gain focus. Previous selections can still have
+    // light in flight, so keep the four largest envelopes during a handoff.
+    private(set) var cloudIndices = SIMD4<Int32>(repeating: -1)
+    private(set) var cloudCount = 0
+
+    private func includeCloud(_ i: Int) {
+        guard cells[i].style.z > 0.025 else { return }
+        var slot = cloudCount
+        while slot > 0 && cells[Int(cloudIndices[slot-1])].style.z < cells[i].style.z {
+            if slot < 4 { cloudIndices[slot] = cloudIndices[slot-1] }
+            slot -= 1
+        }
+        if slot < 4 {
+            cloudIndices[slot] = Int32(i)
+            cloudCount = min(4,cloudCount+1)
+        }
+    }
 
     init(cities: [CityPoint], study: WeatherStudy) {
         self.study = study
@@ -158,6 +175,8 @@ final class CityWeather {
                 time: Double, seconds: Float, fixed: Bool, enabled: Bool, reduced: Bool,
                 heat: ProcessInfo.ThermalState, pressure: Bool, variant: WeatherStudy.Variant? = nil) {
         hasWeather = false
+        cloudCount = 0
+        cloudIndices = SIMD4(repeating: -1)
         rendered = 0
         drops = 0
         needsMotion = false
@@ -270,6 +289,7 @@ final class CityWeather {
                 flow: V4(drift.x,drift.y,growth,Float(id)),
                 clock: V4(reduced ? 0 : seconds,pulse,Float(s.bolt),flakes),
                 style: V4(unit,Float(treatment.rawValue),close,amount))
+            includeCloud(i)
             rendered += 1
             drops += cells[i].dropCount
             hasWeather = true

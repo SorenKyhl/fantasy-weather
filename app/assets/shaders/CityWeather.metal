@@ -101,7 +101,143 @@ float2 sphere(float3 eye,float3 ray) {
 
 float2 unrotate(float2 p) { return float2(0.9063078f*p.x+0.4226183f*p.y,-0.4226183f*p.x+0.9063078f*p.y); }
 
+float opaqueDistance(float3 eye, float3 d, Tower b, float unit, float far) {
+    float3 origin = float3(unrotate(eye.xy),eye.z);
+    float3 dir = float3(unrotate(d.xy),d.z);
+    float2 block = float2(b.eastWidth.w/unit,b.axisHeight.w/(2.f*unit));
+    float2 bar = interval(origin-float3(0.f,0.f,block.y),dir,block.xxy);
+    if (bar.y>bar.x && bar.x>0.f) far = min(far,bar.x);
+    return far;
+}
+
+// The sunlit vapor is a 128 × 96 × 48 scalar field. A small camera-
+// aligned radiance image already oversamples that field. Integrating
+// 20 pairs of 3D taps at display resolution paid for the same light
+// many times. Project the *same* box for shading and reconstruction.
+float3 cloudCenter(LocalAir w, float height) {
+    return float3(float2(0.f,0.10f*radius(w))-drift(w),height);
+}
+
+float3 cloudSize(LocalAir w,constant Frame &f) {
+    return cloudBox*radius(w)*float3(1.15f,1.08f,1.f-0.235f*sheetLift(f));
+}
+
+// Pixel bounds of the visible volume. Offscreen portions need no samples.
+float4 projectedCloud(Tower b, LocalAir w, constant Frame &f) {
+    float3 ray = b.axisHeight.xyz-f.eye.xyz;
+    float3x3 axes = basis(b);
+    float3 center = cloudCenter(w,deck(b,w,f));
+    float3 box = cloudSize(w,f);
+    float2 lo = f.screen.xy, hi = float2(0.f);
+    for (int k=0;k<8;k++) {
+        float3 p = center+box*float3(k&1?1:-1,k&2?1:-1,k&4?1:-1);
+        float4 h = project(ray + w.style.x*(axes*p),f);
+        float2 coord = (0.5f + h.xy*float2(0.5f,-0.5f)/max(clipNear,h.w))*f.screen.xy;
+        lo = min(lo,coord);
+        hi = max(hi,coord);
+    }
+    lo = max(float2(0.f),lo);
+    return float4(lo,max(float2(1.f),min(f.screen.xy,hi)-lo));
+}
+
+struct CloudRay {
+    float4 pos [[position]];
+    float2 pixel;
+    int index [[flat]];
+};
+
+float2 quadrant(int slot) { return float2(slot&1,slot>>1); }
+
+[[host_name("cloudRayVertex")]]
+vertex CloudRay cloudRayVertex(uint vid [[vertex_id]], uint slot [[instance_id]],
+                               constant Frame &f [[buffer(0)]],constant Tower *bars [[buffer(1)]],
+                               constant LocalAir *air [[buffer(2)]],constant int4 &indices [[buffer(3)]]) {
+    int i = indices[slot];
+    float4 region = projectedCloud(bars[i],air[i],f);
+    float2 uv = float2(vid&1 ? 1.f:0.f,vid&2 ? 1.f:0.f);
+    float2 clip = (quadrant(slot)+uv-1.f)*float2(1,-1);
+    return {float4(clip,0.f,1.f),region.xy+uv*region.zw,i};
+}
+
+// Clip cloud transport against the same ground and bar as the curtain.
+// In the final pass depth and all solid edges are still evaluated per pixel.
+[[host_name("cloudRayFragment")]]
+fragment half4 cloudRayFragment(CloudRay v [[stage_in]], constant Frame &f [[buffer(0)]],
+                                  constant Tower *bars [[buffer(2)]],constant LocalAir *air [[buffer(3)]],
+                                  texture3d<half> volume [[texture(0)]],
+                                  texture2d<float> cover [[texture(5)]],
+                                  texture2d<float> regional [[texture(14)]], sampler earth [[sampler(0)]],
+                                  texture2d<float> cityLights [[texture(3)]]) {
+    Tower b = bars[v.index]; LocalAir w = air[v.index];
+    float2 offset = (v.pixel-f.geometry.xy)/f.screen.z;
+    float3 ray = normalize(f.forward.xyz+offset.x*f.right.xyz-offset.y*f.up.xyz);
+    float3x3 inv = transpose(basis(b));
+    float3 eye = inv*(f.eye.xyz-b.axisHeight.xyz)/w.style.x;
+    float3 d = inv*ray;
+    float3 cc = cloudCenter(w,deck(b,w,f));
+    float3 box = cloudSize(w,f);
+    float2 cloud = interval(eye-cc,d,box);
+    if (cloud.y<=cloud.x) return half4(0);
+    float unit = w.style.x, span = radius(w);
+    cloud.y = min(cloud.y,opaqueDistance(eye,d,b,unit,sphere(f.eye.xyz,ray).x/unit));
+    if (cloud.y<=cloud.x) return half4(0);
+    float3 lamp = inv*f.sun.xyz;
+    float day = smoothstep(-0.13f,0.12f,lamp.z);
+    float evening = smoothstep(-0.19f,-0.04f,lamp.z)*(1.f-smoothstep(0.f,0.35f,lamp.z));
+    float3 sun = mix(float3(0.99f,0.95f,0.90f),float3(1.13f,0.54f,0.26f),evening);
+    float scatter = pow(saturate(dot(d,lamp)),7.f)*day;
+    float snow = w.levels.y/max(0.0001f,w.levels.x+w.levels.y);
+    float flash = w.clock.y;
+    constexpr sampler soft(filter::linear,address::clamp_to_zero);
+    constexpr sampler tile(filter::linear,mip_filter::linear,address::repeat);
+    float warmth = f.surface.z*cityLights.sample(tile,lonLat(b.axisHeight.xyz),level(1.f)).r;
+    float3 bounce = float3(0.29f,0.115f,0.036f)*(0.08f+warmth)*(1.f-day);
+    float driftTime = f.clouds.z*sin(w.clock.x*0.013f)*0.0017f;
+    float field = 0.55f;
+    if (f.clouds.x>0.5f) {
+        float2 xy = (eye+d*mix(cloud.x,cloud.y,0.48f)).xy;
+        float3 location = normalize(b.axisHeight.xyz+unit*(transpose(inv)*float3(xy,0.f)));
+        // Only long-wavelength coverage can move a silhouette.
+        // Pixel-scale IR features would become tall vertical needles.
+        float px = max(length(f.eye.xyz-location)/f.screen.z,0.115f*unit*span);
+        field = cloudField(cover,regional,earth,cloudUV(location,driftTime),
+                           float2(px*0.31f,0.f),float2(0.f,px*0.47f),f.sun.w);
+    }
+    float3 start = ((eye-cc)+d*cloud.x)/box;
+    float3 step = d*(cloud.y-cloud.x)/box;
+    float3 l = normalize(lamp+float3(0.f,0.f,0.52f));
+    float trans = 1.f;
+    float3 fog = float3(0);
+    float dist = (4.4f+3.35f*field)*(cloud.y-cloud.x)/(span*20.f);
+    float skew = sin(w.flow.w*0.60f);
+    for (int k=0;k<20;k++) {
+        float3 p = start + step*((float(k)+0.5f)/20.f);
+        float3 uv = p*0.5f+0.5f;
+        // Vary the silhouettes between cells, tied to the station.
+        uv.y += 0.056f*sin(5.f*p.x+w.flow.w);
+        uv.z += 0.085f*p.x*skew + (0.51f-field)*(0.052f+0.038f*abs(p.x));
+        uv.x += 0.035f*sin(3.2f*p.y+0.23f*w.clock.x);
+        float dense = float(volume.sample(soft,uv).r);
+        float opacity = 1.f-exp(-dense*dist);
+        float shade = float(volume.sample(soft,uv+l*float3(0.066f,0.084f,0.14f)).r);
+        float open = saturate(0.57f+0.53f*p.z-0.67f*shade+0.29f*dense);
+        float3 top = float3(0.26f,0.36f,0.58f)*(0.21f+0.70f*open);
+        float3 daylight = top*(0.38f+0.48f*snow)+sun*(0.47f+scatter)*open*open;
+        daylight *= (0.64f+0.35f*smoothstep(-0.27f,0.60f,p.z))*(1.f-0.26f*w.levels.z);
+        float3 dark = float3(0.052f,0.087f,0.175f)*(0.09f+open*open*1.45f);
+        dark += 0.13f*bounce*saturate(0.46f-p.z);
+        float3 light = mix(dark,daylight,day);
+        float3 offset = p-float3(0.12f,-0.31f,-0.34f);
+        light += flashColor*flash*(0.052f+3.9f*exp(-dot(offset,offset)*5.2f));
+        fog += trans*opacity*light;
+        trans *= 1.f-opacity;
+    }
+    return half4(float4(fog,1.f-trans));
+}
+
 struct Patch {
+    float4 region [[flat]];
+    int slot [[flat]];
     float4 pos [[position]];
     uint index [[flat]];
 };
@@ -111,10 +247,10 @@ struct Patch {
 [[host_name("patchVertex")]]
 vertex Patch patchVertex(uint vid [[vertex_id]],uint i [[instance_id]],
                          constant Frame &f [[buffer(0)]],constant Tower *bars [[buffer(1)]],
-                         constant LocalAir *air [[buffer(2)]]) {
+                         constant LocalAir *air [[buffer(2)]],constant int4 &indices [[buffer(3)]]) {
     Tower b = bars[i]; LocalAir w = air[i];
     float s = radius(w), unit = w.style.x;
-    if (strength(w)<=0.f) return {float4(2,2,0,1),i};
+    if (strength(w)<=0.f) return {float4(0),-1,float4(2,2,0,1),i};
     float3 v = b.axisHeight.xyz-f.eye.xyz;
     float3x3 axes = basis(b);
     float2 lo = float2(10.f),hi = -lo;
@@ -127,7 +263,10 @@ vertex Patch patchVertex(uint vid [[vertex_id]],uint i [[instance_id]],
         lo = min(lo,p); hi = max(hi,p);
     }
     float2 pos = float2(vid&1 ? hi.x : lo.x,vid&2 ? hi.y : lo.y);
-    return {float4(pos,0.f,1.f),i};
+    int slot = -1;
+    for (int k=0;k<4;k++) if (indices[k]==int(i)) slot = k;
+    float4 bounds = slot<0 ? float4(0.f) : projectedCloud(b,w,f);
+    return {bounds,slot,float4(pos,0.f,1.f),i};
 }
 
 struct Veil { half4 color [[color(0)]]; float depth [[depth(any)]]; };
@@ -135,7 +274,7 @@ struct Veil { half4 color [[color(0)]]; float depth [[depth(any)]]; };
 [[host_name("patchFragment")]]
 fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]],
                             constant Tower *bars [[buffer(2)]],constant LocalAir *air [[buffer(3)]],
-                            texture3d<half> volume [[texture(0)]],
+                            texture2d<half> radiance [[texture(0)]],
                             texture2d<float> cover [[texture(5)]],
                             texture2d<float> variation [[texture(6)]],
                             texture2d<float> regional [[texture(14)]], sampler earth [[sampler(0)]],
@@ -162,15 +301,10 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
     // Stop transport at the spherical ground and at the first opaque face.
     // The attachment still tests other columns, the global cloud shell and limb.
     float2 surface = sphere(f.eye.xyz,ray)/unit;
-    float far = surface.x;
-    float3 origin = float3(unrotate(eye.xy),eye.z);
-    float3 dir = float3(unrotate(d.xy),d.z);
-    float2 block = float2(b.eastWidth.w/unit,b.axisHeight.w/(2.f*unit));
-    float2 bar = interval(origin-float3(0.f,0.f,block.y),dir,block.xxy);
-    if (bar.y>bar.x && bar.x>0.f) far = min(far,bar.x);
+    float far = opaqueDistance(eye,d,b,unit,surface.x);
 
-    float3 cc = float3(-flow.x,0.10f*span-flow.y,height);
-    float3 box = cloudBox*span*float3(1.15f,1.08f,1.f-0.235f*sheetLift(f));
+    float3 cc = cloudCenter(w,height);
+    float3 box = cloudSize(w,f);
     float2 cloud = interval(eye-cc,d,box);
     cloud.y = min(cloud.y,far);
     // A sheared cylindrical density field follows the station wind.
@@ -181,14 +315,13 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
     column.x = max(column.x,vertical.x);
     column.y = min(far,min(column.y,vertical.y));
     bool shaft = column.y>column.x;
-    bool cap = rise>0.f && cloud.y>cloud.x;
+    bool cap = v.slot>=0 && cloud.y>cloud.x;
     float2 foot = (eye+d*surface.x).xy/span;
     float shadow = far>=surface.x && surface.x<1000.f ? 1.f-smoothstep(0.39f,1.22f,length(foot+0.20f*lamp.xy)) : 0.f;
     if (!shaft && !cap && shadow<=0.f) discard_fragment();
     float near = min(shaft ? column.x : 1.e4f, cap ? cloud.x : 1.e4f);
     float alpha = 0.f;
     float3 color = float3(0);
-    constexpr sampler soft(filter::linear,address::clamp_to_zero);
     constexpr sampler tile(filter::linear,mip_filter::linear,address::repeat);
     float warmth = f.surface.z*cityLights.sample(tile,lonLat(b.axisHeight.xyz),level(1.f)).r;
     float3 bounce = float3(0.29f,0.115f,0.036f)*(0.08f+warmth)*(1.f-day);
@@ -237,51 +370,16 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
         alpha += veil*(1.f-alpha);
     }
 
-    // Integrate the lit volume from its front face. Only a focused cell
-    // uses the finer sampling. A steady lattice keeps the rim noise-free.
     if (cap) {
-        float field = 0.55f;
-        if (f.clouds.x>0.5f) {
-            float2 xy = (eye+d*mix(cloud.x,cloud.y,0.48f)).xy;
-            float3 location = normalize(b.axisHeight.xyz+unit*(transpose(inv)*float3(xy,0.f)));
-            // Only long-wavelength coverage can move a silhouette.
-            // Pixel-scale IR features would become tall vertical needles.
-            float px = max(length(f.eye.xyz-location)/f.screen.z,0.115f*unit*span);
-            field = cloudField(cover,regional,earth,cloudUV(location,driftTime),
-                               float2(px*0.31f,0.f),float2(0.f,px*0.47f),f.sun.w);
-        }
-        float3 start = ((eye-cc)+d*cloud.x)/box;
-        float3 step = d*(cloud.y-cloud.x)/box;
-        float3 l = normalize(lamp+float3(0.f,0.f,0.52f));
-        float trans = 1.f;
-        float3 fog = float3(0);
-        float dist = (4.4f+3.35f*field)*(cloud.y-cloud.x)/(span*20.f);
-        float skew = sin(w.flow.w*0.60f);
-        for (int k=0;k<20;k++) {
-            float3 p = start + step*((float(k)+0.5f)/20.f);
-            float3 uv = p*0.5f+0.5f;
-            // Vary the silhouettes between cells, tied to the station.
-            uv.y += 0.056f*sin(5.f*p.x+w.flow.w);
-            uv.z += 0.085f*p.x*skew + (0.51f-field)*(0.052f+0.038f*abs(p.x));
-            uv.x += 0.035f*sin(3.2f*p.y+0.23f*w.clock.x);
-            float dense = float(volume.sample(soft,uv).r);
-            float opacity = 1.f-exp(-dense*dist);
-            float shade = float(volume.sample(soft,uv+l*float3(0.066f,0.084f,0.14f)).r);
-            float open = saturate(0.57f+0.53f*p.z-0.67f*shade+0.29f*dense);
-            float3 top = float3(0.26f,0.36f,0.58f)*(0.21f+0.70f*open);
-            float3 daylight = top*(0.38f+0.48f*snow)+sun*(0.47f+scatter)*open*open;
-            daylight *= (0.64f+0.35f*smoothstep(-0.27f,0.60f,p.z))*(1.f-0.26f*w.levels.z);
-            float3 dark = float3(0.052f,0.087f,0.175f)*(0.09f+open*open*1.45f);
-            dark += 0.13f*bounce*saturate(0.46f-p.z);
-            float3 light = mix(dark,daylight,day);
-            float3 offset = p-float3(0.12f,-0.31f,-0.34f);
-            light += flashColor*flash*(0.052f+3.9f*exp(-dot(offset,offset)*5.2f));
-            fog += trans*opacity*light;
-            trans *= 1.f-opacity;
-        }
-        float cloudAlpha = (1.f-trans)*rise;
-        color = fog*rise+color*(1.f-cloudAlpha);
-        alpha += cloudAlpha*(1.f-alpha);
+        // Reconstruct only the premultiplied cloud light. Sample within
+        // the tile even where a bright rim meets the edge of the screen.
+        constexpr sampler lit(filter::linear,address::clamp_to_edge);
+        float2 inset = 1.f/float2(radiance.get_width(),radiance.get_height());
+        float2 uv = clamp((v.pos.xy-v.region.xy)/v.region.zw,inset,1.f-inset);
+        float2 coord = 0.5f*(quadrant(v.slot)+uv);
+        float4 cloudLight = float4(radiance.sample(lit,coord))*rise;
+        color = cloudLight.rgb+color*(1.f-cloudLight.a);
+        alpha += cloudLight.a*(1.f-alpha);
     }
     float fade = mix(0.62f,1.f,focus)*smoothstep(0.f,0.30f,amount);
     fade *= 0.71f+0.29f*amount;

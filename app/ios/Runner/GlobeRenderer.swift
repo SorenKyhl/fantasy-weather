@@ -37,7 +37,9 @@ final class GlobeRenderer {
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
     private let landscapePipeline, transitionPipeline: MTLRenderPipelineState
     private let weatherPatch, drops, splashes, frost, lightningBolt: MTLRenderPipelineState
-    private let stormCloud: MTLTexture
+    private let cloudLight: MTLRenderPipelineState
+    private let stormCloud, cloudAtlas: MTLTexture
+    private let cloudPass = MTLRenderPassDescriptor()
     private var models = [BarInstance](repeating: BarInstance(axisHeight: .zero,eastWidth: .zero,
         pigmentGlow: .zero,reference: .zero),count: CityWeather.capacity)
     private var skyTargets: [MTLTexture] = []
@@ -76,7 +78,7 @@ final class GlobeRenderer {
             spec.label = fading ? "Ground transition" : (landscape ? "Distant landscape" : fragment)
             spec.vertexFunction = library.makeFunction(name: vertex)
             if geometry { spec.depthAttachmentPixelFormat = .depth32Float }
-            if vertex != "fullscreen", fragment != "barSolid", let blend = spec.colorAttachments[0] {
+            if vertex != "fullscreen", vertex != "cloudRayVertex", fragment != "barSolid", let blend = spec.colorAttachments[0] {
                 blend.isBlendingEnabled = true
                 if vertex != "cityVertex" && vertex != "boltVertex" {
                     // Preserve the planet's emission mask for the bloom pass.
@@ -123,6 +125,17 @@ final class GlobeRenderer {
         frost = try pipeline("frostFragment", .rgba16Float, vertex: "frostVertex", geometry: true)
         lightningBolt = try pipeline("boltFragment", .rgba16Float, vertex: "boltVertex", geometry: true)
         stormCloud = try Self.makeStormCloud(library: library, queue: uploads)
+        cloudLight = try pipeline("cloudRayFragment", .rgba16Float, vertex: "cloudRayVertex")
+        let atlas = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
+            width: 512, height: 384, mipmapped: false)
+        atlas.usage = [.renderTarget,.shaderRead]
+        atlas.storageMode = .private
+        guard let light = device.makeTexture(descriptor: atlas) else { throw EarthError.gpu("city light") }
+        light.label = "Cloud radiance"
+        cloudAtlas = light
+        cloudPass.colorAttachments[0].texture = light
+        cloudPass.colorAttachments[0].loadAction = .dontCare
+        cloudPass.colorAttachments[0].storeAction = .store
         func depthState(_ compare: MTLCompareFunction, write: Bool) throws -> MTLDepthStencilState {
             let spec = MTLDepthStencilDescriptor()
             spec.depthCompareFunction = compare
@@ -286,6 +299,33 @@ final class GlobeRenderer {
         encoder.endEncoding()
     }
 
+    // One 256 × 192 quadrant per rising or fading cloud. Reuse the
+    // target and descriptor. Every valid tile is completely overwritten.
+    private func cloudRays(_ cmd: MTLCommandBuffer, _ local: CityWeather, count: Int,
+                           indices: inout SIMD4<Int32>, frame: inout FrameUniforms) {
+        guard local.cloudCount > 0 else { return }
+        guard let encoder = cmd.makeRenderCommandEncoder(descriptor: cloudPass) else {
+            indices = SIMD4(repeating: -1)
+            return
+        }
+        encoder.label = "Local cloud transport"
+        encoder.setRenderPipelineState(cloudLight)
+        encoder.setVertexBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
+        encoder.setVertexBytes(models,length: count*MemoryLayout<BarInstance>.stride,index: 1)
+        encoder.setVertexBytes(local.cells,length: count*MemoryLayout<WeatherInstance>.stride,index: 2)
+        encoder.setVertexBytes(&indices,length: MemoryLayout<SIMD4<Int32>>.stride,index: 3)
+        encoder.setFragmentBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
+        encoder.setFragmentBytes(models,length: count*MemoryLayout<BarInstance>.stride,index: 2)
+        encoder.setFragmentBytes(local.cells,length: count*MemoryLayout<WeatherInstance>.stride,index: 3)
+        encoder.setFragmentSamplerState(sampler,index: 0)
+        encoder.setFragmentTexture(stormCloud,index: 0)
+        encoder.setFragmentTexture(night,index: 3)
+        encoder.setFragmentTexture(cover,index: 5)
+        encoder.setFragmentTexture(regional,index: 14)
+        encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4,instanceCount: local.cloudCount)
+        encoder.endEncoding()
+    }
+
     private func depthTarget(_ width: Int, _ height: Int) -> MTLTexture? {
         if let sceneDepth { return sceneDepth }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float,
@@ -333,6 +373,12 @@ final class GlobeRenderer {
         let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
         let points = CGSize(width: CGFloat(camera.size.x),height: CGFloat(camera.size.y))
         let skySize = AdaptiveQuality.pixels(points,drawable: CGSize(width: w,height: h))
+        var indices = local.cloudIndices
+        let barCount = min(bars.count,CityWeather.capacity)
+        for i in 0..<barCount { models[i] = bars[i].model }
+        if zBuffer != nil && local.hasWeather {
+            cloudRays(cmd,local,count: barCount,indices: &indices,frame: &frame)
+        }
         distantPass(cmd,frame: &frame,size: skySize,quality: quality)
         if let sample, sample.conditions != nil {
             let sky = frame.quality.z > 0 ? skySize : CGSize(width: w,height: h)
@@ -343,6 +389,7 @@ final class GlobeRenderer {
         if let sample, look.mode == "metro" || look.mode == "replay" || (look.mode.isEmpty && sample.conditions != nil) {
             let earth = [day,relief,depth,night,sunlight,variation,cloudRelief].reduce(0) { $0+$1.allocatedSize }
             let weather = cover.allocatedSize+regional.allocatedSize+radar.allocatedSize+(wind?.allocatedSize ?? 0)
+                + stormCloud.allocatedSize+cloudAtlas.allocatedSize
             let targets = hdr.allocatedSize+(glow?.allocatedSize ?? 0)+(scratch?.allocatedSize ?? 0)
                 + skyTargets.reduce(0) { $0+$1.allocatedSize }
             sample.surface = SurfaceReading(lens: pose.zoom,pages: stream.count,uploads: stream.uploaded,
@@ -397,8 +444,7 @@ final class GlobeRenderer {
                                        instanceCount: seeds)
             }
             if geometry {
-                let count = min(bars.count,CityWeather.capacity)
-                for i in 0..<count { models[i] = bars[i].model }
+                let count = barCount
                 let length = count * MemoryLayout<BarInstance>.stride
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
                 encoder.setVertexBytes(models, length: length, index: 1)
@@ -424,7 +470,8 @@ final class GlobeRenderer {
                                        instanceCount: count)
                 if local.hasWeather {
                     encoder.setRenderPipelineState(weatherPatch)
-                    encoder.setFragmentTexture(stormCloud,index: 0)
+                    encoder.setVertexBytes(&indices,length: MemoryLayout<SIMD4<Int32>>.stride,index: 3)
+                    encoder.setFragmentTexture(cloudAtlas,index: 0)
                     encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4,instanceCount: count)
                     encoder.setVertexTexture(night,index: 3)
                     for i in 0..<count {

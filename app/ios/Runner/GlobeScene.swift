@@ -387,7 +387,12 @@ final class GlobeScene {
             // In the two full-route passes each station has the same
             // deterministic one-second animation on every approach.
             let phase = Float(max(0,time-run.start)-Double(second))
-            look.frame = (second%9 >= 6 ? 0.94 : 1.84) + phase
+            let lightning = second%9 >= 6
+            let next: Float = (lightning ? 0.94 : 1.84) + phase
+            // A display callback can straddle the impact. Include exactly
+            // one peak sample, as on the continuously animated route.
+            let impact = lightning && next >= 1.20 && (look.frame ?? 0) < 1.20
+            look.frame = impact ? 1.20 : next
         }
         guard second != weatherSecond else { return }
         weatherSecond = second

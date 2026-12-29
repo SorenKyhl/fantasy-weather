@@ -1172,6 +1172,20 @@ struct CityWeatherTests {
         #expect(distance(CityConditions.wind(from: 270,knots: 10), V2(5.14444,0)) < 0.0001)
     }
 
+    @Test func onlyNearbyWeatherGetsLightTilesAndAnInterruptionDoesNotReuseItsNeighbors() {
+        let air = scene([CityConditions(snow: 1),CityConditions(rain: 1)])
+        frame(air,0,zoom: 1,fixed: true)
+        #expect(air.cloudCount == 0 && air.cloudIndices == SIMD4(repeating: -1))
+        for i in 1...140 { frame(air,Double(i)/120) }
+        #expect(air.cloudCount == 1 && air.cloudIndices == SIMD4(0,-1,-1,-1))
+        for i in 141...173 { frame(air,Double(i)/120,selected: 1) }
+        #expect(air.cloudCount == 2 && air.cloudIndices == SIMD4(1,0,-1,-1))
+        for i in 174...300 { frame(air,Double(i)/120,selected: 1) }
+        #expect(air.cloudCount == 1 && air.cloudIndices == SIMD4(1,-1,-1,-1))
+        frame(air,3,selected: 1,fixed: true,enabled: false)
+        #expect(air.cloudCount == 0 && air.cloudIndices == SIMD4(repeating: -1))
+    }
+
     @Test func interruptionStartsAtThePreviousSnowHeightAndWaitsForSettlement() {
         let air = scene([CityConditions(snow: 1),CityConditions(rain: 1)])
         for f in 0...80 { frame(air,Double(f)/120,settled: false) }

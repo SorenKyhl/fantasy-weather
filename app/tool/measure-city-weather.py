@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Measure city weather on an installed build or verify saved traces.
 
-The comparison masks interleaved frames. Off and B are two separate
+The views runs animate each weather, lighting and zoom combination for one
+second. The comparison masks interleaved frames. Off and B are separate
 unmasked tours. No install or device selection is done implicitly.
 """
 
@@ -32,11 +33,14 @@ def run(target, identifier, kind, output):
     process = subprocess.run(cmd, cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE)
     if process.returncode:
         raise RuntimeError(process.stdout)
-    matches = [Path(line.removeprefix("Results saved in ")) for line in process.stdout.splitlines()
-               if line.endswith("/metrics.json")]
-    if len(matches) != 1 or not matches[0].is_file():
-        raise RuntimeError(f"Missing metrics path in {process.stdout}")
-    report = matches[0]
+    # devicectl also echoes the destination of its copy.
+    matches = {Path(line.removeprefix("Results saved in ")) for line in process.stdout.splitlines()
+               if line.endswith("/metrics.json")}
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one metrics path in {process.stdout}")
+    report, = matches
+    if not report.is_file():
+        raise FileNotFoundError(report)
     raw = report.with_name("frames.csv")
     output.mkdir(parents=True, exist_ok=True)
     (output / (kind + ".json")).write_bytes(report.read_bytes())
@@ -74,6 +78,28 @@ def summary(values):
     return {key: round(value / 1000, 5) for key, value in (
         ("p25", q[24]), ("p50", median(values)), ("p75", q[74]),
         ("p95", q[94]), ("p99", q[98]), ("mean", mean(values)))}
+
+
+def views(rows):
+    # Occasional dropped drawables remain visible as longer presentation
+    # intervals. Never time across a camera cut or join separate scenes.
+    metrics = {}
+    for label in dict.fromkeys(r["phase"] for r in rows):
+        values = [r for r in rows if r["phase"] == label]
+        presented = [int(r["presented_us"]) for r in values if r["presented_us"]]
+        deltas = [b - a for a, b in zip(presented, presented[1:])]
+        if any(gap <= 0 for gap in deltas):
+            raise ValueError(f"Non-monotonic clock in {label}")
+        metrics[label] = {
+            "draws": len(values), "presented": len(presented),
+            "hz": sorted({int(r["hz"]) for r in values}),
+            "thermal": sorted({r["thermal"] for r in values}),
+            "presentation_ms": summary(deltas),
+            "gpu_ms": summary([int(r["gpu_us"]) for r in values if r["gpu_us"]]),
+            "max_particles": max(int(r["particles"]) for r in values),
+            "peak_flash": max(float(r["flash_intensity"]) for r in values),
+        }
+    return metrics
 
 
 def comparison(rows):
@@ -146,6 +172,8 @@ def main():
                              args.simulator or args.device, kind, args.output)
         env = data["environment"]
         entry = describe(data, rows)
+        if kind.startswith("views-"):
+            entry["views"] = views(rows)
         if kind == "comparison":
             entry["comparison"] = comparison(rows)
             print(env, "matched groups and differences", entry["comparison"]["all"])
