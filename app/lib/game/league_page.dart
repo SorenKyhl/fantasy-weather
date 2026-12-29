@@ -53,12 +53,12 @@ class LeaguePage extends StatelessWidget {
         LinkRow(
           label: 'How to play',
           onTap: () => game.open(GamePage.howTo),
-          child: Text('How to play', style: Txt.body),
+          child: const Text('How to play', style: Txt.body),
         ),
         LinkRow(
           label: 'Settings',
           onTap: () => game.open(GamePage.settings),
-          child: Text('Settings', style: Txt.body),
+          child: const Text('Settings', style: Txt.body),
         ),
       ],
     );

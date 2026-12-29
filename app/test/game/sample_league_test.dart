@@ -23,7 +23,10 @@ void main() {
     final home = sampleLeague().home;
     for (final city in home.cities) {
       for (final metric in Metric.values) {
-        final bar = bars[city.name][metric.name]['week'];
+        final weather =
+            (bars[city.name] as Map<String, dynamic>)[metric.name]
+                as Map<String, dynamic>;
+        final bar = weather['week'] as Map<String, dynamic>?;
         final reading = city.weather(metric)!;
         if (bar == null) {
           expect(reading.points, isNull, reason: '${city.name} $metric');

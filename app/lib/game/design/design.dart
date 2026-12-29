@@ -3,11 +3,6 @@
 library;
 
 export 'colors.dart';
-export 'effects.dart';
-export 'motion.dart';
-export 'shape.dart';
-export 'space.dart';
-export 'type.dart';
 export 'components/action_banner.dart';
 export 'components/bar_legend.dart';
 export 'components/bottom_bar.dart';
@@ -54,5 +49,10 @@ export 'components/title_row.dart';
 export 'components/value_row.dart';
 export 'components/week_row.dart';
 export 'components/week_rows.dart';
+export 'effects.dart';
 export 'layout/globe_labels.dart';
 export 'layout/layer_fades.dart';
+export 'motion.dart';
+export 'shape.dart';
+export 'space.dart';
+export 'type.dart';

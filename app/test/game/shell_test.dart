@@ -2,8 +2,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:fantasy_weather/game/city_sheet.dart';
-import 'package:fantasy_weather/game/game_controller.dart';
 import 'package:fantasy_weather/game/design/design.dart';
+import 'package:fantasy_weather/game/game_controller.dart';
 import 'package:fantasy_weather/game/model.dart';
 import 'package:fantasy_weather/game/shell.dart';
 import 'package:flutter/rendering.dart';
@@ -131,10 +131,10 @@ void main() {
     await tester.tapAt(const Offset(300, 270));
     await tester.tapAt(tester.getCenter(find.text('Fisher Hall')));
     await tester.tapAt(const Offset(120, 128));
-    await tester.tapAt(Offset(195, rowsTop - 6));
+    await tester.tapAt(const Offset(195, rowsTop - 6));
     expect(globeTaps, 5);
     // The rows keep their touches.
-    await tester.tapAt(Offset(195, rowsTop + 10));
+    await tester.tapAt(const Offset(195, rowsTop + 10));
     expect(globeTaps, 5);
   });
 
@@ -158,7 +158,10 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    await tester.dragFrom(Offset(195, rowsTop + 10), const Offset(0, 140));
+    await tester.dragFrom(
+      const Offset(195, rowsTop + 10),
+      const Offset(0, 140),
+    );
     await tester.pumpAndSettle();
     expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.short, 0.5));
     // The globe above the lower rows takes touches down to their edge.
@@ -234,7 +237,7 @@ void main() {
     globe.tap('New Orleans');
     await tester.pumpAndSettle();
 
-    final finger = await tester.startGesture(Offset(195, cardTop + 22));
+    final finger = await tester.startGesture(const Offset(195, cardTop + 22));
     await finger.moveBy(const Offset(0, 30)); // past the touch slop
     await tester.pump();
     final held = sheetTop(tester);
@@ -252,7 +255,7 @@ void main() {
     expect(game.city, 'New Orleans');
 
     await tester.flingFrom(
-      Offset(195, cardTop + 32),
+      const Offset(195, cardTop + 32),
       const Offset(0, 160),
       1200,
     );

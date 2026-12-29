@@ -236,8 +236,8 @@ class _SwapSheetState extends State<SwapSheet> {
             guess: points(league.cities[widget.city]?.guess(Slot.flex)),
           ),
           const Gap.h(Space.s14),
-          Padding(
-            padding: const EdgeInsets.only(
+          const Padding(
+            padding: EdgeInsets.only(
               left: Space.s10,
               right: ChoiceRow.trailing,
               bottom: Space.s6,
@@ -245,7 +245,7 @@ class _SwapSheetState extends State<SwapSheet> {
             child: Row(
               children: [
                 Expanded(child: Text('Swap out', style: Txt.bodyBlack)),
-                const ColumnLabel('App’s guess'),
+                ColumnLabel('App’s guess'),
               ],
             ),
           ),

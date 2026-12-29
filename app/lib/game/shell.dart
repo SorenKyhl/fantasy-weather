@@ -5,12 +5,11 @@ import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
 
-import 'gallery.dart';
-
 import 'city_sheet.dart';
 import 'design/design.dart';
 import 'draft.dart';
 import 'format.dart';
+import 'gallery.dart';
 import 'game_controller.dart';
 import 'league_page.dart';
 import 'model.dart';

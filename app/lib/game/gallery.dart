@@ -115,7 +115,7 @@ final galleryEntries = <GalleryEntry>[
   GalleryEntry(
     'LinkRow',
     'one row',
-    (_) => LinkRow(
+    (_) => const LinkRow(
       label: 'How to play',
       onTap: _none,
       child: Text('How to play', style: Txt.body),
@@ -141,7 +141,7 @@ final galleryEntries = <GalleryEntry>[
     'with the week',
     (league) => LeagueTitle(league, week: 'Week ${league.week}'),
   ),
-  GalleryEntry('LeagueTitle', 'alone', (league) => LeagueTitle(league)),
+  const GalleryEntry('LeagueTitle', 'alone', LeagueTitle.new),
   GalleryEntry(
     'ScreenTitle',
     'with a deadline, saved',
@@ -165,8 +165,8 @@ final galleryEntries = <GalleryEntry>[
     (_) => const TitleRow('Squall Line is picking…', quiet: true),
   ),
   GalleryEntry('Grabber', 'one handle', (_) => const Grabber()),
-  GalleryEntry('ScoreBlock', 'ahead', (league) => ScoreBlock(league)),
-  GalleryEntry('GuessCard', 'both finals', (league) => GuessCard(league)),
+  const GalleryEntry('ScoreBlock', 'ahead', ScoreBlock.new),
+  const GalleryEntry('GuessCard', 'both finals', GuessCard.new),
   GalleryEntry(
     'WeekRow',
     'ahead, behind, any weather',
@@ -528,12 +528,12 @@ final galleryEntries = <GalleryEntry>[
     'a title, Back and a link',
     (_) => _tall(
       Sizes.galleryFrame,
-      SubPage(
+      const SubPage(
         title: 'Free cities (8)',
         onBack: _none,
         padding: EdgeInsets.zero,
         link: ('See all 72 cities', _none),
-        children: const [
+        children: [
           FreeRow(
             name: 'Jackson',
             line: 'Big snow Wed–Fri',
@@ -549,12 +549,12 @@ final galleryEntries = <GalleryEntry>[
     'over the still globe',
     (_) => _tall(
       Sizes.galleryFrame,
-      Stack(
+      const Stack(
         fit: StackFit.expand,
         children: [
-          const DimGlobe(),
+          DimGlobe(),
           Padding(
-            padding: const EdgeInsets.all(Space.s24),
+            padding: EdgeInsets.all(Space.s24),
             child: Glass(
               tint: Ink.glassSheet,
               corners: Corners.sheetTop,
@@ -570,17 +570,17 @@ final galleryEntries = <GalleryEntry>[
     'with its shadow',
     (_) => _tall(
       Sizes.galleryFrame,
-      Stack(
+      const Stack(
         fit: StackFit.expand,
         children: [
-          const ColoredBox(color: Ink.soft),
-          const CustomPaint(painter: SheetShadow()),
+          ColoredBox(color: Ink.soft),
+          CustomPaint(painter: SheetShadow()),
           Padding(
-            padding: const EdgeInsets.only(top: Effects.sheetShadowReach),
+            padding: EdgeInsets.only(top: Effects.sheetShadowReach),
             child: SheetSurface(
               child: Column(
                 children: [
-                  const Grabber(),
+                  Grabber(),
                   Text('A sheet', style: Txt.body),
                 ],
               ),

@@ -458,10 +458,10 @@ class League {
       big: ((league['forecastLevels'] as List<dynamic>).first as num)
           .toDouble(),
       perPoint: {
-        for (final entry in (league['rates'] as Map<String, dynamic>).entries)
-          Metric.values.byName(entry.key):
-              ((entry.value as Map<String, dynamic>)['per'] as num) /
-              (entry.value['points'] as num),
+        for (final MapEntry(:key, value: Map<String, dynamic> rate)
+            in (league['rates'] as Map<String, dynamic>).entries)
+          Metric.values.byName(key):
+              (rate['per'] as num) / (rate['points'] as num),
       },
       day: now['day'] as int,
       live: now['live'] as bool,

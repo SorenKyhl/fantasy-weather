@@ -12,7 +12,7 @@ class GuessCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final number = Txt.numInlineLarge;
+    const number = Txt.numInlineLarge;
     return Semantics(
       container: true,
       liveRegion: true,

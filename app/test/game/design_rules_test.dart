@@ -119,6 +119,42 @@ bool hasLiteral(String expression) => _number
     .allMatches(expression.replaceAll(RegExp(r'[/*] 2\b'), ''))
     .any((m) => double.parse(m[0]!) != 0);
 
+/// How many lines in a row make a copy.
+const copyWindow = 8;
+
+/// The places where [copyWindow] lines in a row are the same, after the
+/// lines that carry no meaning (brackets, overrides, imports) are left
+/// out. One entry for each pair of places, at their first lines.
+Set<String> copiedBlocks(List<(String, String)> files) {
+  final seen = <String, (String, int)>{};
+  final pairs = <String, String>{};
+  for (final (path, code) in files) {
+    final lines = [
+      for (final (i, line) in code.split('\n').indexed)
+        if (line.trim().length > 14 &&
+            !line.trim().startsWith('import ') &&
+            !line.trim().startsWith('export ') &&
+            !line.trim().startsWith('@'))
+          (i + 1, line.trim()),
+    ];
+    for (var i = 0; i + copyWindow <= lines.length; i++) {
+      final block = [
+        for (final (_, text) in lines.sublist(i, i + copyWindow)) text,
+      ].join('\n');
+      final at = (path, lines[i].$1);
+      final first = seen.putIfAbsent(block, () => at);
+      // The same lines in another file, or further down this one.
+      if (first.$1 != at.$1 || (at.$2 - first.$2).abs() >= copyWindow) {
+        pairs.putIfAbsent(
+          '${first.$1} and ${at.$1}',
+          () => '${first.$1}:${first.$2} and ${at.$1}:${at.$2}',
+        );
+      }
+    }
+  }
+  return pairs.values.toSet();
+}
+
 void main() {
   final sources = [
     for (final entry in Directory('lib/game').listSync(recursive: true))
@@ -375,44 +411,24 @@ void main() {
     });
 
     test('no block of code is written twice', () {
-      // Eight lines in a row that are the same in two places, after the
-      // lines that carry no meaning (brackets, overrides) are left out.
-      const window = 8;
-      final seen = <String, (String, int)>{};
-      final copies = <String>{};
-      for (final source in sources) {
-        final lines = [
-          for (final (i, line) in source.code.split('\n').indexed)
-            if (line.trim().length > 14 &&
-                !line.trim().startsWith('import ') &&
-                !line.trim().startsWith('export ') &&
-                !line.trim().startsWith('@'))
-              (i + 1, line.trim()),
-        ];
-        for (var i = 0; i + window <= lines.length; i++) {
-          final block = [
-            for (final (_, text) in lines.sublist(i, i + window)) text,
-          ].join('\n');
-          final at = (source.path, lines[i].$1);
-          final first = seen.putIfAbsent(block, () => at);
-          // The same lines in another file, or further down this one.
-          if (first.$1 != at.$1 || (at.$2 - first.$2).abs() >= window) {
-            copies.add('${first.$1}:${first.$2} and ${at.$1}:${at.$2}');
-          }
-        }
-      }
-      // One line for each pair of places, not for each shifted window.
-      final pairs = <String>{};
-      for (final copy in copies) {
-        final files = RegExp(r'([\w/.]+\.dart):\d+').allMatches(copy);
-        pairs.add(files.map((m) => m[1]).join(' and '));
-      }
+      final copies = copiedBlocks([
+        for (final source in sources) (source.path, source.code),
+      ]);
       expect(
-        pairs,
+        copies,
         isEmpty,
-        reason:
-            'Copied code. Make one component.\n${copies.take(6).join('\n')}',
+        reason: 'Copied code. Make one component, or one function.',
       );
+    });
+
+    test('the copy rule finds a block that is written twice', () {
+      final block = [
+        for (var i = 0; i < copyWindow; i++) '  final value$i = compute($i);',
+      ].join('\n');
+      expect(copiedBlocks([('a.dart', block), ('b.dart', '$block\n')]), [
+        'a.dart:1 and b.dart:1',
+      ]);
+      expect(copiedBlocks([('a.dart', block), ('b.dart', 'other')]), isEmpty);
     });
   });
 

@@ -70,7 +70,10 @@ class SampleLeagueRepository implements LeagueRepository {
         out.add(_league);
         changes = _changes.stream.listen(out.add);
       },
-      onCancel: () => changes?.cancel(),
+      onCancel: () async {
+        await changes?.cancel();
+        await out.close();
+      },
     );
     return out.stream;
   }

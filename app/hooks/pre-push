@@ -1,0 +1,31 @@
+#!/bin/bash
+# Runs `make check` on the commit that is about to be pushed, not on the
+# working tree: what is tested is what goes up. Install with `make hooks`
+# from app/. Skip one push with `git push --no-verify`.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r _ sha _ remote_sha; do
+  [[ $sha == "$zero" ]] && continue # a deleted branch
+  # Only when the push changes the app.
+  if [[ $remote_sha != "$zero" ]] &&
+    git diff --quiet "$remote_sha" "$sha" -- app 2>/dev/null; then
+    continue
+  fi
+  if [[ $sha == "$(git rev-parse HEAD)" ]] && git diff --quiet HEAD -- app &&
+    [[ -z $(git status --porcelain -- app) ]]; then
+    # The working tree is the pushed commit: test it where it is.
+    make -C "$root/app" check || status=1
+  else
+    # Another commit, or uncommitted changes: test a clean copy.
+    copy=$(mktemp -d)
+    git archive "$sha" app | tar -x -C "$copy"
+    make -C "$copy/app" check || status=1
+    rm -r "$copy"
+  fi
+done
+if ((status)); then
+  echo "pre-push: make check failed. Nothing was pushed." >&2
+fi
+exit $status
