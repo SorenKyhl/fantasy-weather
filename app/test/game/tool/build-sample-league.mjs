@@ -1,100 +1,191 @@
-// Builds app/assets/ui/sample-league.json: one two-team league for the game
-// screens. Every weather value, normal, point and projection comes from the
-// repository's own scorer (public/scoring) on public/data. Nothing is invented.
+// Builds app/assets/ui/sample-league.json: one eight-team league for the game
+// screens. Every weather value, normal, point, projection and forecast comes
+// from the repository's own scorer (public/scoring, public/forecast-points.js)
+// on public/data. Nothing is invented. Team names are the design's names.
 // Run from app/: node test/game/tool/build-sample-league.mjs [--check]
 import {readFile, writeFile} from 'node:fs/promises'
-import {replay, outlook, dates, current, asOf, history} from '../../../../public/scoring/replay.js'
+import {createScorer, loadHistory, mondayOf} from '../../../../public/scoring/index.js'
+import {mergeLive} from '../../../../public/scoring/live.js'
+import {expectedFinal} from '../../../../public/scoring/expected.js'
+import {forecastPoints} from '../../../../public/forecast-points.js'
+import {catalog} from '../../../../public/cities.js'
 
+// This file is under a folder named test, so `npm test` at the repository
+// root finds it. It is a tool, not a test: under the test runner it does
+// nothing.
+if (process.env.NODE_TEST_CONTEXT) process.exit(0)
+
+const data = name => new URL('../../../../public/data/' + name, import.meta.url)
+const json = async name => JSON.parse(await readFile(data(name), 'utf8'))
 const output = new URL('../../../assets/ui/sample-league.json', import.meta.url)
 const SLOTS = ['rain', 'rain', 'snow', 'snow', 'temperature', 'temperature', 'flex', 'bench']
 const METRICS = ['rain', 'snow', 'temperature']
-// Team names are the Paper boards' names. "mine" is the globe lane's bundled
-// draft, in lineup order. The opponent is the sixth prefilled Fisher Hall
-// roster in public/demo.js, in its own lineup order: no city is on both teams
-// and the real week is close.
-const TEAMS = [
-  {id: 'lake-effect-mob', name: 'Lake Effect Mob', cities:
-    ['New Orleans', 'Seattle', 'Buffalo', 'Denver', 'Chicago', 'Phoenix', 'San Antonio', 'Miami']},
-  {id: 'dew-point-dynasty', name: 'Dew Point Dynasty', cities:
-    ['Portland', 'Orlando', 'Cleveland', 'Reno', 'Kansas City', 'Sioux Falls', 'Bangor', 'Los Angeles']},
-]
 const DAY = 86400000
-const week = current
-const weekStart = dates[week - 1]
-const days = Array.from({length: 7}, (_, i) => new Date(Date.parse(weekStart) + i * DAY).toISOString().slice(0, 10))
+const plus = (date, n) => new Date(Date.parse(date) + n * DAY).toISOString().slice(0, 10)
 const num = (v, k = 2) => Number.isFinite(v) ? Number(v.toFixed(k)) : null
-const station = name => history.stations.find(s => s.city === name)
 
-function daily(id, metric) {
-  return days.map(date => {
-    const d = history.daily?.[id]?.[date]
-    if (!d) return null
-    if (metric === 'rain') return d.precip ?? null
-    if (metric === 'snow') return d.snow ?? null
-    return d.high == null || d.low == null ? null : (d.high + d.low) / 2
-  })
+// The season of public/scoring/replay.js: seven weeks from November 30. The
+// week is the one the bundled reports end in, so a rebuild on a later day
+// gives the same file.
+const SEASON_START = '2026-11-30', WEEKS = 7
+const dates = Array.from({length: WEEKS}, (_, i) => plus(SEASON_START, 7 * i))
+const archive = await loadHistory(undefined, {live: false})
+const reports = await json('weather-live.json')
+const full = mergeLive(archive, reports)
+const asOf = full.today
+const weekStart = mondayOf(asOf)
+const week = dates.indexOf(weekStart) + 1
+if (week < 1) throw new Error('The bundled reports end outside the season')
+const days = Array.from({length: 7}, (_, i) => plus(weekStart, i))
+
+// "mine" is the globe lane's bundled draft, in lineup order. The others are
+// the prefilled Fisher Hall rosters of public/demo.js. Two of them lost
+// cities to "mine" and take the rest of the demo's first roster, so no city
+// is on two teams and the demo's eight free cities stay free. The order is
+// the demo's schedule order: team 0 meets team 4 in week 4.
+const TEAMS = [
+  ['lake-effect-mob', 'Lake Effect Mob', 'New Orleans, Seattle, Buffalo, Denver, Chicago, Phoenix, San Antonio, Miami'],
+  ['squall-line', 'Squall Line', 'Boston, Mobile, Minneapolis, Charlotte, Fargo, Anchorage, Rochester, Las Vegas'],
+  ['heat-dome', 'Heat Dome', 'San Francisco, Honolulu, Detroit, Austin, Nashville, Juneau, Duluth, Boise'],
+  ['cold-front-crew', 'Cold Front Crew', 'Houston, Charleston, Billings, Atlanta, Spokane, Indianapolis, Madison, Omaha'],
+  ['dew-point-dynasty', 'Dew Point Dynasty', 'Portland, Orlando, Cleveland, Reno, Kansas City, Sioux Falls, Bangor, Los Angeles'],
+  ['jet-streamers', 'Jet Streamers', 'Raleigh, Burlington, Milwaukee, Dallas, El Paso, Columbus, Des Moines, Tampa'],
+  ['polar-vortex', 'Polar Vortex', 'Jacksonville, Sacramento, Salt Lake City, Memphis, Tucson, Fairbanks, Erie, Pittsburgh'],
+  ['fog-machine', 'Fog Machine', 'Washington, Savannah, Syracuse, Oklahoma City, Albuquerque, Caribou, Richmond, New York'],
+].map(([id, name, cities]) => ({id, name, cities: cities.split(', ')}))
+const owner = new Map(TEAMS.flatMap(t => t.cities.map(c => [c, t.name])))
+if (owner.size !== 64) throw new Error('A city is on two teams')
+for (const name of owner.keys()) if (!catalog.some(c => c.name === name)) throw new Error('No city ' + name)
+// public/demo.js games(): hold team zero and rotate the other seven.
+function games(w) {
+  const ring = [0, ...Array.from({length: 7}, (_, i) => 1 + (i + 8 - w) % 7)]
+  return ring.slice(0, 4).map((team, i) => [team, ring[7 - i]])
 }
 
-function reading(name, key, at = week) {
-  const r = replay(name, key, at)
-  const live = at === week ? outlook(name, key, at) : null
+const priorDates = date => [1, 2, 3].map(y => plus(date, -364 * y))
+// public/scoring/replay.js replay() and outlook(), for any scorer.
+function reading(scorer, name, key, date, live) {
+  const r = scorer.score(name, key, date)
+  const prior = priorDates(date).map(d => scorer.score(name, key, d).points).filter(Number.isFinite)
+  const projected = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : null
+  const expected = live ? expectedFinal(scorer, name, key, date, priorDates(date))?.points : null
   return {
     actual: num(r.observed), normal: num(r.normal), points: num(r.points),
-    projected: num(r.projected), expected: num(live?.points),
+    projected: num(projected), expected: num(expected),
     days: r.points == null ? 0 : r.daysReported ?? 7,
     ...(r.winner ? {winner: r.winner} : {}),
     ...(r.points == null && r.reason ? {reason: r.reason} : {}),
   }
 }
 
-function city(name, slot) {
-  const s = station(name)
-  if (!s) throw new Error('No station for ' + name)
-  // One reading for each slot the city can fill, so a lineup change needs no
-  // new numbers. Daily reports exist for the three weather metrics only.
-  const readings = Object.fromEntries(METRICS.map(m => [m, {...reading(name, m), daily: daily(s.id, m)}]))
-  readings.flex = reading(name, 'flex')
-  return {name, state: s.state, latitude: s.lat, longitude: s.lon, slot, readings}
-}
-
-// Starters only. An unscored slot adds nothing, as in the web game.
-const total = (cities, field) => num(cities.reduce((sum, c) => sum + (c.readings[c.slot]?.[field] ?? 0), 0))
-const pastTotal = (team, at, field) => team.cities.slice(0, 7)
-  .reduce((sum, name, i) => sum + (reading(name, SLOTS[i], at)[field] ?? 0), 0)
-
-// public/demo.js marginError and winChance, in points instead of score cents.
-function marginError() {
+// The league as it stood when the reports ended on [through].
+function state(through) {
+  const history = through === asOf ? full : mergeLive(archive, {
+    ...reports,
+    dates: reports.dates.filter(d => d <= through),
+    stations: Object.fromEntries(Object.entries(reports.stations).map(([id, byDate]) =>
+      [id, Object.fromEntries(Object.entries(byDate).filter(([d]) => d <= through))])),
+  })
+  const scorer = createScorer(history)
+  const station = name => scorer.stations.find(s => s.city === name)
+  const daily = (id, metric) => days.map(date => {
+    const d = history.daily?.[id]?.[date]
+    if (!d || date > through) return null
+    if (metric === 'rain') return d.precip ?? null
+    if (metric === 'snow') return d.snow ?? null
+    return d.high == null || d.low == null ? null : (d.high + d.low) / 2
+  })
+  function city(name, slot) {
+    const s = station(name)
+    if (!s) throw new Error('No station for ' + name)
+    // One reading for each slot the city can fill. Daily reports exist for
+    // the three weather metrics only.
+    const readings = Object.fromEntries(METRICS.map(m =>
+      [m, {...reading(scorer, name, m, weekStart, true), daily: daily(s.id, m)}]))
+    readings.flex = reading(scorer, name, 'flex', weekStart, true)
+    return {name, state: s.state, latitude: s.lat, longitude: s.lon, slot, readings}
+  }
+  // Starters only. An unscored slot adds nothing, as in the web game.
+  const total = (team, date, field) => team.cities.slice(0, 7)
+    .reduce((sum, name, i) => sum + (reading(scorer, name, SLOTS[i], date, false)[field] ?? 0), 0)
+  // public/demo.js marginError, in points.
   const errors = []
   for (let w = 1; w < week; w++) {
-    const [a, b] = TEAMS
-    errors.push(pastTotal(a, w, 'points') - pastTotal(b, w, 'points')
-      - pastTotal(a, w, 'projected') + pastTotal(b, w, 'projected'))
+    const [a, b] = [TEAMS[0], TEAMS[4]], d = dates[w - 1]
+    errors.push(total(a, d, 'points') - total(b, d, 'points') - total(a, d, 'projected') + total(b, d, 'projected'))
   }
-  return Math.sqrt(errors.reduce((sum, e) => sum + e * e, 0) / errors.length) || 30
-}
-function winChance(margin, error, remaining) {
-  const scale = error * Math.sqrt(3 * Math.max(1 / 7, remaining)) / Math.PI
-  return Math.max(1, Math.min(99, Math.round(100 / (1 + Math.exp(-margin / scale)))))
+  const error = Math.sqrt(errors.reduce((sum, e) => sum + e * e, 0) / errors.length) || 30
+  const pair = games(week).find(g => g.includes(0))
+  const teams = pair.map(i => ({id: TEAMS[i].id, name: TEAMS[i].name,
+    cities: TEAMS[i].cities.map((name, at) => city(name, SLOTS[at]))}))
+  const starters = teams.flatMap(t => t.cities.filter(c => c.slot !== 'bench'))
+  // The scoring day in progress: the most common report count among starters.
+  const counts = starters.map(c => c.readings[c.slot].days).filter(Boolean).sort((a, b) => a - b)
+  const day = counts[Math.floor(counts.length / 2)] ?? 0
+  return {
+    asOf: through, day, live: day < 7, daysLeft: 7 - day, marginError: num(error), teams,
+    // The week's other games, to date.
+    games: games(week).filter(g => !g.includes(0)).map(g => g.map(i =>
+      ({name: TEAMS[i].name, score: num(total(TEAMS[i], weekStart, 'points'), 1)}))),
+    scorer,
+  }
 }
 
-const teams = TEAMS.map(t => {
-  const cities = t.cities.map((name, i) => city(name, SLOTS[i]))
-  return {id: t.id, name: t.name, score: total(cities, 'points'),
-    projected: total(cities, 'projected'), expected: total(cities, 'expected'), cities}
-})
-const starters = teams.flatMap(t => t.cities.filter(c => c.slot !== 'bench'))
-const daysPlayed = Math.max(...starters.map(c => c.readings[c.slot].days))
-// The scoring day in progress: the most common report count among starters.
-const counts = starters.map(c => c.readings[c.slot].days).filter(Boolean).sort((a, b) => a - b)
-const dayOfWeek = counts[Math.floor(counts.length / 2)]
-const error = marginError()
+const states = {monday: state(plus(weekStart, -1)), midweek: state(plus(weekStart, 2)), sunday: state(asOf)}
+const scorer = states.sunday.scorer
+for (const s of Object.values(states)) delete s.scorer
+const final = (team, w) => team.cities.slice(0, 7)
+  .reduce((sum, name, i) => sum + (scorer.score(name, SLOTS[i], dates[w - 1]).points ?? 0), 0)
+
+// Weeks that ended count in the table, as in public/demo.js standings().
+const table = TEAMS.map(t => ({id: t.id, name: t.name, won: 0, lost: 0, tied: 0, points: 0}))
+for (let w = 1; w < week; w++) for (const [a, b] of games(w)) for (const [i, j] of [[a, b], [b, a]]) {
+  const diff = final(TEAMS[i], w) - final(TEAMS[j], w)
+  table[i][diff > 0 ? 'won' : diff < 0 ? 'lost' : 'tied']++
+  table[i].points += final(TEAMS[i], w)
+}
+table.sort((a, b) => b.won - a.won || b.tied - a.tied || b.points - a.points)
+for (const row of table) row.points = num(row.points, 1)
+
+const last = week - 1
+const rival = TEAMS[games(last).find(g => g.includes(0)).find(i => i !== 0)]
+const best = TEAMS[0].cities.slice(0, 7)
+  .map((name, i) => ({city: name, points: num(scorer.score(name, SLOTS[i], dates[last - 1]).points, 1)}))
+  .sort((a, b) => (b.points ?? -1) - (a.points ?? -1))[0]
+const lastWeek = {week: last, opponent: rival.name, score: num(final(TEAMS[0], last), 1),
+  against: num(final(rival, last), 1), best, place: table.findIndex(r => r.id === TEAMS[0].id) + 1}
+
+// Next week from the bundled forecast: the points each city would score in
+// each weather type if the forecast came true, and each day's share.
+const snapshot = await json('weather-forecast.json')
+const forecast = forecastPoints(snapshot, full, {}, Date.parse(snapshot.fetchedAt))
+function ahead(name) {
+  const next = forecast.city(name)?.[1]
+  if (!next || next.start !== plus(weekStart, 7)) throw new Error('No forecast for ' + name)
+  return Object.fromEntries(next.scores.map((s, i) => [METRICS[i], s.points == null ? null : {
+    points: num(s.points, 1),
+    days: Object.values(s.days).map(d => num(d.points, 1)),
+    // Temperature only: each day's distance from normal, in °F.
+    ...(METRICS[i] === 'temperature' ? {swing: Object.values(s.days).map(d => num(d.amount, 1))} : {}),
+  }]))
+}
+// What a city usually scores in its best weather type: the same weeks of the
+// season in the three years before.
+function usual(name) {
+  return METRICS.map(kind => {
+    const all = dates.flatMap(d => priorDates(d).map(p => scorer.score(name, kind, p).points)).filter(Number.isFinite)
+    return {kind, points: all.length ? num(all.reduce((a, b) => a + b, 0) / all.length, 1) : null}
+  }).sort((a, b) => (b.points ?? -1) - (a.points ?? -1))[0]
+}
+const cities = catalog.map(({name, state}) => ({name, state, owner: owner.get(name) ?? null,
+  usual: usual(name), next: ahead(name)}))
+
 const body = JSON.stringify({
-  league: {id: 'fisher-hall', name: 'Fisher Hall', mark: 'FH', week, weeks: dates.length,
-    weekStart, asOf, day: dayOfWeek, live: dayOfWeek < 7},
-  matchup: {home: teams[0].id, away: teams[1].id, marginError: num(error),
-    winChance: winChance(teams[0].expected - teams[1].expected, error, (7 - daysPlayed) / 7),
-    daysLeft: 7 - dayOfWeek},
-  teams,
+  league: {id: 'fisher-hall', name: 'Fisher Hall', mark: 'FH', week, weeks: WEEKS, weekStart,
+    you: TEAMS[0].id, deadline: plus(weekStart, 7) + 'T12:00', forecastLevels: forecast.levels,
+    // The scorer's own rates: points for every `per` inches or °F from normal.
+    rates: Object.fromEntries(METRICS.map(m => [m, scorer.config.fixed[m]]))},
+  states, table, lastWeek, cities,
 }, null, 1) + '\n'
 const old = await readFile(output, 'utf8').catch(() => null)
 if (body !== old) {

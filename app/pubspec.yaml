@@ -18,6 +18,7 @@ flutter:
   assets:
     - assets/draft/city-bars.json
     - assets/ui/sample-league.json
+    - assets/ui/dim-globe.jpg
     - assets/earth/
     - assets/tiles/
     - assets/weather/
