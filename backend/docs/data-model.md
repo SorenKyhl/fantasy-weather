@@ -42,7 +42,7 @@ Readable before sign-in. Written by the seed, and by hand in the console later.
 | `name`, `state`, `region` | string | "Buffalo", "NY", "Lakes" |
 | `pool_index` | number | Order in the draft pool (0–71). |
 | `station_id` | string | NOAA GHCN station, the source of the normals. |
-| `nws_cli_id` | string \| null | NWS climate report station (`KBUF`). null for Fairbanks, Juneau and Jackson: they get no readings. |
+| `nws_cli_id` | string \| null | NWS climate report station (`KBUF`). null for Jackson only: it gets no readings. |
 | `latitude_deg`, `longitude_deg` | number | |
 | `eligible` | map | `{rain, snow, temperature}` → bool. 17 cities cannot start at snow. |
 | `ineligible_reason` | map | A sentence for each `false` above. |
@@ -144,7 +144,7 @@ Week 1's lineup is the draft order. When week *n* begins, each team's lineup for
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `week`, `home_team_id`, `away_team_id` | | |
-| `status` | string | `upcoming`, `live` (scored to date), `final`. Says whether these scores can still change. The score run writes it with the scores. |
+| `status` | string | `upcoming`, `live` (scored to date), `final`. Says whether these scores can still change. The score run writes it with the scores. Once `final`, the document is never written again. |
 | `home_points`, `away_points` | number \| null | Sum of the seven starters that have points. |
 | `home_slots`, `away_slots` | array of 7 | One entry per starter, below. Empty until first scored. |
 | `updated_at` | Timestamp | Changes only when the content changed. |

@@ -752,6 +752,17 @@
   },
   {
    "properties": {
+    "station": "PFAI",
+    "valid": "2026-12-09",
+    "product": "202612100957-PAFG-CDAK49-CLIFAI",
+    "high": 6,
+    "low": -8,
+    "precip": 0.03,
+    "snow": 1.5
+   }
+  },
+  {
+   "properties": {
     "station": "PHNL",
     "valid": "2026-12-09",
     "product": "202612101245-PHFO-CDHW40-CLIHNL",
@@ -759,6 +770,17 @@
     "low": 72,
     "precip": 0.01,
     "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "PJNU",
+    "valid": "2026-12-09",
+    "product": "202612101304-PAJK-CDAK47-CLIJNU",
+    "high": 41,
+    "low": 32,
+    "precip": 0.66,
+    "snow": 1
    }
   }
  ]

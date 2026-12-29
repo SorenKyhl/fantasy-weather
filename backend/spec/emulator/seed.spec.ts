@@ -40,15 +40,10 @@ test('the seed plays Fisher Hall to day 6 of week 4, with the numbers the app sh
   assert.equal(sum('wins') + sum('ties') / 2, 12)
   assert.equal(sum('wins'), sum('losses'))
 
-  // The table, against the one in the app's sample. The top four match. Below them one
-  // game differs: the app's sample has Heat Dome 1-2 and Jet Streamers 0-3. Heat Dome
-  // starts Juneau, which has no daily climate report, so it never scores here; the
-  // prototype reads weeks 1 and 2 from NOAA's archive, which has Juneau. This is the
-  // open question on the weather source (done report), stated here so that a change of
-  // source shows up as a failing test and not as a surprise.
+  // The table is the one in the app's sample: the same order and the same records.
   const names = new Map((await deps.db.collection(`leagues/${SAMPLE_LEAGUE_ID}/teams`).get()).docs.map(t => [t.id, t.data().name]))
   assert.deepEqual(standings.rows.map((row: {team_id: string; wins: number; losses: number}) => `${names.get(row.team_id)} ${row.wins}-${row.losses}`),
-    ['Cold Front Crew 3-0', 'Squall Line 3-0', 'Lake Effect Mob 2-1', 'Dew Point Dynasty 1-2', 'Fog Machine 1-2', 'Polar Vortex 1-2', 'Jet Streamers 1-2', 'Heat Dome 0-3'])
+    ['Cold Front Crew 3-0', 'Squall Line 3-0', 'Lake Effect Mob 2-1', 'Dew Point Dynasty 1-2', 'Polar Vortex 1-2', 'Fog Machine 1-2', 'Heat Dome 1-2', 'Jet Streamers 0-3'])
 
   // No city is on two teams, and the app's reference data is there.
   const lineups = await deps.db.collection(`leagues/${SAMPLE_LEAGUE_ID}/weeks/5/lineups`).get()

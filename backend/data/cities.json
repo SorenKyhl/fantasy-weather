@@ -10890,7 +10890,7 @@
   "region": "Inland",
   "pool_index": 59,
   "station_id": "USW00026411",
-  "nws_cli_id": null,
+  "nws_cli_id": "PFAI",
   "latitude_deg": 64.8031,
   "longitude_deg": -147.8761,
   "eligible": {
@@ -11074,7 +11074,7 @@
   "region": "Coastal",
   "pool_index": 60,
   "station_id": "USW00025309",
-  "nws_cli_id": null,
+  "nws_cli_id": "PJNU",
   "latitude_deg": 58.3539,
   "longitude_deg": -134.5561,
   "eligible": {

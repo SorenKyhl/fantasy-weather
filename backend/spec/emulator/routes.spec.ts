@@ -275,7 +275,7 @@ test('a station with no report is listed as missing and its city waits: it is no
     api.setNow('2026-12-14T18:05:00Z')
     const before = api.logs.length
     const run = (await api.call('POST', '/internal/ingest')).body
-    assert.deepEqual([run.stations_read, run.stations_missing], [68, 1])
+    assert.deepEqual([run.stations_read, run.stations_missing], [70, 1])
     for (const day of api.logs.slice(before).filter(m => m.message === 'ingest.day.read')) assert.equal(day.missing_station_ids, 'KBUF')
     await api.call('POST', '/internal/week-close')
     const game = (await api.deps.db.doc(`leagues/${l.id}/weeks/1/matchups/m1`).get()).data()!
@@ -367,5 +367,48 @@ test('one league with bad data fails loud and does not stop the other leagues', 
     assert.ok(api.logs.slice(before).some(m => m.message === 'server.score.completed' && m.leagues_failed === 1))
   } finally {
     await lineup.update({slots})
+  }
+})
+
+test('week-close runs every hour and moves a league only at its Monday noon', async () => {
+  // The scheduler calls it hourly, so one failed call costs an hour and not a week. That
+  // is safe only if every other hour changes nothing.
+  const l = await league()
+  const week = async () => (await api.deps.db.doc(`leagues/${l.id}`).get()).data()!.current_week
+  const close = async (at: string) => {
+    api.setNow(at)
+    const res = await api.call('POST', '/internal/week-close')
+    assert.equal(res.status, 200, JSON.stringify(res.body))
+    return res.body.weeks_opened as number
+  }
+  assert.deepEqual([await close('2026-12-07T17:00:00Z'), await week()], [0, 0]) // 11:00 Central
+  assert.ok(await close('2026-12-07T18:00:00Z') >= 1) // noon (other leagues of this file move too)
+  assert.equal(await week(), 1)
+  for (const hour of ['2026-12-07T19:00:00Z', '2026-12-10T06:00:00Z', '2026-12-14T17:00:00Z']) assert.deepEqual([await close(hour), await week()], [0, 1], hour)
+  // A run that was missed for hours catches up at the next one.
+  await close('2026-12-14T23:00:00Z')
+  assert.equal(await week(), 2)
+})
+
+test('a final week never changes: a report corrected after week-close moves no score', async () => {
+  // Michael's ruling. A person must not see last week's result change days later.
+  const l = await league()
+  api.setNow('2026-12-07T18:05:00Z')
+  await api.call('POST', '/internal/week-close')
+  api.setNow('2026-12-14T18:05:00Z')
+  await api.call('POST', '/internal/ingest')
+  await api.call('POST', '/internal/week-close')
+  const game = api.deps.db.doc(`leagues/${l.id}/weeks/1/matchups/m1`), table = api.deps.db.doc(`leagues/${l.id}/standings/current`)
+  const before = [(await game.get()).data()!, (await table.get()).data()!]
+  assert.equal(before[0]!.status, 'final')
+  // The source corrects a day of week 1 for a city that started: two feet of rain.
+  const starter: string = before[0]!.home_slots[0].city_id
+  const reading = api.deps.db.doc(`cities/${starter}/readings/2026-12-10`), original = (await reading.get()).data()!
+  await reading.update({precip_in: 24})
+  try {
+    assert.equal((await api.call('POST', '/internal/score')).status, 200)
+    assert.deepEqual([(await game.get()).data()!, (await table.get()).data()!], before)
+  } finally {
+    await reading.set(original)
   }
 })

@@ -139,9 +139,9 @@ test('a full week leaves the expected state, log lines and events at every step'
   const ingestLogs = ['api.request.completed', 'auth.oidc.bypassed', 'server.ingest.completed', ...Array(8).fill('ingest.day.read')]
   const ingested = await step('ingest', {logs: ingestLogs, events: ['server.ingest.completed']}, async () => ok(await api.call('POST', '/internal/ingest')))
   assert.deepEqual([ingested.source, ingested.from_date, ingested.to_date, ingested.days_failed], ['fixtures', '2026-12-03', '2026-12-10', 0])
-  // 18 pool cities are among the 69 with a climate station; all were read.
-  assert.deepEqual([ingested.stations_expected, ingested.stations_read, ingested.stations_missing], [69, 69, 0])
-  assert.equal(ingested.readings_written, 8 * 69)
+  // 71 of the 72 cities have a climate report station (not Jackson); all were read.
+  assert.deepEqual([ingested.stations_expected, ingested.stations_read, ingested.stations_missing], [71, 71, 0])
+  assert.equal(ingested.readings_written, 8 * 71)
   const ingestLine = api.logs.find(l => l.message === 'server.ingest.completed')!
   for (const field of ['stations_read', 'stations_missing', 'duration_ms', 'readings_written']) assert.equal(typeof ingestLine[field], 'number', `ingest log line: ${field}`)
 
@@ -202,7 +202,7 @@ test('a full week leaves the expected state, log lines and events at every step'
     close: ok(await api.call('POST', '/internal/week-close')),
   }
   assert.equal(again.ingest.readings_written, 0)
-  assert.equal(again.ingest.readings_unchanged, 8 * 69)
+  assert.equal(again.ingest.readings_unchanged, 8 * 71)
   assert.equal(again.score.documents_written, 0)
   assert.deepEqual([again.close.weeks_closed, again.close.weeks_opened, again.close.leagues_changed], [0, 0, 0])
   assert.equal(await snapshot(), state)

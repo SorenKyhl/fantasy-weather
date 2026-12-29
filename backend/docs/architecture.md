@@ -9,7 +9,7 @@ Fantasy Snowfall's backend is one HTTP service, `fs-api`, in front of Firebase A
 | `fs-api` | Node 24, TypeScript, Fastify. One Cloud Run service later. Every authoritative write goes through it. |
 | Firebase Auth | Anonymous on first launch, linked to Google when a person creates or joins a league. Email and password only for debugging and agents. |
 | Firestore | The default database. The app reads it directly with listeners. [data-model.md](data-model.md) |
-| Cloud Scheduler (later) | Calls three routes with an OIDC token: ingest and score hourly, week-close on Monday at 12:00 America/Chicago. |
+| Cloud Scheduler (later) | Calls three routes with an OIDC token: ingest, score and week-close, each hourly. The week turns on Monday at 12:00 America/Chicago; the week-close run does nothing at any other hour. |
 | Mixpanel (later) | Receives every event. On the emulator a local file stands in for it. |
 
 There are no Cloud Functions, no triggers and no second deploy unit.
@@ -56,8 +56,10 @@ A scoring week is Monday to Sunday. The league turns to the next week on **Monda
 The three scheduler runs:
 
 1. **Ingest** (hourly). Fetches the last 8 days of NWS Daily Climate Reports from Iowa Environmental Mesonet, one request per day, the same source as the prototype's `scripts/update-live.mjs`. It writes a reading only when it changed.
-2. **Score** (hourly). For every active league, and for a complete league until 8 days after its season ended, recomputes every begun week from the stored readings and that week's lineups, then rebuilds the standings from the closed weeks. It keeps nothing from the last run. It writes a document only when its content changed.
-3. **Week-close** (Monday noon). For every active league, for every week whose Monday noon has passed: `current_week` moves on (which makes the week before final and locks the new week's lineups), each team gets a copy of its lineup for the week after, and the league is scored. After week 7 the league becomes `complete`.
+2. **Score** (hourly). For every active league: scores the week in play to date from the stored readings and that week's lineups, makes a closed week final if it is not yet, and rebuilds the standings from the final weeks. It writes a document only when its content changed.
+3. **Week-close** (hourly; it acts at the first run after Monday noon). For every active league, for every week whose Monday noon has passed: `current_week` moves on (which makes the week before final and locks the new week's lineups), each team gets a copy of its lineup for the week after, and the league is scored. After week 7 the league becomes `complete`.
+
+**The weather source is the NWS Daily Climate Report, and a final week never changes.** The first scoring after a week closes makes its games final, from the reports in Firestore at that moment. No later run scores that week again: a report that arrives or is corrected afterwards moves nothing, and no other source (such as NOAA's archive, which the prototype switches to after about 8 days) replaces it. So a result a person saw on Monday is the result for good. The cost: a city whose Sunday report is not in by Monday noon Central scores nothing at that position for that week. (Ruling of December 29.)
 
 A league with bad data does not stop a run: the run logs that league with its id and a ref, finishes the others, and then answers 500 so that the scheduler shows the failure.
 
@@ -112,4 +114,4 @@ The rule is Michael's: if a failure cannot be diagnosed from the logs alone, the
 9. **`client.problem.reported` is a log line name here.** The event the server writes for it is `server.client_problem.received`.
 10. **Fields that repeat another document are gone:** `weeks.status`, `lineups.locked_at`, `leagues.team_count`, `teams.city_ids`. See "Derived state is not stored" above.
 11. **Renames go through the API**, not the client SDK, so they get the name check, a log line and an event like every other action.
-12. **Three cities have no daily report** (see open questions in the done report), so they never score from ingest.
+12. **One city has no daily report.** Jackson, WY never scores from ingest (runbook, known gaps). Fairbanks and Juneau have report ids the prototype's list lacks (`PFAI`, `PJNU`).

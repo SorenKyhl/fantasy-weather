@@ -1,7 +1,7 @@
-// The score run: recomputes every begun week of every active league from the stored
-// readings and each week's lineups, then rebuilds the standings from the closed weeks.
-// Nothing is carried from the last run, so it can run at any time and as often as wanted.
-// It writes a document only when its content changed: a second run writes nothing.
+// The score run: scores the week in play to date, makes a week final the first time it is
+// scored after it closed, and rebuilds the standings from the final weeks. A final week
+// is never scored again. It writes a document only when its content changed: a second
+// run writes nothing.
 
 import {isDeepStrictEqual} from 'node:util'
 import type {DocumentData, DocumentReference, Firestore} from 'firebase-admin/firestore'
@@ -79,6 +79,12 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
     const slotsOf = new Map(lineups.docs.map(d => [d.id, scoreTeam(d.data() as LineupDoc, weekStart, readings, phase)]))
     for (const doc of matchups.docs) {
       const before = doc.data() as MatchupDoc
+      // Final is final: a report that arrives or changes after the week closed moves nothing.
+      if (before.status === 'final') {
+        closedGames.push(before)
+        result.documents_unchanged++
+        continue
+      }
       const home_slots = slotsOf.get(before.home_team_id), away_slots = slotsOf.get(before.away_team_id)
       if (!home_slots || !away_slots) throw Error(`League ${id} week ${week} has no lineup for ${before.home_team_id} or ${before.away_team_id}`)
       const game = {
@@ -131,8 +137,8 @@ export async function scoreLeagues(deps: Deps, leagues: League[], request_id: st
 
 export function runScore(deps: Deps, request_id: string) {
   return run(deps, 'server.score.completed', request_id, async () => {
-    // A complete league is scored too, while a late report for its last week can still
-    // arrive: until ingest no longer looks back that far.
+    // Week-close scores a league as it completes. If that failed, this run makes the last
+    // week final, for as long as ingest still reads that week's days.
     const last = deps.now().getTime() - INGEST_DAYS * DAY_MS
     const leagues = (await refs(deps.db).leagues.where('status', 'in', ['active', 'complete']).get()).docs
       .map(doc => ({id: doc.id, data: doc.data() as LeagueDoc}))

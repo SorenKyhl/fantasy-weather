@@ -1,8 +1,9 @@
-// The week-close run (Cloud Scheduler: Monday 12:00 America/Chicago). For each active
+// The week-close run (Cloud Scheduler: every hour). For each active
 // league it moves the league on to every week whose Monday noon has passed: the week
 // before becomes final, the new week's lineups are locked from then, and each team gets
 // next week's lineup to edit. It works from the clock and the league's own state, so a
-// late or repeated run does the same thing once.
+// late or repeated run does the same thing once, and every run between two Monday noons
+// changes nothing.
 
 import type {Deps} from './deps.ts'
 import {newLineup, refs} from './model.ts'

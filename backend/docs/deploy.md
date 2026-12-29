@@ -123,21 +123,14 @@ gcloud scheduler jobs create http fs-score-dev --project $PROJECT_DEV --location
   --oidc-service-account-email $SA --oidc-token-audience "$SERVICE_URL"
 
 gcloud scheduler jobs create http fs-week-close-dev --project $PROJECT_DEV --location $REGION \
-  --schedule "0 12 * * 1" --time-zone "America/Chicago" --attempt-deadline 300s \
-  --max-retry-attempts 5 --min-backoff 60s --max-backoff 600s \
+  --schedule "0 * * * *" --time-zone "America/Chicago" --attempt-deadline 300s \
   --uri "$SERVICE_URL/internal/week-close" --http-method POST \
   --oidc-service-account-email $SA --oidc-token-audience "$SERVICE_URL"
 ```
 
-Ingest runs at :05 and score at :20, so each score sees that hour's reports. Week-close at Monday 12:00 uses the 11:05 ingest. All three are safe to run twice.
+Week-close runs at :00, ingest at :05 and score at :20. All three are safe to run twice.
 
-**Week-close has one scheduled chance a week.** The retry flags cover a failed call for some minutes. If every attempt fails, leagues stay in last week, and every lineup save answers `lineup/locked`, until someone runs the job by hand:
-
-```
-gcloud scheduler jobs run fs-week-close-dev --project $PROJECT_DEV --location $REGION
-```
-
-The run works from the clock, so a late run catches up. Running the same job every hour (`0 * * * *`) would remove this risk at no cost. That changes the ruling of December 29 (Monday 12:00 only), so it is an open question for Michael in the done report.
+**Week-close runs every hour, and the week still turns only on Monday at 12:00 America/Chicago.** The run works from the clock: at every other hour it finds nothing to do and writes nothing. The 12:00 run uses the 11:05 ingest. If a run fails, the next hour's run catches up, so one failed call costs an hour and not a week. (Ruling of December 29, after the first report.)
 
 Check each once:
 
@@ -145,7 +138,7 @@ Check each once:
 gcloud scheduler jobs run fs-ingest-dev --project $PROJECT_DEV --location $REGION
 ```
 
-Then in Logs Explorer: `jsonPayload.message="server.ingest.completed"`. `stations_read` should be 69.
+Then in Logs Explorer: `jsonPayload.message="server.ingest.completed"`. `stations_read` should be 71 (every city but Jackson).
 
 ## 9. The app
 

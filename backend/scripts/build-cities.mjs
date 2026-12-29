@@ -30,6 +30,12 @@ function normal(stationId, position, isoWeek) {
   return Math.round(vals.sort((a, b) => a - b)[Math.floor(vals.length / 2)] * 100) / 100
 }
 
+// Three stations have no daily climate report in the prototype's station list. Two of
+// them do have one at the source, under these ids (Iowa Environmental Mesonet's names
+// "Fairbanks" and "Juneau"). Jackson, WY is a co-op station without one: it stays null,
+// gets no reading from ingest and never scores (docs/runbook.md, known gaps).
+const MORE_CLI_IDS = {Fairbanks: 'PFAI', Juneau: 'PJNU'}
+
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const cities = catalog.map((c, pool_index) => {
   const s = scorer.station(c.name)
@@ -42,9 +48,7 @@ const cities = catalog.map((c, pool_index) => {
   const weeks = Array.from({length: 53}, (_, i) => i + 1)
   return {
     city_id: slug(c.name), name: c.name, state: c.state, region: c.region, pool_index,
-    // Three stations (Fairbanks, Juneau, Jackson) have no daily climate report in the
-    // prototype's station list. They stay null and never get a reading from ingest.
-    station_id: s.id, nws_cli_id: s.nwsCli ?? null, latitude_deg: s.lat, longitude_deg: s.lon,
+    station_id: s.id, nws_cli_id: s.nwsCli ?? MORE_CLI_IDS[c.name] ?? null, latitude_deg: s.lat, longitude_deg: s.lon,
     eligible, ineligible_reason,
     normals: {
       rain_in: weeks.map(w => normal(s.id, 'rain', w)),

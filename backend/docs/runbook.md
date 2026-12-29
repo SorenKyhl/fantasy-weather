@@ -52,7 +52,7 @@ Sign in on the Auth emulator with any of these, password `fisher-hall`:
 
 Soren owns Lake Effect Mob (`team-1`). Jack owns Dew Point Dynasty (`team-5`). Team names, rosters and seats are those of the app's bundled sample (`app/assets/ui/sample-league.json`).
 
-One result differs from that sample: there Heat Dome is 1-2 and Jet Streamers 0-3, here Jet Streamers is 1-2 and Heat Dome 0-3. Heat Dome starts Juneau, which has no daily climate report. The prototype scores weeks 1 and 2 from NOAA's weekly archive, which has it.
+The standings are those of that sample too.
 
 ```
 TOKEN=$(curl -s -X POST 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator' \
@@ -126,7 +126,11 @@ What the line tells you:
 3. The ingest lines say whether the station reported: `grep ingest.day.read .local/api.log` shows `missing_station_ids` for each day.
 4. A reason that names the city ("… has too little snowfall history …") is eligibility, from `data/cities.json`. It is not a fault.
 
-Fairbanks, Juneau and Jackson have no climate report station in the prototype's list (`nws_cli_id` is null). They never get a reading.
+## Known gaps
+
+- **Jackson, WY never scores.** It is a co-op station with no NWS Daily Climate Report, so `nws_cli_id` is null, ingest never reads it and its slot stays `pending`. It is still in the city list and can be drafted. Michael decides its replacement.
+- **A report that is late for the close is lost for that week.** A final week never changes (architecture.md). If a station's Sunday report is not in by Monday noon Central, that city's slot stays `pending` with no points for that week. `grep ingest.day.read` shows which stations were missing.
+- **Fairbanks and Juneau** use the report ids `PFAI` and `PJNU`, added in `scripts/build-cities.mjs`. The prototype's station list has none for them.
 
 ## Find out why a week did not close
 
