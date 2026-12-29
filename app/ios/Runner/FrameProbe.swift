@@ -107,7 +107,7 @@ struct FrameSummary {
             + (conditions ? ",thermal,low_power,gpu_boost,omit" : "")
             + (surface ? "," + SurfaceReading.columns.joined(separator: ",") : "")
             + (quality ? "," + QualityReading.columns.joined(separator: ",") : "")
-            + (local ? ",city_weather,weather_cells,particles,flash_intensity,thunder_request" : "")
+            + (local ? "," + WeatherReading.columns.joined(separator: ",") : "")
         var lines = ["phase,hz,callback_us,input_us,draw_us,request_us,acquired_us,encoded_us,submitted_us,deadline_us,presented_us,gpu_us" + suffix]
         lines.reserveCapacity(frames.count+1)
         for f in frames {
@@ -121,7 +121,7 @@ struct FrameSummary {
             let map = surface ? (f.surface?.fields ?? Array(repeating: "",count: SurfaceReading.columns.count)) : []
             let row = cells + (f.motion?.fields ?? []) + barFields + details
             let air = quality ? (f.quality?.fields ?? Array(repeating: "",count: QualityReading.columns.count)) : []
-            let weather = local ? (f.local?.fields ?? ["","","","",""]) : []
+            let weather = local ? (f.local?.fields ?? Array(repeating: "",count: WeatherReading.columns.count)) : []
             lines.append((row+map+air+weather).joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"

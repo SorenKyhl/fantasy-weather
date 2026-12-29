@@ -1800,6 +1800,38 @@ struct CityWeatherTests {
         }
     }
 
+    @Test func aMovingSheetOrFlightKeepsCurtainsButRetiresAllCloseWork() {
+        let air = scene([CityConditions(rain: 1,thunder: 1),CityConditions(snow: 1)])
+        for i in 0...145 { frame(air,Double(i)/120) }
+        #expect(air.cloudCount == 1 && air.drops == 900 && air.flash.w > 0)
+        var last = air.cells[0].clock.w
+        for i in 146...231 {
+            frame(air,Double(i)/120,settled: false)
+            #expect(air.rendered == 2 && air.hasWeather && !air.feedback)
+            let value = air.cells[0].clock.w
+            #expect(value <= last && last-value < 0.10)
+            last = value
+            if i >= 163 {
+                #expect(air.cloudCount == 0 && air.drops == 0 && !air.needsMotion)
+                #expect(air.cells[0].levels.w == 0 && air.flash.w == 0)
+            }
+        }
+        for i in 232...340 {
+            frame(air,Double(i)/120)
+            #expect(!air.feedback && air.flash.w == 0)
+        }
+        #expect(air.cloudCount == 1 && air.drops == 900)
+        // A new motion edge before the previous fade finishes must
+        // never resurrect the first cloud at full opacity.
+        for i in 341...377 {
+            let rest = i >= 349 && i <= 354
+            let weight = air.cells[0].levels.w
+            frame(air,Double(i)/120,settled: rest)
+            #expect(abs(air.cells[0].levels.w-weight) < 0.1)
+        }
+        #expect(air.drops == 0 && air.cloudCount == 0)
+    }
+
     @Test func singleImpactDelayedThunderAndCancellation() {
         let air = scene([CityConditions(rain: 1,thunder: 1)])
         var peaks = [Double](), requests = [Double]()

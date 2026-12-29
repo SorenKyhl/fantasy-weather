@@ -98,6 +98,7 @@ final class CityWeather {
         var pulse: Float = 0
         var bolt = 0
         var entered: Double?
+        var departure: (time: Double, focal: Float)?
         var firstFlash: Double?
         var ordinal = -1
         var thunderDue: Double?
@@ -210,9 +211,17 @@ final class CityWeather {
             if simd_length_squared(s.levels-report) < 0.000001 { s.levels = report }
             s.wind += (s.report.wind-s.wind)*amount
             let close = picked == id || (pair?.other == id && !lower)
-            if close && report != .zero && (settled || instant || s.entered != nil) {
+            if close && report != .zero && (settled || fixed) {
                 if s.entered == nil { s.entered = time }
+                s.departure = nil
             } else {
+                // A flight or card drag leaves the wind-sheared curtain in
+                // place. Retire close work smoothly, even if the camera is
+                // still pointed at the same city. Do not carry a pending
+                // thunder tap or a missed impact into the next hold.
+                if !settled && s.focal > 0 && s.departure == nil {
+                    s.departure = (time,s.focal)
+                }
                 s.entered = nil
                 s.firstFlash = nil
                 s.thunderDue = nil
@@ -220,7 +229,11 @@ final class CityWeather {
             }
             let elapsed = Float(time-(s.entered ?? time))
             let target: Float = s.entered == nil ? 0 : (instant ? 1 : ramp(0.065,0.48,elapsed))
-            s.focal += (target-s.focal)*(instant ? 1 : 1-exp(-dt*(target > s.focal ? 13 : 8)))
+            if let departure = s.departure, !instant {
+                s.focal = departure.focal*(1-ramp(0,0.14,Float(time-departure.time)))
+            } else {
+                s.focal += (target-s.focal)*(instant ? 1 : 1-exp(-dt*(target > s.focal ? 13 : 8)))
+            }
             if abs(target-s.focal) < 0.001 { s.focal = target }
             // A change of target retracts the old cornice from its last
             // visible height. Re-entering never snaps accumulation to zero.
@@ -357,8 +370,12 @@ struct WeatherReading {
     let variant: String
     let cells, particles: Int
     let pulse: Float
-    let haptic: Bool
+    let haptic, moving, sheet: Bool
+    let close: Int
+    static let columns = ["city_weather","weather_cells","particles","flash_intensity","thunder_request",
+                          "camera_moving","sheet_active","local_clouds"]
     var fields: [String] {
-        [variant,String(cells),String(particles),String(pulse),haptic ? "1" : "0"]
+        [variant,String(cells),String(particles),String(pulse),haptic ? "1" : "0",
+         moving ? "1" : "0",sheet ? "1" : "0",String(close)]
     }
 }

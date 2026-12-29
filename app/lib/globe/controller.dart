@@ -226,6 +226,16 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     closePanel();
   }
 
+  bool _sheetActive = false;
+
+  /// A translating Flutter sheet can move without changing the globe's
+  /// inset. Send only the edges. The native renderer times the fade.
+  void sheetActive(bool active) {
+    if (_disposed || !ready || _sheetActive == active) return;
+    _sheetActive = active;
+    unawaited(_channel?.invokeMethod<void>('sheetActive', active));
+  }
+
   Offset _gameCenter = Offset.zero;
   Offset? _lookCenter;
 
@@ -343,6 +353,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> attach(int id) async {
     final channel = MethodChannel('earth/$id');
+    _sheetActive = false;
     _channel = channel;
     channel.setMethodCallHandler((call) async {
       if (call.method == 'bars') {

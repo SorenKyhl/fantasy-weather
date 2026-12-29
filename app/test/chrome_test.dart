@@ -272,6 +272,32 @@ void main() {
     },
   );
 
+  test('moving a sheet sends two edges and never moves the camera', () async {
+    final globe = GlobeController();
+    const channel = MethodChannel('earth/327');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'attach') return {'mode': 'offline'};
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    globe.sheetActive(true);
+    await globe.attach(327);
+    globe.sheetActive(false);
+    for (var i = 0; i < 5; i++) {
+      globe.sheetActive(true);
+    }
+    globe.sheetActive(false);
+    globe.sheetActive(false);
+    globe.dispose();
+    globe.sheetActive(true);
+    expect(calls.map((call) => call.method), ['sheetActive', 'sheetActive']);
+    expect(calls.map((call) => call.arguments), [true, false]);
+  });
+
   test('renderer failures give the requested device message', () async {
     final globe = GlobeController();
     const channel = MethodChannel('earth/325');

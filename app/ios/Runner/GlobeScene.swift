@@ -40,6 +40,7 @@ final class GlobeScene {
     private var weatherPhase = ""
     private var weatherSecond = -1
     private var focused = false
+    private var sheetActive = false
     private var nearRadar: Bool
     private var previousTouch, tapOrigin, lastTap: TouchSample?
     private var camera: GlobeCamera
@@ -324,6 +325,7 @@ final class GlobeScene {
     private var home: Pose { bars.enabled ? CityBars.orbit : look.pose }
 
     func suspend() {
+        sheetActive = false
         active = false
         wasInteracting = false
         display.pause(true)
@@ -643,6 +645,11 @@ final class GlobeScene {
             anchorEvents.request()
             select(nil)
             reply(nil)
+        case "sheetActive":
+            // The sheet translates over a stationary globe. Do not request
+            // a camera redraw or a higher frame rate for Flutter-only motion.
+            sheetActive = call.arguments as? Bool ?? false
+            reply(nil)
         case "offset":
             if let shift = call.arguments as? [NSNumber], shift.count == 2 {
                 navigation.sheet = V2(shift[0].floatValue,shift[1].floatValue)
@@ -853,7 +860,7 @@ final class GlobeScene {
         let enabled = active.on("cityWeather",since: 5) && treatment != nil
             && (duel == nil || pair?.weather != nil)
         local.update(visibleBars,selected: selected,view: p,zoom: pose.zoom,
-                     settled: ready && !camera.moving,time: animationTime,seconds: seconds,
+                     settled: ready && !camera.moving && !sheetActive,time: animationTime,seconds: seconds,
                      fixed: look.frame != nil,enabled: enabled,
                      reduced: reducedMotion || look.weatherStudy.still,heat: heat,pressure: pacing.pressure,
                      variant: treatment,pair: pair?.weather)
@@ -863,11 +870,12 @@ final class GlobeScene {
                                         scripted: probe?.manual == false || (duel != nil && probe != nil))
         refreshRate(interacting: moving)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
-        if let sample, look.weatherStudy.benchmark || duel != nil {
+        if let sample, look.weatherStudy.benchmark || duel != nil || probe?.manual == true {
             let variant = duel?.request.aid.rawValue ?? (enabled ? (treatment?.label ?? "off") : "off")
             sample.local = WeatherReading(variant: variant,
                 cells: local.rendered,particles: local.drops,pulse: local.flash.w,
-                haptic: local.feedback && look.on("haptics"))
+                haptic: local.feedback && look.on("haptics"),
+                moving: camera.moving, sheet: sheetActive, close: local.cloudCount)
         }
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
