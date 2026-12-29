@@ -394,17 +394,6 @@ class LastWeek {
   }
 }
 
-/// The one thing on the globe that matters now.
-enum MomentKind { start, close, lead }
-
-class Moment {
-  const Moment(this.kind, [this.city, this.mine = true]);
-
-  final MomentKind kind;
-  final RosterCity? city;
-  final bool mine;
-}
-
 /// The places of a lineup, in the order the screens list them.
 const lineupSlots = [
   Slot.rain,
@@ -575,34 +564,14 @@ class League {
     return chance.round().clamp(1, 99);
   }
 
-  Moment get moment {
-    if (day == 0) return const Moment(MomentKind.start);
-    final chance = winChance;
-    if (live && daysLeft <= 1 && chance >= 20 && chance <= 80) {
-      // The starter with the most points still to come.
-      RosterCity? pick;
-      var most = 0.0, mine = true;
-      for (final team in [home, away]) {
-        for (final city in team.starters) {
-          final reading = city.scored;
-          if (reading?.points == null || reading?.expected == null) continue;
-          final left = reading!.expected! - reading.points!;
-          if (left > most) {
-            most = left;
-            pick = city;
-            mine = team == home;
-          }
-        }
-      }
-      if (pick != null) return Moment(MomentKind.close, pick, mine);
-    }
+  /// The weather the bars on This week show: that of my best city so far.
+  /// Rain before the first report.
+  Metric get barMetric {
     RosterCity? best;
     for (final city in home.starters) {
-      if ((city.scored?.points ?? -1) > (best?.scored?.points ?? -1)) {
-        best = city;
-      }
+      if ((city.scored?.points ?? 0) > (best?.scored?.points ?? 0)) best = city;
     }
-    return Moment(MomentKind.lead, best);
+    return best?.metricFor(Metric.rain) ?? Metric.rain;
   }
 
   /// My starters beside theirs, place by place, my best first.

@@ -368,7 +368,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             ),
           ),
           if (league != null) ...[
-            // This week: the scores, the moment and the rows. They fade as
+            // This week: the scores and the rows. They fade as
             // the city card rises, on the sheet's own position.
             _Fading(
               sheet: sheet,
@@ -560,35 +560,21 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         AnimatedBuilder(
           animation: rows,
           builder: (context, _) =>
-              _labels(league, block + 44, tabHeight + _rowsShown + 44),
+              _labels(league, block + 44, tabHeight + _rowsShown + 12),
         ),
-        // The moment sits on the globe, just above the rows.
+        // The rows cast a soft shadow up onto the globe, round their own
+        // corners.
         AnimatedBuilder(
           animation: rows,
           builder: (context, child) => Positioned(
             left: 0,
             right: 0,
-            bottom: tabHeight + _rowsShown,
-            height: 104,
+            bottom: tabHeight,
+            height: _rowsShown + _SheetShadow.reach,
             child: child!,
           ),
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x0005080e), Color(0xcc05080e)],
-                ),
-              ),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: MomentLine(league),
-                ),
-              ),
-            ),
+          child: const IgnorePointer(
+            child: CustomPaint(painter: _SheetShadow()),
           ),
         ),
         Positioned(
@@ -818,6 +804,63 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ),
     ],
   );
+}
+
+/// The shadow the rows sheet casts on the globe: up and out from its top
+/// edge, round its corners, and none under the glass itself. A hairline on
+/// the edge keeps the sheet's shape over a night globe, where a shadow does
+/// not show.
+class _SheetShadow extends CustomPainter {
+  const _SheetShadow();
+
+  /// How far above the sheet the shadow is painted.
+  static const reach = 56.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sheet = RRect.fromRectAndCorners(
+      Rect.fromLTRB(0, reach, size.width, size.height + 24),
+      topLeft: const Radius.circular(24),
+      topRight: const Radius.circular(24),
+    );
+    final outline = Path()..addRRect(sheet);
+    canvas
+      ..save()
+      // Only outside the sheet: the glass stays as clear as it was.
+      ..clipPath(
+        Path.combine(
+          PathOperation.difference,
+          Path()..addRect(Offset.zero & size),
+          outline,
+        ),
+      );
+    for (final (sigma, lift, alpha) in const [
+      (24.0, 10.0, 0xa6),
+      (7.0, 2.0, 0x73),
+    ]) {
+      canvas.drawRRect(
+        sheet.shift(Offset(0, -lift)),
+        Paint()
+          ..color = Color.fromARGB(alpha, 0, 0, 0)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
+      );
+    }
+    canvas
+      ..restore()
+      ..drawPath(
+        outline,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = const Color(0x24ffffff),
+      );
+  }
+
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_SheetShadow old) => false;
 }
 
 /// The rows of This week, in glass over the globe.

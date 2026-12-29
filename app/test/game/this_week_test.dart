@@ -60,23 +60,6 @@ void main() {
     expect(find.text('43% chance you win.'), findsOneWidget);
   });
 
-  testWidgets('the moment line follows the week', (tester) async {
-    await tester.pumpWidget(wide(MomentLine(sampleLeague(state: 'monday'))));
-    expect(
-      find.text('Your cities and theirs', findRichText: true),
-      findsOneWidget,
-    );
-    expect(find.textContaining('pts'), findsNothing);
-
-    await tester.pumpWidget(wide(MomentLine(sampleLeague(state: 'midweek'))));
-    expect(find.text('Chicago leads your cities'), findsOneWidget);
-    expect(find.text('32.0 pts'), findsOneWidget);
-
-    await tester.pumpWidget(wide(MomentLine(sampleLeague())));
-    expect(find.text('Portland can still change it'), findsOneWidget);
-    expect(find.text('16.0 pts'), findsOneWidget);
-  });
-
   testWidgets('a row opens my city on the left and theirs on the right', (
     tester,
   ) async {

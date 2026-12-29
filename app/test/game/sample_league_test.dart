@@ -60,22 +60,19 @@ void main() {
     expect(monday.day, 0);
     expect(monday.home.score, 0);
     expect(monday.verdict, ('Tied at', '0.0'));
-    expect(monday.moment.kind, MomentKind.start);
+    expect(monday.barMetric, Metric.rain);
     // Monday lists the places in lineup order.
     expect(monday.rows.first.$1.name, 'New Orleans');
 
     final midweek = sampleLeague(state: 'midweek');
     expect(midweek.day, 3);
     expect(midweek.home.score, closeTo(81.4, 0.001));
-    expect(midweek.moment.kind, MomentKind.lead);
-    expect(midweek.moment.city!.name, 'Chicago');
+    expect(midweek.barMetric, Metric.temperature);
     expect(midweek.rows.first.$1.name, 'Chicago');
 
-    // One day left and a close game: the city with most still to come.
+    // The bars show the weather of my best city: Buffalo's snow.
     final sunday = sampleLeague();
-    expect(sunday.moment.kind, MomentKind.close);
-    expect(sunday.moment.city!.name, 'Portland');
-    expect(sunday.moment.mine, isFalse);
+    expect(sunday.barMetric, Metric.snow);
     expect(sunday.rows.first.$1.name, 'Buffalo');
     expect(sunday.rows.first.$2.name, 'Cleveland');
 

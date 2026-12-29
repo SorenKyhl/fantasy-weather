@@ -75,6 +75,7 @@ class GameController extends ChangeNotifier {
 
   Metric get metric => globe.metric;
   String? _seen;
+  bool _ready = false;
 
   // The metric This week shows, put back when a card or the full globe closes.
   Metric _weekMetric = Metric.rain;
@@ -84,11 +85,11 @@ class GameController extends ChangeNotifier {
 
   bool isMine(String name) => league?.home.city(name) != null;
 
-  /// The bars on This week speak about the moment's city.
+  /// The bars on This week show the weather of my best city.
   void _frame() {
     final now = league;
     if (now == null) return;
-    _weekMetric = now.moment.city?.metricFor(Metric.rain) ?? Metric.rain;
+    _weekMetric = now.barMetric;
     if (city == null && !fullGlobe) globe.setMetric(_weekMetric);
   }
 
@@ -148,6 +149,12 @@ class GameController extends ChangeNotifier {
   }
 
   void _globeChanged() {
+    // The globe takes no command before it is ready: give it the week's
+    // bars then.
+    if (globe.ready && !_ready) {
+      _ready = true;
+      _frame();
+    }
     final now = globe.selected;
     if (now != _seen) {
       _seen = now;

@@ -219,63 +219,6 @@ class _Arrow extends CustomPainter {
   bool shouldRepaint(_Arrow old) => false;
 }
 
-/// One line over the globe: what matters there now.
-class MomentLine extends StatelessWidget {
-  const MomentLine(this.league, {super.key});
-
-  final League league;
-
-  @override
-  Widget build(BuildContext context) {
-    final moment = league.moment;
-    final city = moment.city;
-    final style = nunito(17, 24, weight: 900);
-    final Widget line = switch (moment.kind) {
-      MomentKind.start => Text.rich(
-        const TextSpan(
-          text: 'Your cities',
-          style: TextStyle(color: Ink.mint),
-          children: [
-            TextSpan(
-              text: ' and theirs',
-              style: TextStyle(color: Ink.text),
-            ),
-          ],
-        ),
-        style: style,
-      ),
-      MomentKind.close => Text(
-        '${city!.name} can still change it',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      ),
-      MomentKind.lead => Text(
-        city == null ? '' : '${city.name} leads your cities',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      ),
-    };
-    return Row(
-      children: [
-        Expanded(child: line),
-        if (city?.scored?.points case final value?)
-          Text(
-            '${points(value)} pts',
-            style: inter(
-              17,
-              24,
-              weight: 900,
-              tracking: -0.02,
-              color: Ink.metric(city!.metricFor(Metric.rain)),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// My city and theirs in one place of the lineup.
 class WeekRow extends StatelessWidget {
   const WeekRow({

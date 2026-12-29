@@ -87,8 +87,8 @@ void main() {
   /// Places four of my cities' roofs in the clear band of This week.
   void anchor() {
     globe.anchors = const {
-      'New Orleans': Offset(90, 360),
-      'San Antonio': Offset(290, 364),
+      'Buffalo': Offset(90, 360),
+      'Denver': Offset(290, 364),
       'Seattle': Offset(190, 300),
       'Chicago': Offset(345, 298),
     };
@@ -113,29 +113,27 @@ void main() {
     expect(rowsAt(tester), closeTo(rowsTop, 0.5));
     expect(find.byType(WeekRow), findsAtLeastNWidgets(5));
     expect(find.text('Buffalo'), findsOneWidget);
-    // The moment line sits on the globe, just above the rows.
-    final moment = tester.getRect(find.text('Portland can still change it'));
-    expect(moment.bottom, closeTo(rowsTop - 16, 1));
+    // No line of words on the globe.
+    expect(find.textContaining('can still change it'), findsNothing);
+    expect(find.textContaining('pts'), findsNothing);
     // No weather switch and no legend on the first screen.
     expect(find.byType(MetricSwitch).hitTestable(), findsNothing);
-    // The bars speak about the moment's city, and the planet is lifted
+    // The bars show the weather of my best city, and the planet is lifted
     // clear of the rows.
-    expect(globe.metric, Metric.rain);
+    expect(globe.metric, Metric.snow);
     expect(globe.calls.last, startsWith('shift -0.'));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('only real controls take touches', (tester) async {
     await start(tester);
-    // Open space, the league name, the verdict and the moment line all
-    // belong to the globe.
+    // Open space, the league name, the verdict and the shadow above the
+    // rows all belong to the globe.
     await tester.tapAt(const Offset(195, 330));
     await tester.tapAt(const Offset(300, 270));
     await tester.tapAt(tester.getCenter(find.text('Fisher Hall')));
     await tester.tapAt(const Offset(120, 128));
-    await tester.tapAt(
-      tester.getCenter(find.text('Portland can still change it')),
-    );
+    await tester.tapAt(Offset(195, rowsTop - 6));
     expect(globeTaps, 5);
     // The rows keep their touches.
     await tester.tapAt(Offset(195, rowsTop + 10));
@@ -165,11 +163,9 @@ void main() {
     await tester.dragFrom(Offset(195, rowsTop + 10), const Offset(0, 140));
     await tester.pumpAndSettle();
     expect(rowsAt(tester), closeTo(844 - 84 - GameShell.rowsShort, 0.5));
-    // The moment line went down with the rows.
-    expect(
-      tester.getRect(find.text('Portland can still change it')).bottom,
-      closeTo(844 - 84 - GameShell.rowsShort - 16, 1),
-    );
+    // The globe above the lower rows takes touches down to their edge.
+    await tester.tapAt(const Offset(195, 844 - 84 - GameShell.rowsShort - 6));
+    expect(globeTaps, 1);
     final lifted = globe.calls.last;
     await tester.dragFrom(const Offset(195, 640), const Offset(0, -140));
     await tester.pumpAndSettle();
@@ -216,7 +212,7 @@ void main() {
     expect(globe.calls, contains('release'));
     expect(game.city, isNull);
     // This week gets back its own bars.
-    expect(globe.metric, Metric.rain);
+    expect(globe.metric, Metric.snow);
     expect(sheetTop(tester), closeTo(844, 0.01));
     expect(tester.getTopLeft(find.text('League')).dy, lessThan(844));
   });
@@ -289,9 +285,9 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Globe'));
     await tester.pumpAndSettle();
     expect(game.fullGlobe, isTrue);
-    await tester.tap(find.text('Snow'));
+    await tester.tap(find.text('Temp'));
     await tester.pumpAndSettle();
-    expect(globe.metric, Metric.snow);
+    expect(globe.metric, Metric.temperature);
     expect(find.text('Normal'), findsOneWidget);
     // The rows and the tab bar are out of the way.
     await tester.tapAt(const Offset(195, 600));
@@ -300,16 +296,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(game.fullGlobe, isFalse);
     // This week gets back its own bars.
-    expect(globe.metric, Metric.rain);
+    expect(globe.metric, Metric.snow);
   });
 
   testWidgets('Monday morning starts at 0.0 in lineup order', (tester) async {
     await start(tester, state: 'monday');
     expect(find.text('Tied at 0.0', findRichText: true), findsOneWidget);
-    expect(
-      find.text('Your cities and theirs', findRichText: true),
-      findsOneWidget,
-    );
     final first = tester.widget<WeekRow>(find.byType(WeekRow).first);
     expect(first.mine.name, 'New Orleans');
     expect(first.started, isFalse);
@@ -502,7 +494,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(game.tab, GameTab.week);
     expect(find.text('You lead by 16.2', findRichText: true), findsOneWidget);
-    expect(find.text('Chicago leads your cities'), findsOneWidget);
     expect(globe.metric, Metric.temperature);
 
     // Monday opens on last week's result, with the tab bar.
@@ -567,22 +558,22 @@ void main() {
     expect(find.byType(CityLabel), findsNWidgets(2));
     final labels = find.byType(CityLabel);
     expect(
-      find.descendant(of: labels, matching: find.text('New Orleans')),
+      find.descendant(of: labels, matching: find.text('Buffalo')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: labels, matching: find.text('San Antonio')),
+      find.descendant(of: labels, matching: find.text('Denver')),
       findsOneWidget,
     );
 
     // A label is a control: it opens its city.
     await tester.tap(
-      find.descendant(of: labels, matching: find.text('San Antonio')),
+      find.descendant(of: labels, matching: find.text('Denver')),
     );
     await tester.pumpAndSettle();
-    expect(game.city, 'San Antonio');
+    expect(game.city, 'Denver');
     // The open city's amount sits at its bar and in the card.
-    expect(find.text('0.16 in'), findsNWidgets(2));
+    expect(find.text('0.0 in'), findsNWidgets(2));
   });
 
   testWidgets('with labels on screen the globe still gets taps and pans', (
@@ -617,7 +608,7 @@ void main() {
     expect(game.city, isNull);
 
     // The same holds above an open card, with its callout on screen.
-    globe.tap('New Orleans');
+    globe.tap('Buffalo');
     await tester.pumpAndSettle();
     final before = globeTaps;
     for (final at in const [
@@ -655,20 +646,20 @@ void main() {
       );
     }
 
-    // New Orleans has a roof right above it and one to its right.
+    // Buffalo has a roof right above it and one to its right.
     globe.anchors = {
-      'New Orleans': const Offset(200, 350),
-      'San Antonio': const Offset(335, 384),
+      'Buffalo': const Offset(200, 350),
+      'Denver': const Offset(335, 384),
       'Chicago': const Offset(200, 322),
-      'Buffalo': const Offset(262, 342),
+      'Seattle': const Offset(262, 342),
     };
     globe.tap(null);
     await tester.pumpAndSettle();
-    final label = pill('New Orleans');
+    final label = pill('Buffalo');
     for (final roof in [const Offset(200, 322), const Offset(262, 342)]) {
       expect(label.inflate(8).contains(roof), isFalse, reason: '$label $roof');
     }
-    expect(label.overlaps(pill('San Antonio')), isFalse);
+    expect(label.overlaps(pill('Denver')), isFalse);
     expect(label.left, greaterThanOrEqualTo(8));
   });
 

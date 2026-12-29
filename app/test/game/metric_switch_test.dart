@@ -36,18 +36,22 @@ void main() {
         ),
       ),
     );
-    expect(fill(tester, Metric.rain), Ink.metric(Metric.rain));
-    expect(fill(tester, Metric.snow).a, 0);
-
-    await tester.tap(find.text('Snow'));
+    // The league arrives and the bars take the weather of my best city.
     await tester.pumpAndSettle();
     expect(globe.calls, ['metric snow']);
     expect(fill(tester, Metric.snow), Ink.metric(Metric.snow));
     expect(fill(tester, Metric.rain).a, 0);
+    globe.calls.clear();
+
+    await tester.tap(find.text('Rain'));
+    await tester.pumpAndSettle();
+    expect(globe.calls, ['metric rain']);
+    expect(fill(tester, Metric.rain), Ink.metric(Metric.rain));
+    expect(fill(tester, Metric.snow).a, 0);
 
     await tester.tap(find.text('Temp'));
     await tester.pumpAndSettle();
-    expect(globe.calls, ['metric snow', 'metric temperature']);
+    expect(globe.calls, ['metric rain', 'metric temperature']);
     expect(fill(tester, Metric.temperature), const Color(0xffff8e6b));
 
     // The same metric again asks nothing of the globe.
