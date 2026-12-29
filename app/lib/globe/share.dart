@@ -13,7 +13,7 @@ Future<void> shareResult({
   return const MethodChannel('fantasy_weather/share')
       .invokeMethod<void>('shareResult', {
         'text': text,
-        if (png != null) 'png': png,
+        'png': ?png,
         if (sourceRect != null)
           'sourceRect': [
             sourceRect.left,

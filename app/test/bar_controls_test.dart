@@ -11,6 +11,7 @@ import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/duel.dart'
     show DuelAid, DuelBar, PairState;
 import 'package:fantasy_weather/globe/effect.dart';
+import 'package:fantasy_weather/globe/share.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,6 +20,41 @@ void main() {
   final sample = BarSample.decode(
     File('assets/draft/city-bars.json').readAsStringSync(),
   );
+
+  test('system share accepts a card or text with no globe attached', () async {
+    const channel = MethodChannel('fantasy_weather/share');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.arguments['text'] == 'busy') {
+        throw PlatformException(code: 'share_busy');
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final card = Uint8List.fromList([137, 80, 78, 71]);
+    await shareResult(
+      text: 'One line',
+      png: card,
+      sourceRect: const Rect.fromLTWH(7, 9, 44, 48),
+    );
+    expect(calls.single.method, 'shareResult');
+    expect(calls.single.arguments, {
+      'text': 'One line',
+      'png': card,
+      'sourceRect': [7.0, 9.0, 44.0, 48.0],
+    });
+    await shareResult(text: 'Text only');
+    expect(calls.last.arguments, {'text': 'Text only'});
+    await expectLater(
+      shareResult(text: 'busy'),
+      throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'share_busy'),
+      ),
+    );
+  });
 
   group('one weekly snapshot per platform call', () {
     const channel = MethodChannel('earth/702');

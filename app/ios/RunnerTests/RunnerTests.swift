@@ -1,4 +1,6 @@
 import Foundation
+import Flutter
+import UIKit
 import MetalKit
 import simd
 import Testing
@@ -1443,6 +1445,73 @@ struct DuelTests {
         #expect(length(cos(line.tangent.w)*m-sin(line.tangent.w)*tangent-leader.axis) < 1e-5)
         #expect(leader.height == line.summit.w)
         #expect(line.extensionBase == wide.bars[0].model.axisHeight)
+    }
+}
+
+struct NativeControlTests {
+    @MainActor @Test func menuSupportsBothDirectionsAndUpdatesWithOnePayload() throws {
+        let initial: [[String: Any]] = [
+            ["id": "4", "title": "Week 4", "subtitle": "Now", "checked": true],
+            ["id": "3", "title": "Week 3", "subtitle": "Won 51–43", "checked": false],
+            ["id": "2", "title": "Week 2", "subtitle": NSNull(), "checked": false],
+        ]
+        let button = UIButton(type: .custom)
+        var selected: [String] = []
+        let first = try #require(PullDownItems(["label": "Choose a week", "items": initial]))
+        first.apply(to: button) { selected.append($0) }
+        #expect(button.accessibilityLabel == "Choose a week")
+        #expect(button.accessibilityValue == "Week 4")
+        let actions = try #require(button.menu?.children as? [UIAction])
+        #expect(actions.map(\.title) == ["Week 4", "Week 3", "Week 2"])
+        #expect(actions.map(\.state) == [.on, .off, .off])
+        #expect((actions[1] as UIMenuElement).subtitle == "Won 51–43")
+        #expect((actions[2] as UIMenuElement).subtitle == nil)
+        let target = UIButton(type: .custom)
+        target.addAction(actions[1], for: .touchUpInside)
+        target.sendActions(for: .touchUpInside)
+        #expect(selected == ["3"])
+        var next = initial
+        next[0]["checked"] = false
+        next[1]["checked"] = true
+        let replacement = try #require(PullDownItems(next))
+        replacement.apply(to: button) { selected.append($0) }
+        #expect(button.accessibilityLabel == "Choose a week")
+        #expect(button.accessibilityValue == "Week 3")
+        let update = try #require(button.menu?.children as? [UIAction])
+        #expect(update.map(\.state) == [.off, .on, .off])
+        #expect(selected == ["3"])
+        let empty = try #require(PullDownItems([]))
+        empty.apply(to: button) { _ in }
+        #expect(!button.isEnabled && button.menu == nil)
+        #expect(PullDownItems([initial[0], initial[0]]) == nil)
+        #expect(PullDownItems([["id": "4", "title": "Week 4", "checked": 1] as [String: Any]]) == nil)
+    }
+
+    @MainActor @Test func sharePreservesPNGAndClipsTheSourceAnchor() throws {
+        let canvas = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 24))
+        let data = canvas.pngData { context in
+            UIColor.cyan.setFill()
+            context.fill(CGRect(x: 1, y: 1, width: 16, height: 16))
+        }
+        let bytes = FlutterStandardTypedData(bytes: data)
+        let card = try #require(ResultCard(["text": "Week 4", "png": bytes, "sourceRect": [370, 20, 44, 44]]))
+        #expect(card.items.count == 2)
+        let shared = try #require(card.items.first as? ResultImage)
+        #expect(shared.image === card.image && shared.caption == card.text)
+        #expect(card.items.last as? String == "Week 4")
+        let image = try #require(card.image?.cgImage)
+        #expect(image.width * 24 == image.height * 40)
+        let bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
+        #expect(card.anchor(in: bounds) == CGRect(x: 370, y: 20, width: 32, height: 44))
+        let text = try #require(ResultCard(["text": "Score"]))
+        #expect(text.image == nil && text.items.count == 1)
+        #expect(text.anchor(in: bounds) == CGRect(x: 200.5, y: 436.5, width: 1, height: 1))
+        let offscreen = try #require(ResultCard(["text": "Score", "sourceRect": [600, 0, 32, 32]]))
+        #expect(offscreen.anchor(in: bounds) == text.anchor(in: bounds))
+        #expect(ResultCard(["text": "   "]) == nil)
+        #expect(ResultCard(["text": "OK", "sourceRect": [0, 1, 2]]) == nil)
+        #expect(ResultCard(["text": "OK", "sourceRect": [0.0, Double.nan, 1, 2]]) == nil)
+        #expect(ResultCard(["text": "OK", "png": FlutterStandardTypedData(bytes: Data([1, 2, 3]))]) == nil)
     }
 }
 

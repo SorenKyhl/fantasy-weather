@@ -1,5 +1,6 @@
 import Flutter
 import ImageIO
+import LinkPresentation
 import UIKit
 import UniformTypeIdentifiers
 
@@ -46,8 +47,46 @@ struct ResultCard {
     }
 
     var items: [Any] {
-        if let image { return [image, text] }
+        if let image { return [ResultImage(image, caption: text), text] }
         return [text]
+    }
+}
+
+/// With a separate caption UIKit can otherwise show a text-only preview.
+/// Use only the supplied card, without a URL, link lookup or temporary file.
+final class ResultImage: NSObject, UIActivityItemSource {
+    let image: UIImage
+    let caption: String
+
+    init(_ image: UIImage, caption: String) {
+        self.image = image
+        self.caption = caption
+    }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { image }
+
+    func activityViewController(
+        _ controller: UIActivityViewController, itemForActivityType type: UIActivity.ActivityType?
+    ) -> Any? { image }
+
+    func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+        let preview = LPLinkMetadata()
+        preview.title = caption
+        // iOS crops a wide or tall image to the center of a square. Fit
+        // the complete score in that preview. The item stays full size.
+        let size = CGSize(width: 68, height: 68)
+        let ratio = 64 / max(image.size.width, image.size.height)
+        let thumb = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor(white: 0.04, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let w = ratio * image.size.width
+            let h = ratio * image.size.height
+            image.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+        }
+        let provider = NSItemProvider(object: thumb)
+        preview.imageProvider = provider
+        preview.iconProvider = provider
+        return preview
     }
 }
 
@@ -56,12 +95,15 @@ enum ResultShare {
     // window search, disk file, photo permission or plugin dependency.
     static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(name: "fantasy_weather/share", binaryMessenger: registrar.messenger())
+        // UIKit may defer presentation. The host still has no presented
+        // controller if a second request arrives in that short window.
+        var presenting = false
         channel.setMethodCallHandler { call, reply in
             guard call.method == "shareResult" else {
                 reply(FlutterMethodNotImplemented)
                 return
             }
-            guard let host = registrar.viewController, let view = host.viewIfLoaded,
+            guard !presenting, let host = registrar.viewController, let view = host.viewIfLoaded,
                 view.window != nil, host.presentedViewController == nil, !host.isBeingDismissed
             else {
                 reply(FlutterError(code: "share_busy", message: "The share sheet cannot open yet", details: nil))
@@ -79,7 +121,9 @@ enum ResultShare {
                 popover.sourceView = view
                 popover.sourceRect = card.anchor(in: view.bounds)
             }
+            presenting = true
             sheet.completionWithItemsHandler = { _, _, _, error in
+                presenting = false
                 if error != nil {
                     reply(
                         FlutterError(

@@ -97,6 +97,61 @@ await controller.clearFocus();
 - Native owns the single light haptic for an animated row request. `animate: false` applies a cut without haptics. iOS Reduce Motion replaces flight with a 220 ms dissolve. Horizontal paging belongs on the Flutter caption. A vertical map drag changes elevation, a two-finger pinch down to 78% of the initial span returns to the list. The underlying camera stays parked. During the duel, refrain from sending map offsets or focus/pose commands for the caption.
 - Completion of the method acknowledges acceptance. Listen for a **new** `controller.pair` object (compare by identity). `PairState.settled` means the camera has arrived. `PairState.cleared` covers both the command and a pinch exit. A superseded flight never emits a stale completion. The normal `moving` event hides all map labels until fresh `anchors` arrive after exit. No per-frame messages.
 
+## System week menu
+
+[PullDownMenu.swift](../ios/Runner/PullDownMenu.swift) registers a transparent UIKit button over the Flutter chip. Use a 44 pt or taller hit area. Exclude duplicate chip semantics when the platform view is present. Use the Flutter fallback in widget tests.
+
+```dart
+final entries = [
+  for (final e in weekEntries(live, shown))
+    {
+      'id': e.id.toString(),
+      'title': e.title,
+      'subtitle': e.detail,
+      'checked': e.checked,
+    },
+];
+
+UiKitView(
+  viewType: 'pull-down-menu',
+  creationParamsCodec: const StandardMessageCodec(),
+  creationParams: {'label': 'Choose a week', 'items': entries},
+  onPlatformViewCreated: (id) {
+    menu = MethodChannel('pull-down-menu/$id');
+    menu.setMethodCallHandler((call) async {
+      if (call.method == 'opened') onOpen();
+      if (call.method == 'selected') pick(int.parse(call.arguments as String));
+    });
+  },
+);
+
+// After a selection or a change of data
+await menu.invokeMethod<void>('items', entries);
+```
+
+The platform channel is scoped to this menu, independent of the Earth view. Each entry carries a unique, nonempty string ID, a nonempty title, an optional string subtitle and a Boolean checked state. Keep the current week first. UIKit places the first item nearest the button even when the menu opens upward. The checked title supplies the accessibility value. To refresh a label that includes the week, pass `{'label': 'Week 3, choose a week', 'items': entries}` to `items`. An empty list disables the button. A malformed update returns `menu_items` and leaves the menu intact.
+
+The button sends `opened` with null and `selected` with just the string ID. Canceling a menu sends no selection. Flutter owns the haptic. On disposal clear the Dart method handler on that channel. Changing `creationParams` alone will not update an existing native view.
+
+## Sharing the result
+
+[share.dart](../lib/globe/share.dart) uses an engine-wide channel. No globe needs to be attached. Pass the result card as PNG bytes in a `Uint8List` and the global rectangle of the button in logical points. Flutter can obtain the PNG with `RenderRepaintBoundary.toImage` and `ImageByteFormat.png`.
+
+```dart
+import 'package:fantasy_weather/globe/share.dart';
+
+final box = buttonContext.findRenderObject()! as RenderBox;
+await shareResult(
+  text: 'I won 51.0 to 42.9.',
+  png: cardBytes,
+  sourceRect: box.localToGlobal(Offset.zero) & box.size,
+);
+```
+
+Omit `png` for text only. The [iOS method](../ios/Runner/ResultShare.swift) presents `UIActivityViewController`. It passes the card and caption as separate items, with local preview metadata. The receiving activity chooses which items it supports. Dismissal and cancellation both complete `Future<void>`. A second call while presenting returns `share_busy`. Invalid input returns `share_arguments` and an activity failure returns `share_failed`.
+
+Raw channel `fantasy_weather/share`, method `shareResult`, arguments `{text: String, png?: Uint8List, sourceRect?: [left, top, width, height]}`. The presenter clips the iPad anchor to the view and falls back to its center for an absent, empty or offscreen rect. The app creates no file, requests no photo-library permission and sends nothing to a service.
+
 ## Native to Flutter
 
 | Event | Payload | Controller |
@@ -131,6 +186,10 @@ The [native tests](../ios/RunnerTests/RunnerTests.swift) load the bundled scorin
 ## Simulator integration
 
 The Task V channel check used a temporary Flutter screen on the 402 × 874 point simulator with Metal validation enabled. Under `media/globe/values/`, `mon.jpg`, `wed.jpg` and `sun.jpg` use the three sample-league moments at one camera pose. `pool.jpg` is a synthetic capacity test, with 72 anchors and 70 roofs inside this crop. `hide.jpg` has zero. A UIKit swipe starting at y = 658 with a 380 point inset left the lens fixed. A second swipe starting at y = 320 panned it. See `inset.jpg`, `guard.jpg` and `pan.jpg`. A synthetic substitution removed Bangor and brought in New York. A tap on the new roof at (359, 414) selected New York as opponent, visible in `ny.jpg` and `events.log`. The tests send no score data to a service.
+
+A second temporary Flutter view on D351 drove both system controls over the same Metal globe. A tap on the upper 44 pt chip opened the menu downward and selected week 3. The lower chip reopened it upward with week 3 checked. Selecting week 4 updated the bars. Buffalo–Cleveland then settled and returned to the weekly view. See `media/globe/system/` for `sysMenuUp.jpg`, `sysMenuDown.jpg`, `sysDuel.jpg` and `sysReturn.jpg`.
+
+The PNG and text-only sheets both presented and canceled. The thumbnail in `sysCardFinal.jpg` fits both scores inside UIKit’s square crop. Only the preview is downscaled. A concurrent presentation returned `share_busy`, invalid PNG data returned `share_arguments` and a bad menu returned `menu_items`. See `sysTextFinal.jpg` and `events.txt`. No result left the simulator.
 
 With the game shell at `856357a`, tapping Bangor selected index 14 and placed the 4.19-inch label beside the roof. Back restored both home labels and all 16 projected positions. See `media/globe/teams/game-home.jpg`, `game-bangor.jpg`, `game-back.jpg` and `game-events.log`.
 

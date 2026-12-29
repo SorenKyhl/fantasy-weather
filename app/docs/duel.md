@@ -57,3 +57,14 @@ Each row is one 16 s manual trace on the iPhone 18 Pro simulator, iOS 27.2, with
 In a second D351 pass, real UIKit swipes changed the Seattle–Orlando elevation without changing its team order. A two-finger pinch from Chicago–Kansas City emitted `cleared` and restored the weekly frame, including a 17th off-screen ID in the stress lineup. See `media/globe/duel/ddown.jpg`, `dup.jpg`, `dpinch.jpg` and `retarget.log`.
 
 After the study the camera gained continuous resistance below the horizon limit, and a second row in mid-transition now preserves the preceding marker visibility and any unfinished dissolve. These changes leave the three settled treatments unchanged.
+
+### Final arc check
+
+In `media/globe/duel/final/` the 18 final stills and matching `guides/` copies cover the six initial pairs and three boundary cases. Seattle–Portland is tied, Miami–Orlando has two zeros and Caribou–Honolulu is the widest pair in the catalog. Compare Chicago–Sioux Falls for a near tie and Honolulu–Bangor for the reduced crown. `arc.mp4` runs through entry, row changes, an interrupted flight and return. Only the final destination of the interruption settles in `arc-events.txt`.
+
+| Pair | Plain | Final arc | Weather |
+| --- | ---: | ---: | ---: |
+| Chicago–Kansas City | 0.258 / 0.290 | 0.255 / 0.291 | 0.275 / 0.316 |
+| Honolulu–Bangor | 0.251 / 0.275 | 0.254 / 0.293 | 0.274 / 0.302 |
+
+Whole-frame simulator GPU ms, median / nearest-rank p95. Each 16 s trace submitted all 960 frames at a 60 Hz request. Maximum submission gaps were 17.678 and 17.861 ms. The arc intervals contain 337 and 318 samples respectively. See `card19` and `card19-hawaii` in `media/globe/duel/`. These measurements cover the globe in isolation. The Flutter sheet and header are outside this timing run.
