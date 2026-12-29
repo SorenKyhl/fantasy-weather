@@ -1,0 +1,765 @@
+{
+ "type": "FeatureCollection",
+ "recorded_at": "2026-12-29T20:13:17.695Z",
+ "features": [
+  {
+   "properties": {
+    "station": "KABQ",
+    "valid": "2026-12-22",
+    "product": "202612231021-KABQ-CDUS45-CLIABQ",
+    "high": 43,
+    "low": 24,
+    "precip": 0.09,
+    "snow": 0.8
+   }
+  },
+  {
+   "properties": {
+    "station": "KATL",
+    "valid": "2026-12-22",
+    "product": "202612230918-KFFC-CDUS42-CLIATL",
+    "high": 62,
+    "low": 36,
+    "precip": 0.13,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KATT",
+    "valid": "2026-12-22",
+    "product": "202612230836-KEWX-CDUS44-CLIATT",
+    "high": 74,
+    "low": 59,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KBGR",
+    "valid": "2026-12-22",
+    "product": "202612230548-KCAR-CDUS41-CLIBGR",
+    "high": 34,
+    "low": 10,
+    "precip": 0.01,
+    "snow": 0.5
+   }
+  },
+  {
+   "properties": {
+    "station": "KBHM",
+    "valid": "2026-12-22",
+    "product": "202612230854-KBMX-CDUS44-CLIBHM",
+    "high": 68,
+    "low": 35,
+    "precip": 0.05,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KBIL",
+    "valid": "2026-12-22",
+    "product": "202612231032-KBYZ-CDUS45-CLIBIL",
+    "high": 28,
+    "low": 15,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KBNA",
+    "valid": "2026-12-22",
+    "product": "202612230700-KOHX-CDUS44-CLIBNA",
+    "high": 66,
+    "low": 38,
+    "precip": 0.03,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KBOI",
+    "valid": "2026-12-22",
+    "product": "202612231031-KBOI-CDUS45-CLIBOI",
+    "high": 36,
+    "low": 21,
+    "precip": "T",
+    "snow": "T"
+   }
+  },
+  {
+   "properties": {
+    "station": "KBOS",
+    "valid": "2026-12-22",
+    "product": "202612230526-KBOX-CDUS41-CLIBOS",
+    "high": 44,
+    "low": 35,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KBTV",
+    "valid": "2026-12-22",
+    "product": "202612230542-KBTV-CDUS41-CLIBTV",
+    "high": 35,
+    "low": 30,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KBUF",
+    "valid": "2026-12-22",
+    "product": "202612230706-KBUF-CDUS41-CLIBUF",
+    "high": 52,
+    "low": 28,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KCAR",
+    "valid": "2026-12-22",
+    "product": "202612222128-KCAR-CDUS41-CLICAR",
+    "high": 24,
+    "low": 6,
+    "precip": 0,
+    "snow": "T"
+   }
+  },
+  {
+   "properties": {
+    "station": "KCHS",
+    "valid": "2026-12-22",
+    "product": "202612230702-KCHS-CDUS42-CLICHS",
+    "high": 68,
+    "low": 34,
+    "precip": 0.28,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KCLE",
+    "valid": "2026-12-22",
+    "product": "202612230528-KCLE-CDUS41-CLICLE",
+    "high": 58,
+    "low": 29,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KCLT",
+    "valid": "2026-12-22",
+    "product": "202612230723-KGSP-CDUS42-CLICLT",
+    "high": 65,
+    "low": 34,
+    "precip": 0.07,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KCMH",
+    "valid": "2026-12-22",
+    "product": "202612230537-KILN-CDUS41-CLICMH",
+    "high": 60,
+    "low": 37,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KCVG",
+    "valid": "2026-12-22",
+    "product": "202612230537-KILN-CDUS41-CLICVG",
+    "high": 64,
+    "low": 38,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KDCA",
+    "valid": "2026-12-22",
+    "product": "202612230724-KLWX-CDUS41-CLIDCA",
+    "high": 55,
+    "low": 35,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KDEN",
+    "valid": "2026-12-22",
+    "product": "202612230733-KBOU-CDUS45-CLIDEN",
+    "high": 29,
+    "low": 16,
+    "precip": "T",
+    "snow": "T"
+   }
+  },
+  {
+   "properties": {
+    "station": "KDFW",
+    "valid": "2026-12-22",
+    "product": "202612230642-KFWD-CDUS44-CLIDFW",
+    "high": 73,
+    "low": 62,
+    "precip": 0.08,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KDLH",
+    "valid": "2026-12-22",
+    "product": "202612230732-KDLH-CDUS43-CLIDLH",
+    "high": 34,
+    "low": 30,
+    "precip": 0.01,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KDSM",
+    "valid": "2026-12-22",
+    "product": "202612230646-KDMX-CDUS43-CLIDSM",
+    "high": 60,
+    "low": 33,
+    "precip": 0.36,
+    "snow": 0.7
+   }
+  },
+  {
+   "properties": {
+    "station": "KDTW",
+    "valid": "2026-12-22",
+    "product": "202612230637-KDTX-CDUS43-CLIDTW",
+    "high": 54,
+    "low": 32,
+    "precip": "T",
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KELP",
+    "valid": "2026-12-22",
+    "product": "202612230933-KEPZ-CDUS44-CLIELP",
+    "high": 56,
+    "low": 39,
+    "precip": 0.04,
+    "snow": "T"
+   }
+  },
+  {
+   "properties": {
+    "station": "KERI",
+    "valid": "2026-12-22",
+    "product": "202612230528-KCLE-CDUS41-CLIERI",
+    "high": 56,
+    "low": 29,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KFAR",
+    "valid": "2026-12-22",
+    "product": "202612230648-KFGF-CDUS43-CLIFAR",
+    "high": 35,
+    "low": 14,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KFSD",
+    "valid": "2026-12-22",
+    "product": "202612230649-KFSD-CDUS43-CLIFSD",
+    "high": 37,
+    "low": 25,
+    "precip": "T",
+    "snow": "T"
+   }
+  },
+  {
+   "properties": {
+    "station": "KGEG",
+    "valid": "2026-12-22",
+    "product": "202612230842-KOTX-CDUS46-CLIGEG",
+    "high": 27,
+    "low": 14,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KIAH",
+    "valid": "2026-12-22",
+    "product": "202612230644-KHGX-CDUS44-CLIIAH",
+    "high": 76,
+    "low": 64,
+    "precip": 1.02,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KIND",
+    "valid": "2026-12-22",
+    "product": "202612230631-KIND-CDUS43-CLIIND",
+    "high": 63,
+    "low": 45,
+    "precip": 0.01,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KJAX",
+    "valid": "2026-12-22",
+    "product": "202612230631-KJAX-CDUS42-CLIJAX",
+    "high": 69,
+    "low": 44,
+    "precip": "T",
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KLAS",
+    "valid": "2026-12-22",
+    "product": "202612230824-KVEF-CDUS45-CLILAS",
+    "high": 50,
+    "low": 40,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KLAX",
+    "valid": "2026-12-22",
+    "product": "202612230842-KLOX-CDUS46-CLILAX",
+    "high": 61,
+    "low": 51,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KMCI",
+    "valid": "2026-12-22",
+    "product": "202612230635-KEAX-CDUS43-CLIMCI",
+    "high": 65,
+    "low": 39,
+    "precip": 0.61,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMCO",
+    "valid": "2026-12-22",
+    "product": "202612230722-KMLB-CDUS42-CLIMCO",
+    "high": 79,
+    "low": 61,
+    "precip": "T",
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMEM",
+    "valid": "2026-12-22",
+    "product": "202612230741-KMEG-CDUS44-CLIMEM",
+    "high": 65,
+    "low": 52,
+    "precip": 0.16,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMIA",
+    "valid": "2026-12-22",
+    "product": "202612230924-KMFL-CDUS42-CLIMIA",
+    "high": 81,
+    "low": 72,
+    "precip": 0.03,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMKE",
+    "valid": "2026-12-22",
+    "product": "202612230749-KMKX-CDUS43-CLIMKE",
+    "high": 57,
+    "low": 42,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMOB",
+    "valid": "2026-12-22",
+    "product": "202612230735-KMOB-CDUS44-CLIMOB",
+    "high": 70,
+    "low": 48,
+    "precip": 0.7,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMSN",
+    "valid": "2026-12-22",
+    "product": "202612230749-KMKX-CDUS43-CLIMSN",
+    "high": 56,
+    "low": 38,
+    "precip": "T",
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMSP",
+    "valid": "2026-12-22",
+    "product": "202612230744-KMPX-CDUS43-CLIMSP",
+    "high": 41,
+    "low": 33,
+    "precip": 0.01,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KMSY",
+    "valid": "2026-12-22",
+    "product": "202612230833-KLIX-CDUS44-CLIMSY",
+    "high": 70,
+    "low": 58,
+    "precip": 2.65,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KNYC",
+    "valid": "2026-12-22",
+    "product": "202612230617-KOKX-CDUS41-CLINYC",
+    "high": 47,
+    "low": 37,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KOKC",
+    "valid": "2026-12-22",
+    "product": "202612230728-KOUN-CDUS44-CLIOKC",
+    "high": 64,
+    "low": 44,
+    "precip": 0.2,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KOMA",
+    "valid": "2026-12-22",
+    "product": "202612230709-KOAX-CDUS43-CLIOMA",
+    "high": 49,
+    "low": 35,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KORD",
+    "valid": "2026-12-22",
+    "product": "202612230633-KLOT-CDUS43-CLIORD",
+    "high": 58,
+    "low": 40,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KPDX",
+    "valid": "2026-12-22",
+    "product": "202612231141-KPQR-CDUS46-CLIPDX",
+    "high": 43,
+    "low": 36,
+    "precip": 0.01,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KPHL",
+    "valid": "2026-12-22",
+    "product": "202612230552-KPHI-CDUS41-CLIPHL",
+    "high": 51,
+    "low": 33,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KPHX",
+    "valid": "2026-12-22",
+    "product": "202612230842-KPSR-CDUS45-CLIPHX",
+    "high": 62,
+    "low": 48,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KPIT",
+    "valid": "2026-12-22",
+    "product": "202612230630-KPBZ-CDUS41-CLIPIT",
+    "high": 58,
+    "low": 28,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KRDU",
+    "valid": "2026-12-22",
+    "product": "202612230655-KRAH-CDUS42-CLIRDU",
+    "high": 66,
+    "low": 32,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KRIC",
+    "valid": "2026-12-22",
+    "product": "202612230633-KAKQ-CDUS41-CLIRIC",
+    "high": 60,
+    "low": 35,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KRNO",
+    "valid": "2026-12-22",
+    "product": "202612230949-KREV-CDUS45-CLIRNO",
+    "high": 35,
+    "low": 20,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KROC",
+    "valid": "2026-12-22",
+    "product": "202612230706-KBUF-CDUS41-CLIROC",
+    "high": 46,
+    "low": 28,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KSAC",
+    "valid": "2026-12-22",
+    "product": "202612230951-KSTO-CDUS46-CLISAC",
+    "high": 53,
+    "low": 29,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KSAN",
+    "valid": "2026-12-22",
+    "product": "202612231156-KSGX-CDUS46-CLISAN",
+    "high": 61,
+    "low": 46,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KSAT",
+    "valid": "2026-12-22",
+    "product": "202612230836-KEWX-CDUS44-CLISAT",
+    "high": 71,
+    "low": 55,
+    "precip": 0.01,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KSAV",
+    "valid": "2026-12-22",
+    "product": "202612230702-KCHS-CDUS42-CLISAV",
+    "high": 70,
+    "low": 38,
+    "precip": 0.02,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KSDF",
+    "valid": "2026-12-22",
+    "product": "202612230628-KLMK-CDUS43-CLISDF",
+    "high": 65,
+    "low": 41,
+    "precip": "T",
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KSEA",
+    "valid": "2026-12-22",
+    "product": "202612230927-KSEW-CDUS46-CLISEA",
+    "high": 39,
+    "low": 30,
+    "precip": "T",
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KSFO",
+    "valid": "2026-12-22",
+    "product": "202612230828-KMTR-CDUS46-CLISFO",
+    "high": 54,
+    "low": 43,
+    "precip": 0,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KSLC",
+    "valid": "2026-12-22",
+    "product": "202612230756-KSLC-CDUS45-CLISLC",
+    "high": 31,
+    "low": 21,
+    "precip": 0.12,
+    "snow": 1.9
+   }
+  },
+  {
+   "properties": {
+    "station": "KSTL",
+    "valid": "2026-12-22",
+    "product": "202612230830-KLSX-CDUS43-CLISTL",
+    "high": 65,
+    "low": 56,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KSYR",
+    "valid": "2026-12-22",
+    "product": "202612230646-KBGM-CDUS41-CLISYR",
+    "high": 44,
+    "low": 29,
+    "precip": "T",
+    "snow": "T"
+   }
+  },
+  {
+   "properties": {
+    "station": "KTPA",
+    "valid": "2026-12-22",
+    "product": "202612230933-KTBW-CDUS42-CLITPA",
+    "high": 80,
+    "low": 64,
+    "precip": "T",
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "KTUL",
+    "valid": "2026-12-22",
+    "product": "202612230802-KTSA-CDUS44-CLITUL",
+    "high": 73,
+    "low": 51,
+    "precip": 0.33,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
+    "station": "KTUS",
+    "valid": "2026-12-22",
+    "product": "202612230747-KTWC-CDUS45-CLITUS",
+    "high": 55,
+    "low": 38,
+    "precip": 0.02,
+    "snow": "M"
+   }
+  },
+  {
+   "properties": {
+    "station": "PANC",
+    "valid": "2026-12-22",
+    "product": "202612230943-PAFC-CDAK48-CLIANC",
+    "high": 27,
+    "low": 15,
+    "precip": "T",
+    "snow": "T"
+   }
+  },
+  {
+   "properties": {
+    "station": "PHNL",
+    "valid": "2026-12-22",
+    "product": "202612231245-PHFO-CDHW40-CLIHNL",
+    "high": 82,
+    "low": 70,
+    "precip": "T",
+    "snow": "M"
+   }
+  }
+ ]
+}
