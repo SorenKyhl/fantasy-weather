@@ -43,10 +43,10 @@ struct CastPose {
         set { joints[name] = newValue }
     }
 
-    func matrices(_ mesh: CastMesh) -> [CastMatrix] {
+    func matrices(_ joints: [CastMesh.Joint]) -> [CastMatrix] {
         var transforms = [CastMatrix]()
-        transforms.reserveCapacity(mesh.joints.count)
-        for node in mesh.joints {
+        transforms.reserveCapacity(joints.count)
+        for node in joints {
             let part = self[node.name]
             if part.size == .zero {
                 transforms.append(CastMatrix(diagonal: .zero))

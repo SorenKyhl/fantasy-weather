@@ -93,6 +93,14 @@ struct CastAnimator {
         celebrated = clip == .landing
     }
 
+    /// A command can arrive before the asset. Begin with the latest
+    /// requested cue and preserve the actor's one-shot celebration gate.
+    mutating func beginPlayback(at time: Double) {
+        started = time
+        source = nil
+        if scoring != nil { scoring = time }
+    }
+
     mutating func play(_ target: CastClip, at t: Double, reduced: Bool) {
         guard target != .landing || !celebrated else { return }
         if target == .landing { celebrated = true }

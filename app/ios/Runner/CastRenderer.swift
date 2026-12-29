@@ -14,7 +14,11 @@ struct CastFrame {
 /// Immutable geometry. One skinned draw shares the planet's linear
 /// color, depth test and post pass. No Flutter messages on display ticks.
 final class CastFigure {
-    let mesh: CastMesh
+    // Only the bind hierarchy survives on the CPU. Geometry and facial
+    // deltas live in shared Metal buffers once the package leaves scope.
+    let joints: [CastMesh.Joint]
+    let triangles: Int
+    private let count, shapeCount: Int
     private let pipeline: MTLRenderPipelineState
     private let vertices, indices: MTLBuffer
     private let morphs: MTLBuffer?
@@ -28,7 +32,10 @@ final class CastFigure {
             }) else { throw CastMesh.Failure.resources }
             return b
         }
-        self.mesh = mesh
+        joints = mesh.joints
+        triangles = mesh.indices.count/6
+        count = mesh.count
+        shapeCount = mesh.shapes.count
         albedo = asset?.albedo
         surface = asset?.surface
         vertices = try buffer(mesh.vertices)
@@ -48,8 +55,8 @@ final class CastFigure {
 
     func encode(_ encoder: MTLRenderCommandEncoder, frame: CastFrame, bones: [CastMatrix]) {
         var parameters = frame
-        parameters.mesh.x = Float(mesh.count)
-        parameters.mesh.y = Float(mesh.shapes.count)
+        parameters.mesh.x = Float(count)
+        parameters.mesh.y = Float(shapeCount)
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBuffer(vertices,offset: 0,index: 1)
         encoder.setVertexBytes(&parameters,length: MemoryLayout<CastFrame>.stride,index: 2)
@@ -62,7 +69,7 @@ final class CastFigure {
             encoder.setFragmentTexture(surface,index: 10)
         }
         encoder.setFragmentBytes(&parameters,length: MemoryLayout<CastFrame>.stride,index: 5)
-        encoder.drawIndexedPrimitives(type: .triangle,indexCount: mesh.indices.count/2,indexType: .uint16,
+        encoder.drawIndexedPrimitives(type: .triangle,indexCount: triangles*3,indexType: .uint16,
                                       indexBuffer: indices,indexBufferOffset: 0)
     }
 }

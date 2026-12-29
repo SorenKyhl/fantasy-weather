@@ -41,6 +41,25 @@ private final class CastLoader {
     }
 }
 
+/// Bind results to the screen that asked for them. The display loop owns
+/// these tickets. An earlier completion cannot evict a later request.
+struct CastLoads {
+    private var pending = [CastModel:UUID]()
+
+    mutating func begin(_ model: CastModel) -> UUID? {
+        guard pending[model] == nil else { return nil }
+        let ticket = UUID()
+        pending[model] = ticket
+        return ticket
+    }
+
+    mutating func accept(_ ticket: UUID, for model: CastModel) -> Bool {
+        guard pending[model] == ticket else { return false }
+        pending.removeValue(forKey: model)
+        return true
+    }
+}
+
 private final class CastActor {
     let slot: String
     let model: CastModel
@@ -86,13 +105,12 @@ final class CastStage {
     private let loader: CastLoader
     private let worker = DispatchQueue(label: "Cast assets",qos: .userInitiated)
     private var residents: [CastModel:CastFigure] = [:]
-    private var loading = Set<CastModel>()
-    private var failed = Set<CastModel>()
+    private var loading = CastLoads()
+    private var fallback = Set<CastModel>()
     private var shadow: MTLRenderPipelineState?
     private var actors = [CastActor]()
     private var draws = [CastDraw]()
     private var stills = [CastStill]()
-    private var memoryLimited = false
     private var reel: CastReel?
     private(set) var moving = false
     var visible: Bool { !draws.isEmpty }
@@ -103,15 +121,13 @@ final class CastStage {
         loader = CastLoader(store: store)
     }
 
-    private func request(_ model: CastModel) {
-        guard !memoryLimited, residents[model] == nil, !failed.contains(model),
-              loading.insert(model).inserted else { return }
+    private func request(_ model: CastModel, retry: Bool = false) {
+        guard residents[model] == nil, retry || !fallback.contains(model),
+              let ticket = loading.begin(model) else { return }
         worker.async { [loader,display,weak self] in
             let result = Result { try autoreleasepool { try loader.load(model) } }
             display.post { [weak self] in
-                guard let self else { return }
-                self.loading.remove(model)
-                guard !self.memoryLimited else { return }
+                guard let self, self.loading.accept(ticket,for: model) else { return }
                 self.complete(model,result)
             }
         }
@@ -122,21 +138,29 @@ final class CastStage {
         case .success(let pair):
             residents[model] = pair.0
             shadow = pair.1
-            failed.remove(model)
-            let now = CACurrentMediaTime()
-            for a in actors where a.model == model {
-                a.motion = CastAnimator(a.currentClip,at: now)
+            // A recovery resumes the existing clock. Never replay a
+            // completed landing just because we unloaded the mesh.
+            if fallback.remove(model) == nil {
+                let now = CACurrentMediaTime()
+                for a in actors where a.model == model { a.motion.beginPlayback(at: now) }
             }
         case .failure(let error):
-            failed.insert(model)
+            fallback.insert(model)
             print("Cast fallback for \(model.rawValue) (\(error))")
         }
     }
 
-    func memoryWarning() {
-        memoryLimited = true
+    private func releaseModels() {
+        loading = CastLoads()
         draws.removeAll()
         residents.removeAll()
+    }
+
+    func memoryWarning() {
+        releaseModels()
+        // Keep the stills on screen even during a retry. Restoring a
+        // single actor must not remove the other actors' fallbacks.
+        fallback = Set(CastModel.allCases)
     }
 
     @discardableResult
@@ -144,9 +168,7 @@ final class CastStage {
         func find(_ key: String) -> CastActor? { actors.first { $0.slot == key } }
         switch command {
         case .prepare(let name):
-            memoryLimited = false
-            failed.remove(name)
-            request(name)
+            request(name,retry: true)
         case .place(let slot,let name,let anchor,let clip,let fill):
             if let a = find(slot), a.model == name {
                 a.anchor = anchor
@@ -170,9 +192,8 @@ final class CastStage {
         case .clear(let slot):
             actors.removeAll { slot == nil || $0.slot == slot }
             if slot == nil {
-                residents.removeAll()
-                failed.removeAll()
-                memoryLimited = false
+                releaseModels()
+                fallback.removeAll()
             }
         }
         return true
@@ -185,11 +206,11 @@ final class CastStage {
         reel = demo
         if demo.control { return }
         if demo.fault {
-            failed.insert(demo.model)
+            fallback.insert(demo.model)
         } else {
             complete(demo.model,Result { try loader.load(demo.model) })
         }
-        print("Cast \(demo.model.rawValue) \(residents[demo.model]?.mesh.indices.count ?? 0) index bytes")
+        print("Cast \(demo.model.rawValue) \(residents[demo.model]?.triangles ?? 0) triangles")
     }
 
     func begin(at t: Double) {
@@ -211,7 +232,7 @@ final class CastStage {
         for a in actors {
             let anchor = a.anchor, h = anchor.height
             guard let p = anchor.resolve(view) else { continue }
-            if hot || memoryLimited || failed.contains(a.model) || reel?.flat == true {
+            if hot || fallback.contains(a.model) || reel?.flat == true {
                 // The untrimmed Paper square includes ~18% transparent margin.
                 let size = h*1.22
                 let rect = CGRect(x: CGFloat(p.x-0.47*size),y: CGFloat(p.y-0.89*size),
@@ -232,9 +253,9 @@ final class CastStage {
             let shape = V4(p.x/view.size.x,p.y/view.size.y,0.49*h/view.size.x,0.074*h/view.size.y)
             let options = V4(pose.shadow,anchor.plane == .card ? 0 : 1,a.model == .mascot ? 1 : 0,0)
             draws.append(CastDraw(bounds: shape,options: options,figure: figure,frame: frame,
-                                  bones: pose.matrices(figure.mesh)))
+                                  bones: pose.matrices(figure.joints)))
             moving = !quiet
-            triangles += figure.mesh.indices.count/6
+            triangles += figure.triangles
         }
         if flat != stills {
             stills = flat

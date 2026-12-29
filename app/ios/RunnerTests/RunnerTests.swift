@@ -2098,3 +2098,68 @@ struct CastCommandTests {
         }
     }
 }
+
+struct CastLifetimeTests {
+    @Test func clearingDuringPrewarmDoesNotRestoreOldResources() throws {
+        var requests = CastLoads()
+        let first = requests.begin(.mascot)
+        let old = try #require(first)
+        let duplicate = requests.begin(.mascot)
+        #expect(duplicate == nil)
+
+        requests = CastLoads()
+        let next = requests.begin(.mascot)
+        let current = try #require(next)
+        let late = requests.accept(old,for: .mascot)
+        let fresh = requests.accept(current,for: .mascot)
+        let repeatResult = requests.accept(current,for: .mascot)
+        #expect(!late && fresh && !repeatResult)
+    }
+
+    @Test func lateModelStartsOnLatestCommandAndHonoursLandingOnce() {
+        var actor = CastAnimator(.landing,at: 1)
+        actor.play(.wave,at: 1.2,reduced: false)
+        actor.score(at: 1.3)
+        actor.beginPlayback(at: 2)
+        actor.play(.landing,at: 2.05,reduced: false)
+        #expect(actor.started == 2 && actor.clip == .wave && actor.celebrated)
+        #expect(actor.shine(at: 2.1,reduced: false) > 0.98)
+    }
+
+    @Test func memoryPressureAndClearRestoreTheStillLayer() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let store = TextureStore(device: gpu,queue: queue,assets: .bundled)
+        let stage = CastStage(store: store,display: DisplayLoop())
+        var updates = [[CastStill]]()
+        stage.reportStills = { updates.append($0) }
+        stage.memoryWarning()
+        let view = Projection(pose: Pose(0,0,1),size: V2(393,852),tilt: true)
+        func sample(_ time: Double) {
+            _ = stage.sample(now: time,view: view,hot: false,reduced: false)
+        }
+        stage.apply(.place("hero",.mascot,.hero,.dance,0),now: 2,reduced: false)
+        sample(2)
+        sample(2.1)
+        #expect(!stage.visible && !stage.moving)
+        #expect(updates.count == 1 && updates.first?.first?.slot == "hero")
+        stage.apply(.clear(nil),now: 2.2,reduced: false)
+        sample(2.2)
+        #expect(updates.count == 2 && updates.last?.isEmpty == true)
+    }
+
+    @Test func shippedModelIncludesTheFullRigAndTwoASTCMipChains() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let data = try Assets.bundled.load("cast/mascot.cast")
+        let asset = try CastAsset(device: gpu,package: data)
+        #expect(asset.mesh.indices.count/6 <= 30_000)
+        #expect(asset.mesh.joints.count == 57 && asset.mesh.shapes.count == 4)
+        #expect(asset.albedo.pixelFormat == .astc_4x4_srgb)
+        #expect(asset.surface.pixelFormat == .astc_4x4_ldr)
+        #expect(asset.albedo.mipmapLevelCount == 11 && asset.surface.mipmapLevelCount == 11)
+        let malformed = try (Data(repeating: 0,count: 32) as NSData).compressed(using: .lzfse)
+        #expect(throws: CastMesh.Failure.self) {
+            try CastAsset(device: gpu,package: malformed as Data)
+        }
+    }
+}

@@ -44,7 +44,7 @@ The plane and model keys are closed sets. The channel method `cast` takes an act
 
 Normal draws share the planet's sun, analytic sphere depth, night texture, lightning signal, HDR target and bloom. The studio lights point at the actor. The glow follows its moving highlights. A depth-tested shadow darkens the sphere under the feet. The bars can pass in front. [Pipeline and size](cast-pipeline.md) and [route comparison](cast-route.md) describe the assets and choice of renderer.
 
-A missing or malformed resource, a memory warning or serious/critical thermal pressure switches to the local transparent WebP. The fallback is noninteractive. Normal thermal recovery reuses a loaded model. After a memory warning call `prepare` to allow a reload. Reduce Motion holds one representative pose and suppresses the entrance, dance, confetti and glint. Clear actors before leaving the screen.
+A missing or malformed resource, a memory warning or serious/critical thermal pressure switches to the local transparent WebP. The fallback is noninteractive. Normal thermal recovery reuses a loaded model. After a memory warning call `prepare` for each model to reload. The still stays in place until that model is ready, and the animation clock continues through recovery. Clearing the cast also invalidates pending loads, so a late result cannot restore an old screen. Reduce Motion holds one representative pose and suppresses the entrance, dance, confetti and glint. Clear actors before leaving the screen.
 
 ## Reproduce the short reel
 
@@ -72,6 +72,8 @@ D351 ran the on/off sequence twice on December 29, 2026. Both trials requested 6
 | Repeat | On | nominal | 960 | 60.01 | 16.663 / 18.245 / 18.639 | 0.418 / 0.551 |
 
 At 12.97 s in the first dance trace the simulator delayed the next display callback by 78.584 ms. The preceding frame took 0.707 ms to commit and 0.210 ms in the GPU proxy. The next frame took 0.680 and 0.273 ms respectively. The trace establishes where the delay occurred. It cannot identify the host cause. The second pair had no comparable gap. Zero presentation timestamps were available on the simulator.
+
+The [local review gallery](../tool/preview.html) serves the reel, turntable, dance studies and all nine reference pairs at `/#cast` with the external archive present. Run `npm start` from `app/` as described in the [project guide](../README.md).
 
 The underlying CSVs and JSON are in the project's local `media/cast/mascot/trial-a/` and `sim-timing/` directories. `reel/simulator.mp4` shows the GPU-rendered clips on the planet in sequence. `touch/` records a UIKit drag starting on the mascot and a real bar tap which opened Buffalo. The selection column passes in front of the model.
 

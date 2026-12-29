@@ -108,7 +108,7 @@ import MetalKit
                 e.setVertexBytes(f,length: f.count*16,index: 0)
                 e.setDepthStencilState(test)
                 e.setFragmentTexture(glow,index: 3)
-                figure.encode(e,frame: params,bones: pose.matrices(figure.mesh))
+                figure.encode(e,frame: params,bones: pose.matrices(figure.joints))
                 e.endEncoding()
                 for (src,dst,program) in [(scene,mask,extract),(mask,blur,horizontal),
                                           (blur,mask,vertical),(scene,output,finish)] {

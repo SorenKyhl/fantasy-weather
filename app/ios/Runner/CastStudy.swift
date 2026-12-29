@@ -50,7 +50,7 @@ final class CastStudy {
         if let animation {
             state.bake = animation.samples(t)
         } else if let figure {
-            bones = CastPose.wave(t).matrices(figure.mesh)
+            bones = CastPose.wave(t).matrices(figure.joints)
         } else if let scene {
             scene.render(command,view: view,place: place,time: t,sun: sun)
         }
@@ -97,7 +97,7 @@ private final class VertexClips {
         var n = p
         mesh.vertices.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             for index in 0..<Self.slices {
-                let bones = CastPose.wave(Float(index)/24).matrices(mesh)
+                let bones = CastPose.wave(Float(index)/24).matrices(mesh.joints)
                 for i in 0..<mesh.count {
                     let at = i*CastMesh.stride
                     func vector(_ offset: Int, _ last: Float) -> V4 {
@@ -262,7 +262,7 @@ private final class SceneLayer {
             node.simdLook(at: .zero)
         }
         rig.simdTransform = place.model
-        let transforms = CastPose.wave(time).matrices(mesh)
+        let transforms = CastPose.wave(time).matrices(mesh.joints)
         for i in bones.indices {
             bones[i].simdTransform = transforms[i]*castTranslation(mesh.joints[i].pivot)
         }

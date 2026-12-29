@@ -27,6 +27,6 @@ Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transp
 
 ## Measured size
 
-The mascot including its alternate accessories has 15,523 welded points, 19,768 split vertices, **27,734 triangles**, 57 joints, four facial morphs and one material using two 1024² textures. The decoded package is 4,872,028 bytes. The packed asset adds 1,210,899 bytes, the WebP fallback adds 39,922 bytes, for **1,250,821 asset bytes** before store packaging. The app uses the same rig for all clips. The included snow gauge here is an arm rest in a single pose.
+The mascot including its alternate accessories has 15,523 welded points, 19,768 split vertices, **27,734 triangles**, 57 joints, four facial morphs and one material using two 1024² textures. The decoded package is 4,872,028 bytes. The packed asset adds 1,210,899 bytes, the WebP fallback adds 39,922 bytes, for **1,250,821 asset bytes** before store packaging. The app uses the same rig for all clips. The display loop keeps the bind hierarchy after upload. Dropping the separate CPU copies of the 48-byte vertex data, 16-bit indices and four position targets saves 2,064,132 bytes for the resident mascot. The included snow gauge here is an arm rest in a single pose.
 
 [Blender's license](https://www.blender.org/about/license/) permits commercial use of the resulting artwork. The Blender-dependent script carries a GPL-3.0-or-later notice. The asset pipeline assumes the project's rights to use the supplied images. No licensed third-party reconstruction model is required.
