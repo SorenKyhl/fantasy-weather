@@ -751,7 +751,6 @@ final class GlobeScene {
                                         scripted: probe?.manual == false)
         refreshRate(interacting: moving)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
-        if let sample { probe?.markTransition(sample,began: changed,quality: quality) }
         if let sample, look.weatherStudy.benchmark {
             sample.local = WeatherReading(variant: enabled ? (treatment?.label ?? "off") : "off",
                 cells: local.rendered,particles: local.drops,pulse: local.flash.w,
@@ -777,7 +776,7 @@ final class GlobeScene {
                       look: active, quality: quality, camera: camera, now: look.fixedUTC ?? utc,
                       seconds: seconds, markers: markers(),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
-                      local: local,sample: sample)
+                      local: local,sample: sample,probe: probe)
     }
 
 }

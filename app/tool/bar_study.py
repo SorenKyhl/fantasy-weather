@@ -54,8 +54,26 @@ def slow_cadence(stamps):
     """First of eight consecutive display intervals slower than 80 Hz."""
     gaps = [b-a for a, b in zip(stamps, stamps[1:])]
     for i in range(len(gaps)-7):
-        if min(gaps[i:i+8]) > 12500:
+        # The measured 80 Hz tick on the iPhone 15 Pro is 12,502–12,503 µs.
+        if min(gaps[i:i+8]) > 12510:
             return stamps[i+1]/1e6
+
+
+def lowest_rate(stamps, seconds):
+    """Lowest presentation count per second over complete sliding windows."""
+    end = 0
+    minimum = None
+    for i, stamp in enumerate(stamps):
+        limit = stamp + seconds * 1_000_000
+        if limit > stamps[-1]:
+            break
+        while end < len(stamps) and stamps[end] <= limit:
+            end += 1
+        # The frame at the left edge has just presented.
+        value = (end-i-1)/seconds, stamp/1e6
+        if minimum is None or value < minimum:
+            minimum = value
+    return minimum
 
 
 def sky_history(report, rows):
@@ -124,7 +142,12 @@ def timeline(report, rows, output):
         return
     stamps = sorted(int(r['presented_us']) for r in rows if r['presented_us'])
     slow = slow_cadence(stamps)
-    print('First persistent change in display cadence', 'none' if slow is None else f"{slow:.3f}s")
+    print('First eight display gaps over 12.510 ms', 'none' if slow is None else f"{slow:.3f}s")
+    print('Display gaps over 16.680 ms', sum(b-a > 16680 for a, b in zip(stamps, stamps[1:])))
+    for seconds in (1, 5):
+        worst = lowest_rate(stamps, seconds)
+        if worst:
+            print(f"Lowest {seconds}s rate {worst[0]:.1f} fps starting at {worst[1]:.3f}s")
     print("State before warm-up", report['thermalBeforeWarmup'])
     if not output:
         return
@@ -185,7 +208,7 @@ def draw_timeline(output, report, slow, thermal, rates, columns, sky):
     text(40, 151, f"{total['presented']:,} presentations   ·   {total['presentFPS']:.2f} fps overall", ink, 27)
     timing = total["presentationIntervalMS"]
     detail = (f"Display p95 {timing['p95']:.3f} ms   ·   Longest {timing['max']:.3f} ms"
-              if slow is None else f"Longer intervals sustained from {slow:.2f} s")
+              if slow is None else f"First eight gaps over 12.51 ms at {slow:.2f} s")
     text(40, 190, detail)
     text(40, 257, 'Thermal state', ink, 28, 650)
     legend = 756
@@ -212,9 +235,9 @@ def draw_timeline(output, report, slow, thermal, rates, columns, sky):
     text(40, 367, "Requested refresh rate", ink, 28, 650)
     text(756, 359, "Hz", blue, 26, 600, 'end')
     def rate_y(rate):
-        return 515-float(rate)
-    for rate in (120, 60, 30):
-        text(86, rate_y(rate)+8, rate, anchor='end')
+        return 534-1.24*float(rate)
+    for rate in ((120, 80, 60, 30) if any(hz == "80" for _, hz in rates) else (120, 60, 30)):
+        text(86, rate_y(rate)+7, rate, muted, 20, 500, 'end')
         line([(x(0), rate_y(rate)), (x(300), rate_y(rate))], rule)
     steps = [(x(t), rate_y(hz)) for i, (start, hz) in enumerate(rates)
              for t in [start, rates[i+1][0] if i+1 < len(rates) else 300]]

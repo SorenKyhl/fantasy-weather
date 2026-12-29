@@ -22,7 +22,6 @@ final class FrameSample {
     var conditions: FrameConditions?
     var surface: SurfaceReading?
     var quality: QualityReading?
-    var requestedCapture: String?
     var photo: QualityCapture?
 
     init(tick: Double, phase: String, target: Int, input: Double?) {
@@ -235,28 +234,34 @@ final class FrameProbe {
     private var warmup = [[String: Int]]()
     private var lastInput: Double?
     private var inputCount = 0
-    private var beforeRequested = false
-    private var afterRequested = false
-    private var groundBefore = false
-    private var groundAfter = false
+    enum Endpoint: String {
+        case before, after, groundBefore = "ground-before", groundAfter = "ground-after"
+    }
+    private var encoded = Set<Endpoint>()
     var photos: [QualityCapture] { samples.compactMap { $0.photo } }
     let rehearsing: Bool
 
-    func markTransition(_ sample: FrameSample, began: Bool, quality: AdaptiveQuality) {
-        guard mode == "sustained" || rehearsing else { return }
-        if !beforeRequested, began, quality.destination == 1, quality.blend == 0 {
-            sample.requestedCapture = "before"
-            beforeRequested = true
-        } else if beforeRequested, !afterRequested, quality.blend == 1 {
-            sample.requestedCapture = "after"
-            afterRequested = true
-        } else if !groundBefore, began, quality.groundDestination == 1, quality.groundBlend == 0 {
-            sample.requestedCapture = "ground-before"
-            groundBefore = true
-        } else if groundBefore, !groundAfter, quality.groundBlend == 1 {
-            sample.requestedCapture = "ground-after"
-            groundAfter = true
+    // A display callback can run without a drawable or an available Metal
+    // slot. Consume a transition endpoint only when its blit was encoded.
+    // A skipped callback must leave the next eligible frame free to retry.
+    func endpoint(for quality: AdaptiveQuality) -> Endpoint? {
+        guard mode == "sustained" || rehearsing, encoded.count < 4 else { return nil }
+        if quality.destination == 1, quality.blend == 0, !encoded.contains(.before) {
+            return .before
         }
+        guard quality.blend == 1 else { return nil }
+        if encoded.contains(.before), !encoded.contains(.after) { return .after }
+        if quality.groundDestination == 1, quality.groundBlend == 0, !encoded.contains(.groundBefore) {
+            return .groundBefore
+        }
+        if encoded.contains(.groundBefore), !encoded.contains(.groundAfter), quality.groundBlend == 1 {
+            return .groundAfter
+        }
+        return nil
+    }
+
+    func captured(_ endpoint: Endpoint) {
+        encoded.insert(endpoint)
     }
 
     init(now: Double, home: Pose, manual: Bool, study: Bool = false,

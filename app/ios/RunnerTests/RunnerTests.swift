@@ -408,6 +408,35 @@ struct RunnerTests {
         #expect(short.routeTime(at: short.start+16) == 16)
     }
 
+    @Test func skippedCallbacksDoNotConsumeTransitionCaptures() {
+        let run = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "sustained")
+        let ordinary = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "bars")
+        var state = AdaptiveQuality()
+        #expect(run.endpoint(for: state) == nil)
+        state.update(at: 1,heat: .fair,mode: .automatic)
+        #expect(ordinary.endpoint(for: state) == nil)
+        #expect(run.endpoint(for: state) == .before)
+        run.captured(.before)
+        state.update(at: 1.2,heat: .fair,mode: .automatic)
+        #expect(run.endpoint(for: state) == nil)
+        state.update(at: 1.4,heat: .fair,mode: .automatic)
+        #expect(run.endpoint(for: state) == .after)
+        // No drawable on the first fully reduced frame.
+        state.update(at: 1.42,heat: .fair,mode: .automatic)
+        #expect(run.endpoint(for: state) == .after)
+        run.captured(.after)
+        #expect(run.endpoint(for: state) == nil)
+        state.update(at: 2.5,heat: .fair,mode: .automatic)
+        #expect(run.endpoint(for: state) == .groundBefore)
+        run.captured(.groundBefore)
+        state.update(at: 2.9,heat: .fair,mode: .automatic)
+        #expect(run.endpoint(for: state) == .groundAfter)
+        state.update(at: 2.92,heat: .fair,mode: .automatic)
+        #expect(run.endpoint(for: state) == .groundAfter)
+        run.captured(.groundAfter)
+        #expect(run.endpoint(for: state) == nil)
+    }
+
     @Test func layerCostSamplesAreBracketedAndBalanced() {
         let omissions = (0..<242).map { FrameProbe.omission(index: $0) }
         let cases = Look.defaults.union(["cityBars", "control"])

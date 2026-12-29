@@ -343,7 +343,7 @@ final class GlobeRenderer {
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
               quality: AdaptiveQuality, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
-              local: CityWeather, sample: FrameSample?) {
+              local: CityWeather, sample: FrameSample?, probe: FrameProbe?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
         guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return }
@@ -539,8 +539,10 @@ final class GlobeRenderer {
             }
         }
         #endif
-        if let sample, let key = sample.requestedCapture,
-           let picture = QualityCapture(key,source: output.texture,command: cmd) {
+        if let sample, let probe, let endpoint = probe.endpoint(for: quality),
+           let picture = QualityCapture(endpoint.rawValue,source: output.texture,command: cmd) {
+            probe.captured(endpoint)
+            let key = endpoint.rawValue
             cmd.addCompletedHandler { command in
                 guard command.status == .completed else { return }
                 DispatchQueue.main.async {

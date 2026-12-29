@@ -3,7 +3,7 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from bar_study import layer_costs, request_label, series, sky_history, slow_cadence
+from bar_study import layer_costs, lowest_rate, request_label, series, sky_history, slow_cadence
 
 
 class FrameAnalysis(unittest.TestCase):
@@ -54,6 +54,13 @@ class FrameAnalysis(unittest.TestCase):
         after = [start[-1]+16670*i for i in range(1,9)]
         self.assertIsNone(slow_cadence(start+after[:-1]))
         self.assertEqual(slow_cadence(start+after), 0.05001)
+        self.assertIsNone(slow_cadence([12503*i for i in range(9)]))
+
+    def test_worst_windows_check_both_sides_of_every_boundary(self):
+        self.assertIsNone(lowest_rate([0, 500000], 1))
+        stamps = [0, 100000, 200000, 300000, 1000000, 1450000, 1900000, 2000000]
+        self.assertEqual(lowest_rate(stamps, 1), (1, 0.3))
+        self.assertEqual(lowest_rate(stamps, 2), (3.5, 0))
 
     def test_state_changes_can_precede_or_follow_a_request(self):
         rows = [
