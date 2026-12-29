@@ -46,22 +46,7 @@ class LeagueTitle extends StatelessWidget {
             ),
           ),
         ),
-        if (week != null)
-          IgnorePointer(
-            child: Container(
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: Ink.card,
-                borderRadius: Corners.pill,
-              ),
-              child: Text(
-                week!.toUpperCase(),
-                style: Txt.tagLarge.tint(Ink.soft),
-              ),
-            ),
-          ),
+        if (week != null) IgnorePointer(child: CapsPill(week!)),
       ],
     ),
   );

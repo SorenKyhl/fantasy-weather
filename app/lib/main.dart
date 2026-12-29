@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
+import 'game/design/design.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
 import 'game/repository.dart';
@@ -26,7 +27,7 @@ Future<void> main() async {
       debugShowCheckedModeBanner: false,
       theme: const CupertinoThemeData(
         brightness: Brightness.dark,
-        primaryColor: Color(0xff3be6d2),
+        primaryColor: Ink.accentBright,
       ),
       home: GameScreen(repository: repository),
     ),
@@ -49,10 +50,7 @@ class _GameScreenState extends State<GameScreen> {
   // One platform view for the life of the screen, wherever it is mounted.
   final _earth = GlobalKey();
   late final globe = NativeGlobe(controller);
-  late final game = GameController(
-    repository: widget.repository,
-    globe: globe,
-  );
+  late final game = GameController(repository: widget.repository, globe: globe);
 
   @override
   void dispose() {
@@ -71,11 +69,14 @@ class _GameScreenState extends State<GameScreen> {
       builder: (context, earth) {
         final tooling = controller.ready && controller.mode.isNotEmpty;
         return ColoredBox(
-          color: const Color(0xff000000),
+          color: Ink.space,
           child: tooling
               ? Stack(
                   fit: StackFit.expand,
-                  children: [earth!, GlobeChrome(globe: controller)],
+                  children: [
+                    earth!,
+                    GlobeChrome(globe: controller),
+                  ],
                 )
               : GameShell(
                   game: game,

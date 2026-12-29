@@ -47,16 +47,7 @@ class StandingRow extends StatelessWidget {
                 ),
                 if (you) ...[
                   const SizedBox(width: 8),
-                  Container(
-                    height: 18,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Ink.accent,
-                      borderRadius: Corners.r6,
-                    ),
-                    child: Text('YOU', style: Txt.tagTiny.tint(Ink.bar)),
-                  ),
+                  const TagPill('You', fill: Ink.accent, size: TagSize.tiny),
                 ],
               ],
             ),

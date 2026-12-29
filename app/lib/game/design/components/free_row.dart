@@ -21,6 +21,9 @@ class FreeRow extends StatelessWidget {
   /// The line under the name is "Free".
   final bool mint;
 
+  /// The column at the end, where the action sits.
+  static const actionWidth = 52.0;
+
   @override
   Widget build(BuildContext context) => Container(
     height: 60,
@@ -59,7 +62,7 @@ class FreeRow extends StatelessWidget {
           ),
         ),
         SizedBox(
-          width: 52,
+          width: actionWidth,
           child: onAdd == null
               ? null
               : Align(

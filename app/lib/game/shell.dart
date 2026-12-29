@@ -38,10 +38,6 @@ class GameShell extends StatefulWidget {
   /// A measurement to run once at launch: idle, drag, fly, rows or tabs.
   final String? route;
 
-  /// The rows sheet's two rest heights: two rows, and five.
-  static const rowsShort = Grabber.height + 2 * WeekRow.height;
-  static const rowsTall = Grabber.height + 5 * WeekRow.height;
-
   @override
   State<GameShell> createState() => GameShellState();
 }
@@ -50,7 +46,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   late final sheet = SheetMotion(this)..onClosing = widget.game.closeCity;
   late final _fade = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 180),
+    duration: Motion.reducedFade,
   );
   final rows = DraggableScrollableController();
   bool _lookDevelopment = false;
@@ -100,7 +96,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   }
 
   /// How much of the rows sheet shows, in points.
-  double get _rowsShown => rows.isAttached ? rows.pixels : GameShell.rowsTall;
+  double get _rowsShown => rows.isAttached ? rows.pixels : WeekRows.tall;
 
   /// The globe's home pose already sits low. A sheet lifts the planet so the
   /// cities stay in the clear band above it.
@@ -115,9 +111,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       // At rest only: the globe moves once, after the finger lets go.
       covered =
           _tabHeight +
-          (_rowsShown > (GameShell.rowsShort + GameShell.rowsTall) / 2
-              ? GameShell.rowsTall
-              : GameShell.rowsShort);
+          (_rowsShown > (WeekRows.short + WeekRows.tall) / 2
+              ? WeekRows.tall
+              : WeekRows.short);
     }
     game.globe.shift(Offset(0, -(covered - 150) / 2 / _size.height));
   }
@@ -166,7 +162,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         case 'rows':
           // The rows sheet: down to two rows, up to five, twice, then a
           // scroll of the rows.
-          final top = h - _tabHeight - GameShell.rowsTall + 12;
+          final top = h - _tabHeight - WeekRows.tall + 12;
           for (var i = 0; i < 2; i++) {
             const slow = Duration(milliseconds: 600);
             final down = ScriptedFinger(Offset(w / 2, top))..down();
@@ -311,7 +307,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     // Before the first tap the card is laid out for the first city and kept
     // offstage, so opening a card never pays for its first build.
     final card = game.find(_card) ?? league?.home.cities.firstOrNull;
-    final quick = Duration(milliseconds: _reduced ? 0 : 160);
+    final quick = Motion.unless(_reduced, Motion.quick);
     final pagePadding = EdgeInsets.only(top: top, bottom: tabHeight);
     final page = league == null ? null : _page(pagePadding, bottom);
     final week = game.tab == GameTab.week && game.page == null;
@@ -440,12 +436,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    const ColoredBox(color: Ink.deep),
-                    const Image(
-                      image: AssetImage('assets/ui/dim-globe.jpg'),
-                      fit: BoxFit.cover,
-                      excludeFromSemantics: true,
-                    ),
+                    const DimGlobe(),
                     // Both tab pages stay laid out, so a tab change never
                     // pays for a first build.
                     for (final (tab, base) in [
@@ -508,16 +499,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               top: top + 180,
               left: 16,
               right: 16,
-              child: GestureDetector(
+              child: Readout(
+                _measured!,
                 onTap: () => setState(() => _measured = null),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: const BoxDecoration(
-                    color: Ink.pill,
-                    borderRadius: Corners.r16,
-                  ),
-                  child: Text(_measured!, style: Txt.mono),
-                ),
               ),
             ),
         ],
@@ -561,7 +545,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             left: 0,
             right: 0,
             bottom: tabHeight,
-            height: _rowsShown + SheetShadow.reach,
+            height: _rowsShown + Effects.sheetShadowReach,
             child: child!,
           ),
           child: const IgnorePointer(
@@ -581,11 +565,11 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             child: LayoutBuilder(
               builder: (context, box) => DraggableScrollableSheet(
                 controller: rows,
-                minChildSize: GameShell.rowsShort / box.maxHeight,
-                maxChildSize: GameShell.rowsTall / box.maxHeight,
-                initialChildSize: GameShell.rowsTall / box.maxHeight,
+                minChildSize: WeekRows.short / box.maxHeight,
+                maxChildSize: WeekRows.tall / box.maxHeight,
+                initialChildSize: WeekRows.tall / box.maxHeight,
                 snap: true,
-                builder: (context, scroll) => _Rows(
+                builder: (context, scroll) => WeekRows(
                   league: league,
                   scroll: scroll,
                   onCity: game.openCity,
@@ -656,8 +640,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ignoring: anchors == null,
       child: AnimatedOpacity(
         opacity: anchors == null ? 0 : 1,
-        duration: Duration(
-          milliseconds: _reduced ? 0 : (anchors == null ? 120 : 220),
+        duration: Motion.unless(
+          _reduced,
+          anchors == null ? Motion.labelsOut : Motion.labelsIn,
         ),
         curve: Curves.easeOut,
         child: CustomPaint(
@@ -670,7 +655,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                 for (final entry in _anchors.entries)
                   if (!names.contains(entry.key)) entry.value,
               ],
-              EdgeInsets.fromLTRB(8, clearTop, 8, clearBottom),
+              EdgeInsets.fromLTRB(Space.s8, clearTop, Space.s8, clearBottom),
             ),
             children: [
               for (final (i, city) in shown.indexed)
@@ -700,19 +685,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         at: at,
         width: _size.width,
         child: IgnorePointer(
-          child: Container(
-            height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              // Teal is the manager's own team. The opponent is white.
-              color: game.isMine(city.name) ? Ink.accent : Ink.text,
-              borderRadius: Corners.pill,
-            ),
-            child: Text(
-              amount(metric, city.weather(metric)?.actual),
-              style: Txt.numCallout.tint(Ink.bar),
-            ),
+          child: BarCallout(
+            amount(metric, city.weather(metric)?.actual),
+            mine: game.isMine(city.name),
           ),
         ),
       ),
@@ -746,11 +721,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             animate: !_reduced,
           ),
           onVerticalDragCancel: () => sheet.release(0, animate: !_reduced),
-          child: DecoratedBox(
-            decoration: const BoxDecoration(
-              color: Ink.ground,
-              borderRadius: Corners.sheetTop,
-            ),
+          child: SheetSurface(
             child: Align(
               alignment: Alignment.topCenter,
               child: SizedBox(
@@ -773,71 +744,18 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   Widget _swap(String city, double bottom) => Stack(
     fit: StackFit.expand,
     children: [
-      Semantics(
-        button: true,
-        label: 'Cancel',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: game.back,
-          child: const ColoredBox(color: Ink.scrimDeep),
-        ),
-      ),
+      Scrim(onTap: game.back, deep: true),
       Align(
         alignment: Alignment.bottomCenter,
-        child: Container(
-          padding: EdgeInsets.only(bottom: bottom + 8),
-          decoration: const BoxDecoration(
-            color: Ink.ground,
-            borderRadius: Corners.sheetTop,
+        child: SheetSurface(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: bottom + Space.s8),
+            child: SwapSheet(key: ValueKey(city), game: game, city: city),
           ),
-          child: SwapSheet(key: ValueKey(city), game: game, city: city),
         ),
       ),
     ],
   );
-}
-
-/// The rows of This week, in glass over the globe.
-class _Rows extends StatelessWidget {
-  const _Rows({
-    required this.league,
-    required this.scroll,
-    required this.onCity,
-  });
-
-  final League league;
-  final ScrollController scroll;
-  final ValueChanged<String> onCity;
-
-  @override
-  Widget build(BuildContext context) {
-    final pairs = league.rows;
-    return ClipRRect(
-      key: const ValueKey('week-rows'),
-      borderRadius: Corners.sheetTop,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: ColoredBox(
-          color: Ink.glassSheet,
-          child: ListView(
-            controller: scroll,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              const Grabber(),
-              for (final (i, (mine, theirs)) in pairs.indexed)
-                WeekRow(
-                  mine: mine,
-                  theirs: theirs,
-                  started: league.day > 0,
-                  first: i == 0,
-                  onCity: onCity,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The measurement to run at launch. Dart on iOS cannot read the process

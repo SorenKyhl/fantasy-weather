@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/widgets.dart';
 
 import '../../game_controller.dart';
@@ -31,7 +29,7 @@ class GameTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final bar = Container(
       height: height,
-      color: glass ? Ink.glassBar : Ink.bar,
+      color: glass ? null : Ink.bar,
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
       alignment: Alignment.topCenter,
       child: Row(
@@ -71,12 +69,6 @@ class GameTabBar extends StatelessWidget {
         ],
       ),
     );
-    if (!glass) return bar;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: bar,
-      ),
-    );
+    return glass ? Glass(tint: Ink.glassBar, child: bar) : bar;
   }
 }

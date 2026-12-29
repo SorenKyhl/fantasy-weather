@@ -23,6 +23,18 @@ abstract final class Space {
   static const bottomLeast = 16.0;
 }
 
+/// Heights and widths that screens need by name.
+abstract final class Sizes {
+  /// The strip of picks in the draft.
+  static const strip = 52.0;
+
+  /// The room above the result, where Back can sit.
+  static const resultTop = 56.0;
+
+  /// A small button, as in "Back to the game".
+  static const smallButton = 44.0;
+}
+
 /// A gap between two parts of a column or a row.
 class Gap extends StatelessWidget {
   const Gap.h(this.size, {super.key}) : wide = false;

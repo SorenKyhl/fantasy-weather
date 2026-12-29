@@ -23,7 +23,7 @@ void main() {
   // The 390 x 844 phone: the header starts at 62, the tab bar is 84 high and
   // the city card is 444 high.
   const cardTop = 844 - CitySheet.contentHeight - 34;
-  const rowsTop = 844 - 84 - GameShell.rowsTall;
+  const rowsTop = 844 - 84 - WeekRows.tall;
 
   Future<void> start(
     WidgetTester tester, {
@@ -160,9 +160,9 @@ void main() {
     await start(tester);
     await tester.dragFrom(Offset(195, rowsTop + 10), const Offset(0, 140));
     await tester.pumpAndSettle();
-    expect(rowsAt(tester), closeTo(844 - 84 - GameShell.rowsShort, 0.5));
+    expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.short, 0.5));
     // The globe above the lower rows takes touches down to their edge.
-    await tester.tapAt(const Offset(195, 844 - 84 - GameShell.rowsShort - 6));
+    await tester.tapAt(const Offset(195, 844 - 84 - WeekRows.short - 6));
     expect(globeTaps, 1);
     final lifted = globe.calls.last;
     await tester.dragFrom(const Offset(195, 640), const Offset(0, -140));

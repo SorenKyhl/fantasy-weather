@@ -20,6 +20,11 @@ class ChoiceRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  static const _inset = 10.0, _mark = 36.0;
+
+  /// From the row's end to the end of its number column.
+  static const trailing = _inset + _mark;
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
@@ -62,7 +67,7 @@ class ChoiceRow extends StatelessWidget {
               ),
             ),
             SizedBox(
-              width: 36,
+              width: _mark,
               child: Align(
                 alignment: Alignment.centerRight,
                 child: Container(

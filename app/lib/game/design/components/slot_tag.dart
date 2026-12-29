@@ -14,19 +14,10 @@ class SlotTag extends StatelessWidget {
   final bool short;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: large ? 22 : 20,
-    padding: EdgeInsets.symmetric(horizontal: large ? 8 : 7),
-    decoration: BoxDecoration(color: Ink.slot(slot), borderRadius: Corners.r6),
-    child: Center(
-      widthFactor: 1,
-      child: Text(
-        (short && slot == Slot.flex ? 'Any' : slot.label).toUpperCase(),
-        maxLines: 1,
-        style: (large ? Txt.tagLarge : Txt.tag).tint(
-          slot == Slot.bench ? Ink.text : Ink.bar,
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => TagPill(
+    short && slot == Slot.flex ? 'Any' : slot.label,
+    fill: Ink.slot(slot),
+    ink: slot == Slot.bench ? Ink.text : Ink.bar,
+    size: large ? TagSize.large : TagSize.small,
   );
 }

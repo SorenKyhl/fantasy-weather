@@ -75,37 +75,25 @@ class _CitySheetState extends State<CitySheet> {
         ? scored?.expected
         : null;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: Space.sheet),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Grabber(),
-          const SizedBox(height: 8),
+          const Gap.h(Space.s8),
           CityHead(
             city: city,
             owner: widget.mine ? null : league.away.name,
             score: scored?.points,
             onTag: () => setState(() => _explained = !_explained),
           ),
-          const SizedBox(height: 8),
-          // Room for the two lines of a place's explanation.
-          SizedBox(
-            height: 48,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _explained ? explain(league, city.slot) : _why,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Txt.lead.tint(_explained ? Ink.soft : Ink.text),
-                ),
-              ),
-            ),
+          const Gap.h(Space.s8),
+          ReasonLine(
+            _explained ? explain(league, city.slot) : _why,
+            quiet: _explained,
           ),
           StatCells(metric: metric, weather: weather),
-          const SizedBox(height: 22),
+          const Gap.h(Space.s24),
           DayBars(
             metric: metric,
             daily: weather?.daily ?? const [],
@@ -113,20 +101,8 @@ class _CitySheetState extends State<CitySheet> {
             today: league.day,
           ),
           if (finish != null) ...[
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.only(top: 16),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Ink.rule)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('The app’s guess', style: Txt.body.tint(Ink.soft)),
-                  Text(points(finish), style: Txt.numRowWin),
-                ],
-              ),
-            ),
+            const Gap.h(Space.s20),
+            ValueRow(label: 'The app’s guess', value: points(finish)),
           ],
         ],
       ),

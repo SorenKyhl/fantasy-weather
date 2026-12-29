@@ -53,48 +53,19 @@ class MyCitiesPage extends StatelessWidget {
       padding: padding,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: SizedBox(
-            height: 60,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Next week', style: Txt.screenTitle),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Choose by ${deadlineLabel(league.deadline)}',
-                        style: Txt.small.tint(Ink.notice),
-                      ),
-                    ],
-                  ),
-                ),
-                if (game.saved)
-                  Semantics(
-                    liveRegion: true,
-                    child: SizedBox(
-                      height: 32,
-                      child: Row(
-                        children: [
-                          const GameIconView(
-                            GameIcon.check,
-                            color: Ink.accentBright,
-                          ),
-                          const SizedBox(width: 4),
-                          Text('Saved', style: Txt.note.tint(Ink.accentBright)),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: Space.s24),
+          child: ScreenTitle(
+            'Next week',
+            note: 'Choose by ${deadlineLabel(league.deadline)}',
+            saved: game.saved,
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          padding: const EdgeInsets.only(
+            left: Space.screen,
+            top: Space.s6,
+            right: Space.screen,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -112,21 +83,14 @@ class MyCitiesPage extends StatelessWidget {
                   action: 'Use it',
                   onTap: game.useBest,
                 ),
-              if (game.notice case final notice?)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(notice, style: Txt.small.tint(Ink.notice)),
-                  ),
-                ),
-              const SizedBox(height: 12),
+              if (game.notice case final notice?) NoticeLine(notice),
+              const Gap.h(Space.s12),
               GroupTitle('Counts next week (${counts.length})', 'App’s guess'),
               for (final entry in counts) row(entry),
-              const SizedBox(height: 8),
+              const Gap.h(Space.s8),
               GroupTitle('Sits out (${sits.length})', null),
               for (final entry in sits) row(entry),
-              const SizedBox(height: 8),
+              const Gap.h(Space.s8),
               LinkRow(
                 label: 'Free cities',
                 height: 46,
@@ -167,7 +131,7 @@ class FreeCitiesPage extends StatelessWidget {
       children: [
         if (free.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 24),
+            padding: const EdgeInsets.only(top: Space.s24),
             child: Text(
               'No free cities',
               textAlign: TextAlign.center,
@@ -176,7 +140,10 @@ class FreeCitiesPage extends StatelessWidget {
           )
         else
           const Padding(
-            padding: EdgeInsets.only(right: 52, bottom: 8),
+            padding: EdgeInsets.only(
+              right: FreeRow.actionWidth,
+              bottom: Space.s8,
+            ),
             child: Align(
               alignment: Alignment.centerRight,
               child: ColumnLabel('App’s guess'),
@@ -213,7 +180,10 @@ class AllCitiesPage extends StatelessWidget {
       padding: padding,
       children: [
         const Padding(
-          padding: EdgeInsets.only(right: 52, bottom: 8),
+          padding: EdgeInsets.only(
+            right: FreeRow.actionWidth,
+            bottom: Space.s8,
+          ),
           child: Align(
             alignment: Alignment.centerRight,
             child: ColumnLabel('App’s guess'),
@@ -256,58 +226,24 @@ class _SwapSheetState extends State<SwapSheet> {
   Widget build(BuildContext context) {
     final game = widget.game, league = game.league!;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: Space.sheet),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Grabber(),
-          const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.city,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Txt.sheetTitle,
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      height: 22,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: const BoxDecoration(
-                        color: Ink.accentWash,
-                        borderRadius: Corners.r6,
-                      ),
-                      child: Text(
-                        'FREE',
-                        style: Txt.tagLarge.tint(Ink.accentBright),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    points(league.cities[widget.city]?.guess(Slot.flex)),
-                    style: Txt.numHero.tint(Ink.accentBright),
-                  ),
-                  const SizedBox(height: 2),
-                  Text('App’s guess', style: Txt.caption.tint(Ink.soft)),
-                ],
-              ),
-            ],
+          const Gap.h(Space.s6),
+          FreeCityHead(
+            name: widget.city,
+            guess: points(league.cities[widget.city]?.guess(Slot.flex)),
           ),
-          const SizedBox(height: 14),
+          const Gap.h(Space.s14),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 46, 6),
+            padding: const EdgeInsets.only(
+              left: Space.s10,
+              right: ChoiceRow.trailing,
+              bottom: Space.s6,
+            ),
             child: Row(
               children: [
                 Expanded(child: Text('Swap out', style: Txt.bodyBlack)),
@@ -323,14 +259,14 @@ class _SwapSheetState extends State<SwapSheet> {
               selected: name == _out,
               onTap: () => setState(() => _out = name),
             ),
-          const SizedBox(height: 16),
+          const Gap.h(Space.s16),
           Row(
             children: [
               SizedBox(
                 width: 116,
                 child: PillButton('Cancel', primary: false, onTap: game.back),
               ),
-              const SizedBox(width: 10),
+              const Gap.w(Space.s10),
               Expanded(
                 child: PillButton(
                   'Swap',

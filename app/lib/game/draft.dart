@@ -63,7 +63,7 @@ class _PickPageState extends State<PickPage> {
       return;
     }
     setState(() => _choosing = teams[at]);
-    _turn = Timer(const Duration(milliseconds: 280), () {
+    _turn = Timer(Motion.draftTurn, () {
       if (!mounted) return;
       final left = _left;
       if (left.isNotEmpty) _taken.add(left.first.name);
@@ -84,68 +84,38 @@ class _PickPageState extends State<PickPage> {
       children: [
         SizedBox(height: padding.top),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SizedBox(
-            height: 52,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      done
-                          ? 'Your 8 cities'
-                          : _choosing == null
-                          ? 'Your turn'
-                          : '$_choosing is picking…',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: (_choosing == null ? Txt.turn : Txt.turnQuiet)
-                          .tint(_choosing == null ? Ink.text : Ink.soft),
-                    ),
-                  ),
-                ),
-                if (!done)
-                  Container(
-                    height: 30,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Ink.accentWash,
-                      borderRadius: Corners.pill,
-                    ),
-                    child: Text(
-                      'PICK ${_mine.length + 1} OF $_need',
-                      style: Txt.tagLarge.tint(Ink.accentBright),
-                    ),
-                  ),
-              ],
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: Space.screen),
+          child: TitleRow(
+            done
+                ? 'Your 8 cities'
+                : _choosing == null
+                ? 'Your turn'
+                : '$_choosing is picking…',
+            quiet: _choosing != null,
+            trailing: done
+                ? null
+                : CapsPill('Pick ${_mine.length + 1} of $_need', accent: true),
           ),
         ),
         SizedBox(
-          height: 52,
+          height: Sizes.strip,
           child: ListView(
             scrollDirection: Axis.horizontal,
             reverse: _mine.length > 2,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.s16,
+              vertical: Space.s10,
+            ),
             children: () {
               final strip = <Widget>[
                 for (final name in _mine)
-                  Container(
-                    height: 32,
-                    margin: const EdgeInsets.only(right: 5),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Ink.accent,
-                      borderRadius: Corners.pill,
-                    ),
-                    child: Text(name, style: Txt.chip.tint(Ink.bar)),
+                  Padding(
+                    padding: const EdgeInsets.only(right: Space.s6),
+                    child: PickChip(name),
                   ),
                 for (var n = _mine.length + 1; n <= _need; n++)
                   Padding(
-                    padding: const EdgeInsets.only(right: 5),
+                    padding: const EdgeInsets.only(right: Space.s6),
                     child: Center(
                       child: PickSlot(n, next: n == _mine.length + 1),
                     ),
@@ -156,24 +126,24 @@ class _PickPageState extends State<PickPage> {
           ),
         ),
         if (!done)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 6),
-            child: Row(
-              children: [
-                Expanded(child: Text('Cities left', style: Txt.bodyBlack)),
-                const ColumnLabel('Usually, a week'),
-              ],
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              Space.screen,
+              Space.s4,
+              Space.screen,
+              0,
             ),
+            child: GroupTitle('Cities left', 'Usually, a week'),
           ),
         Expanded(
           child: IgnorePointer(
             ignoring: _choosing != null || done,
             child: AnimatedOpacity(
               opacity: _choosing == null ? 1 : 0.45,
-              duration: const Duration(milliseconds: 120),
+              duration: Motion.dim,
               child: ListView(
                 key: const ValueKey('cities-left'),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: Space.s16),
                 children: [
                   for (final city in left)
                     PickRow(
@@ -186,12 +156,8 @@ class _PickPageState extends State<PickPage> {
             ),
           ),
         ),
-        Container(
-          padding: EdgeInsets.fromLTRB(20, 14, 20, padding.bottom + 14),
-          decoration: const BoxDecoration(
-            color: Ink.ground,
-            border: Border(top: BorderSide(color: Ink.rule)),
-          ),
+        BottomBar(
+          inset: padding.bottom,
           child: done
               ? PillButton('Done', onTap: widget.game.back)
               : Opacity(

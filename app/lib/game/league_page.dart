@@ -24,91 +24,32 @@ class LeaguePage extends StatelessWidget {
     final league = game.league!;
     final last = league.lastWeek;
     return ListView(
-      padding: padding + const EdgeInsets.symmetric(horizontal: 16),
+      padding: padding + const EdgeInsets.symmetric(horizontal: Space.s16),
       children: [
         LeagueTitle(league, onLongPressMark: onLongPressMark),
-        const SizedBox(height: 6),
+        const Gap.h(Space.s6),
         if (last != null)
-          Semantics(
-            button: true,
+          SummaryCard(
+            lead: 'Last week: ',
+            text: 'You ${last.result.toLowerCase()} ',
+            number: '${points(last.score)}–${points(last.against)}',
             label:
                 'Last week: You ${last.result.toLowerCase()} '
                 '${points(last.score)} to ${points(last.against)}',
-            excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => game.open(GamePage.result),
-              child: Container(
-                height: 50,
-                padding: const EdgeInsets.only(left: 16, right: 10),
-                decoration: const BoxDecoration(
-                  color: Ink.panel,
-                  borderRadius: Corners.r16,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          text: 'Last week: ',
-                          style: const TextStyle(color: Ink.soft),
-                          children: [
-                            TextSpan(
-                              text: 'You ${last.result.toLowerCase()} ',
-                              style: const TextStyle(color: Ink.text),
-                            ),
-                            TextSpan(
-                              text:
-                                  '${points(last.score)}–'
-                                  '${points(last.against)}',
-                              style: Txt.numInline,
-                            ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Txt.body,
-                      ),
-                    ),
-                    const GameIconView(GameIcon.forward, color: Ink.dim),
-                  ],
-                ),
-              ),
-            ),
+            onTap: () => game.open(GamePage.result),
           ),
-        const SizedBox(height: 8),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              SizedBox(
-                width: 80,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: ColumnLabel('Won–Lost'),
-                ),
-              ),
-              SizedBox(
-                width: 64,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: ColumnLabel('Points'),
-                ),
-              ),
-            ],
-          ),
-        ),
+        const Gap.h(Space.s8),
+        const TableHead(),
         for (final (i, row) in league.table.indexed)
           StandingRow(place: i + 1, row: row, you: row.id == league.you),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 5, 10, 5),
-          child: Text('This week’s other games', style: Txt.bodyBlack),
+        const Gap.h(Space.s12),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(Space.s2, Space.s6, Space.s2, 0),
+          child: GroupTitle('This week’s other games', null),
         ),
         for (final sides in league.games)
           GameRow(sides.first, sides.last, started: league.day > 0),
-        const SizedBox(height: 14),
+        const Gap.h(Space.s14),
         LinkRow(
           label: 'How to play',
           onTap: () => game.open(GamePage.howTo),
@@ -137,19 +78,20 @@ class ResultPage extends StatelessWidget {
     final last = league.lastWeek;
     if (last == null) return const SizedBox.shrink();
     final won = last.result == 'Won';
-    const rule = BorderSide(color: Ink.rule);
     return Padding(
-      padding: padding + const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      padding:
+          padding +
+          const EdgeInsets.fromLTRB(Space.s24, 0, Space.s24, Space.s20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 56,
+            height: Sizes.resultTop,
             child: game.tab == GameTab.league
                 ? Align(
                     alignment: Alignment.centerLeft,
                     child: Transform.translate(
-                      offset: const Offset(-12, 0),
+                      offset: const Offset(-Space.s12, 0),
                       child: RoundButton(
                         GameIcon.back,
                         label: 'Back',
@@ -167,7 +109,7 @@ class ResultPage extends StatelessWidget {
               style: Txt.result.tint(won ? Ink.accentBright : Ink.text),
             ),
           ),
-          const SizedBox(height: 10),
+          const Gap.h(Space.s10),
           Text.rich(
             TextSpan(
               text: '${points(last.score)} ',
@@ -175,39 +117,21 @@ class ResultPage extends StatelessWidget {
                 TextSpan(text: 'to', style: Txt.joiner.tint(Ink.dim)),
                 TextSpan(
                   text: ' ${points(last.against)}',
-                  style: const TextStyle(color: Ink.soft),
+                  style: Txt.numResult.tint(Ink.soft),
                 ),
               ],
             ),
             style: Txt.numResult,
           ),
-          const SizedBox(height: 36),
-          Container(
-            height: 64,
-            decoration: const BoxDecoration(border: Border(top: rule)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text('Best city', style: Txt.row.tint(Ink.soft)),
-                ),
-                Text('${last.bestCity} ', style: Txt.heading),
-                Text(
-                  points(last.bestPoints),
-                  style: Txt.numBest.tint(Ink.accentBright),
-                ),
-              ],
-            ),
+          const Gap.h(Space.s36),
+          FactRow(
+            label: 'Best city',
+            text: '${last.bestCity} ',
+            number: points(last.bestPoints),
           ),
-          Container(
-            height: 64,
-            alignment: Alignment.centerLeft,
-            decoration: const BoxDecoration(
-              border: Border(top: rule, bottom: rule),
-            ),
-            child: Text(
-              'You are ${ordinal(last.place)} of ${league.table.length}',
-              style: Txt.heading,
-            ),
+          FactRow(
+            text: 'You are ${ordinal(last.place)} of ${league.table.length}',
+            last: true,
           ),
           const Spacer(),
           PillButton(
@@ -254,23 +178,7 @@ class HowToPlayPage extends StatelessWidget {
       onBack: game.back,
       padding: padding,
       children: [
-        for (final (title, body) in cards)
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-              color: Ink.panel,
-              borderRadius: Corners.r20,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Txt.leadBlack),
-                const SizedBox(height: 4),
-                Text(body, style: Txt.bodySoft.tint(Ink.soft)),
-              ],
-            ),
-          ),
+        for (final (title, body) in cards) InfoCard(title: title, body: body),
       ],
     );
   }
@@ -300,7 +208,12 @@ class SettingsPage extends StatelessWidget {
       child: Text(text, style: Txt.body),
     );
     Widget title(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+      padding: const EdgeInsets.fromLTRB(
+        Space.s10,
+        Space.s14,
+        Space.s10,
+        Space.s8,
+      ),
       child: ColumnLabel(text),
     );
     return SubPage(

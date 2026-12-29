@@ -9,15 +9,18 @@ import '../design.dart';
 class SheetShadow extends CustomPainter {
   const SheetShadow();
 
-  /// How far above the sheet the shadow is painted.
-  static const reach = 56.0;
-
   @override
   void paint(Canvas canvas, Size size) {
     final sheet = RRect.fromRectAndCorners(
-      Rect.fromLTRB(0, reach, size.width, size.height + 24),
-      topLeft: const Radius.circular(24),
-      topRight: const Radius.circular(24),
+      Rect.fromLTRB(
+        0,
+        Effects.sheetShadowReach,
+        size.width,
+        // Past the foot, so the stroke's lower edge is out of sight.
+        size.height + Effects.sheetShadowReach,
+      ),
+      topLeft: Corners.sheet,
+      topRight: Corners.sheet,
     );
     final outline = Path()..addRRect(sheet);
     canvas
@@ -30,14 +33,11 @@ class SheetShadow extends CustomPainter {
           outline,
         ),
       );
-    for (final (sigma, lift, alpha) in const [
-      (24.0, 10.0, 0xa6),
-      (7.0, 2.0, 0x73),
-    ]) {
+    for (final (sigma, lift, color) in Effects.sheetShadow) {
       canvas.drawRRect(
         sheet.shift(Offset(0, -lift)),
         Paint()
-          ..color = Color.fromARGB(alpha, 0, 0, 0)
+          ..color = color
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
       );
     }
