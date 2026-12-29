@@ -20,7 +20,8 @@ abstract interface class LeagueRepository {
   /// Replaces the whole lineup.
   Future<void> setLineup(Map<String, Slot> lineup);
 
-  /// Takes a free city in the place of one of the manager's own.
+  /// Takes a free city for one of the manager's own, in the place the best
+  /// lineup of the new eight gives it. One [undo] puts the whole lineup back.
   Future<void> swapIn(String free, String out);
 
   /// Puts back the lineup from before the last change.
@@ -111,10 +112,14 @@ class SampleLeagueRepository implements LeagueRepository {
       for (final entry in _league.next.entries)
         if (entry.key == out) free: place else entry.key: entry.value,
     };
-    // A city never holds a place it cannot score in. The new city sits out
-    // and the city that sat out takes the place, or the best lineup of the
-    // new eight decides.
-    if (place.starts && _league.guess(free, place) == null) {
+    // The new city goes at once to the place the best lineup of the new
+    // eight gives it. The others move with it where that scores more.
+    final best = _league.withNext(lineup).bestLineup;
+    if (best != null) {
+      lineup.addAll(best);
+    } else if (place.starts && _league.guess(free, place) == null) {
+      // No lineup scores more, and a city never holds a place it cannot
+      // score in: it sits out, and the city that sat out takes the place.
       final resting = lineup.entries
           .where((entry) => entry.value == Slot.bench)
           .map((entry) => entry.key)
@@ -122,9 +127,6 @@ class SampleLeagueRepository implements LeagueRepository {
       if (resting != null && _league.guess(resting, place) != null) {
         lineup[free] = Slot.bench;
         lineup[resting] = place;
-      } else {
-        final best = _league.withNext(lineup).bestLineup;
-        if (best != null) lineup.addAll(best);
       }
     }
     _set(lineup);

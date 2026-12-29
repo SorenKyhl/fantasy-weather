@@ -46,7 +46,8 @@ void main() {
     expect(find.text('0.63 in'), findsOneWidget);
     expect(find.text('4.2'), findsOneWidget);
     expect(find.text('× normal'), findsOneWidget);
-    expect(find.text('Likely finish'), findsOneWidget);
+    // The expected final has the name it has on This week.
+    expect(find.text('The app’s guess'), findsOneWidget);
     expect(find.text('28.3'), findsOneWidget);
     // The lineup is locked for the week: no buttons here.
     expect(find.text('Start'), findsNothing);
@@ -104,7 +105,7 @@ void main() {
     expect(find.text('SITS OUT'), findsOneWidget);
     expect(find.text('Sits out this week'), findsOneWidget);
     expect(find.text('—'), findsOneWidget);
-    expect(find.text('Likely finish'), findsNothing);
+    expect(find.text('The app’s guess'), findsNothing);
   });
 
   testWidgets('before the first report it says so', (tester) async {

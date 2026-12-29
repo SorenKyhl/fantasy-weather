@@ -173,13 +173,18 @@ void main() {
       expect(seen.last.bestLineup, isNull);
       expect(seen.last.lineup.map((e) => e.$2), lineupSlots);
 
-      // A free city takes the place of the city it replaces.
+      // A free city goes at once to the place the best lineup gives it:
+      // Jackson is a snow city, whatever place the dropped city had.
+      final before = seen.last.next;
       final free = seen.last.free.first.name;
       final out = seen.last.weakest;
-      final place = seen.last.next[out];
+      expect(free, 'Jackson');
+      expect(before[out], isNot(Slot.snow));
       await repository.swapIn(free, out);
       await pumpEventQueue();
-      expect(seen.last.next[free], place);
+      expect(seen.last.next[free], Slot.snow);
+      expect(seen.last.bestLineup, isNull);
+      expect(seen.last.lineup.map((e) => e.$2), lineupSlots);
       expect(seen.last.next.containsKey(out), isFalse);
       expect(seen.last.next, hasLength(8));
       expect(seen.last.free.map((c) => c.name), contains(out));
@@ -187,6 +192,7 @@ void main() {
 
       await repository.undo();
       await pumpEventQueue();
+      expect(seen.last.next, before);
       expect(seen.last.next.containsKey(out), isTrue);
 
       // San Diego cannot score snow, so it does not take Buffalo's snow place.

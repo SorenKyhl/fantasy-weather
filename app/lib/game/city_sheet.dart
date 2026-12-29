@@ -18,7 +18,7 @@ class CitySheet extends StatefulWidget {
     required this.metric,
   });
 
-  /// Handle, head, the reason, three cells, days and the likely finish.
+  /// Handle, head, the reason, three cells, days and the app's guess.
   static const contentHeight = 382.0;
 
   final League league;
@@ -129,7 +129,10 @@ class _CitySheetState extends State<CitySheet> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Likely finish', style: nunito(15, 20, color: Ink.soft)),
+                  Text(
+                    'The app’s guess',
+                    style: nunito(15, 20, color: Ink.soft),
+                  ),
                   Text(
                     points(finish),
                     style: inter(17, 22, weight: 900, tracking: -0.02),

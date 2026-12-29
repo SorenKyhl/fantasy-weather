@@ -415,7 +415,11 @@ void main() {
     // Back on My cities, with the change named and an Undo.
     expect(find.text('Next week'), findsOneWidget);
     expect(find.text('Jackson in, New Orleans out'), findsOneWidget);
-    expect(game.league!.next['Jackson'], Slot.rain);
+    // Jackson is in the place the best lineup gives it, not in the rain
+    // place of the city that went out.
+    final before = Map.of(game.league!.next);
+    expect(before['Jackson'], Slot.snow);
+    expect(game.best, isNull);
     expect(find.text('Saved'), findsOneWidget);
 
     // A city picked before Undo does not stay picked: it can be gone.
@@ -428,7 +432,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(game.picked, isNull);
     expect(game.league!.next.containsKey('Jackson'), isFalse);
+    // Undo puts back the whole lineup from before the swap.
     expect(game.league!.next['New Orleans'], Slot.rain);
+    expect(game.league!.next['Denver'], Slot.snow);
+    expect(game.league!.next['Miami'], Slot.bench);
     expect(find.text('Undo'), findsNothing);
   });
 
