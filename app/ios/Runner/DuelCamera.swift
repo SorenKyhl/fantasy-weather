@@ -1,0 +1,184 @@
+import Foundation
+import simd
+
+enum DuelAid: String { case plain, arc, weather }
+
+struct DuelSide {
+    let id: Int
+    let points: Float
+    let metric: BarMetric
+    let ring: DraftRoster
+
+    init?(_ input: Any?, cities: [CityPoint], fallback: DraftRoster) {
+        guard let row = input as? [String:Any], let key = row["id"] as? String,
+              let index = cities.firstIndex(where: { $0.key == key }),
+              let score = BarWeek.number(row["points"]), score >= 0,
+              let metric = BarMetric(rawValue: row["metric"] as? String ?? ""),
+              let ring = DraftRoster(rawValue: (row["ring"] ?? fallback.rawValue) as? String ?? "")
+        else { return nil }
+        id = index
+        points = score
+        self.metric = metric
+        self.ring = ring
+    }
+}
+
+struct DuelRequest {
+    let left, right: DuelSide
+    let aid: DuelAid
+    let insets: V4 // left, top, right, bottom in logical points
+    let elevation: Float
+    let animate: Bool
+
+    init?(_ input: Any?, cities: [CityPoint]) {
+        guard let data = input as? [String:Any],
+              let a = DuelSide(data["left"],cities: cities,fallback: .mine),
+              let b = DuelSide(data["right"],cities: cities,fallback: .opponent),
+              a.id != b.id,
+              let edges = data["insets"] as? [Any], edges.count == 4,
+              let aid = DuelAid(rawValue: (data["aid"] ?? "plain") as? String ?? ""),
+              let degrees = BarWeek.number(data["elevation"] ?? 13), (0...45).contains(degrees),
+              let animate = BarWeek.flag(data["animate"] ?? true) else { return nil }
+        let widths = edges.compactMap(BarWeek.number)
+        guard widths.count == 4, widths.allSatisfy({ (0...10000).contains($0) }) else { return nil }
+        insets = V4(widths)
+        left = a
+        right = b
+        elevation = degrees*radians
+        self.aid = aid
+        self.animate = animate
+    }
+
+    var leader: DuelSide { left.points >= right.points ? left : right }
+    var other: DuelSide { left.points >= right.points ? right : left }
+}
+
+/// A level local tangent frame. Turning the view around the summit changes
+/// heading without rolling it or driving the sightline through the nadir.
+struct DuelPose {
+    var normal, right: V3
+    var elevation, distance: Float
+    var center: V2 // fraction of the full platform view
+
+    init(normal: V3, right: V3, elevation: Float, distance: Float, center: V2) {
+        self.normal = normal
+        self.right = right
+        self.elevation = elevation
+        self.distance = distance
+        self.center = center
+    }
+
+    init(_ view: Projection) {
+        normal = normalize(view.eye + view.distance*view.forward)
+        right = view.right
+        elevation = atan2(-dot(normal,view.forward),dot(normal,view.up))
+        distance = view.distance
+        center = view.center/view.size
+    }
+
+    func projection(_ size: V2) -> Projection {
+        let across = cross(normal,right)
+        let forward = cos(elevation)*across - sin(elevation)*normal
+        let up = cos(elevation)*normal + sin(elevation)*across
+        return Projection(eye: normal - distance*forward,right: right,up: up,forward: forward,
+                          size: size,center: center*size,focal: 1.48*min(size.x,size.y),distance: distance)
+    }
+
+    var ground: Pose {
+        var result = Pose(0,0,(sqrt(1+pow(1.48/Projection.orbitRadius,2))-1)/distance)
+        result.latitude = asin(clamp(normal.y,-1,1))
+        result.longitude = atan2(normal.x,normal.z)
+        return result
+    }
+}
+
+/// Matches DuelLine in CityBars.metal. The shared altitude runs from the
+/// leader to the point above the other axis at exactly the same radius.
+struct DuelLine {
+    let summit, tangent, extensionBase: V4
+    var style: V4
+}
+
+struct DuelLayout {
+    let camera: DuelPose
+    let bars: [CityBar]
+    let arc: DuelLine?
+    let weatherUnit: Float
+    let height: Float
+
+    init(_ request: DuelRequest, cities: [CityPoint], size: V2, elevation: Float? = nil) {
+        let a = cities[request.left.id].target.normal
+        let b = cities[request.right.id].target.normal
+        let m = normalize(a+b), x = normalize(b-a)
+        let q = 0.5*length(b-a), c = 0.5*length(a+b)
+        let f = 1.48*min(size.x,size.y)
+        let e = request.insets
+        // A rotation can temporarily leave old portrait insets on a shorter
+        // screen. Fit them proportionally until Flutter sends the new rect.
+        let kx = min(1,size.x*0.70/max(1,e.x+e.z))
+        let ky = min(1,size.y*0.76/max(1,e.y+e.w))
+        let width = size.x-(e.x+e.z)*kx
+        let free = size.y-(e.y+e.w)*ky
+        let short = min(width,free)
+        let halfWidth = min(14,0.031*short)
+        let margin = max(4.05*halfWidth,0.105*width)
+        let desired = free*0.634
+        // Fit both hypothetical leaders. Do not change the camera when the
+        // score changes hands. The widest pairs use more space above the
+        // feet than below them. Preserve a distinct gap at ground level.
+        var halfGap = 0.29*width
+        let minimum = min(halfGap,max(0.202*width,3.95*halfWidth))
+        let angle = max(elevation ?? request.elevation,asin(min(0.9,(1/c-1)/(f*q/halfGap)+0.066)))
+        let s = sin(angle), k = cos(angle)
+        func slope(_ gap: Float) -> Float {
+            let d = f*q/gap - (1-c)*s
+            return q*(d+s)/(c*d*k)
+        }
+        let outer = width*0.5-margin
+        if halfGap + desired*slope(halfGap) > outer {
+            var lo = minimum, hi = halfGap
+            for _ in 0..<14 {
+                let gap = (lo+hi)*0.5
+                if gap+desired*slope(gap) <= outer { lo = gap } else { hi = gap }
+            }
+            halfGap = lo
+        }
+        let leaderHeight = min(desired,(outer-halfGap)/slope(halfGap))
+        let baseDepth = f*q/halfGap
+        let d = baseDepth-(1-c)*s
+        let baseline = e.y*ky + free*0.512 + (request.leader.points > 0 ? 0.5*leaderHeight : 0.08*free)
+        let center = V2(e.x*kx + width*0.5,baseline - f*k*(1-c)/baseDepth)
+        camera = DuelPose(normal: m,right: x,elevation: angle,distance: d,center: center/size)
+        height = leaderHeight
+
+        // Projection is rational in radius. Equal lengths in world units
+        // would exaggerate the leader because its roof is nearer the lens.
+        func radialHeight(_ y: Float) -> Float {
+            y*baseDepth*baseDepth / (c*(f*d*k + y*baseDepth*s))
+        }
+        let maximum = request.leader.points
+        let top = radialHeight(leaderHeight)
+        let unit = halfWidth*baseDepth/f
+        weatherUnit = unit*2.14
+        func column(_ item: DuelSide) -> CityBar {
+            let ratio = maximum > 0 ? item.points/maximum : 0
+            let pixels = max(item.points == 0 ? 3 : 6,leaderHeight*ratio)
+            let h = radialHeight(pixels)
+            let axis = cities[item.id].target.normal
+            let east = normalize(cross(cross(m,x),axis))
+            let glow: Float = item.points > 0 ? 0.16+0.42*ratio : 0
+            return CityBar(id: item.id,model: BarInstance(
+                axisHeight: V4(axis,h),eastWidth: V4(east,unit),
+                pigmentGlow: V4(item.metric.pigment,glow),
+                reference: V4(0,item.ring == .none ? -1 : 0,1,item.ring == .opponent ? 1 : 0)))
+        }
+        let pair = [column(request.left),column(request.right)]
+        bars = pair
+        if request.aid == .arc && maximum > 0 {
+            let leftLeads = request.left.points >= request.right.points
+            let shorter = pair[leftLeads ? 1 : 0].model
+            arc = DuelLine(summit: V4(m,top),tangent: V4(leftLeads ? x : -x,atan2(q,c)),
+                           extensionBase: V4(shorter.axis,shorter.height),style: V4(1,unit,0,0))
+        } else { arc = nil }
+    }
+}

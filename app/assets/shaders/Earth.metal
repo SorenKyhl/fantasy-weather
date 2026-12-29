@@ -16,6 +16,7 @@ struct Frame {
     float4 flash;
     float4 geometry;     // projected center, cloud parallax, cloud crests
     float4 quality;      // reduced pixel size, sky mix, ground mix
+    float4 comparison;   // duel blend, keeps both score origins legible
     float4 optics;       // Rayleigh, Mie, aerial perspective, control contrast
     float4 layers;       // fine clouds, twilight color, sunset limb
 };
@@ -826,7 +827,10 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float3 ambient = (float3(0.002f,0.004f,0.009f) + albedo*0.006f*dayEdge)*f.surface.w;
     color = (color+ambient)*sky.path.rgb*saturate(edge/footprint+0.5f) + sky.air.rgb;
     if (withGeometry) {
-        float hit = edge + cloudDepth*(2.f+cloudDepth);
+        // Scores share a ground datum. In the side view optically thick
+        // cloud cover would otherwise swallow the entire shorter score.
+        float shell = cloudDepth*(1.f-f.comparison.x);
+        float hit = edge + shell*(2.f+shell);
         float z = (b-sqrt(max(hit,0.f)))*dot(ray,f.forward.xyz);
         if (hit >= 0.f) result.depth = 1.f-clipNear/max(z,clipNear);
     }
@@ -1030,4 +1034,11 @@ fragment half4 windFragment(Streak s [[stage_in]]) {
     float tip = 1.f-smoothstep(0.74f,1.f,s.local.x);
     float opacity = across*tip*s.brightness*(s.local.x+1.f)*0.35f;
     return half4(0.34h,0.83h,0.92h,1.h)*half(opacity);
+}
+
+// Reduce Motion holds one rendered picture and dissolves the complete
+// new composition beneath it. No intermediate camera turns are displayed.
+fragment half4 previousView(float4 p [[position]],constant float &opacity [[buffer(0)]],
+                            texture2d<half> picture [[texture(0)]]) {
+    return half4(picture.read(uint2(p.xy)).rgb*half(opacity),half(opacity));
 }

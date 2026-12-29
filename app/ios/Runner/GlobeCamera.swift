@@ -318,6 +318,23 @@ struct GlobeCamera {
         focus = nil
     }
 
+    /// The duel borrows the lens, leaving the map and Back stack in place.
+    /// The separate flight has already inherited the outgoing velocity.
+    mutating func park(at time: Double) {
+        let previousMode = matchup
+        restore(snapshot(at: time,selected: nil))
+        matchup = previousMode
+        lastTouch = time
+        idleRate = 0
+        anchorRate = .zero
+        held = false
+        pinching = false
+        trackingLens = false
+        focus = nil
+        armed = false
+        pendingFeedback = false
+    }
+
     mutating func begin(at time: Double) {
         carryRotation()
         held = true

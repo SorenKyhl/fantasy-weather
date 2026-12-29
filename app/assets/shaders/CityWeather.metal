@@ -102,6 +102,9 @@ float2 sphere(float3 eye,float3 ray) {
 float2 unrotate(float2 p) { return float2(0.9063078f*p.x+0.4226183f*p.y,-0.4226183f*p.x+0.9063078f*p.y); }
 
 float opaqueDistance(float3 eye, float3 d, Tower b, float unit, float far) {
+    // Near a low horizon both roots can lie behind the camera. A ray
+    // pointing into space must still reach a high cloud above the roof.
+    if (far < 0.f) far = 1.e4f;
     float3 origin = float3(unrotate(eye.xy),eye.z);
     float3 dir = float3(unrotate(d.xy),d.z);
     float2 block = float2(b.eastWidth.w/unit,b.axisHeight.w/(2.f*unit));
@@ -317,7 +320,7 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
     bool shaft = column.y>column.x;
     bool cap = v.slot>=0 && cloud.y>cloud.x;
     float2 foot = (eye+d*surface.x).xy/span;
-    float shadow = far>=surface.x && surface.x<1000.f ? 1.f-smoothstep(0.39f,1.22f,length(foot+0.20f*lamp.xy)) : 0.f;
+    float shadow = surface.x>0.f && far>=surface.x && surface.x<1000.f ? 1.f-smoothstep(0.39f,1.22f,length(foot+0.20f*lamp.xy)) : 0.f;
     if (!shaft && !cap && shadow<=0.f) discard_fragment();
     float near = min(shaft ? column.x : 1.e4f, cap ? cloud.x : 1.e4f);
     float alpha = 0.f;

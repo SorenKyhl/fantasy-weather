@@ -24,6 +24,10 @@ final class GlobeScene {
     private var local: CityWeather
     private var sources: CityWeatherSources
     private var navigation = GlobeNavigation()
+    private var duel: DuelSession?
+    private var lastView: Projection?
+    private var lastArc: DuelLine?
+    private var velocity = DuelVelocity()
     private var anchorEvents = AnchorEvents()
     private var attached = false
     #if targetEnvironment(simulator)
@@ -116,13 +120,14 @@ final class GlobeScene {
         camera.inertia = look.on("inertia")
         camera.flights = look.on("flight")
         camera.elasticity = look.on("elastic")
-        camera.rotation = look.on("rotation") && selected == nil && look.mode != "capture"
+        camera.rotation = duel == nil && look.on("rotation") && selected == nil && look.mode != "capture"
             && look.frame == nil && camera.targetOffset == .zero && probe == nil
     }
 
-    private func markers() -> [Marker] {
+    private func markers(view: Projection? = nil, weight: Float = 1) -> [Marker] {
         guard look.on("cities") && look.mode != "capture" && !look.clean else { return [] }
-        let p = camera.projection
+        guard weight > 0.01 else { return [] }
+        let p = view ?? camera.projection
         let time = lastBarFrame ?? 0
         let blending = week != nil && !bars.settled(at: time,reduced: reducedMotion)
         return (blending ? bars.fadingDots : lineup).compactMap { id in
@@ -137,14 +142,14 @@ final class GlobeScene {
             }
             guard let center = p.project(city.target.normal) else { return nil }
             return Marker(center: center,id: id,selected: selected == id,
-                          roster: week?.rows[id]?.ring ?? city.roster,scale: scale)
+                          roster: week?.rows[id]?.ring ?? city.roster,scale: scale*weight)
         }
     }
 
     private func updateAnchors(_ view: Projection, time: Double) {
         let ready = bars.settled(at: time,reduced: reducedMotion)
         guard attached, look.mode != "capture",
-              let event = anchorEvents.update(cameraMoving: camera.labelsMoving || (week != nil && !ready),
+              let event = anchorEvents.update(cameraMoving: duel != nil || camera.labelsMoving || (week != nil && !ready),
                                                barsSettled: ready) else { return }
         switch event {
         case .moving:
@@ -195,6 +200,12 @@ final class GlobeScene {
             refreshRate(interacting: true)
         }
         configureCamera()
+        if let duel {
+            let dismiss = duel.input(sample,previous: previousTouch,cancelled: phase == .cancelled)
+            previousTouch = sample.count > 0 && phase != .cancelled ? sample : nil
+            if dismiss { clearFocus() }
+            return
+        }
         if phase == .cancelled {
             camera.end(at: sample.time, cancelled: true)
             previousTouch = nil
@@ -283,6 +294,30 @@ final class GlobeScene {
         bars.set(look.on("cityBars"), metric: metric, period: period, cities: cities, at: now,
                  immediate: cut, week: week, lastFrame: week == nil ? nil : lastBarFrame)
         interaction.wake(at: now)
+    }
+
+    private func focusPair(_ request: DuelRequest) {
+        let initial = lastView ?? camera.projection
+        if duel == nil { camera.park(at: CACurrentMediaTime()) }
+        previousTouch = nil
+        tapOrigin = nil
+        lastTap = nil
+        duel = DuelSession(request,cities: cities,from: initial,bars: visibleBars,arc: lastArc,
+                           velocity: velocity,reduced: reducedMotion || !look.on("flight"))
+        anchorEvents.request()
+        if request.animate && look.on("haptics") { haptic?(0.52) }
+    }
+
+    private func clearFocus() {
+        guard let pair = duel, !pair.returning else { return }
+        let base = camera.projection
+        let list = bars.drawables(base,zoom: camera.pose.zoom,selected: selected,
+                                  time: CACurrentMediaTime(),reduced: true)
+        previousTouch = nil
+        duel = DuelSession(pair.request,cities: cities,from: lastView ?? base,
+                           bars: visibleBars,arc: lastArc,velocity: velocity,
+                           reduced: reducedMotion || !look.on("flight"),returningTo: (base,list))
+        anchorEvents.request()
     }
 
     private var home: Pose { bars.enabled ? CityBars.orbit : look.pose }
@@ -491,7 +526,7 @@ final class GlobeScene {
         // Flutter can begin a flight or a sheet drag without a globe
         // touch. Ask for the fast clock here, before the next display tick.
         switch call.method {
-        case "quality", "effects", "bars", "skyline", "offset", "light", "pose", "back", "home", "focus":
+        case "quality", "effects", "bars", "focusPair", "clearFocus", "skyline", "offset", "light", "pose", "back", "home", "focus":
             interaction.wake(at: CACurrentMediaTime())
             refreshRate(interacting: true)
         default: break
@@ -564,6 +599,16 @@ final class GlobeScene {
                     }
                 }
             }
+            reply(nil)
+        case "focusPair":
+            guard attached, let request = DuelRequest(call.arguments,cities: cities) else {
+                reply(FlutterError(code: "pair",message: "Invalid pair or viewport",details: nil))
+                return
+            }
+            focusPair(request)
+            reply(nil)
+        case "clearFocus":
+            clearFocus()
             reply(nil)
         case "setBarValues":
             guard attached, let next = BarWeek(call.arguments,cities: cities) else {
@@ -772,33 +817,53 @@ final class GlobeScene {
         #if targetEnvironment(simulator)
         if let probe, probe.rehearsing { heat = now-probe.start < 4.35 ? .nominal : .fair }
         #endif
-        let changed = quality.update(at: now, heat: heat, mode: look.quality,
-                                     pressure: pacing.pressure, zoom: camera.pose.zoom)
-        if changed { pacing.changingQuality() }
-        let p = camera.projection
-        let ready = bars.settled(at: animationTime,reduced: reducedMotion)
-        visibleBars = bars.drawables(p, zoom: camera.pose.zoom, selected: selected,
-                                     time: animationTime, reduced: reducedMotion)
-        let utc = Date()
+        let base = camera.projection
+        let list = duel == nil || duel?.returning == true
+            ? bars.drawables(base,zoom: camera.pose.zoom,selected: selected,
+                             time: animationTime,reduced: reducedMotion) : []
+        let pair = duel?.frame(at: animationTime,cities: cities,base: base,list: list)
+        let p = pair?.pose.projection(camera.size) ?? base
+        let pose = pair?.pose.ground ?? camera.pose
+        if let lastView, let lastBarFrame, duel != nil || camera.labelsMoving {
+            velocity = DuelVelocity(DuelPose(lastView),DuelPose(p),dt: animationTime-lastBarFrame)
+        } else { velocity = DuelVelocity() }
+        lastView = p
+        lastArc = pair?.arc
         lastBarFrame = animationTime
+        if let event = duel?.takeEvent(cities: cities) {
+            emit?("pair",event)
+            if duel?.returning == true {
+                duel = nil
+                previousTouch = nil
+                camera.delayRotation(at: animationTime)
+            }
+        }
+        let changed = quality.update(at: now, heat: heat, mode: look.quality,
+                                     pressure: pacing.pressure, zoom: pose.zoom)
+        if changed { pacing.changingQuality() }
+        let ready = duel?.settled ?? bars.settled(at: animationTime,reduced: reducedMotion)
+        visibleBars = pair?.bars ?? list
+        let utc = Date()
         if !look.weatherStudy.isFixture && (look.mode.isEmpty || week != nil) {
             sources.refresh(local,at: utc.timeIntervalSince1970,useWind: look.on("wind"))
         }
         let treatment = compare ? WeatherStudy.comparison(probe?.comparisonIndex ?? 0) : look.weatherStudy.variant
         let enabled = active.on("cityWeather",since: 5) && treatment != nil
-        local.update(visibleBars,selected: selected,view: p,zoom: camera.pose.zoom,
+            && (duel == nil || pair?.weather != nil)
+        local.update(visibleBars,selected: selected,view: p,zoom: pose.zoom,
                      settled: ready && !camera.moving,time: animationTime,seconds: seconds,
                      fixed: look.frame != nil,enabled: enabled,
                      reduced: reducedMotion || look.weatherStudy.still,heat: heat,pressure: pacing.pressure,
-                     variant: treatment)
+                     variant: treatment,pair: pair?.weather)
         if local.feedback && look.on("haptics") { haptic?(0.62) }
-        let animating = quality.fading || !ready || local.needsMotion
+        let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true
         let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
-                                        scripted: probe?.manual == false)
+                                        scripted: probe?.manual == false || (duel != nil && probe != nil))
         refreshRate(interacting: moving)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
-        if let sample, look.weatherStudy.benchmark {
-            sample.local = WeatherReading(variant: enabled ? (treatment?.label ?? "off") : "off",
+        if let sample, look.weatherStudy.benchmark || duel != nil {
+            let variant = duel?.request.aid.rawValue ?? (enabled ? (treatment?.label ?? "off") : "off")
+            sample.local = WeatherReading(variant: variant,
                 cells: local.rendered,particles: local.drops,pulse: local.flash.w,
                 haptic: local.feedback && look.on("haptics"))
         }
@@ -819,9 +884,10 @@ final class GlobeScene {
             active.flags.remove(omit)
         }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
-                      look: active, quality: quality, camera: camera, now: look.fixedUTC ?? utc,
-                      seconds: seconds, markers: markers(),
+                      look: active, quality: quality, view: p, pose: pose, now: look.fixedUTC ?? utc,
+                      seconds: seconds, markers: markers(view: p,weight: pair?.dots ?? 1),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
+                      arc: pair?.arc,comparison: 1-(pair?.dots ?? 1),dissolve: pair?.dissolve ?? .none,
                       local: local,sample: sample,probe: probe)
     }
 

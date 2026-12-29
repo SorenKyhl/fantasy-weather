@@ -106,6 +106,25 @@ struct Projection {
         eye = n - distance*forward
     }
 
+    init(eye: V3, right: V3, up: V3, forward: V3, size: V2, center: V2,
+         focal: Float, distance: Float) {
+        self.eye = eye
+        self.right = right
+        self.up = up
+        self.forward = forward
+        self.size = size
+        self.center = center
+        self.focal = focal
+        self.distance = distance
+    }
+
+    /// Preserve the exact framing when crossing from points to native pixels.
+    func scaled(to pixels: V2) -> Self {
+        let ratio = pixels/size
+        return Self(eye: eye,right: right,up: up,forward: forward,size: pixels,
+                    center: center*ratio,focal: focal*min(ratio.x,ratio.y),distance: distance)
+    }
+
     func project(_ n: V3) -> V2? {
         let ray = n-eye
         let z = dot(ray, forward)

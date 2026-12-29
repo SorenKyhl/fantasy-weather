@@ -16,13 +16,13 @@ struct BarWeek {
     // nil follows current weather. An explicit zero means no active weather.
     let conditions: [CityConditions?]
 
-    private static func number(_ value: Any?) -> Float? {
+    static func number(_ value: Any?) -> Float? {
         guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
               n.floatValue.isFinite else { return nil }
         return n.floatValue
     }
 
-    private static func flag(_ value: Any?) -> Bool? {
+    static func flag(_ value: Any?) -> Bool? {
         guard let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { return nil }
         return n.boolValue
     }

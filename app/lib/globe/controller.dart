@@ -13,6 +13,7 @@ import '../weather/wind.dart';
 import 'bar_sample.dart';
 import 'bar_values.dart' show CityBarValues;
 import 'city.dart';
+import 'duel.dart';
 import 'effect.dart';
 
 /// Keeps account/roster data and independent weather imagery on the Flutter
@@ -290,6 +291,31 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> pose(String name) async =>
       _channel?.invokeMethod<void>('pose', name);
 
+  /// Latest native completion, including a zoom-out dismissal on the map.
+  PairEvent? pair;
+
+  /// Use the sheet's destination insets once, in logical points.
+  Future<void> focusPair({
+    required DuelBar left,
+    required DuelBar right,
+    required EdgeInsets insets,
+    DuelAid aid = DuelAid.plain,
+    double elevation = 13,
+    bool animate = true,
+  }) async {
+    if (!ready || _disposed) throw StateError('Globe is not ready');
+    await _channel!.invokeMethod<void>('focusPair', {
+      'left': left.toMap(),
+      'right': right.toMap(),
+      'insets': [insets.left, insets.top, insets.right, insets.bottom],
+      'aid': aid.name,
+      'elevation': elevation,
+      'animate': animate,
+    });
+  }
+
+  Future<void> clearFocus() async => _channel?.invokeMethod<void>('clearFocus');
+
   Future<void> focusCity(String id) async {
     final index = globeCityIndex[id];
     if (index == null) throw ArgumentError.value(id, 'id', 'Unknown city');
@@ -335,6 +361,13 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
         clean = false;
         _systemBars(true);
         if (!_disposed) notifyListeners();
+      }
+      if (call.method == 'pair') {
+        final event = PairEvent.parse(call.arguments);
+        if (event != null && !_disposed) {
+          pair = event;
+          notifyListeners();
+        }
       }
       if (call.method == 'moving' && !moving) {
         moving = true;

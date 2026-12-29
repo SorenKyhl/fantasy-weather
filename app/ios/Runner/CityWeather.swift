@@ -117,8 +117,8 @@ final class CityWeather {
     private(set) var focus: Int?
     private(set) var rendered = 0
     private(set) var drops = 0
-    // Only one city can gain focus. Previous selections can still have
-    // light in flight, so keep the four largest envelopes during a handoff.
+    // One ordinary subject or two in a duel. Keep the largest four
+    // envelopes so the old and new cells can overlap during a handoff.
     private(set) var cloudIndices = SIMD4<Int32>(repeating: -1)
     private(set) var cloudCount = 0
 
@@ -173,7 +173,8 @@ final class CityWeather {
 
     func update(_ bars: [CityBar], selected: Int?, view: Projection, zoom: Float, settled: Bool,
                 time: Double, seconds: Float, fixed: Bool, enabled: Bool, reduced: Bool,
-                heat: ProcessInfo.ThermalState, pressure: Bool, variant: WeatherStudy.Variant? = nil) {
+                heat: ProcessInfo.ThermalState, pressure: Bool, variant: WeatherStudy.Variant? = nil,
+                pair: DuelWeather? = nil) {
         hasWeather = false
         cloudCount = 0
         cloudIndices = SIMD4(repeating: -1)
@@ -196,11 +197,11 @@ final class CityWeather {
         density = clamp(density + (lower ? -3.4 : 1.1)*dt,0.35,1)
         detail = clamp(detail + (farOnly ? -2.5 : 1.3)*dt)
 
-        let picked = enabled ? candidate(bars,selected: selected,view: view,zoom: zoom) : nil
+        let picked = enabled ? pair?.leader ?? candidate(bars,selected: selected,view: view,zoom: zoom) : nil
         focus = picked
         let instant = fixed || reduced
-        let unit = CityBars.displayUnit(zoom)
-        let near = ramp(1.55,4.72,zoom)
+        let unit = pair?.unit ?? CityBars.displayUnit(zoom)
+        let near = pair == nil ? ramp(1.55,4.72,zoom) : 1
         let amount = instant ? 1 : 1-exp(-dt*6.8)
         for id in stations.indices {
             var s = stations[id]
@@ -208,7 +209,8 @@ final class CityWeather {
             s.levels += (report-s.levels)*amount
             if simd_length_squared(s.levels-report) < 0.000001 { s.levels = report }
             s.wind += (s.report.wind-s.wind)*amount
-            if picked == id && (settled || instant || s.entered != nil) {
+            let close = picked == id || (pair?.other == id && !lower)
+            if close && report != .zero && (settled || instant || s.entered != nil) {
                 if s.entered == nil { s.entered = time }
             } else {
                 s.entered = nil
@@ -253,7 +255,9 @@ final class CityWeather {
             let amount = (0.37+0.63*intensity)*(0.45+0.55*ramp(3,8,zoom))*density
             let flakes = reduced ? Float(0) : close
             let since = fixed ? seconds : Float(time-(s.entered ?? time))
-            let growth = emphasis*s.accumulation*detail
+            // The solid roof is the score ruler. Nest the snow cap within
+            // its highlight so snow cannot change the apparent winner.
+            let growth = emphasis*s.accumulation*detail*(pair == nil ? 1 : 0.12)
             if !reduced, body.z > 0, s.entered != nil, emphasis > 0.45, detail > 0 {
                 // A single impact frame followed by an exponential tail.
                 let interval = 6.8 - 2.6*Double(s.levels.z)

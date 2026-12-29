@@ -73,7 +73,7 @@ vertex BarVertex barVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
         uint index = corners[vid%6];
         p = float2(index&1,index>>1)*2.f-1.f;
         part = vid < 102 ? tick : groundRing;
-        height = part == tick ? bar.reference.x : min(0.0027f,0.24f*r);
+        height = part == tick ? bar.reference.x : min(0.0027f,mix(0.24f,0.04f,f.comparison.x)*r);
         r *= part == tick ? 1.39f : 2.55f;
     }
     float2 xy = rotatePlan(p)*r;
@@ -85,6 +85,9 @@ vertex BarVertex barVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
 
     BarVertex v;
     v.pos = float4(clip,z-clipNear,z);
+    if ((part == tick || part == cage) && bar.reference.x <= 0.f) {
+        v.pos = float4(2,2,0,1);
+    }
     v.world = world;
     v.normal = normal;
     v.local = float3(p,height);
@@ -209,4 +212,59 @@ fragment half4 barReference(BarVertex v [[stage_in]], constant Tower *cities [[b
     }
     alpha *= b.reference.z;
     return half4(half3(color*alpha),half(alpha));
+}
+
+// A comparison level on a sphere follows the great circle, at the same
+// radius at every sample. Stroke width lives in pixels, depth in world space.
+struct DuelLine {
+    float4 summit, tangent, extensionBase, style;
+};
+
+struct DuelVertex {
+    float4 pos [[position]];
+    float along;
+    float side;
+    float strength;
+    uint ghost [[flat]];
+};
+
+vertex DuelVertex levelVertex(uint i [[vertex_id]], uint instance [[instance_id]],
+                              constant Frame &f [[buffer(0)]], constant DuelLine &l [[buffer(4)]]) {
+    float u = float(i/2u)/96.f;
+    float sign = (i&1u) ? 1.f : -1.f;
+    float progress = l.style.x;
+    float angle = l.tangent.w*(2.f*u*progress-1.f);
+    float3 n = cos(angle)*l.summit.xyz+sin(angle)*l.tangent.xyz;
+    float3 tangent = cos(angle)*l.tangent.xyz-sin(angle)*l.summit.xyz;
+    float3 world = n*(1.f+l.summit.w);
+    if (instance == 1u) {
+        tangent = l.extensionBase.xyz;
+        world = tangent*(1.f+mix(l.extensionBase.w,l.summit.w,u));
+    }
+    float3 ray = world-f.eye.xyz;
+    float z = dot(ray,f.forward.xyz);
+    float2 p = float2(dot(ray,f.right.xyz),dot(ray,f.up.xyz));
+    float2 d = float2(dot(tangent,f.right.xyz),dot(tangent,f.up.xyz))*z - p*dot(tangent,f.forward.xyz);
+    float2 offset = float2(-d.y,d.x)*rsqrt(max(1.e-12f,dot(d,d)));
+    float width = instance == 1u ? l.style.y*f.screen.z/z : 6.f*f.forward.w;
+    float2 clip = (p*f.screen.z + offset*sign*width*z)*2.f/f.screen.xy;
+    clip += (f.geometry.xy/f.screen.xy-0.5f)*float2(2,-2)*z;
+    return {float4(clip,z-clipNear,z),u,sign,progress,instance};
+}
+
+fragment half4 levelFragment(DuelVertex v [[stage_in]]) {
+    float r = abs(v.side);
+    float end = smoothstep(0.f,0.035f,min(v.along,1.f-v.along));
+    float alpha;
+    if (v.ghost == 1u) {
+        float aa = max(0.001f,fwidth(v.side));
+        alpha = (0.019f+0.075f*smoothstep(1.f-3.7f*aa,1.f-aa,r))*
+                (1.f-smoothstep(1.f-aa,1.f,r))*smoothstep(0.67f,1.f,v.strength);
+    } else {
+        float aa = 0.52f*fwidth(v.side);
+        float core = 1.f-smoothstep(0.20f-aa,0.20f+aa,r);
+        alpha = (0.58f*core+0.11f*exp(-5.f*r*r))*smoothstep(0.f,0.08f,v.strength);
+    }
+    alpha *= end;
+    return half4(half3(float3(0.74f,0.94f,1.14f)*alpha),half(alpha));
 }

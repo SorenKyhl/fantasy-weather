@@ -6,6 +6,7 @@ private struct FrameUniforms {
     var flash: V4 = .zero
     var geometry: V4
     var quality: V4 = .zero
+    var comparison: V4 = .zero
     var optics, layers: V4
 
     init(projection p: Projection, pose: Pose, look: Look, now: Date, seconds: Float) {
@@ -37,7 +38,8 @@ final class GlobeRenderer {
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
     private let landscapePipeline, transitionPipeline: MTLRenderPipelineState
     private let weatherPatch, drops, splashes, frost, lightningBolt: MTLRenderPipelineState
-    private let cloudLight: MTLRenderPipelineState
+    private let cloudLight, level, previousView: MTLRenderPipelineState
+    private var savedPicture: MTLTexture?
     private let stormCloud, cloudAtlas: MTLTexture
     private let cloudPass = MTLRenderPassDescriptor()
     // 72 × 64 bytes exceeds Metal's 4 KiB inline constant limit. Each
@@ -87,7 +89,8 @@ final class GlobeRenderer {
             spec.label = fading ? "Ground transition" : (landscape ? "Distant landscape" : fragment)
             spec.vertexFunction = library.makeFunction(name: vertex)
             if geometry { spec.depthAttachmentPixelFormat = .depth32Float }
-            if vertex != "fullscreen", vertex != "cloudRayVertex", fragment != "barSolid", let blend = spec.colorAttachments[0] {
+            if vertex != "fullscreen" || fragment == "previousView",
+               vertex != "cloudRayVertex", fragment != "barSolid", let blend = spec.colorAttachments[0] {
                 blend.isBlendingEnabled = true
                 if vertex != "cityVertex" && vertex != "boltVertex" {
                     // Preserve the planet's emission mask for the bloom pass.
@@ -128,6 +131,8 @@ final class GlobeRenderer {
         windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
         solid = try pipeline("barSolid", .rgba16Float, vertex: "barVertex", geometry: true)
         reference = try pipeline("barReference", .rgba16Float, vertex: "barVertex", geometry: true)
+        previousView = try pipeline("previousView",Self.outputFormat)
+        level = try pipeline("levelFragment", .rgba16Float, vertex: "levelVertex", geometry: true)
         weatherPatch = try pipeline("patchFragment", .rgba16Float, vertex: "patchVertex", geometry: true)
         drops = try pipeline("dropFragment", .rgba16Float, vertex: "dropVertex", geometry: true)
         splashes = try pipeline("splashFragment", .rgba16Float, vertex: "splashVertex", geometry: true)
@@ -351,7 +356,8 @@ final class GlobeRenderer {
     }
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
-              quality: AdaptiveQuality, camera: GlobeCamera, now: Date, seconds: Float, markers: [Marker], bars: [CityBar],
+              quality: AdaptiveQuality, view: Projection, pose: Pose, now: Date, seconds: Float,
+              markers: [Marker], bars: [CityBar], arc: DuelLine?, comparison: Float, dissolve: DuelDissolve,
               local: CityWeather, sample: FrameSample?, probe: FrameProbe?) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
@@ -361,12 +367,13 @@ final class GlobeRenderer {
         let w = output.texture.width, h = output.texture.height
         resize(w,h)
         guard let hdr else { slots.signal(); return }
-        let pose = camera.pose
-        let p = camera.projection(for: pose, size: V2(Float(w), Float(h)))
+        let p = view.scaled(to: V2(Float(w),Float(h)))
         var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
         // Screen-space light kernels were designed at 3 pixels per point.
         // Track the real drawable density independently of cloud quality.
-        frame.forward.w = min(1, Float(w)/(3*camera.size.x))
+        frame.forward.w = min(1, Float(w)/(3*view.size.x))
+        frame.comparison.x = comparison
+        frame.optics.w *= 1-comparison
 
         tiles.update(pose: pose, enabled: look.on("detail"))
         let light = V3(frame.sun.x,frame.sun.y,frame.sun.z)
@@ -381,7 +388,7 @@ final class GlobeRenderer {
             frame.layers.w = CityBars.displayUnit(pose.zoom)
         }
         let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
-        let points = CGSize(width: CGFloat(camera.size.x),height: CGFloat(camera.size.y))
+        let points = CGSize(width: CGFloat(view.size.x),height: CGFloat(view.size.y))
         let skySize = AdaptiveQuality.pixels(points,drawable: CGSize(width: w,height: h))
         var indices = local.cloudIndices
         let barCount = min(bars.count,CityWeather.capacity)
@@ -485,6 +492,13 @@ final class GlobeRenderer {
                 // Four hollow sides, a normal tick and the ground contact.
                 encoder.drawPrimitives(type: .triangle, vertexStart: 72, vertexCount: 36,
                                        instanceCount: count)
+                if var line = arc, line.style.x > 0 {
+                    encoder.setRenderPipelineState(level)
+                    encoder.setVertexBytes(&line,length: MemoryLayout<DuelLine>.stride,index: 4)
+                    let ghost = line.summit.w > line.extensionBase.w
+                    encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 194,
+                                           instanceCount: ghost ? 2 : 1)
+                }
                 if local.hasWeather {
                     encoder.setRenderPipelineState(weatherPatch)
                     encoder.setVertexBytes(&indices,length: MemoryLayout<SIMD4<Int32>>.stride,index: 3)
@@ -513,7 +527,7 @@ final class GlobeRenderer {
                 }
             }
             if pipeline === finish && !markers.isEmpty {
-                let sx = Float(w)/camera.size.x, sy = Float(h)/camera.size.y
+                let sx = Float(w)/view.size.x, sy = Float(h)/view.size.y
                 let points = markers.prefix(CityWeather.capacity).map { m in
                     let team: Float = m.roster == .mine ? 0 : m.roster == .opponent ? 2 : 4
                     let flags: Float = team + (m.selected ? 1 : 0)
@@ -525,6 +539,13 @@ final class GlobeRenderer {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: points.count)
             }
+            if pipeline === finish, case .blend(var opacity) = dissolve, let savedPicture,
+               savedPicture.width == w && savedPicture.height == h {
+                encoder.setRenderPipelineState(previousView)
+                encoder.setFragmentBytes(&opacity,length: MemoryLayout<Float>.stride,index: 0)
+                encoder.setFragmentTexture(savedPicture,index: 0)
+                encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
+            }
             encoder.endEncoding()
         }
         pass(hdr, planet, [day, relief, depth, night, sunlight, cover, variation, radar])
@@ -532,11 +553,20 @@ final class GlobeRenderer {
             pass(glow, extract, [hdr])
             pass(scratch, blurX, [glow])
             pass(glow, blurY, [scratch])
-            pass(output.texture, finish, [hdr, glow])
-        } else {
-            frame.post.x = 0
-            pass(output.texture, finish, [hdr, hdr])
+        } else { frame.post.x = 0 }
+        let images = [hdr,glow ?? hdr]
+        switch dissolve {
+        case .none: savedPicture = nil
+        case .save:
+            let spec = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.outputFormat,
+                width: w,height: h,mipmapped: false)
+            spec.storageMode = .private
+            spec.usage = [.renderTarget,.shaderRead]
+            savedPicture = store.device.makeTexture(descriptor: spec)
+            if let savedPicture { pass(savedPicture,finish,images) }
+        case .blend: break
         }
+        pass(output.texture,finish,images)
         #if targetEnvironment(simulator)
         if look.mode == "capture", !announcedCapture, tiles.captureSettled, stream.settled {
             print("Earth detail \(stream.count) pages, \(stream.downloads) fetched, \(stream.diskHits) cached, \(stream.errors) unavailable")
