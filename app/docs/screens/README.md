@@ -1,60 +1,84 @@
-# Game screens: Home and City card
+# Game screens: This week, My cities, League
 
-The first two screens of Fantasy Snowfall, in Flutter above the live Metal globe. Design: Paper page "Globe · in the game", boards H1 and H3. Code: [lib/game](../../lib/game). The globe is the background of the whole app. Only real controls take touches. Every other touch falls through to the globe, so it pans, zooms and selects under the UI.
+Fantasy Snowfall in Flutter above the live Metal globe, in the three tabs that Michael ruled on December 29. Design: Paper page "How a week works", boards X1 to X7 and G3 to G5. Code: [lib/game](../../lib/game). On This week the live globe is the background of the whole screen, and only real controls take touches: every other touch falls through to the globe, so it pans, zooms and selects under the UI. My cities and League put a still, dim globe behind their lists.
 
 ## Side by side
 
-Each image has three columns. Left: the Paper export. Middle: the board with real data, not the app: the real widgets at 390 × 844, drawn by the test suite over the same still capture of the globe that the board uses. Right: the running app on the iPhone 18 Pro Max simulator (440 × 956), above the live globe at night.
+Each image has three columns. Left: the drawing. Middle: the real widgets at 390 × 844, drawn by the test suite (over a still capture of the globe where the screen has the live globe). Right: the running app on the iPhone 18 Pro Max simulator (440 × 956), above the live globe.
 
-| Home (H1) | City card (H3) |
+| This week (G3b) | City card (X2) |
 | --- | --- |
-| [![Home](home.jpg)](home.jpg) | [![City card](city.jpg)](city.jpg) |
+| [![This week](week.jpg)](week.jpg) | [![City card](city.jpg)](city.jpg) |
 
-Rebuild them with `test/game/tool/compare-boards.sh <paper exports folder> [home screenshot] [city screenshot]`. These images are the comparison with Paper, and a person makes it by eye: no test compares pixels with the Paper export. The test suite holds two goldens of the widgets on black ([test/game/goldens](../../test/game/goldens)). A golden compares the app with its own earlier output, so it finds an unplanned change and says nothing about Paper. The metric switch draws its 40 point pills as on the board and takes touches over its full 48 points. Layout tests pin the board's positions: header at 20, 58; matchup card 358 × 118 at 16, 112; metric switch at y 696; sheet top at 508.
+| My cities (G4) | League (G5) |
+| --- | --- |
+| [![My cities](cities.jpg)](cities.jpg) | [![League](league.jpg)](league.jpg) |
+
+Rebuild them with `test/game/tool/compare-boards.sh <ux folder> [screenshots folder]`. A person compares them by eye: no test compares pixels with a drawing. The test suite holds four goldens of the widgets ([test/game/goldens](../../test/game/goldens)). A golden compares the app with its own earlier output, so it finds an unplanned change and says nothing about the drawing. Layout tests pin the drawing's positions on the 390 × 844 phone: the score block 358 × 126 at 16, 106; the rows at their two heights; the moment line 16 points above the rows.
 
 ## Differences that remain, and why
 
 | Difference | Reason |
 | --- | --- |
-| Scores, points and day bars are other numbers (106.9 to 104.6, 43% to win, New Orleans 27.0). | The board's numbers were invented. The app shows the repository's real week 4 from the game's own scorer. |
-| The matchup status line is "Projected 109.6 vs 111.3". The board has "Up 5.4 · 1 day left". | With real data the team that leads now is not the likely winner (43%). The line shows the expected finals behind the odds; the two scores already show the lead. The day count is in the city card's pill ("Day 6 of 7"). |
-| No "vs" between the names, no "Live" in the week pill, and no "Starting · team" line under the city name. | Copy pass of December 28: each said what the screen already shows (two sides, the dot, the check on Start or Bench). The card's "Projected" is the expected finish, as on Home. |
-| No drawn status bar in the middle column. | iOS draws the status bar. The right column shows it. |
-| Teal looks more saturated than in the export. | The widgets use the board's computed value #00CEB8. The export file carries a display colour profile that mutes it. |
-| Some Nunito lines sit up to 1 point lower (week pill, tab labels, switch labels). | The browser and Flutter round a font's line box differently. Sizes and line heights are the board's values. |
-| The live Home view shows all of North America at 1.92×, a little wider than the board's Gulf crop. | The globe's `pose("home")` keeps all 16 cities of both teams in view. |
-| Home labels sit at the bar roof, not beside the bar's middle. A label can be absent. | The globe reports the roof position of each bar. A label takes the first free side of its roof (above, a corner, right, left, below). It never covers another label or another city's roof, and a label with no free side is not shown. Of the free sides it takes the one furthest from other bars. A white dot on the roof and a hairline to the pill show the owner. |
-| Labels and the city callout hide while the camera moves. | The globe sends positions when the camera rests, so no message crosses the channel per frame. They fade out on motion and fade in at rest. |
-| The "Normal 0.63" callout on the globe is absent. | The globe reports one point per city (the roof). The normal is in the sheet's stats row. |
-| The selected bar keeps its weather colour with a teal ring. The board shows a teal bar. | Ruling of December 27: the fill is the weather type, and the ring shows the team. |
-| The opponent is white (ring, card points, callout). The boards show coral. | Ruling of December 27: the opponent colour is never coral. |
-| The Snow and Temp segments have a snowflake and a thermometer icon when selected. | Ruling of December 27. The board draws only the rain drop and gets the same two icons. |
-| On the Pro Max the sheet is 336 points high as on the board, so more globe shows. | The sheet keeps the board's content height on every phone. |
+| The city card says "2.67 in of rain, so 27.0 points." The drawing says "4.2× the normal rain, so 27.0 points." | The scorer gives 1 point for each 0.1 in of rain, 1 for each 0.2 in of snow and 1 for each 0.5°F from normal. Rain and snow points do not come from the normal, so the drawing's sentence states a rule the game does not have. The "× normal" cell stays: it is a true number. |
+| The moment line is "Portland can still change it" (Sunday), "Chicago leads your cities" (Wednesday) or "Your cities and theirs" (Monday). The drawing has "Snow is falling in Buffalo". | The app has daily reports, not weather at this minute. It does not say that snow is falling now. |
+| No Share button on the Sunday moment and on the result. | Sharing needs a plugin with a native part, in the globe lane's `ios/` folder. |
+| The numbers of the table, the other games and last week are not the drawing's. | They come from the scorer on the real weeks 1 to 3 of the eight rosters. Last week is week 3 (51.0 to 42.9 against Jet Streamers), the same weeks the table counts. |
+| My cities shows other guesses and hints than the drawing (Denver 46.5, "Big snow Sun"). | They come from the bundled forecast for the next week. The drawing's numbers were examples. |
+| The tab bar is 84 points high on a phone with a home indicator. The drawing has 72. | 50 points of bar above the phone's own 34-point inset. |
+| The city card hides the tab bar and has a grabber. The drawing keeps the tab bar. | The card moves on the same sheet as before: it drags down to close, and the tab bar leaves with it. |
+| The city card is 382 points high, lower than in the drawing, so more globe shows. | The card keeps its content height. The drawing fills the space to the tab bar. |
+| On Monday and Wednesday (Settings, Sample league) the bars on the globe are Sunday's. | The globe draws its own bundled bar values. The screens cannot send it other values yet. |
+| The result has one button. The drawing has two. | "Share" is absent (see above). The tab bar leaves the screen. |
+| The opponent is white (ring, card points, callout). | Ruling of December 27: the opponent colour is never coral. |
+| Labels on the globe sit at the bar roof. A label can be absent. | The globe reports the roof of each bar. A label takes a free side of its roof and never covers another label or another roof. |
 
 ## What each part does
 
-- **Shell** ([shell.dart](../../lib/game/shell.dart)): the globe edge to edge, a tab bar (Home active, the other four tabs show "Coming soon"), and the debug entry. Hold the **FH** league mark for the debug menu: the globe lane's look-development controls and the four measurement routes.
-- **Home** ([home.dart](../../lib/game/home.dart)): league name and week pill, the matchup card, labels for the top movers and the selected city, the Rain / Snow / Temp switch that sets the globe's bar metric, and the legend. A card shows its city's own slot metric on the globe, and Home gets its metric back when the card closes.
-- **City card** ([city_sheet.dart](../../lib/game/city_sheet.dart)): tap a bar, a marker or a label. The camera flies in, the tab bar leaves with the sheet, and the card shows the slot, this week against normal, points, projection, seven day bars and Start / Bench. Back, a drag down, or a tap on empty globe closes it, and the camera returns to where it was.
-- **Sheet motion** ([sheet_motion.dart](../../lib/game/sheet_motion.dart)): one position drives the sheet, the tab bar and the fades. The sheet follows the finger one to one, resists past its top with the UIKit rubber band curve, and a release hands the finger's speed to a spring (stiffness 320, damping ratio 0.92), so the speed has no step. Reduce Motion places the sheet at once with a 180 ms fade.
-- **Haptics**: the globe gives its own light tap when a finger selects a city. The screens add a selection tick when a label opens a city and a light impact on Start and Bench.
+- **Shell** ([shell.dart](../../lib/game/shell.dart)): the globe edge to edge, three tabs, the pages above a tab, and the review tools. Hold the **FH** league mark, or open League, Settings: the globe lane's look-development controls and the five measurement routes.
+- **This week** ([this_week.dart](../../lib/game/this_week.dart)): who leads in words, the two scores and their shares, one moment line on the globe, and my cities against theirs place by place in a glass sheet. The sheet rests at two heights (five rows, two rows) and scrolls at the tall one. A tap on the scores shows the app's guess: both expected finals and the chance to win. The expand button shows the globe alone, with the Rain / Snow / Temp switch and the legend ([home.dart](../../lib/game/home.dart)).
+- **City card** ([city_sheet.dart](../../lib/game/city_sheet.dart)): tap a row, a bar or a label. The camera flies in and the card shows the place, the points, the reason in one sentence, this week against normal, seven day bars and the likely finish. A tap on the place's tag explains the place. It has no buttons: this week's lineup is locked.
+- **My cities** ([my_cities.dart](../../lib/game/my_cities.dart)): next week only. Tap a city, then tap another: they exchange places. A city never takes a place it cannot score in, and the screen says why. "Use it" takes the lineup with the highest guess. Free cities opens the eight free cities, each with one number; "+" opens the swap sheet with the weakest city chosen; after a swap, Undo puts it back.
+- **League** ([league_page.dart](../../lib/game/league_page.dart)): the table, this week's other games, last week's result, How to play, and Settings. Settings holds the sample league's other moments (Monday morning, Wednesday, Sunday night), Pick your 8, and the review tools.
+- **Pick your 8** ([draft.dart](../../lib/game/draft.dart)): the draft, with no tab bar. The other teams take the best city left.
+- **Sheet motion** ([sheet_motion.dart](../../lib/game/sheet_motion.dart)): the city card follows the finger one to one, resists past its top with the UIKit rubber band curve, and a release hands the finger's speed to a spring (stiffness 320, damping ratio 0.92). Reduce Motion places it at once with a 180 ms fade. The rows sheet is Flutter's `DraggableScrollableSheet` with two snap heights.
+- **Haptics**: the globe gives its own light tap when a finger selects a city. The screens add a selection tick on a row, a label or a picked city and a light impact on a lineup change.
 
 ## Sample data
 
-[assets/ui/sample-league.json](../../assets/ui/sample-league.json) is one league with two teams. `node test/game/tool/build-sample-league.mjs` builds it (run from `app/`) from `public/scoring` and `public/data`: no value is invented.
+[assets/ui/sample-league.json](../../assets/ui/sample-league.json) is one league of eight teams. `node test/game/tool/build-sample-league.mjs` builds it (run from `app/`) from `public/scoring`, `public/forecast-points.js` and `public/data`: no weather value is invented. The week is the one the bundled reports end in, so a rebuild on a later day gives the same file, and the builder does nothing under `npm test`.
 
-- Lake Effect Mob is the globe's bundled draft. Dew Point Dynasty is the sixth prefilled Fisher Hall roster. Team names come from the Paper boards.
-- For each city and each slot it can fill: week to date, normal, points, the projection made before the week, the expected final points, the count of reported days, and the seven daily values. A missing report stays null and is never shown as zero.
+- Lake Effect Mob is the globe's bundled draft. The other seven are the prefilled Fisher Hall rosters of `public/demo.js`; two of them gave cities to Lake Effect Mob and took the rest of the demo's first roster. Team names are the design's.
+- Three moments of week 4: Monday morning (no reports), Wednesday (three days) and Sunday night (six days). For each city of the two teams and each place it can fill: week to date, normal, points, the expected final points, the count of reported days and the seven daily values. A missing report stays null and is never shown as zero.
+- The table counts weeks 1 to 3 with the demo's schedule. Last week is week 3.
+- For each of the 72 cities: the team that holds it, what it usually scores, and the points the bundled forecast gives it next week in each weather type, day by day. A hint ("Big snow Tue") is the size against the season's top quarter, the weather type and the days that add most of the points.
 - The odds use the web game's formula (`winChance` in `public/demo.js`).
-- The screens read it through [`LeagueRepository`](../../lib/game/repository.dart): `watch()` gives the league now and after each change, and `setStarting()` changes the lineup. `SampleLeagueRepository` holds it in memory. A Firestore implementation maps `watch()` to a document stream and `setStarting()` to a write. No Firebase, no network call and no account are in this code.
+- The screens read it through [`LeagueRepository`](../../lib/game/repository.dart): `watch()` gives the league now and after each change; `exchange()`, `setLineup()`, `swapIn()` and `undo()` change next week's lineup. `SampleLeagueRepository` holds it in memory. A Firestore implementation maps `watch()` to a document stream and the others to writes. No Firebase, no network call and no account are in this code.
+
+[assets/ui/dim-globe.jpg](../../assets/ui/dim-globe.jpg) is the still globe behind My cities and League: a capture of the live globe at 26% over #0B101A with a 3-point blur, baked into one opaque image by `test/game/tool/build-dim-globe.py`.
 
 ## The channel to the globe
 
-The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe` maps it to the globe lane's `GlobeController` ([contract](../globe-channel.md)): `pose("home")` once, `bars` for the metric, `focus` and `back` for the card, `offset` to lift the planet above the sheet, and the `city`, `moving` and `anchors` events. In the globe's capture and benchmark modes the game changes nothing.
+The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe` maps it to the globe lane's `GlobeController` ([contract](../globe-channel.md)): `pose("home")` once, `bars` for the metric, `focus` and `back` for the card, `offset` to lift the planet above a sheet, and the `city`, `moving` and `anchors` events. In the globe's capture and benchmark modes the game changes nothing.
 
 ## Frame times
 
-`test/game/tool/measure-screens.sh <device id> idle|drag|fly|tabs` runs one route on an installed build and prints Flutter's frame timings and the globe's own presentation probe. **The routes are scripted.** A Dart finger sends pointer events through Flutter's normal path for the drag. A city opens through the same call a tap on its bar makes, because Flutter cannot inject a touch into the native view.
+The iPhone tables below are from the first two screens (Home and City card), before the three tabs. The city card's sheet and the fly-to are the same code now. The rows sheet, the glass and the tab change are new and have no iPhone numbers yet.
+
+### iPhone 18 Pro Max simulator, 29 December 2026, three tabs (debug build)
+
+A simulator runs a debug build at 60 Hz on the Mac's GPU, so these numbers find a regression and say nothing about the iPhone. Scripted routes.
+
+| Route | Flutter frames | Longest build | Longest raster | Frames over 17 ms |
+| --- | --- | --- | --- | --- |
+| Rows sheet: two heights, twice, then a scroll | 246 | 13.1 ms | 4.8 ms | 0 build, 0 raster |
+| Tab change: three tabs | 24 | 23.0 ms | 8.9 ms | 2 build, 0 raster |
+| City fly-to: three cities | 250 | 23.4 ms | 6.0 ms | 1 build, 0 raster |
+| City card drag | 391 | 22.8 ms | 4.5 ms | 2 build, 0 raster |
+
+The glass of the rows and the tab bar (a 24-point blur over the live globe) costs about 2 ms of raster per frame here. The long builds are the first build of a layer in a debug build. Before both tab pages stayed laid out, a tab change took 33 and 50 ms for them.
+
+`test/game/tool/measure-screens.sh <device id> idle|rows|drag|fly|tabs` runs one route on an installed build and prints Flutter's frame timings and the globe's own presentation probe. **The routes are scripted.** A Dart finger sends pointer events through Flutter's normal path for the drag. A city opens through the same call a tap on its bar makes, because Flutter cannot inject a touch into the native view.
 
 ### iPhone 15 Pro, 27 December 2026, joint build
 

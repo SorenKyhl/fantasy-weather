@@ -75,7 +75,10 @@ class _PickPageState extends State<PickPage> {
   @override
   Widget build(BuildContext context) {
     final done = _mine.length == _need;
-    final left = done ? const <CityInfo>[] : _left;
+    // At the end the list is the manager's own eight, in pick order.
+    final left = done
+        ? [for (final name in _mine) _league.cities[name]!]
+        : _left;
     final padding = widget.padding;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -182,7 +185,7 @@ class _PickPageState extends State<PickPage> {
           ),
         Expanded(
           child: IgnorePointer(
-            ignoring: _choosing != null,
+            ignoring: _choosing != null || done,
             child: AnimatedOpacity(
               opacity: _choosing == null ? 1 : 0.45,
               duration: const Duration(milliseconds: 120),

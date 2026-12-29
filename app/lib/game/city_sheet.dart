@@ -19,7 +19,7 @@ class CitySheet extends StatefulWidget {
   });
 
   /// Handle, head, the reason, three cells, days and the likely finish.
-  static const contentHeight = 410.0;
+  static const contentHeight = 382.0;
 
   final League league;
   final RosterCity city;
@@ -90,11 +90,12 @@ class _CitySheetState extends State<CitySheet> {
             points: scored?.points,
             onTag: () => setState(() => _explained = !_explained),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 8),
+          // Room for the two lines of a place's explanation.
           SizedBox(
             height: 48,
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: Alignment.topLeft,
               child: Semantics(
                 liveRegion: true,
                 child: Text(
@@ -110,7 +111,6 @@ class _CitySheetState extends State<CitySheet> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
           _Cells(metric: metric, weather: weather),
           const SizedBox(height: 22),
           DayBars(
