@@ -34,6 +34,7 @@ The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` i
 | `back` | null | Clear the selection. Fly back to the saved pose, consuming it. Without a saved pose the camera stays put. |
 | `home` | null | Original centered view. |
 | `offset` | `[dx, dy]` as fractions of width and height | Apply a temporary sheet shift, positive downward. |
+| `sheetActive` | A single bool | Send true when the first overlaid sheet begins moving. Send false when the last drag or snap ends, including cancellation or dismissal. The controller omits repeated values. This signal reduces close [weather cost](weather-cost.md) without shifting the globe. |
 
 Use `controller.pose('home')` once the globe is ready. Remove the earlier `0.13` vertical shift. `controller.center(Offset.zero)` clears only the temporary shift. `back()` restores the saved home layout even across a resize. It does not reopen a sheet. Calls acknowledge scheduling, so wait for the next anchor list to position labels.
 

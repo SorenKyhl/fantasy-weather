@@ -1,5 +1,7 @@
 # Globe timing under the game screens
 
+See the [city card and duel study](weather-cost.md) for the later weekly view, with per-frame weather counters and the camera and sheet state logged separately.
+
 The release build used a development signature on iPhone 15 Pro, iOS 27.2.1. The hardware probe counts Metal drawable presentations separately from Flutter build and raster timings. An idle Flutter tree may send zero frames while the globe continues to present. A 120 Hz request alone is insufficient evidence of 120 fps.
 
 ## Cause

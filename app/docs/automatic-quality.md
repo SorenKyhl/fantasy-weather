@@ -1,6 +1,16 @@
 # Adaptive rendering on iPhone
 
-Long-press the league mark for the globe controls. Open **Layers → Camera → Rendering quality**. Automatic starts at full detail. Full keeps that detail. Efficient starts with reduced sky and distant terrain, and restores the ground on approach. The map stays under the same finger in all three modes.
+Long-press the league mark for the globe controls. Open **Layers → Camera → Rendering quality**. Automatic reserves time for Flutter in a weekly game. In the standalone globe it starts at full detail. Full keeps the device resolution. Efficient uses reduced sky and distant terrain, and restores the ground on approach. The map stays under the same finger in all three modes.
+
+## Game sheet and camera
+
+When Flutter supplies a weekly lineup, Automatic uses two pixels per point for the globe beneath the game. This reduces the iPhone 15 Pro globe drawable from 3.01 to 1.34 million pixels. Flutter text and controls remain at the device scale. The map coordinate system stays in UIKit points. A real exploration zoom to 7× or higher restores the native drawable after the camera settles. Zoom back to 6.4× or lower and it returns to the smaller surface when the motion ends. The temporary lens used to compare two bars does not resize the underlying layer. Full bypasses the game policy. The standalone studies below retain the original Automatic policy.
+
+On a pan or flight at up to 5.9×, the lighting grid eases down to 1.25 pixels per point and the depth and HDR grid to 1.65 pixels per point over 48 ms without allocating a new texture. A 65 ms hold precedes the 320 ms return. A reversal continues from the current weight. The reduction tapers off between 5.9× and 6.4× in free exploration. During a duel it follows the whole flight. The moving planet, clouds, radar and Recent lightning share a lighting pass. The HDR pass draws the bars and local weather with matching depth. Bloom extraction and the final ACES pass sample only the written area. Stars and map markers resolve at the drawable scale throughout.
+
+A stationary projection at 6× or less can keep its lighting between frames. Five horizontal bands update in turn, one every 30 ms or longer. A changed camera, new maps, changed lighting settings or a gap longer than 120 ms invalidates the saved result. A sheet moving on its own can leave the planet at the quiet rate. The [game timing study](weather-cost.md) measures camera and sheet motion separately.
+
+## Standalone globe
 
 | iPhone 15 Pro | Drawable, bars and radar | Ground | Sky and clouds |
 | --- | --- | --- | --- |
@@ -9,7 +19,7 @@ Long-press the league mark for the globe controls. Open **Layers → Camera → 
 | Continued pressure, distant | 1179 × 2556 | 786 × 1704 | 786 × 1704 |
 | Continued pressure, close | 1179 × 2556 | 1179 × 2556 | 786 × 1704 |
 
-## How it changes
+### How the standalone view changes
 
 1. [FramePacing.swift](../ios/Runner/FramePacing.swift) watches the thermal state and the [GPU budget](game-pacing.md#cause). Leaving nominal or exceeding the budget for three consecutive windows starts a 360 ms fade to a 2× sky. A new GPU trial runs with the cheaper sky.
 2. One continuous second of elevated heat after the sky settles, or renewed GPU pressure, triggers a separate 300 ms fade on the ground. Serious heat skips the extra second. At 2×, the sky and distant ground each shade 44% as many pixels as at 3×.
