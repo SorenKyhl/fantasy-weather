@@ -52,6 +52,9 @@ final class EarthView: NSObject, FlutterPlatformView {
         scene.diagnostic = { [weak self] mode in
             DispatchQueue.main.async { self?.setDiagnostic(mode) }
         }
+        scene.gameSurface = { [weak metal] enabled in
+            DispatchQueue.main.async { metal?.gameSurface = enabled }
+        }
         scene.haptic = { [weak self] strength in
             DispatchQueue.main.async {
                 if let strength { self?.impact.impactOccurred(intensity: strength) }

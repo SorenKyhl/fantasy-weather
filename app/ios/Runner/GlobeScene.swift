@@ -15,6 +15,7 @@ final class GlobeScene {
     var diagnostic: ((String?) -> Void)?
     private var quality: AdaptiveQuality
     private var scenery = GameScenery()
+    var gameSurface: ((Bool) -> Void)?
     private var cities: [CityPoint]
     private let draft: [Int]
     private var week: BarWeek?
@@ -855,6 +856,11 @@ final class GlobeScene {
         }
         let shared = week != nil && look.quality == .automatic
         let mode = GameScenery.mode(look.quality,week: week != nil)
+        // Use the exploration lens. A temporary duel pose, even a
+        // narrow pair at 19x, must never resize the surface mid-flight.
+        if let compact = scenery.surface(shared: shared,zoom: camera.pose.zoom,moving: camera.moving) {
+            gameSurface?(compact)
+        }
         let changed = quality.update(at: now, heat: heat, mode: mode,
                                      pressure: pacing.pressure, zoom: pose.zoom)
         // The duel can cross the near-ground boundary twice in under

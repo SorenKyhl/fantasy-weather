@@ -109,6 +109,18 @@ struct GameScenery {
     private var motion: Float = 0
     private var previous: Double?
     private var restoreAfter = -Double.infinity
+    private var compact = false
+
+    // UIKit owns the drawable. Send only the edges of the distance
+    // bands once the lens settles. A pan, drag or duel at the current
+    // lens needs no resize, and the finger always stays in view points.
+    mutating func surface(shared: Bool, zoom: Float, moving: Bool) -> Bool? {
+        if shared && moving { return nil }
+        let next = shared && (compact ? zoom < 7 : zoom <= 6.4)
+        guard compact != next else { return nil }
+        compact = next
+        return compact
+    }
 
     // The projected terrain and lighting already share a 2x grid in
     // Efficient. Change only its viewport, never its texture allocation,
@@ -117,13 +129,13 @@ struct GameScenery {
         week && preference == .automatic ? .efficient : preference
     }
 
-    // The UIKit sheet composites above the drawable. Reserve part of the
+    // The Flutter sheet composites above the drawable. Reserve part of the
     // pixel budget for it while the camera moves. The linear scene retains
     // more samples than the light grid so even thin towers stay readable.
-    static func coverage(_ viewport: Float, drawable: SIMD2<Float>) -> SIMD2<Float> {
-        guard viewport < 1 else { return drawable }
+    static func coverage(_ viewport: Float, drawable: SIMD2<Float>, density: Float = 3) -> SIMD2<Float> {
+        guard viewport < 1, density > 1.65 else { return drawable }
         let weight = clamp((1-viewport)/0.375)
-        let dimensions = drawable*(1-0.45*weight)
+        let dimensions = drawable*(1-(1-1.65/density)*weight)
         return SIMD2(max(1,dimensions.x.rounded()),max(1,dimensions.y.rounded()))
     }
 

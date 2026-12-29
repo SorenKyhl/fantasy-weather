@@ -803,6 +803,21 @@ struct GameSceneryTests {
         #expect(refresh.rows(at: 0,height: height,matching: true) == 0..<height)
     }
 
+    @Test func twoPointSurfaceOnlyChangesAtRestAndRespectsFullAndNearViews() {
+        var scenery = GameScenery()
+        #expect(scenery.surface(shared: false,zoom: 1.92,moving: false) == nil)
+        #expect(scenery.surface(shared: true,zoom: 1.92,moving: false) == true)
+        #expect(scenery.surface(shared: true,zoom: 5.8,moving: false) == nil)
+        #expect(scenery.surface(shared: true,zoom: 22,moving: true) == nil)
+        #expect(scenery.surface(shared: true,zoom: 22,moving: false) == false)
+        #expect(scenery.surface(shared: true,zoom: 6.8,moving: false) == nil)
+        #expect(scenery.surface(shared: true,zoom: 6.4,moving: false) == true)
+        #expect(scenery.surface(shared: true,zoom: 6.8,moving: false) == nil)
+        #expect(scenery.surface(shared: false,zoom: 1.92,moving: true) == false)
+        #expect(GameScenery.coverage(0.625,drawable: V2(786,1704),density: 2) == V2(648,1406))
+        #expect(GameScenery.coverage(0.625,drawable: V2(393,852),density: 1) == V2(393,852))
+    }
+
     @Test func movingHDRAlwaysFitsTheDrawableAndPreservesFraming() {
         let drawable = V2(1179,2556)
         var previous = V2.zero

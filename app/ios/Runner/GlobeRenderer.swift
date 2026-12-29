@@ -296,8 +296,11 @@ final class GlobeRenderer {
         let moving = shared && viewport < 1 && quality.blend == 1
         let distant = moving || quality.groundBlend > 0
         let fading = !moving && distant && quality.groundBlend < 1
+        // A matched game surface can still relight the static scene
+        // in bands, and uses the same allocations throughout a move.
+        let matched = shared && (moving || quality.groundBlend == 1)
         guard quality.blend > 0, (distant || frame.surface.w > 0 || frame.clouds.x > 0),
-              Float(size.width) < frame.screen.x else {
+              matched || Float(size.width) < frame.screen.x else {
             if !skyTargets.isEmpty { skyTargets = [] }
             lastScenery = nil
             return false
@@ -466,7 +469,7 @@ final class GlobeRenderer {
         let reused = distantPass(cmd,frame: &frame,size: skySize,quality: quality,shared: shared,viewport: viewport)
         let prepared = shared && viewport < 1 && frame.quality.z == 1 && frame.quality.w == 1
         let native = frame
-        let raster = GameScenery.coverage(prepared ? viewport : 1,drawable: p.size)
+        let raster = GameScenery.coverage(prepared ? viewport : 1,drawable: p.size,density: p.size.x/view.size.x)
         if prepared {
             // Render the HDR color, weather and depth in the same rectangle.
             // Post restores the exact native projection for stars and markers.

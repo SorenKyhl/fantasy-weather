@@ -796,7 +796,8 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         albedo = ground.albedo*(1.f-distant);
     }
     if (distant>0.f) {
-        float4 light = reconstructLight(lightBuffer,point,f.quality.xy);
+        float4 light = all(f.quality.xy == f.screen.xy)
+            ? lightBuffer.read(uint2(pixel.xy)) : reconstructLight(lightBuffer,point,f.quality.xy);
         color = mix(color,light.rgb,distant);
         emission = mix(emission,light.a,distant);
     }
