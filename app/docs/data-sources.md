@@ -37,6 +37,16 @@ EOxCloudless [https://cloudless.eox.at](https://cloudless.eox.at) by [EOX IT Ser
 
 **Privacy.** Requests identify the layer, fixed imagery date where needed, level, row and column. The service can infer the part of the globe on screen and sees the source IP. There is no device location, selected city name, identifier, account, cookie or project detail. The ephemeral tile client sets `ImageClient/1.0` and rejects redirects. Turn off satellite detail to use bundled maps alone. The [lens notes](sharpness.md) cover the renderer and evidence.
 
+## Weather at the bar
+
+Checked 29 December 2026. The [NOAA Aviation Weather Center API](https://aviationweather.gov/data/api/) provides US airport METARs and special reports as JSON. [NWS reuse terms](https://www.weather.gov/disclaimer) permit reuse of US government information in the public domain. The game interprets the reports, uses no agency marks and implies no endorsement. Airport conditions can differ from another part of the city.
+
+[The client](../lib/weather/station.dart) makes one HTTPS GET to `/api/data/metar` with `format=json` and the same 16 public airport codes in a fixed order. It sends the generic user agent `ImageClient/1.0`, with no redirects, credentials, roster order, selection or device location. The API asks clients to space requests, sets a ceiling of 100 per minute and generally limits results to 400. This prototype tries once per ten foreground minutes at most, persists the last attempt across launches and caps a response at 128 KiB. It requires no account or payment. Recheck delivery capacity before public distribution.
+
+The [NWS code key](https://www.weather.gov/media/wrh/mesowest/metar_decode_key.pdf) distinguishes present weather and intensity. Rain and drizzle drive the wet effect. Snow and snow grains drive the flakes. A leading minus, no sign or a plus maps to light, moderate or heavy. Thunder can occur with either. Fog, blowing snow alone, vicinity reports, recent conditions and remarks do not make fresh precipitation. The renderer also accepts a positive recent lightning density cell within 25 km for up to 30 minutes. The map cannot identify a particular bolt. With Surface wind enabled a GFS forecast within six hours of its valid time supplies direction and speed. Otherwise the airport wind drives the slant.
+
+[The native layer](../ios/Runner/CityWeatherSources.swift) expires each airport independently at 90 minutes of real UTC age. A network failure preserves unexpired reports. No matching data means no local effect. An empty response clears the airport reports. Neither a lighting preset, weekly scores nor the global sample images can turn on a storm. Only the explicitly labeled [Storm replay](city-weather.md) and the test routes use the three fixed observations.
+
 ## Weather the app actually requests
 
 Each of the four image services advertises no fees or access constraints in WMS GetCapabilities. Follow the links to inspect each layer's abstract, geographic limits and default observation time. These are **observation times**, independent of when a phone downloads a map.
