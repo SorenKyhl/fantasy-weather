@@ -6,18 +6,15 @@ import 'dart:ui';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import 'city_sheet.dart';
+import 'design/design.dart';
 import 'draft.dart';
+import 'format.dart';
 import 'game_controller.dart';
-import 'home.dart';
-import 'icons.dart';
 import 'league_page.dart';
 import 'model.dart';
 import 'my_cities.dart';
-import 'parts.dart';
 import 'perf.dart';
 import 'sheet_motion.dart';
-import 'theme.dart';
-import 'this_week.dart';
 
 /// The game above the globe. [background] is the live Earth: on This week it
 /// fills the screen behind the scores and the rows, and every touch that does
@@ -62,7 +59,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   String? _measured;
   // The last positions the globe reported, kept for the fade out.
   Map<String, Offset> _anchors = const {};
-  final _leaders = _Leaders();
+  final _leaders = Leaders();
   Size _size = Size.zero;
   double _tabHeight = 72;
 
@@ -336,9 +333,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         children: [
           widget.background,
           if (error != null)
-            Center(
-              child: Text(error, style: nunito(15, 20, color: Ink.soft)),
-            ),
+            Center(child: Text(error, style: Txt.body.tint(Ink.soft))),
           // A scrim under the scores keeps the type readable. It takes no
           // touches.
           IgnorePointer(
@@ -353,11 +348,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0xe6000000),
-                          Color(0xb3000000),
-                          Color(0x00000000),
-                        ],
+                        colors: [Ink.shadeTop, Ink.shadeMid, Ink.clear],
                         stops: [0, 0.7, 1],
                       ),
                     ),
@@ -370,20 +361,20 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           if (league != null) ...[
             // This week: the scores and the rows. They fade as
             // the city card rises, on the sheet's own position.
-            _Fading(
+            SheetFade(
               sheet: sheet,
               shownWhenOpen: false,
-              child: _Shown(
+              child: Shown(
                 shown: !game.fullGlobe,
                 time: quick,
                 child: _week(league, top, tabHeight),
               ),
             ),
             // The globe alone: back, the weather switch and the legend.
-            _Fading(
+            SheetFade(
               sheet: sheet,
               shownWhenOpen: false,
-              child: _Shown(
+              child: Shown(
                 shown: game.fullGlobe,
                 time: quick,
                 child: Stack(
@@ -419,7 +410,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               ),
             ),
             // City card: back, and the amount beside the bar.
-            _Fading(
+            SheetFade(
               sheet: sheet,
               shownWhenOpen: true,
               child: Stack(
@@ -499,7 +490,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                   child: AnimatedOpacity(
                     opacity: bar ? 1 : 0,
                     duration: quick,
-                    child: _TabBar(
+                    child: GameTabBar(
                       height: tabHeight,
                       current: game.tab,
                       glass: week,
@@ -523,9 +514,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                   padding: const EdgeInsets.all(12),
                   decoration: const BoxDecoration(
                     color: Ink.pill,
-                    borderRadius: BorderRadius.all(Radius.circular(16)),
+                    borderRadius: Corners.r16,
                   ),
-                  child: Text(_measured!, style: inter(11, 15, weight: 600)),
+                  child: Text(_measured!, style: Txt.mono),
                 ),
               ),
             ),
@@ -570,11 +561,11 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             left: 0,
             right: 0,
             bottom: tabHeight,
-            height: _rowsShown + _SheetShadow.reach,
+            height: _rowsShown + SheetShadow.reach,
             child: child!,
           ),
           child: const IgnorePointer(
-            child: CustomPaint(painter: _SheetShadow()),
+            child: CustomPaint(painter: SheetShadow()),
           ),
         ),
         Positioned(
@@ -626,7 +617,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             GameIcon.expand,
             label: 'Globe',
             size: 32,
-            color: const Color(0xcc0f1522),
+            color: Ink.floating,
             onTap: () => game.setFullGlobe(true),
           ),
         ),
@@ -635,7 +626,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => game.toggleGuess(false),
-            child: const ColoredBox(color: Color(0x73000000)),
+            child: const ColoredBox(color: Ink.scrim),
           ),
           Positioned(
             top: block - 6,
@@ -670,9 +661,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         ),
         curve: Curves.easeOut,
         child: CustomPaint(
-          painter: _LeaderPainter(_leaders),
+          painter: LeaderPainter(_leaders),
           child: CustomMultiChildLayout(
-            delegate: _LabelLayout(
+            delegate: LabelLayout(
               _leaders,
               [for (final city in shown) _anchors[city.name]!],
               [
@@ -705,7 +696,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     if (city == null || at == null) return const [];
     final metric = city.metricFor(game.metric);
     return [
-      _Anchored(
+      Anchored(
         at: at,
         width: _size.width,
         child: IgnorePointer(
@@ -715,12 +706,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               // Teal is the manager's own team. The opponent is white.
-              color: game.isMine(city.name) ? Ink.teal : Ink.text,
-              borderRadius: pill,
+              color: game.isMine(city.name) ? Ink.accent : Ink.text,
+              borderRadius: Corners.pill,
             ),
             child: Text(
               amount(metric, city.weather(metric)?.actual),
-              style: inter(13, 16, weight: 900, color: Ink.bar),
+              style: Txt.numCallout.tint(Ink.bar),
             ),
           ),
         ),
@@ -758,7 +749,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           child: DecoratedBox(
             decoration: const BoxDecoration(
               color: Ink.ground,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: Corners.sheetTop,
             ),
             child: Align(
               alignment: Alignment.topCenter,
@@ -788,7 +779,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: game.back,
-          child: const ColoredBox(color: Color(0x99000000)),
+          child: const ColoredBox(color: Ink.scrimDeep),
         ),
       ),
       Align(
@@ -797,70 +788,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           padding: EdgeInsets.only(bottom: bottom + 8),
           decoration: const BoxDecoration(
             color: Ink.ground,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: Corners.sheetTop,
           ),
           child: SwapSheet(key: ValueKey(city), game: game, city: city),
         ),
       ),
     ],
   );
-}
-
-/// The shadow the rows sheet casts on the globe: up and out from its top
-/// edge, round its corners, and none under the glass itself. A hairline on
-/// the edge keeps the sheet's shape over a night globe, where a shadow does
-/// not show.
-class _SheetShadow extends CustomPainter {
-  const _SheetShadow();
-
-  /// How far above the sheet the shadow is painted.
-  static const reach = 56.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sheet = RRect.fromRectAndCorners(
-      Rect.fromLTRB(0, reach, size.width, size.height + 24),
-      topLeft: const Radius.circular(24),
-      topRight: const Radius.circular(24),
-    );
-    final outline = Path()..addRRect(sheet);
-    canvas
-      ..save()
-      // Only outside the sheet: the glass stays as clear as it was.
-      ..clipPath(
-        Path.combine(
-          PathOperation.difference,
-          Path()..addRect(Offset.zero & size),
-          outline,
-        ),
-      );
-    for (final (sigma, lift, alpha) in const [
-      (24.0, 10.0, 0xa6),
-      (7.0, 2.0, 0x73),
-    ]) {
-      canvas.drawRRect(
-        sheet.shift(Offset(0, -lift)),
-        Paint()
-          ..color = Color.fromARGB(alpha, 0, 0, 0)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma),
-      );
-    }
-    canvas
-      ..restore()
-      ..drawPath(
-        outline,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = const Color(0x24ffffff),
-      );
-  }
-
-  @override
-  bool hitTest(Offset position) => false;
-
-  @override
-  bool shouldRepaint(_SheetShadow old) => false;
 }
 
 /// The rows of This week, in glass over the globe.
@@ -880,11 +814,11 @@ class _Rows extends StatelessWidget {
     final pairs = league.rows;
     return ClipRRect(
       key: const ValueKey('week-rows'),
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: Corners.sheetTop,
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: ColoredBox(
-          color: Ink.sheet,
+          color: Ink.glassSheet,
           child: ListView(
             controller: scroll,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -901,306 +835,6 @@ class _Rows extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Fades a layer in or out and stops its touches while it is hidden.
-class _Shown extends StatelessWidget {
-  const _Shown({required this.shown, required this.time, required this.child});
-
-  final bool shown;
-  final Duration time;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: !shown,
-    child: AnimatedOpacity(
-      opacity: shown ? 1 : 0,
-      duration: time,
-      curve: Curves.easeOut,
-      child: child,
-    ),
-  );
-}
-
-/// Fades with the sheet and stops taking touches while it is hidden.
-class _Fading extends StatelessWidget {
-  const _Fading({
-    required this.sheet,
-    required this.shownWhenOpen,
-    required this.child,
-  });
-
-  final SheetMotion sheet;
-  final bool shownWhenOpen;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: sheet.position,
-    builder: (context, child) {
-      final t = shownWhenOpen ? sheet.progress : 1 - sheet.progress;
-      // The outgoing layer is gone by the halfway point.
-      final opacity = ((t - 0.5) * 2).clamp(0.0, 1.0);
-      return IgnorePointer(
-        ignoring: opacity < 0.5,
-        child: Opacity(opacity: opacity, child: child),
-      );
-    },
-    child: child,
-  );
-}
-
-/// Places each label by its bar's roof. A pill never covers another pill or
-/// the roof of another city's bar: it takes the first free side (above, the
-/// upper corners, right, left, below), and a label with no free side is not
-/// shown. A label has 9 points of touch padding above and below its pill.
-class _LabelLayout extends MultiChildLayoutDelegate {
-  _LabelLayout(this.leaders, this.anchors, this.others, this.clear);
-
-  /// Where the painter learns which roof each placed pill points at.
-  final _Leaders leaders;
-
-  /// The roofs of the labelled cities, in rank order.
-  final List<Offset> anchors;
-
-  /// The roofs of every other visible city.
-  final List<Offset> others;
-  final EdgeInsets clear;
-
-  static const _touch = 9.0;
-  static const _roof = 9.0;
-
-  /// The visible pill inside a label's touch target.
-  static Rect _pill(Offset corner, Size box) => Rect.fromLTRB(
-    corner.dx,
-    corner.dy + _touch,
-    corner.dx + box.width,
-    corner.dy + box.height - _touch,
-  );
-
-  @override
-  void performLayout(Size size) {
-    final area = clear.deflateRect(Offset.zero & size);
-    final pills = <Rect>[];
-    final lines = <(Offset, Rect)>[];
-    for (var i = 0; i < anchors.length; i++) {
-      final box = layoutChild(i, BoxConstraints.loose(size));
-      final at = anchors[i];
-      final w = box.width, h = box.height;
-      final above = at.dy - h + _touch - 6;
-      final options = [
-        Offset(at.dx - w / 2, above),
-        Offset(at.dx + 6, above),
-        Offset(at.dx - 6 - w, above),
-        Offset(at.dx + 12, at.dy - h / 2),
-        Offset(at.dx - 12 - w, at.dy - h / 2),
-        Offset(at.dx - w / 2, at.dy + 6 - _touch),
-      ];
-      bool free(Offset corner) {
-        final pill = _pill(corner, box);
-        if (pill.left < area.left ||
-            pill.right > area.right ||
-            pill.top < area.top ||
-            pill.bottom > area.bottom) {
-          return false;
-        }
-        if (pills.any((other) => other.inflate(4).overlaps(pill))) return false;
-        // Its own bar may pass under it. No other roof may.
-        final roofs = [
-          ...others,
-          for (var j = 0; j < anchors.length; j++)
-            if (j != i) anchors[j],
-        ];
-        return !roofs.any((roof) => pill.inflate(_roof).contains(roof));
-      }
-
-      // Of the free sides, the one furthest from the nearest other bar, so
-      // the pill reads as this bar's. Earlier sides win a near tie.
-      double room(Offset corner) {
-        final centre = _pill(corner, box).center;
-        var nearest = 80.0;
-        for (final roof in others) {
-          final d = (roof - centre).distance;
-          if (d < nearest) nearest = d;
-        }
-        return nearest;
-      }
-
-      Offset? corner;
-      var best = double.negativeInfinity;
-      for (final (rank, option) in options.indexed) {
-        if (!free(option)) continue;
-        final score = room(option) - 5.0 * rank;
-        if (score > best) {
-          best = score;
-          corner = option;
-        }
-      }
-      if (corner == null) {
-        // Out of sight and out of reach.
-        positionChild(i, Offset(0, -2 * size.height - h));
-        continue;
-      }
-      lines.add((at, _pill(corner, box)));
-      pills.add(_pill(corner, box));
-      positionChild(i, corner);
-    }
-    leaders.set(lines);
-  }
-
-  @override
-  bool shouldRelayout(_LabelLayout old) =>
-      old.clear != clear ||
-      !_same(old.anchors, anchors) ||
-      !_same(old.others, others);
-
-  static bool _same(List<Offset> a, List<Offset> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
-}
-
-/// The placed pills and their roofs, from layout to paint.
-class _Leaders extends ChangeNotifier {
-  List<(Offset, Rect)> lines = const [];
-
-  void set(List<(Offset, Rect)> next) {
-    lines = next;
-    notifyListeners();
-  }
-}
-
-/// A dot on the roof and a hairline to the pill, so each label has one owner.
-class _LeaderPainter extends CustomPainter {
-  _LeaderPainter(this.leaders) : super(repaint: leaders);
-
-  final _Leaders leaders;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = Ink.text
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round;
-    for (final (roof, pill) in leaders.lines) {
-      final end = Offset(
-        roof.dx.clamp(pill.left + 10, pill.right - 10),
-        roof.dy.clamp(pill.top, pill.bottom),
-      );
-      canvas
-        ..drawLine(roof, end, line)
-        ..drawCircle(roof, 2.5, line);
-    }
-  }
-
-  // The painter fills Home. Without this answer the render object counts
-  // every point as a hit, and the globe under it gets no touch.
-  @override
-  bool hitTest(Offset position) => false;
-
-  @override
-  bool shouldRepaint(_LeaderPainter old) => old.leaders != leaders;
-}
-
-/// Puts [child] beside a point on the globe: to its right when there is room.
-class _Anchored extends StatelessWidget {
-  const _Anchored({required this.at, required this.width, required this.child});
-
-  final Offset at;
-  final double width;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final left = at.dx > width * 0.7;
-    return Positioned(
-      top: at.dy - 13,
-      left: left ? null : at.dx + 14,
-      right: left ? width - at.dx + 14 : null,
-      child: child,
-    );
-  }
-}
-
-class _TabBar extends StatelessWidget {
-  const _TabBar({
-    required this.height,
-    required this.current,
-    required this.glass,
-    required this.onChanged,
-  });
-
-  final double height;
-  final GameTab current;
-
-  /// Over the live globe the bar is glass. Over the lists it is solid.
-  final bool glass;
-  final ValueChanged<GameTab> onChanged;
-
-  static const _icons = {
-    GameTab.week: GameIcon.week,
-    GameTab.cities: GameIcon.cities,
-    GameTab.league: GameIcon.league,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final bar = Container(
-      height: height,
-      color: glass ? Ink.glass : Ink.bar,
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-      alignment: Alignment.topCenter,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          for (final tab in GameTab.values)
-            Semantics(
-              button: true,
-              selected: tab == current,
-              label: tab.label,
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(tab),
-                child: SizedBox(
-                  width: 96,
-                  height: 48,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      GameIconView(
-                        _icons[tab]!,
-                        color: tab == current ? Ink.teal : Ink.dim,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        tab.label,
-                        style: nunito(
-                          11,
-                          14,
-                          color: tab == current ? Ink.teal : Ink.dim,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    if (!glass) return bar;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: bar,
       ),
     );
   }

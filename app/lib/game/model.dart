@@ -686,3 +686,18 @@ class League {
     next: lineup,
   );
 }
+
+/// The starters that moved furthest from their projection in [metric]: the
+/// only cities, with the selected one, that get a label on the globe.
+List<RosterCity> topMovers(Team team, Metric metric, {int count = 2}) {
+  double move(RosterCity city) {
+    final reading = city.scored!;
+    return ((reading.points ?? 0) - (reading.projected ?? 0)).abs();
+  }
+
+  final movers = [
+    for (final city in team.starters)
+      if (city.scored?.points != null && city.metricFor(metric) == metric) city,
+  ]..sort((a, b) => move(b).compareTo(move(a)));
+  return movers.take(count).toList();
+}

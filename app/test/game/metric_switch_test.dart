@@ -1,7 +1,6 @@
 import 'package:fantasy_weather/game/game_controller.dart';
-import 'package:fantasy_weather/game/home.dart';
+import 'package:fantasy_weather/game/design/design.dart';
 import 'package:fantasy_weather/game/model.dart';
-import 'package:fantasy_weather/game/theme.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

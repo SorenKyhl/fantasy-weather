@@ -1,0 +1,52 @@
+import 'package:flutter/widgets.dart';
+
+import '../design.dart';
+
+class ActionBanner extends StatelessWidget {
+  const ActionBanner({
+    super.key,
+    required this.text,
+    required this.action,
+    required this.onTap,
+    this.lead,
+    this.primary = true,
+  });
+
+  final String? lead;
+  final String text, action;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 52,
+    padding: const EdgeInsets.only(left: 16, right: 8),
+    decoration: const BoxDecoration(
+      color: Ink.panel,
+      borderRadius: Corners.r16,
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                if (lead != null)
+                  TextSpan(
+                    text: lead,
+                    style: const TextStyle(color: Ink.soft),
+                  ),
+                TextSpan(text: text),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Txt.small,
+          ),
+        ),
+        const SizedBox(width: 8),
+        PillButton(action, onTap: onTap, primary: primary, height: 36),
+      ],
+    ),
+  );
+}

@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import 'design/design.dart';
 import 'game_controller.dart';
 import 'model.dart';
-import 'parts.dart';
-import 'theme.dart';
 
 /// Before the season: the teams pick eight cities each, in turn. No tab bar.
 /// The other teams take the best city left, by its usual points.
@@ -101,13 +100,8 @@ class _PickPageState extends State<PickPage> {
                           : '$_choosing is picking…',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: nunito(
-                        _choosing == null ? 28 : 20,
-                        34,
-                        weight: 900,
-                        tracking: -0.01,
-                        color: _choosing == null ? Ink.text : Ink.soft,
-                      ),
+                      style: (_choosing == null ? Txt.turn : Txt.turnQuiet)
+                          .tint(_choosing == null ? Ink.text : Ink.soft),
                     ),
                   ),
                 ),
@@ -117,18 +111,12 @@ class _PickPageState extends State<PickPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
-                      color: Ink.tealWash,
-                      borderRadius: pill,
+                      color: Ink.accentWash,
+                      borderRadius: Corners.pill,
                     ),
                     child: Text(
                       'PICK ${_mine.length + 1} OF $_need',
-                      style: nunito(
-                        11,
-                        14,
-                        weight: 900,
-                        tracking: 0.08,
-                        color: Ink.mint,
-                      ),
+                      style: Txt.tagLarge.tint(Ink.accentBright),
                     ),
                   ),
               ],
@@ -150,18 +138,17 @@ class _PickPageState extends State<PickPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
-                      color: Ink.teal,
-                      borderRadius: pill,
+                      color: Ink.accent,
+                      borderRadius: Corners.pill,
                     ),
-                    child: Text(
-                      name,
-                      style: nunito(13, 16, weight: 900, color: Ink.bar),
-                    ),
+                    child: Text(name, style: Txt.chip.tint(Ink.bar)),
                   ),
                 for (var n = _mine.length + 1; n <= _need; n++)
                   Padding(
                     padding: const EdgeInsets.only(right: 5),
-                    child: Center(child: _Open(n, next: n == _mine.length + 1)),
+                    child: Center(
+                      child: PickSlot(n, next: n == _mine.length + 1),
+                    ),
                   ),
               ];
               return _mine.length > 2 ? strip.reversed.toList() : strip;
@@ -173,12 +160,7 @@ class _PickPageState extends State<PickPage> {
             padding: const EdgeInsets.fromLTRB(24, 4, 24, 6),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    'Cities left',
-                    style: nunito(15, 20, weight: 900),
-                  ),
-                ),
+                Expanded(child: Text('Cities left', style: Txt.bodyBlack)),
                 const ColumnLabel('Usually, a week'),
               ],
             ),
@@ -194,7 +176,7 @@ class _PickPageState extends State<PickPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   for (final city in left)
-                    _PickRow(
+                    PickRow(
                       city: city,
                       selected: city.name == _selected,
                       onTap: () => setState(() => _selected = city.name),
@@ -223,93 +205,4 @@ class _PickPageState extends State<PickPage> {
       ],
     );
   }
-}
-
-class _PickRow extends StatelessWidget {
-  const _PickRow({
-    required this.city,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final CityInfo city;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final usual = city.usual!.round();
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '${city.name}, ${city.usualKind.label}, usually $usual a week',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: 60,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: selected ? const Color(0x1f00ceb8) : null,
-            border: Border.all(
-              color: selected ? Ink.teal : const Color(0x00000000),
-              width: 1.5,
-            ),
-            borderRadius: const BorderRadius.all(Radius.circular(14)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  city.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: nunito(16, 22),
-                ),
-              ),
-              SizedBox(
-                width: 70,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: SlotTag(Slot.values.byName(city.usualKind.name)),
-                ),
-              ),
-              SizedBox(
-                width: 40,
-                child: Text(
-                  '$usual',
-                  textAlign: TextAlign.right,
-                  style: inter(17, 22, weight: 900, tracking: -0.02),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A pick still to make: its number in a ring.
-class _Open extends StatelessWidget {
-  const _Open(this.number, {required this.next});
-
-  final int number;
-  final bool next;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 22,
-    height: 22,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      border: Border.all(color: next ? Ink.mint : Ink.line, width: 1.5),
-      shape: BoxShape.circle,
-    ),
-    child: Text(
-      '$number',
-      style: inter(11, 14, color: next ? Ink.mint : Ink.dim),
-    ),
-  );
 }

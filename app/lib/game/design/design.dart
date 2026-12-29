@@ -1,0 +1,41 @@
+/// The design system: tokens first, then one widget for each repeated
+/// element. Screens import this and nothing else for their look.
+library;
+
+export 'colors.dart';
+export 'effects.dart';
+export 'motion.dart';
+export 'shape.dart';
+export 'space.dart';
+export 'type.dart';
+export 'components/action_banner.dart';
+export 'components/bar_legend.dart';
+export 'components/choice_row.dart';
+export 'components/city_head.dart';
+export 'components/city_label.dart';
+export 'components/city_row.dart';
+export 'components/column_label.dart';
+export 'components/day_bars.dart';
+export 'components/free_row.dart';
+export 'components/game_icon.dart';
+export 'components/game_row.dart';
+export 'components/game_tab_bar.dart';
+export 'components/globe_labels.dart';
+export 'components/grabber.dart';
+export 'components/group_title.dart';
+export 'components/guess_card.dart';
+export 'components/layer_fades.dart';
+export 'components/league_title.dart';
+export 'components/link_row.dart';
+export 'components/metric_switch.dart';
+export 'components/pick_row.dart';
+export 'components/pick_slot.dart';
+export 'components/pill_button.dart';
+export 'components/round_button.dart';
+export 'components/score_block.dart';
+export 'components/sheet_shadow.dart';
+export 'components/slot_tag.dart';
+export 'components/standing_row.dart';
+export 'components/stat_cells.dart';
+export 'components/sub_page.dart';
+export 'components/week_row.dart';

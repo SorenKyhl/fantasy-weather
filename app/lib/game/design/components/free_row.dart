@@ -1,0 +1,79 @@
+import 'package:flutter/widgets.dart';
+
+import '../../format.dart';
+import '../design.dart';
+
+class FreeRow extends StatelessWidget {
+  const FreeRow({
+    super.key,
+    required this.name,
+    required this.line,
+    required this.guess,
+    this.onAdd,
+    this.mint = false,
+  });
+
+  final String name;
+  final String? line;
+  final double? guess;
+  final VoidCallback? onAdd;
+
+  /// The line under the name is "Free".
+  final bool mint;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 60,
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: Ink.rule)),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Txt.row,
+              ),
+              if (line != null)
+                Text(
+                  line!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Txt.caption.tint(mint ? Ink.accentBright : Ink.soft),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: 56,
+          child: Text(
+            points(guess),
+            textAlign: TextAlign.right,
+            style: Txt.numRowWin,
+          ),
+        ),
+        SizedBox(
+          width: 52,
+          child: onAdd == null
+              ? null
+              : Align(
+                  alignment: Alignment.centerRight,
+                  child: RoundButton(
+                    GameIcon.plus,
+                    label: 'Swap in $name',
+                    onTap: onAdd!,
+                    color: Ink.accent,
+                    ink: Ink.bar,
+                  ),
+                ),
+        ),
+      ],
+    ),
+  );
+}

@@ -1,0 +1,95 @@
+import 'package:flutter/widgets.dart';
+
+import '../../format.dart';
+import '../../model.dart';
+import '../design.dart';
+
+class ChoiceRow extends StatelessWidget {
+  const ChoiceRow({
+    super.key,
+    required this.name,
+    required this.slot,
+    required this.guess,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final Slot slot;
+  final double? guess;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: '$name, ${slot.label}, ${points(guess)}',
+    excludeSemantics: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected ? Ink.card : null,
+          borderRadius: Corners.r14,
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 120,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SlotTag(slot, large: true),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Txt.row,
+              ),
+            ),
+            SizedBox(
+              width: 56,
+              child: Text(
+                points(guess),
+                textAlign: TextAlign.right,
+                style: Txt.numSwap.tint(selected ? Ink.text : Ink.soft),
+              ),
+            ),
+            SizedBox(
+              width: 36,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? Ink.accent : null,
+                    border: selected
+                        ? null
+                        : Border.all(color: Ink.line, width: 2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: selected
+                      ? const FittedBox(
+                          child: Padding(
+                            padding: EdgeInsets.all(3),
+                            child: GameIconView(GameIcon.check, color: Ink.bar),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

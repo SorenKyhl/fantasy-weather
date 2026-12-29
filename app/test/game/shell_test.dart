@@ -3,11 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:fantasy_weather/game/city_sheet.dart';
 import 'package:fantasy_weather/game/game_controller.dart';
-import 'package:fantasy_weather/game/home.dart';
+import 'package:fantasy_weather/game/design/design.dart';
 import 'package:fantasy_weather/game/model.dart';
-import 'package:fantasy_weather/game/my_cities.dart';
 import 'package:fantasy_weather/game/shell.dart';
-import 'package:fantasy_weather/game/this_week.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
