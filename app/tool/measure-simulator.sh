@@ -4,17 +4,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ ! ${1:-} =~ ^[0-9A-Fa-f-]{36}$ ]]; then
-  echo "Usage: $0 SIMULATOR_UDID [benchmark|motion|metro|bars|sustained|costs|weather|weatherCost|weatherViews|gestures] [gesture-driver]" >&2
+  echo "Usage: $0 SIMULATOR_UDID [benchmark|motion|metro|bars|sustained|costs|weather|weatherCost|weatherViews|gestures|cast] [gesture-driver]" >&2
   exit 2
 fi
 sim="$1"
 mode=${2:-benchmark}
 case $mode in
+  cast)
+    export SIMCTL_CHILD_GLOBE_UTC=2026-12-27T17:36:00Z SIMCTL_CHILD_GLOBE_POSE=29,-88,1
+    export SIMCTL_CHILD_GLOBE_ENABLE=cityBars SIMCTL_CHILD_GLOBE_DISABLE=rotation,network,cities
+    export SIMCTL_CHILD_GLOBE_CAST_DEMO="${SIMCTL_CHILD_GLOBE_CAST_DEMO:-on}" ;;
   benchmark) export SIMCTL_CHILD_GLOBE_UTC=2026-12-27T22:36:00Z ;;
   metro) export SIMCTL_CHILD_GLOBE_UTC="${SIMCTL_CHILD_GLOBE_UTC:-2026-06-21T17:00:00Z}" ;;
   weather|weatherCost|weatherViews) export SIMCTL_CHILD_GLOBE_UTC=2026-05-24T00:46:00Z ;;
   gestures|motion|bars|sustained|costs) export SIMCTL_CHILD_GLOBE_UTC="" ;;
-  *) echo "Expected benchmark, motion, metro, bars, sustained, costs, weather, weatherCost, weatherViews or gestures" >&2; exit 2 ;;
+  *) echo "Expected benchmark, motion, metro, bars, sustained, costs, weather, weatherCost, weatherViews, gestures or cast" >&2; exit 2 ;;
 esac
 mkdir -p .cache
 run=$(mktemp -d "$PWD/.cache/frames.XXXXXXXX")

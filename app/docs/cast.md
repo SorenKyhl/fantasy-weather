@@ -1,0 +1,78 @@
+# The 3D cast on the globe
+
+The iOS stage is inside the existing Metal view. Flutter owns placement and sends explicit commands on the existing `earth/<id>` channel. The display link handles skeletal motion, facial shapes, transitions, glimmer, shadow placement and depth. No actor is created in a normal launch until the screen asks for one. No new view intercepts map gestures.
+
+## Flutter
+
+Import `package:fantasy_weather/globe/cast.dart` and use `controller.cast` once the existing `GlobeController` is ready. Prewarming is optional. It queues asset work on a background worker. An early placement starts its clock once the mesh is ready.
+
+```dart
+final cast = controller.cast;
+await cast.prepare(CastModel.mascot);
+await cast.place(
+  clip: CastClip.welcome,
+  anchor: const CastAnchor.globe(x: .493, y: .295, height: 164),
+);
+// On a later UI action
+await cast.play(CastClip.cheer);
+await cast.score();
+await cast.clear(slot: 'hero');
+```
+
+| Action | Contract |
+| --- | --- |
+| `prepare(model)` | Queue the signed package for that model. No pose or display update. |
+| `place(slot:, model:, anchor:, clip:, fill:)` | Defaults to `hero`, `mascot`, a globe anchor, `wave` and 0. Reusing a slot updates the anchor. Changing model replaces that actor. Up to 16 named slots share a stage. |
+| `play(clip, slot:)` | Blend from the current pose over 250 ms. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
+| `setFill(fraction, slot:)` | Normalized 0 through 1. The native fill parameter reaches the new value in 1.2 s from its current value. Only a model with a meter reads that parameter. |
+| `score(slot:)` | A short glint and bloom, independent of the current clip. |
+| `clear(slot:)` | Remove one actor. `clear()` removes all actors and releases resident meshes. |
+
+The default slot for play, setFill and score is `hero`. Place it before targeting it. The game should request `landing` only on completion of the draft. The actor performs that jump once during its lifetime. `welcome` already includes the 300 ms wait and 40 pt drop. No Flutter timer or animation controller is needed.
+
+### Anchors
+
+Heights are nominal standing heights in logical points, measured from the feet to the head. Arms, props, confetti and jumps can extend past the nominal bounds. Positions use the native globe viewport as their frame of reference.
+
+- `CastAnchor.globe(x:, y:, height:)` projects the feet onto the planet along the specified screen ray. Supply x and y as fractions between 0 and 1. The model follows that slot as the globe rotates beneath it. A ray outside the limb positions it in space.
+- `CastAnchor.location(latitude:, longitude:, height:)` is a geographic pin in degrees. An actor on the far hemisphere is culled. The pin tracks camera motion without updates from Flutter.
+- `CastAnchor.card(x:, y:, height:)` uses the same screen fractions in a foreground plane with a soft foot shadow. It still belongs to the Metal view. Reserve transparent space for it when laying out Flutter glass, sheets or cards. An opaque Flutter layer drawn above this view covers the actor. Send a new placement when the layout changes.
+
+The plane and model keys are closed sets. The channel method `cast` takes an action string and the named arguments. `place` uses `plane`, `x`, `y`, `height`, `model`, `clip`, `fill` and `slot`. For `location`, x is latitude and y is longitude. The fill action is `fill` with a numeric `value`. Invalid commands return a `cast` error without changing the scene.
+
+### Rendering and recovery
+
+Normal draws share the planet's sun, analytic sphere depth, night texture, lightning signal, HDR target and bloom. The studio lights point at the actor. The glow follows its moving highlights. A depth-tested shadow darkens the sphere under the feet. The bars can pass in front. [Pipeline and size](cast-pipeline.md) and [route comparison](cast-route.md) describe the assets and choice of renderer.
+
+A missing or malformed resource, a memory warning or serious/critical thermal pressure switches to the local transparent WebP. The fallback is noninteractive. Normal thermal recovery reuses a loaded model. After a memory warning call `prepare` to allow a reload. Reduce Motion holds one representative pose and suppresses the entrance, dance, confetti and glint. Clear actors before leaving the screen.
+
+## Reproduce the short reel
+
+The capture harness is opt-in. Set `GLOBE_CAST_DEMO=on` with `GLOBE_MODE=capture` to play the sequence or add `GLOBE_CAST_CLIP=wave` to hold one clip. Set `GLOBE_CAST_TIME=0` for a fixed pose. Use `GLOBE_CAST_REDUCED=1` for a motion-free rehearsal, or `GLOBE_CAST_DEMO=fault` to exercise the missing-model fallback. `GLOBE_CAST_AT=0.5,0.32,150` changes the anchor. With `simctl` prefix these names with `SIMCTL_CHILD_`.
+
+From `app/`, use an installed build and a fresh directory for each run. Device measurements require the shared phone lock. These commands neither sign nor install a build.
+
+```sh
+tool/cast/record.sh "$SIMULATOR_UDID" "$MEDIA/reel"
+tool/cast/measure.sh simulator "$SIMULATOR_UDID" "$MEDIA/simulator"
+tool/cast/measure.sh device "$DEVICE_ID" "$MEDIA/phone"
+```
+
+The 16-second test visits every clip and both dances. It fixes UTC, weather, camera and bars, and requests the same cadence in the off control. `timing.py` checks the model count, triangle budget, slot fallback and cue order in the frame CSV. It uses real presentation timestamps on hardware and draw starts on the simulator. The separate five-minute quality route is outside this study.
+
+## Production mascot on the simulator
+
+D351 ran the on/off sequence twice on December 29, 2026. Both trials requested 60 Hz at 1206 × 2622. Both kept all 13 cue labels in order. The on traces draw 27,734 triangles on every submitted frame. No frame switched to a fallback, skipped submission or exceeded the requested GPU budget.
+
+| Trial | Model | Thermal | Frames | Draw Hz | Median / p95 / max interval, ms | Median / p95 GPU, ms |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| Initial | Off | nominal | 960 | 60.00 | 16.667 / 18.223 / 18.640 | 0.422 / 0.550 |
+| Initial | On | nominal | 957 | 59.75 | 16.664 / 18.264 / 78.583 | 0.305 / 0.548 |
+| Repeat | Off | nominal | 960 | 60.00 | 16.666 / 18.240 / 18.683 | 0.220 / 0.319 |
+| Repeat | On | nominal | 960 | 60.01 | 16.663 / 18.245 / 18.639 | 0.418 / 0.551 |
+
+At 12.97 s in the first dance trace the simulator delayed the next display callback by 78.584 ms. The preceding frame took 0.707 ms to commit and 0.210 ms in the GPU proxy. The next frame took 0.680 and 0.273 ms respectively. The trace establishes where the delay occurred. It cannot identify the host cause. The second pair had no comparable gap. Zero presentation timestamps were available on the simulator.
+
+The underlying CSVs and JSON are in the project's local `media/cast/mascot/trial-a/` and `sim-timing/` directories. `reel/simulator.mp4` shows the GPU-rendered clips on the planet in sequence. `touch/` records a UIKit drag starting on the mascot and a real bar tap which opened Buffalo. The selection column passes in front of the model.
+
+In `checks/`, the two Reduce Motion dance captures at 0.4 and 1.1 seconds agree pixel-for-pixel across the upper 795 rows. The forced missing-model and forced flat-path captures also agree there. The flat-path test does not heat the phone. Other stills cover the day and night studio lighting, snow interaction and a foreground rain pose.

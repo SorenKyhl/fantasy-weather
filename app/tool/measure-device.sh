@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${2:-benchmark}
-if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|weatherViews|gestures|read)$ ]]; then
-  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|weatherViews|gestures|read]" >&2
+if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|weatherViews|gestures|cast|read)$ ]]; then
+  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|weatherViews|gestures|cast|read]" >&2
   exit 2
 fi
 device=$1
@@ -38,6 +38,13 @@ if mode == "metro":
     env["GLOBE_POSE"] = os.getenv("GLOBE_POSE","37.77,-122.42,100")
 if mode in ("weather", "weatherCost", "weatherViews"):
     env["GLOBE_UTC"] = "2026-05-24T00:46:00Z"
+if mode == "cast":
+    env.update(GLOBE_UTC="2026-12-27T17:36:00Z", GLOBE_POSE="29,-88,1",
+               GLOBE_ENABLE="cityBars", GLOBE_DISABLE="rotation,network,cities",
+               GLOBE_CAST_DEMO=os.getenv("GLOBE_CAST_DEMO","on"))
+    for key in ("GLOBE_CAST_MODEL","GLOBE_CAST_CLIP","GLOBE_CAST_AT","GLOBE_CAST_PLANE"):
+        if os.getenv(key):
+            env[key] = os.environ[key]
 if mode == "benchmark":
     env["GLOBE_UTC"] = "2026-12-27T22:36:00Z"
 for key in ["GLOBE_ENABLE", "GLOBE_DISABLE", "GLOBE_CLOCK", "GLOBE_QUALITY", "GLOBE_COOL_START", "GLOBE_LOCAL_VARIANT"]:
