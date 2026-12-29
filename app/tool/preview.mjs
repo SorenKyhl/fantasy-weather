@@ -7,6 +7,8 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  ...['B.mp4', 'B-rain-tilt-night.jpg', 'B-snow-tilt-day.jpg', 'B-lightning-tilt-night.jpg', 'B-rain-orbit-night.jpg']
+    .map(file => 'globe/weather/final/' + file),
   ...['day','night','snow','temp','bangor','back'].map(view => `globe/home/${view}.jpg`),
   ...['orbit','gulf','snow','temp','home','la','la-back','game-home','game-bangor','game-back'].map(view => `globe/teams/${view}.jpg`),
   'globe/quality/camera.jpg', 'globe/lightning/panel.jpg', 'globe/lightning/footer.jpg',

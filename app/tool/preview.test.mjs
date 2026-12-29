@@ -51,6 +51,12 @@ test('only the review, stills and seekable video are available', async t => {
   const links = new Set([...html.matchAll(/(?:src|href|poster)="(\/[^"]+)"/g)].map(x => x[1]))
   assert.ok(links.size >= 66)
   assert.equal([...links].filter(url => url.startsWith('/globe/teams/')).length, 10)
+  assert.ok(html.includes('id="city-weather"'))
+  assert.equal([...links].filter(url => url.startsWith('/globe/weather/final/')).length, 5)
+  for (const name of ['B.mp4', 'B-rain-tilt-night.jpg', 'B-snow-tilt-day.jpg',
+                      'B-lightning-tilt-night.jpg', 'B-rain-orbit-night.jpg']) {
+    assert.ok(links.has('/globe/weather/final/' + name))
+  }
   assert.equal([...links].filter(url => url.startsWith('/globe/home/')).length, 6)
   assert.equal([...links].filter(url => url.startsWith('/globe/lightning/')).length, 2)
   assert.equal([...links].filter(url => url.startsWith('/globe/sharpness/')).length, 12)
@@ -83,7 +89,7 @@ test('only the review, stills and seekable video are available', async t => {
     assert.equal((await get(path)).status, 404)
   }
   assert.equal((await get('/', {method:'POST'})).status, 405)
-  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4']) {
+  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4','/globe/weather/final/B.mp4']) {
     for (const query of ['bytes=0-1', 'bytes=-2', 'bytes=10-11']) {
       const video = await get(url, {headers: {Range: query}})
       assert.equal(video.status, 206)
