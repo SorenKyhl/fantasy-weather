@@ -142,6 +142,8 @@ struct Projection {
     }
 }
 
+// The macOS turntable renderer shares the camera and solar projection above.
+#if os(iOS)
 struct Look {
     var stage = 6
     var fixedUTC: Date?
@@ -219,3 +221,4 @@ struct Look {
 
     func on(_ id: String, since: Int = 1) -> Bool { stage >= since && flags.contains(id) }
 }
+#endif

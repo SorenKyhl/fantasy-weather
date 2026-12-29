@@ -7,6 +7,8 @@ struct CastFrame {
     var expression = V4.zero
     var mesh = V4.zero
     var bake = V4.zero
+    var detail = V4.zero // fill, heat, snow, rain
+    var accent = V4.zero // gaze x and y, score clock, reserved
 }
 
 /// Immutable geometry. One skinned draw shares the planet's linear
@@ -16,8 +18,10 @@ final class CastFigure {
     private let pipeline: MTLRenderPipelineState
     private let vertices, indices: MTLBuffer
     private let morphs: MTLBuffer?
+    private let albedo, surface: MTLTexture?
 
-    init(device: MTLDevice, library: MTLLibrary, mesh: CastMesh, baked: Bool) throws {
+    init(device: MTLDevice, library: MTLLibrary, mesh: CastMesh, baked: Bool = false,
+         asset: CastAsset? = nil) throws {
         func buffer(_ data: Data) throws -> MTLBuffer {
             guard let b = data.withUnsafeBytes({ raw in
                 raw.baseAddress.flatMap { device.makeBuffer(bytes: $0,length: data.count,options: .storageModeShared) }
@@ -25,6 +29,8 @@ final class CastFigure {
             return b
         }
         self.mesh = mesh
+        albedo = asset?.albedo
+        surface = asset?.surface
         vertices = try buffer(mesh.vertices)
         indices = try buffer(mesh.indices)
         morphs = mesh.deltas.isEmpty ? nil : try buffer(mesh.deltas)
@@ -36,7 +42,7 @@ final class CastFigure {
         var vat = baked
         options.setConstantValue(&vat,type: .bool,index: 8)
         descriptor.vertexFunction = try library.makeFunction(name: "castVertex",constantValues: options)
-        descriptor.fragmentFunction = library.makeFunction(name: "castFragment")
+        descriptor.fragmentFunction = library.makeFunction(name: asset == nil ? "castFragment" : "vinylFragment")
         pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
     }
 
@@ -50,6 +56,10 @@ final class CastFigure {
         if !bones.isEmpty {
             encoder.setVertexBytes(bones,length: bones.count*MemoryLayout<CastMatrix>.stride,index: 3)
             encoder.setVertexBuffer(morphs ?? vertices,offset: 0,index: 4)
+        }
+        if let albedo, let surface {
+            encoder.setFragmentTexture(albedo,index: 6)
+            encoder.setFragmentTexture(surface,index: 7)
         }
         encoder.setFragmentBytes(&parameters,length: MemoryLayout<CastFrame>.stride,index: 5)
         encoder.drawIndexedPrimitives(type: .triangle,indexCount: mesh.indices.count/2,indexType: .uint16,

@@ -1,0 +1,134 @@
+// macOS tool. Use the iOS skin, camera math, materials and bloom to
+// render reproducible turntables without a recording of the user's screen.
+import Foundation
+import simd
+import MetalKit
+
+@main enum Studio {
+    static func main() throws {
+        let cli = CommandLine.arguments
+        let env = ProcessInfo.processInfo.environment
+        precondition(cli.count == 3)
+        let side = Int(env["SIZE"] ?? "1024")!
+        let count = Int(env["FRAMES"] ?? "1")!
+        let frameRate = Float(env["FPS"] ?? "30")!
+        let spin = env["SPIN"] == "1"
+        let start = Float(env["START"] ?? "0")!
+        let heading = Float(env["ANGLE"] ?? "0")!*radians
+        let diameter = Float(env["SCALE"] ?? "0.396")!
+        let position = Float(env["CENTER"] ?? "0.463")!
+        let device = MTLCreateSystemDefaultDevice()!
+        let queue = device.makeCommandQueue()!
+        let source = try ["Earth","Cast"].map {
+            try String(contentsOfFile: "assets/shaders/\($0).metal",encoding: .utf8)
+        }.joined(separator: "\n")
+        let shader = try device.makeLibrary(source: source,options: nil)
+        let file = URL(fileURLWithPath: cli[1])
+        let asset = try CastAsset(device: device,package: Data(contentsOf: file))
+        let figure = try CastFigure(device: device,library: shader,mesh: asset.mesh,asset: asset)
+        func target(_ dim: Int, _ format: MTLPixelFormat, _ mode: MTLStorageMode = .private) -> MTLTexture {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format,width: dim,height: dim,
+                                                            mipmapped: false)
+            d.usage = [.shaderRead,.renderTarget]
+            d.storageMode = mode
+            return device.makeTexture(descriptor: d)!
+        }
+        let depth = target(side,.depth32Float)
+        let scene = target(side,.rgba16Float)
+        let mask = target(side/4,.rgba16Float)
+        let blur = target(side/4,.rgba16Float)
+        let output = target(side,.rgba8Unorm_srgb,.shared)
+        let glow = target(1,.r8Unorm,.shared)
+        var light: UInt8 = 0
+        glow.replace(region: MTLRegionMake2D(0,0,1,1),mipmapLevel: 0,withBytes: &light,bytesPerRow: 1)
+        let zSpec = MTLDepthStencilDescriptor()
+        zSpec.isDepthWriteEnabled = true
+        zSpec.depthCompareFunction = .lessEqual
+        let test = device.makeDepthStencilState(descriptor: zSpec)!
+        func pipeline(_ name: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = shader.makeFunction(name: "fullscreen")
+            d.fragmentFunction = shader.makeFunction(name: name)
+            d.colorAttachments[0].pixelFormat = format
+            return try device.makeRenderPipelineState(descriptor: d)
+        }
+        let extract = try pipeline("extractBloom",.rgba16Float)
+        let horizontal = try pipeline("bloomX",.rgba16Float)
+        let vertical = try pipeline("bloomY",.rgba16Float)
+        let finish = try pipeline("finish",output.pixelFormat)
+        // Column layout matches the 16 float4 fields in Earth.metal.
+        let size = Float(side), distance: Float = 14
+        var f = [V4](repeating: .zero,count: 16)
+        f[0] = V4(size,size,size*diameter*distance,0)
+        f[1] = V4(0,0.108,1+distance*0.1,0)
+        f[2] = V4(0,0,-1,1)
+        f[3].x = 1
+        f[4].y = 1
+        f[5] = V4(normalize(V3(-0.22,0.69,0.84)),1)
+        f[9] = V4(1,0,0,1)
+        let baseline = Float(env["FOOT"] ?? "0.891")!
+        f[11] = V4(position*size,(baseline-1.08*diameter)*size,0,0)
+        let url = URL(fileURLWithPath: cli[2])
+        FileManager.default.createFile(atPath: url.path,contents: nil)
+        let sink = try FileHandle(forWritingTo: url)
+        try sink.truncate(atOffset: 0)
+        var rgba = Data(count: side*side*4)
+        for index in 0..<count {
+            try autoreleasepool {
+                let t = start+Float(index)/frameRate
+                let angle = heading+(spin ? 2*Float.pi*Float(index)/Float(count) : 0)
+                let time = spin ? start : t
+                let clip = CastClip(rawValue: env["CLIP"] ?? "wave")!
+                let pose = CastPose.sample(clip,at: time)
+                let turn = CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
+                    * CastMatrix(diagonal: V4(0.1,0.1,0.1,1))
+                var params = CastFrame(model: castTranslation(V3(0,0,1))*turn)
+                params.expression = pose.expression
+                params.mesh.z = t
+                params.detail = pose.detail
+                params.accent = pose.accent
+                let command = queue.makeCommandBuffer()!
+                func encode(_ tex: MTLTexture, geometry: Bool = false) -> MTLRenderCommandEncoder {
+                    let pass = MTLRenderPassDescriptor()
+                    pass.colorAttachments[0].texture = tex
+                    pass.colorAttachments[0].loadAction = geometry ? .clear : .dontCare
+                    pass.colorAttachments[0].clearColor = MTLClearColorMake(0.002,0.004,0.012,0)
+                    pass.colorAttachments[0].storeAction = .store
+                    if geometry {
+                        pass.depthAttachment.texture = depth
+                        pass.depthAttachment.loadAction = .clear
+                        pass.depthAttachment.clearDepth = 1
+                        pass.depthAttachment.storeAction = .dontCare
+                    }
+                    let e = command.makeRenderCommandEncoder(descriptor: pass)!
+                    e.setFragmentBytes(f,length: f.count*16,index: 0)
+                    return e
+                }
+                let e = encode(scene,geometry: true)
+                e.setVertexBytes(f,length: f.count*16,index: 0)
+                e.setDepthStencilState(test)
+                e.setFragmentTexture(glow,index: 3)
+                figure.encode(e,frame: params,bones: pose.matrices(figure.mesh))
+                e.endEncoding()
+                for (src,dst,program) in [(scene,mask,extract),(mask,blur,horizontal),
+                                          (blur,mask,vertical),(scene,output,finish)] {
+                    let pass = encode(dst)
+                    pass.setRenderPipelineState(program)
+                    pass.setFragmentTexture(src,index: 0)
+                    if dst === output { pass.setFragmentTexture(mask,index: 1) }
+                    pass.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
+                    pass.endEncoding()
+                }
+                command.commit()
+                command.waitUntilCompleted()
+                if let error = command.error { throw error }
+                rgba.withUnsafeMutableBytes {
+                    output.getBytes($0.baseAddress!,bytesPerRow: side*4,from: MTLRegionMake2D(0,0,side,side),
+                                    mipmapLevel: 0)
+                }
+                try sink.write(contentsOf: rgba)
+            }
+        }
+        try sink.close()
+    }
+}

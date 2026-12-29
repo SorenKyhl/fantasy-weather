@@ -13,12 +13,18 @@ struct CastTransform {
     var shift = V3.zero
     var turn = V3.zero
     var size = V3(repeating: 1)
+    var axis: simd_quatf?
 
-    func matrix(at p: V3) -> CastMatrix {
+    var rotation: simd_quatf {
+        if let axis { return axis }
         let x = simd_quatf(angle: turn.x, axis: V3(1,0,0))
         let y = simd_quatf(angle: turn.y, axis: V3(0,1,0))
         let z = simd_quatf(angle: turn.z, axis: V3(0,0,1))
-        let a = CastMatrix(z*y*x) * CastMatrix(diagonal: V4(size,1))
+        return z*y*x
+    }
+
+    func matrix(at p: V3) -> CastMatrix {
+        let a = CastMatrix(rotation) * CastMatrix(diagonal: V4(size,1))
         return castTranslation(shift+p)*a*castTranslation(-p)
     }
 }
@@ -28,6 +34,10 @@ struct CastTransform {
 struct CastPose {
     var joints = [String:CastTransform]()
     var expression = V4.zero
+    var detail = V4.zero
+    var accent = V4.zero
+    var rise: Float = 0        // screen points, welcome drop only
+    var shadow: Float = 1
     subscript(_ name: String) -> CastTransform {
         get { joints[name] ?? CastTransform() }
         set { joints[name] = newValue }
@@ -37,8 +47,13 @@ struct CastPose {
         var transforms = [CastMatrix]()
         transforms.reserveCapacity(mesh.joints.count)
         for node in mesh.joints {
-            let deformation = self[node.name].matrix(at: node.pivot)
-            transforms.append(node.parent.map { transforms[$0]*deformation } ?? deformation)
+            let part = self[node.name]
+            if part.size == .zero {
+                transforms.append(CastMatrix(diagonal: .zero))
+            } else {
+                let deformation = part.matrix(at: node.pivot)
+                transforms.append(node.parent.map { transforms[$0]*deformation } ?? deformation)
+            }
         }
         return transforms
     }

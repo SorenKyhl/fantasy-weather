@@ -1959,7 +1959,7 @@ struct CastTests {
         #expect(throws: CastMesh.Failure.self) {
             try CastMesh(glb: header.withUnsafeBytes { Data($0) })
         }
-        #expect(MemoryLayout<CastFrame>.stride == 112)
+        #expect(MemoryLayout<CastFrame>.stride == 144)
         #expect(CastMesh.stride == 48)
     }
 
@@ -1989,6 +1989,77 @@ struct CastTests {
             #expect(simd_distance(foot,anchor) < 0.004)
             #expect(abs(simd_length(pose.focus)-1) < 0.00001)
             #expect(simd_distance(pose.model*V4(0,0,0,1),V4(pose.focus,1)) < 1e-5)
+        }
+    }
+}
+
+struct CastAnimationTests {
+    @Test func allPosesUseFiniteContinuousTransformsAndValidFacialWeights() {
+        var bad = Set<String>()
+        for clip in CastClip.allCases {
+            var last: V3?
+            for step in 0...240 {
+                let p = CastPose.sample(clip,at: Float(step)/120)
+                let face = p.expression
+                if face.x < 0 || face.y < 0 || face.x+face.y > 1.00001 ||
+                    face.z < 0 || face.z > 1 || face.w < 0 || face.w > 1 {
+                    bad.insert(clip.rawValue)
+                }
+                for transform in p.joints.values {
+                    let point = transform.matrix(at: .zero)*V4(1,1,1,1)
+                    if !simd_length(point).isFinite { bad.insert(clip.rawValue) }
+                }
+                let wrist = p["handR"].shift
+                if let last, simd_distance(last,wrist)>0.09 { bad.insert(clip.rawValue) }
+                last = wrist
+            }
+        }
+        #expect(bad.isEmpty)
+    }
+
+    @Test func interruptionKeepsCurrentPalmAndPartiallyVisibleProp() {
+        var actions = CastAnimator(.wave,at: 0)
+        actions.play(.heat,at: 0.6,reduced: false)
+        let before = actions.pose(at: 0.723,reduced: false)
+        #expect(before["fan"].size.x > 0.1 && before["fan"].size.x < 0.9)
+        actions.play(.wait,at: 0.723,reduced: false)
+        let after = actions.pose(at: 0.723,reduced: false)
+        for joint in ["handL","handR","band","fan","armR5"] {
+            #expect(before[joint].shift == after[joint].shift)
+            #expect(before[joint].size == after[joint].size)
+            #expect(before[joint].rotation.vector == after[joint].rotation.vector)
+        }
+        #expect(after.expression == before.expression)
+        #expect(actions.pose(at: 1,reduced: false)["fan"].size == .zero)
+    }
+
+    @Test func paperEntranceAndCelebrationAreOneShot() {
+        var player = CastAnimator(.welcome,at: 0)
+        #expect(player.pose(at: 0.3,reduced: false).rise == 40)
+        #expect(player.pose(at: 0.62,reduced: false).rise < 0.001)
+        #expect(player.pose(at: 0.71,reduced: false).rise > 4.9)
+        #expect(player.pose(at: 0.8,reduced: false).rise == 0)
+        player.play(.landing,at: 1,reduced: false)
+        #expect(player.pose(at: 1.145,reduced: false)["base"].shift.y == 0)
+        #expect(player.pose(at: 1.4,reduced: false)["base"].shift.y > 0.28)
+        #expect(player.pose(at: 1.65,reduced: false)["base"].shift.y == 0)
+        #expect(player.pose(at: 1.88,reduced: false)["paper0"].size == .zero)
+        player.play(.landing,at: 2,reduced: false)
+        #expect(player.started == 1)
+        #expect(player.pose(at: 2.4,reduced: false)["base"].shift.y == 0)
+    }
+
+    @Test func accessibilityFreezesBothDancesAndDisablesScoreFlash() {
+        for clip: CastClip in [.dance,.shuffle,.landing] {
+            var animator = CastAnimator(clip,at: 0)
+            animator.score(at: 0.5)
+            let p = animator.pose(at: 0.6,reduced: true)
+            let q = animator.pose(at: 1.7,reduced: true)
+            #expect(p["body"].shift == q["body"].shift && p["paper1"].size == .zero)
+            #expect(p["handR"].shift == q["handR"].shift)
+            #expect(animator.shine(at: 0.59,reduced: true) == 0)
+            #expect(animator.shine(at: 0.6,reduced: false) > 0.98)
+            #expect(animator.shine(at: 1.08,reduced: false) == 0)
         }
     }
 }
