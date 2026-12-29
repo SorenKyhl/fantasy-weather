@@ -25,6 +25,8 @@ FLUTTER="$HOME/fvm/versions/3.50.4/bin/flutter"
 
 For hardware use `"$FLUTTER" --suppress-analytics run --release -d "$DEVICE"` with an unlocked, trusted development iPhone. The single [identity configuration](ios/Flutter/Identity.xcconfig) supplies the display name, app ID, team and automatic signing settings across the build configurations. Xcode manages [development profiles](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile/) with automatic signing. The display name on screen comes from the installed bundle. No service account or API key is required.
 
+The [1024 px marketing icon](ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png) is the opaque, square original. iOS applies the corner mask. After replacing the master, run `tool/render-icon.sh` with Node and FFmpeg to regenerate the phone and tablet sizes, then `node --test tool/app-icon.test.mjs` to check sizes and opacity.
+
 ## Explore
 
 Long-press the league mark to open the globe controls in the game. The [globe channel](docs/globe-channel.md) supports a tilted North American home view, city label positions and a return flight. All 16 stations fit above the metric switch. The globe button in the look controls returns to a separate whole-Earth view.
