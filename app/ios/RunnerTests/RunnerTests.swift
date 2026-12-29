@@ -1948,3 +1948,47 @@ struct CityWeatherTests {
         #expect(air.drops == 900)
     }
 }
+
+struct CastTests {
+    @Test func rejectInvalidCastContainers() {
+        for count in [0, 16, 27, 28, 2048] {
+            #expect(throws: CastMesh.Failure.self) { try CastMesh(glb: Data(repeating: 255,count: count)) }
+        }
+        // A valid magic number cannot authorize reading past the JSON chunk.
+        let header: [UInt32] = [0x46546c67,2,28,.max,0x4e4f534a,0,0x004e4942]
+        #expect(throws: CastMesh.Failure.self) {
+            try CastMesh(glb: header.withUnsafeBytes { Data($0) })
+        }
+        #expect(MemoryLayout<CastFrame>.stride == 112)
+        #expect(CastMesh.stride == 48)
+    }
+
+    @Test func deformationKeepsPivotAndWaveRepeats() {
+        let point = V3(-0.2,1.12,0.52)
+        let joint = CastTransform(shift: V3(0.05,0.08,0),turn: V3(0.1,0.45,1.2),size: V3(0.72,1.24,1))
+        let moved = joint.matrix(at: point)*V4(point,1)
+        #expect(simd_distance(moved,V4(point+joint.shift,1)) < 1e-5)
+        for step in 0...8 {
+            let t = Float(step)/4
+            let pose = CastPose.wave(t)
+            let end = CastPose.wave(t+2)
+            for (name,rig) in pose.joints {
+                #expect(simd_distance(rig.turn,end[name].turn) < 0.00001)
+                #expect(simd_distance(rig.shift,end[name].shift) < 0.00001)
+            }
+        }
+    }
+
+    @Test func projectedFeetMatchRequestedAnchorWhenDisplayScaleChanges() throws {
+        let demo = Projection(pose: Pose(29,-88,1),size: V2(402,874),tilt: true)
+        for scale: Float in [1,2,3] {
+            let view = demo.scaled(to: demo.size*scale)
+            let anchor = V2(197,258)*scale
+            let pose = CastPlacement(in: view,anchor: anchor,height: 182*scale)
+            let foot = try #require(view.project(pose.focus))
+            #expect(simd_distance(foot,anchor) < 0.004)
+            #expect(abs(simd_length(pose.focus)-1) < 0.00001)
+            #expect(simd_distance(pose.model*V4(0,0,0,1),V4(pose.focus,1)) < 1e-5)
+        }
+    }
+}

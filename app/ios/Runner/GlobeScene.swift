@@ -571,9 +571,10 @@ final class GlobeScene {
                     waitingForCool = CACurrentMediaTime()
                     display.rate = 15
                     diagnostic?("rest")
-                } else if ["benchmark","liveRoute","gestures","motion","metro","replay"].contains(look.mode)
+                } else if ["benchmark","liveRoute","gestures","motion","metro","replay","cast"].contains(look.mode)
                     || Look.barRoutes.contains(look.mode) || look.weatherStudy.benchmark {
-                    beginProbe(manual: look.mode == "gestures", study: look.mode == "motion", mode: look.mode)
+                    beginProbe(manual: ["gestures","cast"].contains(look.mode),
+                               study: look.mode == "motion", mode: look.mode)
                 }
                 reply(configuration)
                 print("Earth ready on \(display.source)")
@@ -885,7 +886,7 @@ final class GlobeScene {
                      reduced: reducedMotion || look.weatherStudy.still,heat: heat,pressure: pacing.pressure,
                      variant: treatment,pair: pair?.weather)
         if local.feedback && look.on("haptics") { haptic?(0.62) }
-        let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true
+        let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true || renderer.castTrial
         let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
                                         scripted: probe?.manual == false)
         let sheetOnly = sheetActive && !camera.moving && !animating

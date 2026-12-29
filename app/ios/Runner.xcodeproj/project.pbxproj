@@ -32,6 +32,10 @@
 		AA1700AB0000B00000000048 /* CityWeatherSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000048 /* CityWeatherSources.swift */; };
 		AA1700AB0000B00000000054 /* ResultShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000054 /* ResultShare.swift */; };
 		AA1700AB0000B00000000053 /* PullDownMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000053 /* PullDownMenu.swift */; };
+		AA1700AB0000B00000000060 /* CastMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000060 /* CastMesh.swift */; };
+		AA1700AB0000B00000000061 /* CastPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000061 /* CastPose.swift */; };
+		AA1700AB0000B00000000062 /* CastRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000062 /* CastRenderer.swift */; };
+		AA1700AB0000B00000000063 /* CastStudy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000063 /* CastStudy.swift */; };
 		AA1700AB0000B00000000052 /* DuelSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000052 /* DuelSession.swift */; };
 		AA1700AB0000B00000000051 /* DuelFlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000051 /* DuelFlight.swift */; };
 		AA1700AB0000B00000000050 /* DuelCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000050 /* DuelCamera.swift */; };
@@ -103,6 +107,10 @@
 		AA1700AB0000F00000000048 /* CityWeatherSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityWeatherSources.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000054 /* ResultShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultShare.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000053 /* PullDownMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullDownMenu.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000060 /* CastMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastMesh.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000061 /* CastPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastPose.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000062 /* CastRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastRenderer.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000063 /* CastStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastStudy.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000052 /* DuelSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuelSession.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000051 /* DuelFlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuelFlight.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000050 /* DuelCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuelCamera.swift; sourceTree = "<group>"; };
@@ -200,6 +208,10 @@
 				AA1700AB0000F00000000048 /* CityWeatherSources.swift */,
 				AA1700AB0000F00000000054 /* ResultShare.swift */,
 				AA1700AB0000F00000000053 /* PullDownMenu.swift */,
+				AA1700AB0000F00000000060 /* CastMesh.swift */,
+				AA1700AB0000F00000000061 /* CastPose.swift */,
+				AA1700AB0000F00000000062 /* CastRenderer.swift */,
+				AA1700AB0000F00000000063 /* CastStudy.swift */,
 				AA1700AB0000F00000000052 /* DuelSession.swift */,
 				AA1700AB0000F00000000051 /* DuelFlight.swift */,
 				AA1700AB0000F00000000050 /* DuelCamera.swift */,
@@ -389,6 +401,10 @@
 				AA1700AB0000B00000000048 /* CityWeatherSources.swift in Sources */,
 				AA1700AB0000B00000000054 /* ResultShare.swift in Sources */,
 				AA1700AB0000B00000000053 /* PullDownMenu.swift in Sources */,
+				AA1700AB0000B00000000060 /* CastMesh.swift in Sources */,
+				AA1700AB0000B00000000061 /* CastPose.swift in Sources */,
+				AA1700AB0000B00000000062 /* CastRenderer.swift in Sources */,
+				AA1700AB0000B00000000063 /* CastStudy.swift in Sources */,
 				AA1700AB0000B00000000052 /* DuelSession.swift in Sources */,
 				AA1700AB0000B00000000051 /* DuelFlight.swift in Sources */,
 				AA1700AB0000B00000000050 /* DuelCamera.swift in Sources */,

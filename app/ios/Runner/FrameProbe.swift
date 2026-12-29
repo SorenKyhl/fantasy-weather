@@ -439,7 +439,7 @@ final class FrameProbe {
             sustained ? String(1+Int((frame.tick-start)/60)) : frame.phase
         }
         let hardware = Self.hardwareModel
-        let route = study ? "scripted-pinch-limits-coast-retarget" : (manual ? "touch" :
+        let route = study ? "scripted-pinch-limits-coast-retarget" : (manual ? (mode == "cast" ? "cast" : "touch") :
             (Look.barRoutes.contains(mode) ? "city-bars-orbit-skyline-season-return" : "orbit-pinch-horizon-flight-return"))
         return [
             "environment": device, "system": system, "dateUTC": ISO8601DateFormatter().string(from: Date()),

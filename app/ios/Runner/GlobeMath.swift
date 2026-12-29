@@ -188,7 +188,7 @@ struct Look {
         }
         // Fixed comparisons stay reproducible unless a capture explicitly
         // requests the dated network layer. Normal play opts in by default.
-        if ["offline","capture","benchmark","motion","gestures"].contains(mode) {
+        if ["offline","capture","benchmark","motion","gestures","cast"].contains(mode) {
             flags.remove("network")
         }
         // Also accept the flag used by earlier A/B capture scripts.

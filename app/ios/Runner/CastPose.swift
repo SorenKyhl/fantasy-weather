@@ -1,0 +1,88 @@
+import simd
+import Foundation
+
+typealias CastMatrix = simd_float4x4
+
+func castTranslation(_ t: V3) -> CastMatrix {
+    var m = matrix_identity_float4x4
+    m.columns.3 = V4(t,1)
+    return m
+}
+
+struct CastTransform {
+    var shift = V3.zero
+    var turn = V3.zero
+    var size = V3(repeating: 1)
+
+    func matrix(at p: V3) -> CastMatrix {
+        let x = simd_quatf(angle: turn.x, axis: V3(1,0,0))
+        let y = simd_quatf(angle: turn.y, axis: V3(0,1,0))
+        let z = simd_quatf(angle: turn.z, axis: V3(0,0,1))
+        let a = CastMatrix(z*y*x) * CastMatrix(diagonal: V4(size,1))
+        return castTranslation(shift+p)*a*castTranslation(-p)
+    }
+}
+
+/// Each joint rotates around its bind pivot, then inherits its parent's
+/// deformation. The result already includes the inverse bind transform.
+struct CastPose {
+    var joints = [String:CastTransform]()
+    var expression = V4.zero
+    subscript(_ name: String) -> CastTransform {
+        get { joints[name] ?? CastTransform() }
+        set { joints[name] = newValue }
+    }
+
+    func matrices(_ mesh: CastMesh) -> [CastMatrix] {
+        var transforms = [CastMatrix]()
+        transforms.reserveCapacity(mesh.joints.count)
+        for node in mesh.joints {
+            let deformation = self[node.name].matrix(at: node.pivot)
+            transforms.append(node.parent.map { transforms[$0]*deformation } ?? deformation)
+        }
+        return transforms
+    }
+
+    static func wave(_ t: Float) -> Self {
+        var pose = Self()
+        let phase = Float.pi*t
+        pose["body"].turn = V3(-0.04,0.13+0.08*cos(phase),0.128+0.045*sin(phase))
+        pose["body"].shift.y = 0.03*sin(2*phase)
+        pose["band"].turn.z = 0.025*cos(2*phase-0.4)
+        pose["armR"].turn.z = 1.33+0.10*cos(4*phase)
+        pose["wristR"].turn.z = 1.21+0.29*sin(4*phase)
+        pose["handR"].turn.z = 0.62+0.28*sin(4*phase-0.72)
+        pose["armL"].turn = V3(-0.12,0.34,0.29)
+        pose["wristL"].turn.z = 1.25
+        pose["handL"].turn.x = -0.87
+        pose["footR"].turn.z = 0.04*sin(2*phase)
+        return pose
+    }
+}
+
+/// Place the feet at the point where the view ray meets the globe. The
+/// model is in Earth radii and uses the globe's own perspective projection.
+struct CastPlacement {
+    let model: CastMatrix
+    let focus, toEye: V3
+    let unit: Float
+    let foot: V2
+    let height: Float
+
+    init(in view: Projection, anchor: V2, height: Float) {
+        foot = anchor
+        self.height = height
+        let v = (anchor-view.center)/view.focal
+        let ray = normalize(view.forward+v.x*view.right-v.y*view.up)
+        let front = max(0.0015,dot(-view.eye,ray))
+        let contact = view.hit(anchor) ?? (view.eye + ray*front)
+        let depth = max(0.0015,dot(contact-view.eye,view.forward))
+        let axis = view.right
+        let lift = view.up
+        let z = -view.forward
+        unit = 0.5*height*depth/view.focal
+        focus = contact
+        toEye = -ray
+        model = CastMatrix(V4(axis*unit,0),V4(lift*unit,0),V4(z*unit,0),V4(contact,1))
+    }
+}

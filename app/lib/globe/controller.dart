@@ -451,6 +451,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       if (mode == 'capture' ||
           mode == 'offline' ||
           mode == 'benchmark' ||
+          mode == 'cast' ||
           mode == 'weather' ||
           mode == 'weatherViews' ||
           mode == 'weatherCost') {

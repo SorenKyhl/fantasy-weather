@@ -72,7 +72,16 @@ final class GlobeRenderer {
     var gpuLoad: ((Double,Int) -> Void)?
     #if targetEnvironment(simulator)
     private var announcedCapture = false
+    private var castStudy: CastStudy?
     #endif
+
+    var castTrial: Bool {
+        #if targetEnvironment(simulator)
+        return castStudy != nil
+        #else
+        return false
+        #endif
+    }
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
     init(device: MTLDevice, assets: Assets, display: DisplayLoop) throws {
@@ -86,10 +95,19 @@ final class GlobeRenderer {
             return buffer
         }
         store = TextureStore(device: device, queue: uploads, assets: assets)
-        let source = try ["Earth", "CityBars", "CityWeather"].map {
+        var source = try ["Earth", "CityBars", "CityWeather"].map {
             String(decoding: try assets.load("shaders/\($0).metal"), as: UTF8.self)
         }.joined(separator: "\n")
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["GLOBE_CAST_ROUTE"] != nil {
+            source += "\n#define CAST_STUDY 1\n"
+            source += String(decoding: try assets.load("shaders/Cast.metal"),as: UTF8.self)
+        }
+        #endif
         let library = try device.makeLibrary(source: source, options: nil)
+        #if targetEnvironment(simulator)
+        castStudy = try CastStudy(device: device,library: library)
+        #endif
         func pipeline(_ fragment: String, _ format: MTLPixelFormat, vertex: String = "fullscreen",
                       geometry: Bool = false, landscape: Bool = false, fading: Bool = false,
                       prepare: Bool = false) throws -> MTLRenderPipelineState {
@@ -451,7 +469,13 @@ final class GlobeRenderer {
             frame.weather.y = 1
             frame.layers.w = CityBars.displayUnit(pose.zoom)
         }
-        let zBuffer = bars.isEmpty ? nil : depthTarget(w,h)
+        #if targetEnvironment(simulator)
+        castStudy?.prepare(cmd,view: p,seconds: seconds,sun: light)
+        let drawCast = castStudy?.visible == true
+        #else
+        let drawCast = false
+        #endif
+        let zBuffer = bars.isEmpty && !drawCast ? nil : depthTarget(w,h)
         let points = CGSize(width: CGFloat(view.size.x),height: CGFloat(view.size.y))
         let skySize = AdaptiveQuality.pixels(points,drawable: CGSize(width: w,height: h))
         var indices = local.cloudIndices
@@ -569,7 +593,19 @@ final class GlobeRenderer {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: seeds)
             }
-            if geometry {
+            if earth && drawCast, zBuffer != nil {
+                #if targetEnvironment(simulator)
+                encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
+                encoder.setDepthStencilState(testDepth)
+                encoder.setFragmentTexture(night,index: 3)
+                castStudy?.encode(encoder)
+                if local.hasWeather {
+                    encoder.setFragmentTexture(cover,index: 5)
+                    encoder.setFragmentTexture(regional,index: 14)
+                }
+                #endif
+            }
+            if geometry && barCount > 0 {
                 let count = barCount
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
                 encoder.setVertexBuffer(buffer,offset: 0,index: 1)
