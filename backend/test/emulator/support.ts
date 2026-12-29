@@ -1,0 +1,105 @@
+// Shared by the emulator tests: the API in this process on a free port, with a clock the
+// test sets and every log line captured, in front of the real Auth and Firestore emulators.
+import {mkdtempSync, readFileSync, existsSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import type {AddressInfo} from 'node:net'
+import {buildApp} from '../../src/app.ts'
+import {loadConfig} from '../../src/config.ts'
+import type {Config} from '../../src/config.ts'
+import type {Deps} from '../../src/deps.ts'
+import {createDeps} from '../../src/runtime.ts'
+
+const PROJECT = 'demo-fantasy-snowfall'
+const AUTH = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`
+const FIRESTORE = `http://${process.env.FIRESTORE_EMULATOR_HOST}`
+
+export interface LogLine {
+  severity: string
+  message: string
+  'logging.googleapis.com/labels': Record<string, string>
+  [field: string]: unknown
+}
+
+export interface StoredEvent {
+  event_id: string
+  event: string
+  user_id: string | null
+  league_id: string | null
+  week: number | null
+  request_id: string | null
+  properties: Record<string, unknown>
+}
+
+export interface TestApi {
+  deps: Deps
+  logs: LogLine[]
+  setNow(iso: string): void
+  call(method: string, path: string, token?: string | null, body?: unknown): Promise<{status: number; body: any}> // eslint-disable-line @typescript-eslint/no-explicit-any
+  // Events in Firestore /events. The test clock stands still, so ids made in the same
+  // millisecond have no fixed order: compare by id, not by position.
+  events(): Promise<StoredEvent[]>
+  // Events the analytics sink received (the local stand-in for Mixpanel).
+  sinkEvents(): StoredEvent[]
+  close(): Promise<void>
+}
+
+export async function startApi(startAt: string, configure: (config: Config) => Config = c => c): Promise<TestApi> {
+  const sinkPath = join(mkdtempSync(join(tmpdir(), 'fs-api-events-')), 'mixpanel.jsonl')
+  const config = configure(loadConfig({...process.env, EVENT_SINK_PATH: sinkPath, PORT: '8090', INGEST_SOURCE: 'fixtures'}))
+  let now = new Date(startAt)
+  const logs: LogLine[] = []
+  const deps = createDeps({config, now: () => now, write: line => {
+    logs.push(JSON.parse(line))
+    if (process.env.PRINT_LOGS) process.stdout.write(line + '\n')
+  }})
+  const app = buildApp(deps)
+  await app.listen({host: '127.0.0.1', port: 0})
+  const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
+  return {
+    deps, logs,
+    setNow: iso => { now = new Date(iso) },
+    async call(method, path, token, body) {
+      const res = await fetch(base + path, {
+        method,
+        headers: {...(token ? {Authorization: `Bearer ${token}`} : {}), ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      return {status: res.status, body: await res.json()}
+    },
+    async events() {
+      const snap = await deps.db.collection('events').orderBy('__name__').get()
+      return snap.docs.map(d => ({...d.data(), event_id: d.id}) as StoredEvent)
+    },
+    sinkEvents: () => existsSync(sinkPath) ? readFileSync(sinkPath, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [],
+    close: () => app.close(),
+  }
+}
+
+export interface TestUser {
+  uid: string
+  token: string
+}
+
+async function signUp(body: object): Promise<TestUser> {
+  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=emulator`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...body, returnSecureToken: true}),
+  })
+  if (!res.ok) throw Error(`Auth emulator sign-up failed: ${res.status} ${await res.text()}`)
+  const {localId, idToken} = await res.json() as {localId: string; idToken: string}
+  return {uid: localId, token: idToken}
+}
+
+// The debug sign-in: email and password, as agents and the emulator use.
+export const emailUser = (email: string) => signUp({email, password: 'emulator-only'})
+export const anonymousUser = () => signUp({})
+
+// Every test file starts from empty emulators.
+export async function clearEmulators(): Promise<void> {
+  for (const url of [`${FIRESTORE}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, `${AUTH}/emulator/v1/projects/${PROJECT}/accounts`]) {
+    const res = await fetch(url, {method: 'DELETE'})
+    if (!res.ok) throw Error(`Could not clear ${url}: ${res.status}`)
+  }
+}
+
+export const labelsOf = (line: LogLine) => line['logging.googleapis.com/labels']

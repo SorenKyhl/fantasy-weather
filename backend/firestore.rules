@@ -1,0 +1,104 @@
+rules_version = '2';
+
+// Default deny. The app reads what it shows and writes three things itself: its own
+// display name, its own team's name, and its own client.* events. Every other write
+// goes through fs-api (the Admin SDK does not pass through these rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(leagueId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/leagues/$(leagueId)/members/$(request.auth.uid));
+    }
+
+    function isSample(leagueId) {
+      return get(/databases/$(database)/documents/leagues/$(leagueId)).data.is_sample == true;
+    }
+
+    // A member reads their league. Any signed-in account, also an anonymous one, reads the sample league.
+    function canReadLeague(leagueId) {
+      return isMember(leagueId) || (signedIn() && isSample(leagueId));
+    }
+
+    function changesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function isName(value) {
+      return value is string && value.size() >= 1 && value.size() <= 32;
+    }
+
+    // The minimum build and the kill switch must be readable before sign-in.
+    match /app_config/{document} {
+      allow read: if true;
+    }
+
+    match /cities/{cityId} {
+      allow read: if signedIn();
+      match /readings/{date} {
+        allow read: if signedIn();
+      }
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      // The leagues map is the membership index: only fs-api writes it.
+      allow update: if signedIn() && request.auth.uid == uid
+        && changesOnly(['display_name', 'updated_at'])
+        && isName(request.resource.data.display_name);
+    }
+
+    match /leagues/{leagueId} {
+      allow get: if canReadLeague(leagueId);
+      // A list query must be limited to sample leagues; a person's own leagues come from users/{uid}.leagues.
+      allow list: if signedIn() && resource.data.is_sample == true;
+
+      match /teams/{teamId} {
+        allow read: if canReadLeague(leagueId);
+        allow update: if isMember(leagueId)
+          && resource.data.owner_uid == request.auth.uid
+          && changesOnly(['name', 'updated_at'])
+          && isName(request.resource.data.name);
+      }
+
+      match /members/{uid} {
+        allow read: if isMember(leagueId);
+      }
+
+      match /weeks/{week} {
+        allow read: if canReadLeague(leagueId);
+        match /lineups/{teamId} {
+          allow read: if canReadLeague(leagueId);
+        }
+        match /matchups/{matchupId} {
+          allow read: if canReadLeague(leagueId);
+        }
+      }
+
+      match /standings/{document} {
+        allow read: if canReadLeague(leagueId);
+      }
+
+      match /swaps/{swapId} {
+        allow read: if isMember(leagueId);
+      }
+    }
+
+    // Append-only. The app writes client.<feature>.<action> events for its own user;
+    // nobody reads, changes or deletes an event through the client SDK.
+    match /events/{eventId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['event', 'source', 'user_id', 'session_id', 'league_id', 'week', 'platform', 'app_version', 'properties', 'created_at'])
+        && request.resource.data.keys().hasAll(['event', 'source', 'user_id', 'session_id', 'properties', 'created_at'])
+        && request.resource.data.event.matches('^client\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$')
+        && request.resource.data.source == 'client'
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.properties is map
+        && request.resource.data.created_at == request.time;
+    }
+  }
+}

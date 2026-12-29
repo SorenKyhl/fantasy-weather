@@ -1,0 +1,55 @@
+// Everything the process reads from the environment, checked once at start. A missing or
+// contradictory value stops the process: a default here could point the API at the cloud
+// from a laptop, or send test events to Mixpanel.
+
+export const EMULATOR_PROJECT_ID = 'demo-fantasy-snowfall'
+
+export interface Config {
+  runtimeEnv: 'emulator' | 'dev'
+  projectId: string
+  port: number
+  // Email and password sign-in is for debugging and agents. Never on in a release.
+  allowPasswordSignIn: boolean
+  ingestSource: 'fixtures' | 'live'
+  // Local file that stands in for Mixpanel on the emulator.
+  eventSinkPath: string | null
+  mixpanelToken: string | null
+  // Who may call the scheduler routes. null on the emulator, where the check is bypassed.
+  scheduler: {audience: string; serviceAccount: string} | null
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  const need = (key: string): string => {
+    const value = env[key]
+    if (!value) throw Error(`${key} is not set. See backend/.env.example.`)
+    return value
+  }
+  const forbid = (key: string, why: string) => {
+    if (env[key]) throw Error(`${key} is set, but ${why}`)
+  }
+  const runtimeEnv = need('RUNTIME_ENV')
+  const projectId = need('GCLOUD_PROJECT')
+  const ingestSource = need('INGEST_SOURCE')
+  if (ingestSource !== 'fixtures' && ingestSource !== 'live') throw Error(`INGEST_SOURCE must be fixtures or live, not "${ingestSource}"`)
+  const port = Number(need('PORT'))
+  if (!Number.isInteger(port) || port === 3000 || port === 4317) throw Error(`PORT ${env.PORT} is not usable (3000 and 4317 belong to other work on this machine)`)
+
+  if (runtimeEnv === 'emulator') {
+    if (projectId !== EMULATOR_PROJECT_ID) throw Error(`RUNTIME_ENV=emulator needs GCLOUD_PROJECT=${EMULATOR_PROJECT_ID}, not "${projectId}"`)
+    need('FIRESTORE_EMULATOR_HOST')
+    need('FIREBASE_AUTH_EMULATOR_HOST')
+    forbid('MIXPANEL_TOKEN', 'the emulator must never send events to Mixpanel')
+    return {runtimeEnv, projectId, port, allowPasswordSignIn: true, ingestSource, eventSinkPath: need('EVENT_SINK_PATH'), mixpanelToken: null, scheduler: null}
+  }
+  if (runtimeEnv === 'dev') {
+    if (projectId.startsWith('demo-')) throw Error('RUNTIME_ENV=dev needs a real project id')
+    forbid('FIRESTORE_EMULATOR_HOST', 'RUNTIME_ENV=dev talks to the cloud project')
+    forbid('FIREBASE_AUTH_EMULATOR_HOST', 'RUNTIME_ENV=dev talks to the cloud project')
+    return {
+      runtimeEnv, projectId, port, allowPasswordSignIn: env.ALLOW_PASSWORD_SIGN_IN === 'true', ingestSource,
+      eventSinkPath: null, mixpanelToken: need('MIXPANEL_TOKEN'),
+      scheduler: {audience: need('SCHEDULER_AUDIENCE'), serviceAccount: need('SCHEDULER_SERVICE_ACCOUNT')},
+    }
+  }
+  throw Error(`RUNTIME_ENV must be emulator or dev, not "${runtimeEnv}"`)
+}
