@@ -535,6 +535,17 @@ struct RunnerTests {
         #expect(AdaptiveQuality(.efficient,zoom: 100).groundBlend == 0)
     }
 
+    @Test func distantTerrainFadesOutRemotePagesAndRestoresTheFullLens() {
+        for zoom in stride(from: Float(1),through: 100,by: 0.25) {
+            let native = SurfaceStream.weight(zoom: zoom,distant: 0)
+            let light = SurfaceStream.weight(zoom: zoom,distant: 1)
+            #expect(native == ramp(3.5,6,zoom))
+            if zoom <= 6 { #expect(light == 0) }
+            if zoom >= 8.5 { #expect(light == 1 && native == light) }
+            #expect(abs(SurfaceStream.weight(zoom: zoom,distant: 0.5)-(native+light)/2) < 0.0001)
+        }
+    }
+
     @Test func changingManualQualityDoesNotStepEitherLayer() {
         var state = AdaptiveQuality(.efficient)
         state.update(at: 1,heat: .nominal,mode: .full)
@@ -589,6 +600,22 @@ struct RunnerTests {
         #expect(FramePacing(heat: .serious,lowPower: false).rate(maximum: 120,interacting: true) == 60)
         #expect(FramePacing(heat: .critical,lowPower: false).rate(maximum: 120,interacting: true) == 30)
         #expect(FramePacing(heat: .fair,lowPower: true).rate(maximum: 120,interacting: true) == 60)
+    }
+
+    @Test func fairUsesMeasuredPressureAndTriesAnIntermediateCadence() {
+        var policy = FramePacing(heat: .fair,lowPower: false)
+        for _ in 0..<48 { policy.observe(milliseconds: 6.5) }
+        policy.observe(milliseconds: 16,at: 1)
+        #expect(policy.rate(maximum: 120,interacting: true) == 120)
+        policy.observe(milliseconds: 11,at: 1.1)
+        #expect(policy.rate(maximum: 120,interacting: true) == 80)
+        #expect(policy.rate(maximum: 60,interacting: true) == 60)
+        for _ in 0..<24 { policy.observe(milliseconds: 10.1,requestedHz: 80,at: 3) }
+        #expect(policy.rate(maximum: 120,interacting: true) == 80)
+        for _ in 0..<3 { policy.observe(milliseconds: 13.2,requestedHz: 80,at: 4) }
+        #expect(policy.rate(maximum: 120,interacting: true) == 60)
+        policy.observe(milliseconds: 10,requestedHz: 60,at: 5.2)
+        #expect(policy.rate(maximum: 120,interacting: true) == 120)
     }
 
     @Test func sustainedGpuDemandFadesSkyBeforeBackingOff() {

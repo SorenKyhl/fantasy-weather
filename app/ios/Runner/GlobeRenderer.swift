@@ -363,7 +363,8 @@ final class GlobeRenderer {
         let light = V3(frame.sun.x,frame.sun.y,frame.sun.z)
         let startNetwork = look.mode != "metro" || (sample != nil && sample?.phase != "bundle")
         stream.update(MapPyramid(view: p,sun: light,night: frame.surface.z > 0,zoom: pose.zoom),
-                      enabled: startNetwork && look.on("network") && look.on("detail"),command: cmd)
+                      enabled: startNetwork && look.on("network") && look.on("detail"),
+                      distant: quality.groundBlend,command: cmd)
         frame.flash = WeatherMaps.flash(lightning, seconds: seconds)
         if local.flash.w > 0 {
             frame.flash = local.flash

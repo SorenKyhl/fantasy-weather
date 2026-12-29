@@ -108,14 +108,23 @@ final class SurfaceStream {
         needsFetch = false
     }
 
-    func update(_ view: MapPyramid, enabled: Bool, command: MTLCommandBuffer) {
+    // The 2× terrain pass can already resolve most of its centre from
+    // the local 12k mosaic. Avoid cycling a hundred detailed pages per
+    // flight after this reduction. Keep the full planner on approach.
+    static func weight(zoom: Float, distant: Float) -> Float {
+        let native = ramp(3.5,6,zoom)
+        return native + (ramp(6,8.5,zoom)-native)*distant
+    }
+
+    func update(_ view: MapPyramid, enabled: Bool, distant: Float, command: MTLCommandBuffer) {
         let now = CACurrentMediaTime()
         uploaded = 0
         guard enabled, now >= coolDown else {
             if lastView != nil { reset() }
             return
         }
-        if view.zoom < 3.5 {
+        let weight = Self.weight(zoom: view.zoom,distant: distant)
+        if weight <= 0 {
             if lastView != nil {
                 if !wanted.isEmpty { setPlan([]) }
                 if changing { expire(now); weights(now) }
@@ -160,7 +169,7 @@ final class SurfaceStream {
             } else { releaseForMemoryPressure(); return }
         }
         if changing { weights(now) }
-        meta[0].w = resident.isEmpty ? 0 : ramp(3.5,6,view.zoom)
+        meta[0].w = resident.isEmpty ? 0 : weight
     }
 
     private func setPlan(_ tiles: [MapTile]) {

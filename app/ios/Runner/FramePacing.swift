@@ -161,6 +161,7 @@ struct FramePacing {
     private var warming = 8
     private var pressureWindows = 0
     private var lateWindows = 0
+    private var fallback = 60
     private var retry = Double.infinity
     private var retryDelay = 4.0
     private var healthyWindows = 0
@@ -201,8 +202,16 @@ struct FramePacing {
 
     mutating func observe(milliseconds: Double, requestedHz: Int = 120, at time: Double = 0) {
         guard milliseconds > 0 && milliseconds.isFinite else { return }
-        if requestedHz == 60, !boost, time >= retry {
-            startTrial()
+        if !boost {
+            if time >= retry {
+                startTrial()
+            } else if requestedHz == 80 && fallback == 80 {
+                // Only abandon the 12.5 ms budget if the device cannot
+                // meet it. Ignore the first two windows after the change.
+                if warming > 0 { warming -= 1; return }
+                lateWindows = milliseconds > 12.5 ? lateWindows+1 : max(0,lateWindows-2)
+                if lateWindows >= 3 { fallback = 60 }
+            }
             return
         }
         guard requestedHz == 120, boost else { return }
@@ -219,10 +228,16 @@ struct FramePacing {
         healthyWindows = milliseconds <= 8.33 ? min(30,healthyWindows+1) : 0
         if healthyWindows == 30 && heat == .nominal { retryDelay = 4 }
         lateWindows = milliseconds > 9.6 ? lateWindows+1 : max(0,lateWindows-2)
-        if lateWindows >= 16 {
+        // At fair, iOS can substantially reduce GPU clocks before it
+        // reports serious heat. Sixteen slow windows took more than two
+        // seconds on device. Respond in two and try 80 before 60. Quality
+        // changes have their own grace period and start a fresh trial.
+        let warm = heat == .fair
+        if lateWindows >= (warm ? 2 : 16) {
             boost = false
-            // A warm device forced to Full may actually need 60. Space
-            // failed trials apart instead of hitching every four seconds.
+            fallback = warm ? 80 : 60
+            lateWindows = 0
+            warming = 2
             retry = time+retryDelay
             retryDelay = min(60,retryDelay*3)
         }
@@ -244,6 +259,7 @@ struct FramePacing {
         if heat == .critical { return interacting ? 30 : 15 }
         if heat == .serious { return interacting ? 60 : 15 }
         if !interacting { return lowPower ? 20 : 30 }
-        return maximum >= 120 && boost && !lowPower ? 120 : 60
+        guard maximum >= 120 && !lowPower else { return 60 }
+        return boost ? 120 : fallback
     }
 }
