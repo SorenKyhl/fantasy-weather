@@ -12,6 +12,14 @@ From `app/`, run `HOST=0.0.0.0 PORT=4317 npm start` on a trusted network. Set `G
 
 The iPhone CSV and JSON files here are compressed individually with gzip. The [bar checker](../../tool/check-bars.py) and [motion checker](../../tool/check-motion.py) accept gzip or plain text. To read a report without extracting it, run `gzip -dc docs/captures/iphone-bars-full.json.gz` from `app/`.
 
+## Head to head
+
+The [duel study](../duel.md) explains the camera and altitude arc. In the gallery, open [Duels](../../tool/preview.html#duels) to watch the 13-second approach, row changes and return. The film uses the final globe treatment without the game header or caption.
+
+- `media/globe/duel/final/` contains `arc.mp4`, its event timeline, 18 stills and a second set with the screen insets marked. `media/duel-study/` holds the preceding comparison of three elevations and three treatments.
+- `media/globe/values/` shows the changing lineup, daily totals, substitute and touch inset. See the [Flutter channel checks](../globe-channel.md#simulator-integration).
+- `media/globe/system/` includes the system menu and share sheet checks. The `real*.jpg` series follows touches in the game, from Bangor to the week picker and a pan to Columbus. `app-icon.jpg` shows the iOS Home Screen after the first launch.
+
 ## City weather
 
 [Weather at the bar](../city-weather.md) has the observations, timing tables and reproduction commands. The [local gallery](../../tool/preview.html#city-weather) links to the 11.63-second silent B flight and the three close views. Use the gallery server above to play it on the same Wi-Fi.

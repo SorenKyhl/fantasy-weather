@@ -7,6 +7,10 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  'globe/system/app-icon.jpg', 'globe/duel/final/arc.mp4',
+  ...['buffalo-cleveland-mid-arc-night', 'chicago-sioux-falls-mid-arc-day',
+    'honolulu-bangor-mid-arc-day', 'seattle-orlando-mid-arc-night']
+    .map(file => 'globe/duel/final/' + file + '.jpg'),
   ...['B.mp4', 'B-rain-tilt-night.jpg', 'B-snow-tilt-day.jpg', 'B-lightning-tilt-night.jpg', 'B-rain-orbit-night.jpg']
     .map(file => 'globe/weather/final/' + file),
   ...['day','night','snow','temp','bangor','back'].map(view => `globe/home/${view}.jpg`),

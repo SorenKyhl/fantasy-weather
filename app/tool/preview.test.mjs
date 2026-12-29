@@ -52,6 +52,9 @@ test('only the review, stills and seekable video are available', async t => {
   assert.ok(links.size >= 66)
   assert.equal([...links].filter(url => url.startsWith('/globe/teams/')).length, 10)
   assert.ok(html.includes('id="city-weather"'))
+  assert.ok(html.includes('id="duels"'))
+  assert.equal([...links].filter(url => url.startsWith('/globe/duel/final/')).length, 5)
+  assert.ok(links.has('/globe/system/app-icon.jpg'))
   assert.equal([...links].filter(url => url.startsWith('/globe/weather/final/')).length, 5)
   for (const name of ['B.mp4', 'B-rain-tilt-night.jpg', 'B-snow-tilt-day.jpg',
                       'B-lightning-tilt-night.jpg', 'B-rain-orbit-night.jpg']) {
@@ -84,12 +87,13 @@ test('only the review, stills and seekable video are available', async t => {
     assert.equal(media.headers.get('Content-Type'), types[url.split('.').pop()])
   }
   for (const path of ['/private.jpg','/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig',
+    '/globe/system/events.txt','/globe/duel/final/arc-events.txt','/globe/duel/card19.csv',
     '/compare/','/look/','/iphone-bars-look.csv','/iphone-bars-sustained.csv.gz','/iphone-bars-efficient.csv.gz',
     '/iphone-bars-full.csv.gz','/iphone-motion-optical.csv','/look/06-final.json']) {
     assert.equal((await get(path)).status, 404)
   }
   assert.equal((await get('/', {method:'POST'})).status, 405)
-  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4','/globe/weather/final/B.mp4']) {
+  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4','/globe/weather/final/B.mp4','/globe/duel/final/arc.mp4']) {
     for (const query of ['bytes=0-1', 'bytes=-2', 'bytes=10-11']) {
       const video = await get(url, {headers: {Range: query}})
       assert.equal(video.status, 206)

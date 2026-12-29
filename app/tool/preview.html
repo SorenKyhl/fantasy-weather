@@ -101,23 +101,26 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
  .grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px 18px }
  .pairs { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }
-#city-weather { display:grid; align-items:center; gap:20px; justify-items:center }
-#city-weather h2 { margin-top:8px }
-#city-weather video { width:min(100%, 310px, 35svh) }
-.storms { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:20px }
-.storms img { aspect-ratio:0.88; object-position:50% 34% }
-.storms a { text-align:center; color:#d9e3ef; font-size:clamp(.75rem,3vw,.92rem); font-weight:650; text-decoration:none }
+.showcase { display:grid; align-items:center; gap:20px; justify-items:center }
+.showcase h2 { margin-top:8px }
+.showcase video { width:min(100%, 310px, 35svh) }
+.stills { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:20px }
+.stills img { aspect-ratio:0.88; object-position:50% 34% }
+#duels .stills img { object-position:50% 52% }
+#duels .stills a:last-child img { object-position:50% 71% }
+#duels .stills span { display:block; font-variant-numeric:tabular-nums; color:#aebed4; font-weight:500 }
+.stills a { text-align:center; color:#d9e3ef; font-size:clamp(.75rem,3vw,.92rem); font-weight:650; text-decoration:none }
 @media (max-width:699px) {
- #city-weather { gap:12px; justify-items:stretch }
- #city-weather > div { display:contents }
- #city-weather h2 { margin:0 }
- #city-weather video { grid-row:4; justify-self:center; width:min(100%, 30svh) }
- #city-weather .storms { margin-top:8px }
- #city-weather .jump { margin:0; justify-self:center }
+ .showcase { gap:12px; justify-items:stretch }
+ .showcase > div { display:contents }
+ .showcase h2 { margin:0 }
+ .showcase video { grid-row:4; justify-self:center; width:min(100%, 30svh) }
+ .showcase .stills { margin-top:8px }
+ .showcase .jump { margin:0; justify-self:center }
 }
 @media (min-width:700px) {
- #city-weather { grid-template-columns:1fr 1.5fr; gap:32px }
- #city-weather video { grid-column:1; grid-row:1 }
+ .showcase { grid-template-columns:1fr 1.5fr; gap:32px }
+ .showcase video { grid-column:1; grid-row:1 }
 }
 
 </style>
@@ -127,17 +130,32 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Long-press the league mark for globe controls. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
 
-  <section id="city-weather">
+  <section class="showcase" id="duels">
+    <div>
+      <div class="eyebrow">Head to head · simulator</div>
+      <h2>Two cities, one scale</h2>
+      <p>Watch the arc trace the leader’s score across the sky. It fades when the scores are close. Tap a pair to see the full frame.</p>
+      <div class="stills">
+        <a href="/globe/duel/final/buffalo-cleveland-mid-arc-night.jpg"><img src="/globe/duel/final/buffalo-cleveland-mid-arc-night.jpg" alt="Buffalo’s snow towers above Cleveland at night">Big lead<span>36.5 – 0.5</span></a>
+        <a href="/globe/duel/final/chicago-sioux-falls-mid-arc-day.jpg"><img src="/globe/duel/final/chicago-sioux-falls-mid-arc-day.jpg" alt="Chicago and Sioux Falls almost level above the clouds">Near tie<span>19.4 – 19.2</span></a>
+        <a href="/globe/duel/final/honolulu-bangor-mid-arc-day.jpg"><img src="/globe/duel/final/honolulu-bangor-mid-arc-day.jpg" alt="Honolulu and Bangor lean away from each other across the planet">Long span<span>2.8 – 24.4</span></a>
+      </div>
+      <a class="jump" href="/globe/duel/final/arc.mp4">Open recording · 13 s</a>
+    </div>
+    <video src="/globe/duel/final/arc.mp4" poster="/globe/duel/final/seattle-orlando-mid-arc-night.jpg" aria-label="Silent simulator recording switching between city pairs and returning to the weekly map" controls playsinline muted preload="none"></video>
+  </section>
+
+  <section class="showcase" id="city-weather">
     <div>
       <div class="eyebrow">Storm replay · December 23–29, 2026</div>
       <h2>Weather at the bar</h2>
       <p>Three airport reports set the intensity. Watch simulated rain in Bangor, snow settling on a roof in Buffalo and lightning over New Orleans.</p>
-      <div class="storms">
+      <div class="stills">
         <a href="/globe/weather/final/B-rain-tilt-night.jpg"><img src="/globe/weather/final/B-rain-tilt-night.jpg" alt="Rain over Bangor in the glow of city lights">Bangor</a>
         <a href="/globe/weather/final/B-snow-tilt-day.jpg"><img src="/globe/weather/final/B-snow-tilt-day.jpg" alt="Snow on the roof in Buffalo">Buffalo</a>
         <a href="/globe/weather/final/B-lightning-tilt-night.jpg"><img src="/globe/weather/final/B-lightning-tilt-night.jpg" alt="Illuminated cloud and branching lightning over New Orleans">New Orleans</a>
@@ -523,6 +541,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 <footer>
   <p>Full review from <code>~/orchestrate/fantasy-weather/media/</code> on the host Mac. Set <code>GLOBE_MEDIA</code> to use another copy.</p>
   <p>Imagery and data from NASA Earth Observatory, NOAA and GEBCO_08. Flash locations come from NOAA’s 15-minute strike density map. Flash times are simulated. Wind traces follow an accelerated GFS forecast. For play only.</p>
+  <p><a href="/globe/system/app-icon.jpg">App icon on the simulator Home Screen</a></p>
   <a href="#top">Back to the recording</a>
 </footer>
 </html>
