@@ -70,6 +70,22 @@ The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe
 
 The iPhone tables below are from the first two screens (Home and City card), before the three tabs. The city card's sheet and the fly-to are the same code now. The rows sheet, the glass and the tab change are new: their first iPhone numbers are in the next table.
 
+### iPhone 15 Pro, 29 December 2026, build ff1e376 (duel, system menu, Share)
+
+Scripted routes on the installed release build, one run each. Thermal state "nominal" (rows: "fair"). A frame is long when it takes more than 17 ms.
+
+| Route | Flutter frames | Intervals over 17 ms | Raster frames over 17 ms | Longest interval | Globe frames over GPU budget |
+| --- | --- | --- | --- | --- | --- |
+| Idle This week | 0 (Flutter draws nothing at rest) | 0 | 0 | none | 0, globe at its 30 Hz rest rate |
+| Rows sheet drag | 445 | 0 | 0 | 16.7 ms | 4 |
+| City card drag | 703 | 18 | 41 | 50.0 ms | 214 |
+| City fly-to | 412 | 11 | 36 | 50.1 ms | 231 |
+
+- **Rows: no long frame.** The 22 long raster frames of the 9a7aa96 run came from the hot phone.
+- **City card drag and fly-to do not meet the 17 ms rule on this build.** Builds stay under 10 ms. The long frames are raster frames, and the globe is over its GPU budget in the city view (214 and 231 frames; 1 and 2 on 9a7aa96).
+- **One experiment points at the weather at the bars.** The same build with `liveWeather: false` in `setBarValues` (no local weather effects at the bars), one run each: city card drag 2 intervals over 17 ms (longest 18.6 ms), 5 long raster frames, 8 globe frames over budget; fly-to 2 intervals over 17 ms (longest 18.2 ms), 12 long raster frames, 47 over budget. The effects are the globe lane's. The pushed build keeps them on.
+- Reports: `media/screens/iphone-ff1e376/` in the orchestrate folder (not in git).
+
 ### iPhone 15 Pro, 29 December 2026, three tabs, build 9a7aa96
 
 Scripted routes on the installed joint build. **The phone was hot: thermal state "serious" before and during every run** (it was charging, straight after the globe lane's device session), so the globe ran at its adaptive 15 and 60 Hz and these are worst-case numbers. Flutter ran at 120 Hz (median interval 8.3 ms). Reports: `iphone-9a7aa96-*.json.gz`.
