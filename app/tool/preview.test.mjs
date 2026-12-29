@@ -53,6 +53,10 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal([...links].filter(url => url.startsWith('/globe/teams/')).length, 10)
   assert.ok(html.includes('id="city-weather"'))
   assert.ok(html.includes('id="duels"'))
+  assert.ok(html.includes('id="cast"'))
+  assert.equal([...links].filter(url => url.startsWith('/cast/mascot/') && url.endsWith('-pair.png')).length, 9)
+  assert.ok(links.has('/cast/mascot/checks/day.png'))
+  assert.ok(links.has('/cast/turnaround/mascot.png'))
   assert.equal([...links].filter(url => url.startsWith('/globe/duel/final/')).length, 5)
   assert.ok(links.has('/globe/system/app-icon.jpg'))
   assert.equal([...links].filter(url => url.startsWith('/globe/weather/final/')).length, 5)
@@ -83,17 +87,19 @@ test('only the review, stills and seekable video are available', async t => {
     const media = await get(url, {method:'HEAD'})
     assert.equal(media.status, 200, url)
     assert.equal(Number(media.headers.get('Content-Length')), 1234, url)
-    const types = {jpg:'image/jpeg', mp4:'video/mp4', svg:'image/svg+xml'}
+    const types = {jpg:'image/jpeg', png:'image/png', mp4:'video/mp4', svg:'image/svg+xml'}
     assert.equal(media.headers.get('Content-Type'), types[url.split('.').pop()])
   }
   for (const path of ['/private.jpg','/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig',
+    '/cast/mascot/sim-timing/summary.json', '/cast/mascot/checks/day.log', '/cast/mascot.cast',
     '/globe/system/events.txt','/globe/duel/final/arc-events.txt','/globe/duel/card19.csv',
     '/compare/','/look/','/iphone-bars-look.csv','/iphone-bars-sustained.csv.gz','/iphone-bars-efficient.csv.gz',
     '/iphone-bars-full.csv.gz','/iphone-motion-optical.csv','/look/06-final.json']) {
     assert.equal((await get(path)).status, 404)
   }
   assert.equal((await get('/', {method:'POST'})).status, 405)
-  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4','/globe/weather/final/B.mp4','/globe/duel/final/arc.mp4']) {
+  for (const url of ['/bars.mp4','/globe.mp4','/motion.mp4','/globe/weather/final/B.mp4','/globe/duel/final/arc.mp4',
+    '/cast/mascot/reel/simulator.mp4','/cast/mascot/turntable.mp4','/cast/mascot/dance.mp4','/cast/mascot/shuffle.mp4']) {
     for (const query of ['bytes=0-1', 'bytes=-2', 'bytes=10-11']) {
       const video = await get(url, {headers: {Range: query}})
       assert.equal(video.status, 206)

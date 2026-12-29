@@ -7,6 +7,10 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  'cast/mascot/reel/simulator.mp4', 'cast/mascot/checks/day.png', 'cast/turnaround/mascot.png',
+  ...['wave', 'point', 'rain', 'snow', 'heat', 'cheer', 'gauge', 'wait', 'oops']
+    .map(name => 'cast/mascot/' + name + '-pair.png'),
+  ...['turntable', 'dance', 'shuffle'].map(name => 'cast/mascot/' + name + '.mp4'),
   'globe/system/app-icon.jpg', 'globe/duel/final/arc.mp4',
   ...['buffalo-cleveland-mid-arc-night', 'chicago-sioux-falls-mid-arc-day',
     'honolulu-bangor-mid-arc-day', 'seattle-orlando-mid-arc-night']
@@ -99,6 +103,7 @@ export function viewer(root = archive) {
     if (!stat?.isFile()) return res.writeHead(404).end()
     const type = name === '/' ? 'text/html; charset=utf-8'
       : name.endsWith('.mp4') ? 'video/mp4'
+      : name.endsWith('.png') ? 'image/png'
       : name.endsWith('.svg') ? 'image/svg+xml' : 'image/jpeg'
     const size = stat.size
     const request = req.headers.range

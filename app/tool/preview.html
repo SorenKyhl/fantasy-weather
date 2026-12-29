@@ -123,6 +123,20 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
  .showcase video { grid-column:1; grid-row:1 }
 }
 
+#cast .showcase { padding:0 }
+#cast .showcase img { height:auto }
+#cast figure { text-align:center }
+#cast details { margin-top:18px }
+#cast summary { min-height:48px; padding-block:12px; cursor:pointer; font-weight:650; color:#58e6d3 }
+#cast summary:focus-visible { outline:2px solid #58e6d3; outline-offset:2px }
+.film-links { display:flex; gap:6px; flex-wrap:wrap; margin:14px 0 16px }
+.film-links a { display:inline-flex; align-items:center; justify-content:center; gap:6px; flex:1 0 auto; text-decoration:none; font-size:.9rem; font-weight:650; min-height:44px; padding:0 10px; border-radius:24px; background:#152438 }
+.film-links small { color:#bac6d9; font-weight:500 }
+@media (max-width:699px) {
+ .film-links { margin:0 }
+ #cast .showcase figure { max-width:450px; justify-self:center }
+}
+
 </style>
 <main id="top">
   <header>
@@ -130,10 +144,43 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Long-press the league mark for globe controls. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#cast">Cast</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
+
+  <section id="cast">
+    <div class="showcase">
+      <div>
+        <div class="eyebrow">The cast · iOS simulator</div>
+        <h2>A cloud with two victory dances</h2>
+        <p>Watch the cloud land, weather a storm and celebrate a win. One 3D model plays all 13 moves in the same light as the globe.</p>
+        <div class="film-links" aria-label="Studio recordings">
+          <a href="/cast/mascot/turntable.mp4">Turntable <small>6 s</small></a>
+          <a href="/cast/mascot/dance.mp4">Dance <small>4 s</small></a>
+          <a href="/cast/mascot/shuffle.mp4">Shuffle <small>4 s</small></a>
+        </div>
+        <figure>
+          <a href="/cast/mascot/wave-pair.png"><img src="/cast/mascot/wave-pair.png" width="1440" height="720" alt="The original cloud waving on the left and its matching 3D pose on the right">Paper artwork &nbsp; / &nbsp; 3D pose</a>
+        </figure>
+      </div>
+      <video src="/cast/mascot/reel/simulator.mp4" poster="/cast/mascot/checks/day.png" aria-label="Nineteen seconds of the cloud greeting the player, showing weather and celebrating a win" controls playsinline muted preload="none"></video>
+    </div>
+    <details>
+      <summary>See the other eight poses</summary>
+      <div class="comparisons">
+        <figure><a href="/cast/mascot/point-pair.png"><img src="/cast/mascot/point-pair.png" loading="lazy" width="1440" height="720" alt="Point artwork beside the 3D pose">Point</a></figure>
+        <figure><a href="/cast/mascot/rain-pair.png"><img src="/cast/mascot/rain-pair.png" loading="lazy" width="1440" height="720" alt="Rain artwork beside the 3D pose">Rain</a></figure>
+        <figure><a href="/cast/mascot/snow-pair.png"><img src="/cast/mascot/snow-pair.png" loading="lazy" width="1440" height="720" alt="Snow artwork beside the 3D pose">Snow</a></figure>
+        <figure><a href="/cast/mascot/heat-pair.png"><img src="/cast/mascot/heat-pair.png" loading="lazy" width="1440" height="720" alt="Heat artwork beside the 3D pose">Heat</a></figure>
+        <figure><a href="/cast/mascot/cheer-pair.png"><img src="/cast/mascot/cheer-pair.png" loading="lazy" width="1440" height="720" alt="Cheer artwork beside the 3D pose">Cheer</a></figure>
+        <figure><a href="/cast/mascot/gauge-pair.png"><img src="/cast/mascot/gauge-pair.png" loading="lazy" width="1440" height="720" alt="Snow gauge artwork beside the 3D pose">Snow gauge</a></figure>
+        <figure><a href="/cast/mascot/wait-pair.png"><img src="/cast/mascot/wait-pair.png" loading="lazy" width="1440" height="720" alt="Waiting artwork beside the 3D pose">Waiting</a></figure>
+        <figure><a href="/cast/mascot/oops-pair.png"><img src="/cast/mascot/oops-pair.png" loading="lazy" width="1440" height="720" alt="Oops artwork beside the 3D pose">Oops</a></figure>
+      </div>
+      <a href="/cast/turnaround/mascot.png" class="jump">Open the four views</a>
+    </details>
+  </section>
 
   <section class="showcase" id="duels">
     <div>
