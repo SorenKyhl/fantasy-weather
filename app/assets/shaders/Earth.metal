@@ -705,11 +705,15 @@ float4 reconstructLight(texture2d<float> image, float2 uv, float2 size) {
 
 // Both paths use the same perspective and a 0.001 Earth-radius near plane.
 constant bool withGeometry [[function_constant(0)]];
+// While the game animates over a distant globe, finish lighting on the
+// smaller grid once. Depth, scores and local weather stay full size.
+constant bool prepareScenery [[function_constant(3)]];
 constant float clipNear = 0.001f;
 
 struct PlanetOutput {
     half4 radiance [[color(0)]];
     float depth [[depth(any), function_constant(withGeometry)]];
+    half4 height [[color(1), function_constant(prepareScenery)]];
 };
 
 fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
@@ -733,7 +737,8 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
                       constant float4 *atlasPages [[buffer(4)]],
                       constant float4 *tiles [[buffer(1)]],
                       sampler earth [[sampler(0)]]) {
-    float2 p = (pixel.xy - f.geometry.xy) / f.screen.z;
+    float2 screen = prepareScenery ? pixel.xy*f.screen.xy/f.quality.xy : pixel.xy;
+    float2 p = (screen - f.geometry.xy) / f.screen.z;
     float3 origin = f.eye.xyz;
     float3 ray = normalize(f.forward.xyz + f.right.xyz*p.x - f.up.xyz*p.y);
     float b = -dot(origin,ray);
@@ -741,6 +746,7 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     float footprint = max(fwidth(edge), 0.000001f);
     PlanetOutput result;
     if (withGeometry) result.depth = 1.f;
+    if (prepareScenery) result.height = half4(0);
     if (edge < -max(footprint, 0.032f*f.surface.w)) {
         result.radiance = half4(0,0,0,-1);
         return result;
@@ -755,8 +761,8 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
     // A native band of analytic rays on both sides of the limb prevents
     // the reduced images from bleeding through the silhouette.
     float field = smoothstep(1.6f,3.25f,abs(edge)/footprint);
-    float blend = f.quality.z*field;
-    float distant = f.quality.w*field;
+    float blend = prepareScenery ? 0.f : f.quality.z*field;
+    float distant = prepareScenery ? 0.f : f.quality.w*field;
     float2 point = pixel.xy/f.screen.xy;
     Sky sky = {float4(0.f),float4(0.f),float4(0.f)};
     if (blend<1.f) {
@@ -846,7 +852,34 @@ fragment PlanetOutput planet(float4 pixel [[position]], constant Frame &f [[buff
         float z = (b-sqrt(max(hit,0.f)))*dot(ray,f.forward.xyz);
         if (hit >= 0.f) result.depth = 1.f-clipNear/max(z,clipNear);
     }
+    if (prepareScenery) result.height = half4(half(sky.path.a),0.h,0.h,0.h);
     result.radiance = half4(half3(color),half(emission));
+    return result;
+}
+
+// Recompute the exact horizon and spherical depth under every tower.
+// The cloud shell's altitude is the same value as the normal path map.
+struct Scenery {
+    half4 color [[color(0)]];
+    float depth [[depth(any), function_constant(withGeometry)]];
+};
+
+fragment Scenery scenery(float4 pixel [[position]], constant Frame &f [[buffer(0)]],
+                         texture2d<half> image [[texture(0)]],
+                         texture2d<half> height [[texture(1)]]) {
+    float2 texel = 1.f/float2(image.get_width(),image.get_height());
+    float2 at = gridCoord(pixel.xy*f.quality.xy/f.screen.xy,f.quality.xy,texel);
+    Scenery result;
+    result.color = image.sample(screenSampler,at);
+    if (withGeometry) {
+        float2 p = (pixel.xy-f.geometry.xy)/f.screen.z;
+        float3 ray = normalize(f.forward.xyz+p.x*f.right.xyz-p.y*f.up.xyz);
+        float b = -dot(f.eye.xyz,ray);
+        float shell = float(height.sample(screenSampler,at).r)*0.0026f*(1.f-f.comparison.x);
+        float hit = 1.f-dot(f.eye.xyz,f.eye.xyz)+max(b,0.f)*max(b,0.f)+shell*(2.f+shell);
+        float z = (b-sqrt(max(hit,0.f)))*dot(ray,f.forward.xyz);
+        result.depth = hit>=0.f ? 1.f-clipNear/max(z,clipNear) : 1.f;
+    }
     return result;
 }
 

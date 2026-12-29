@@ -37,6 +37,7 @@ final class GlobeRenderer {
     private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
     private let landscapePipeline, transitionPipeline: MTLRenderPipelineState
+    private let prepareScenery, scenery, sceneryDepth: MTLRenderPipelineState
     private let weatherPatch, drops, splashes, frost, lightningBolt: MTLRenderPipelineState
     private let cloudLight, level, previousView: MTLRenderPipelineState
     private var savedPicture: MTLTexture?
@@ -50,6 +51,8 @@ final class GlobeRenderer {
     private var instanceSlot = 0
     private var skyTargets: [MTLTexture] = []
     private var lastScenery: FrameUniforms?
+    private var refresh = SceneryRefresh()
+    private var sceneryRows = 0
     private let recordDepth, testDepth, readDepth: MTLDepthStencilState
     private var sceneDepth: MTLTexture?
     private let sampler: MTLSamplerState
@@ -58,7 +61,9 @@ final class GlobeRenderer {
     let stream: SurfaceStream
     let weatherMaps: WeatherMaps
     private let variation, cloudRelief: MTLTexture
-    var cover, regional, radar: MTLTexture
+    var cover: MTLTexture { didSet { lastScenery = nil } }
+    var regional: MTLTexture { didSet { lastScenery = nil } }
+    var radar: MTLTexture
     var wind: MTLTexture?
     var lightning: [V3]
     private var hdr, glow, scratch: MTLTexture?
@@ -86,7 +91,8 @@ final class GlobeRenderer {
         }.joined(separator: "\n")
         let library = try device.makeLibrary(source: source, options: nil)
         func pipeline(_ fragment: String, _ format: MTLPixelFormat, vertex: String = "fullscreen",
-                      geometry: Bool = false, landscape: Bool = false, fading: Bool = false) throws -> MTLRenderPipelineState {
+                      geometry: Bool = false, landscape: Bool = false, fading: Bool = false,
+                      prepare: Bool = false) throws -> MTLRenderPipelineState {
             let spec = MTLRenderPipelineDescriptor()
             spec.label = fading ? "Ground transition" : (landscape ? "Distant landscape" : fragment)
             spec.vertexFunction = library.makeFunction(name: vertex)
@@ -103,11 +109,15 @@ final class GlobeRenderer {
                 blend.sourceAlphaBlendFactor = .one
                 blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
-            if fragment == "planet" || fragment == "skyPass" {
+            if fragment == "planet" || fragment == "skyPass" || fragment == "scenery" {
                 let options = MTLFunctionConstantValues()
-                if fragment == "planet" {
+                if fragment != "skyPass" {
                     var enabled = geometry
                     options.setConstantValue(&enabled, type: .bool, index: 0)
+                    if fragment == "planet" {
+                        var prelight = prepare
+                        options.setConstantValue(&prelight,type: .bool,index: 3)
+                    }
                 } else {
                     var ground = landscape, deck = fading
                     options.setConstantValue(&ground, type: .bool, index: 1)
@@ -122,12 +132,16 @@ final class GlobeRenderer {
                 spec.colorAttachments[2].pixelFormat = .rgba8Unorm
                 if fading { spec.colorAttachments[3].pixelFormat = .rgba16Float }
             }
+            if prepare { spec.colorAttachments[1].pixelFormat = .rgba8Unorm }
             spec.colorAttachments[0].pixelFormat = format
             return try device.makeRenderPipelineState(descriptor: spec)
         }
         skyPipeline = try pipeline("skyPass", .rgba16Float)
         landscapePipeline = try pipeline("skyPass", .rgba16Float, landscape: true)
         transitionPipeline = try pipeline("skyPass", .rgba16Float, landscape: true, fading: true)
+        prepareScenery = try pipeline("planet",.rgba16Float,prepare: true)
+        scenery = try pipeline("scenery",.rgba16Float)
+        sceneryDepth = try pipeline("scenery",.rgba16Float,geometry: true)
         planet = try pipeline("planet", .rgba16Float)
         globeDepth = try pipeline("planet", .rgba16Float, geometry: true)
         windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
@@ -262,14 +276,12 @@ final class GlobeRenderer {
         scratch?.label = "Horizontal blur"
     }
 
-    // The weather shell, bar shadows, radar, points and lighting strikes
-    // are composited later. Only the slowly drifting IR map and sunlight
-    // can change on this grid at rest. At city-card distance over 90 ms,
-    // drift is less than a tenth of a screen pixel. Never reuse a moving
-    // projection, a partly faded layer or a surface streaming new pages.
+    // Only the stationary distant lighting grid can update in bands.
+    // Radar, lightning, bars and local weather still update at display
+    // rate. A different camera, layer mix or map invalidates the grid.
     private func reusable(_ f: FrameUniforms) -> Bool {
-        guard let old = lastScenery, f.screen.w >= old.screen.w, f.screen.w-old.screen.w < 0.09,
-              f.clouds.w <= 6, f.quality.w == 1, old.quality == f.quality else { return false }
+        guard let old = lastScenery, f.clouds.w <= 6, f.quality.w == 1,
+              old.quality == f.quality else { return false }
         return f.eye == old.eye && f.forward == old.forward && f.right == old.right && f.up == old.up
             && f.geometry == old.geometry && f.surface == old.surface && f.clouds == old.clouds
             && f.layers == old.layers && f.optics == old.optics && f.sun.w == old.sun.w
@@ -280,6 +292,7 @@ final class GlobeRenderer {
     // Failure at any point leaves inline shading at native resolution.
     private func distantPass(_ cmd: MTLCommandBuffer, frame: inout FrameUniforms, size: CGSize,
                              quality: AdaptiveQuality, shared: Bool, viewport: Float) -> Bool {
+        sceneryRows = 0
         let distant = quality.groundBlend > 0
         let fading = distant && quality.groundBlend < 1
         guard quality.blend > 0, (distant || frame.surface.w > 0 || frame.clouds.x > 0),
@@ -314,13 +327,19 @@ final class GlobeRenderer {
         let columns = max(1,Int((Float(width)*scale).rounded()))
         let rows = max(1,Int((Float(height)*scale).rounded()))
         frame.quality = V4(Float(columns),Float(rows),quality.blend,quality.groundBlend)
-        if shared && reusable(frame) { return true }
+        let moving = scale < 1
+        // Reuse two of the existing targets during motion. Project all
+        // light on the same ray instead of sampling three intermediate
+        // textures again on every native pixel under the sliding glass.
+        let matching = shared && !moving && reusable(frame)
+        guard let band = refresh.rows(at: Double(frame.screen.w),height: rows,matching: matching)
+        else { return true }
         let pass = MTLRenderPassDescriptor()
         pass.renderTargetWidth = columns
         pass.renderTargetHeight = rows
-        for (i,texture) in skyTargets.enumerated() {
-            pass.colorAttachments[i].texture = texture
-            pass.colorAttachments[i].loadAction = .dontCare
+        for i in 0..<(moving ? 2 : skyTargets.count) {
+            pass.colorAttachments[i].texture = skyTargets[moving && i == 1 ? 2 : i]
+            pass.colorAttachments[i].loadAction = band.count == rows ? .dontCare : .load
             pass.colorAttachments[i].storeAction = .store
         }
         guard let encoder = cmd.makeRenderCommandEncoder(descriptor: pass) else {
@@ -330,12 +349,18 @@ final class GlobeRenderer {
         }
         encoder.setViewport(MTLViewport(originX: 0,originY: 0,width: Double(columns),height: Double(rows),
                                         znear: 0,zfar: 1))
-        let pipeline = fading ? transitionPipeline : (distant ? landscapePipeline : skyPipeline)
+        encoder.setScissorRect(MTLScissorRect(x: 0,y: band.lowerBound,width: columns,height: band.count))
+        let pipeline = moving ? prepareScenery :
+            (fading ? transitionPipeline : (distant ? landscapePipeline : skyPipeline))
         encoder.label = pipeline.label
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
         encoder.setFragmentSamplerState(sampler,index: 0)
         encoder.setFragmentTextures([day,relief,depth,night,sunlight,cover,variation],range: 0..<7)
+        if moving {
+            encoder.setFragmentTexture(radar,index: 7)
+            for i in 16...19 { encoder.setFragmentTexture(day,index: i) }
+        }
         encoder.setFragmentTexture(regional,index: 14)
         encoder.setFragmentTexture(cloudRelief,index: 20)
         if distant {
@@ -344,7 +369,8 @@ final class GlobeRenderer {
         }
         encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
         encoder.endEncoding()
-        lastScenery = shared ? frame : nil
+        sceneryRows = band.count
+        lastScenery = shared && !moving ? frame : nil
         return false
     }
 
@@ -441,12 +467,13 @@ final class GlobeRenderer {
             cloudRays(cmd,local,instances: buffer,indices: &indices,frame: &frame)
         }
         let reused = distantPass(cmd,frame: &frame,size: skySize,quality: quality,shared: shared,viewport: viewport)
+        let prepared = shared && viewport < 1 && frame.quality.w == 1
         if let sample, sample.conditions != nil {
             let sky = frame.quality.z > 0
                 ? CGSize(width: CGFloat(frame.quality.x),height: CGFloat(frame.quality.y)) : CGSize(width: w,height: h)
             sample.quality = QualityReading(mode: look.quality,weight: frame.quality.z,
                 width: w,height: h,skyWidth: Int(sky.width),skyHeight: Int(sky.height),
-                ground: frame.quality.w,zoom: pose.zoom,reused: reused)
+                ground: frame.quality.w,zoom: pose.zoom,reused: reused,rows: sceneryRows)
         }
         if let sample, look.mode == "metro" || look.mode == "replay" || (look.mode.isEmpty && sample.conditions != nil) {
             let earth = [day,relief,depth,night,sunlight,variation,cloudRelief].reduce(0) { $0+$1.allocatedSize }
@@ -484,12 +511,19 @@ final class GlobeRenderer {
             d.colorAttachments[0].storeAction = .store
             guard let encoder = cmd.makeRenderCommandEncoder(descriptor: d) else { return }
             encoder.label = pipeline.label
-            encoder.setRenderPipelineState(geometry ? globeDepth : pipeline)
+            if earth && prepared {
+                encoder.setRenderPipelineState(geometry ? sceneryDepth : scenery)
+            } else {
+                encoder.setRenderPipelineState(geometry ? globeDepth : pipeline)
+            }
             if geometry { encoder.setDepthStencilState(recordDepth) }
             encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
             encoder.setFragmentSamplerState(sampler, index: 0)
             encoder.setFragmentTextures(textures, range: 0..<textures.count)
-            if earth {
+            if earth && prepared {
+                encoder.setFragmentTexture(skyTargets[0],index: 0)
+                encoder.setFragmentTexture(skyTargets[2],index: 1)
+            } else if earth {
                 tiles.encode(encoder)
                 stream.encode(encoder)
                 encoder.setFragmentTexture(regional, index: 14)
@@ -545,6 +579,7 @@ final class GlobeRenderer {
                                            instanceCount: ghost ? 2 : 1)
                 }
                 if local.hasWeather {
+                    if prepared { encoder.setFragmentTexture(regional,index: 14) }
                     encoder.setRenderPipelineState(weatherPatch)
                     encoder.setVertexBytes(&indices,length: MemoryLayout<SIMD4<Int32>>.stride,index: 3)
                     encoder.setFragmentTexture(cloudAtlas,index: 0)

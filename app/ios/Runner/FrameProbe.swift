@@ -34,17 +34,18 @@ final class FrameSample {
 
 struct QualityReading {
     static let columns = ["quality","sky_mix","surface_width","surface_height","sky_width","sky_height",
-                          "ground_mix","ground_width","ground_height","quality_zoom","capture","scenery_reused"]
+                          "ground_mix","ground_width","ground_height","quality_zoom","capture","scenery_reused","scenery_rows"]
     let mode: RenderQuality
     let weight: Float
     let width, height, skyWidth, skyHeight: Int
     let ground, zoom: Float
     var reused = false
+    var rows = 0
     var capture = ""
     var fields: [String] {
         [mode.rawValue,String(weight),String(width),String(height),String(skyWidth),String(skyHeight),
          String(ground),String(ground > 0 ? skyWidth : width),String(ground > 0 ? skyHeight : height),
-         String(zoom),capture,reused ? "1" : "0"]
+         String(zoom),capture,reused ? "1" : "0",String(rows)]
     }
 }
 

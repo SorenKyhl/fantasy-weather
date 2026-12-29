@@ -786,13 +786,30 @@ struct GameSceneryTests {
         #expect(GameScenery.mode(.efficient,week: true) == .efficient)
     }
 
+    @Test func aStaticSweepTouchesEveryRowOnceAndBreaksOnMotionOrClockChange() {
+        var refresh = SceneryRefresh()
+        let height = 1704
+        #expect(refresh.rows(at: 0,height: height,matching: false) == 0..<height)
+        var rows = [Int]()
+        for i in 1...SceneryRefresh.bands {
+            let time = Double(i)/30
+            #expect(refresh.rows(at: time-0.012,height: height,matching: true) == nil)
+            let slice = refresh.rows(at: time,height: height,matching: true)
+            rows += Array(slice ?? 0..<0)
+        }
+        #expect(rows == Array(0..<height))
+        #expect(refresh.rows(at: 0.17,height: height,matching: false) == 0..<height)
+        #expect(refresh.rows(at: 1,height: height,matching: true) == 0..<height)
+        #expect(refresh.rows(at: 0,height: height,matching: true) == 0..<height)
+    }
+
     @Test func movementEasesTheViewportAndNeverReducesNearGround() {
         var grid = GameScenery()
         var last: Float = 1
         for i in 0...150 {
             let active = (1...45).contains(i) || (68...83).contains(i)
             let value = grid.update(at: Double(i)/120,moving: active,zoom: 5.8,enabled: true)
-            #expect(abs(value-last) < 0.06)
+            #expect(abs(value-last) < 0.10)
             if active { #expect(value <= last) }
             if i == 32 { #expect(value == 0.625) }
             if i == 67 { #expect(value < 1 && value > 0.63) }

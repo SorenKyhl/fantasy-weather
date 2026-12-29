@@ -122,9 +122,32 @@ struct GameScenery {
         previous = time
         guard enabled else { motion = 0; restoreAfter = -.infinity; return 1 }
         if moving { restoreAfter = time+0.065 }
-        motion = clamp(motion + (time < restoreAfter ? 1/0.085 : -1/0.32)*dt)
+        motion = clamp(motion + (time < restoreAfter ? 1/0.048 : -1/0.32)*dt)
         // Reach the normal 2x viewport before the native terrain handoff.
         return 1 - 0.375*ramp(0,1,motion)*(1-ramp(5.9,6.4,zoom))
+    }
+}
+
+/// A full static relight every few frames made the GPU miss the budget
+/// even when average cost was low. Sweep the fixed view from top to bottom
+/// instead. Adjacent bands use sunlight sampled one short interval apart.
+struct SceneryRefresh {
+    static let bands = 5
+    private var next = 0
+    private var last = -Double.infinity
+
+    mutating func rows(at time: Double, height: Int, matching: Bool) -> Range<Int>? {
+        let elapsed = time-last
+        if !matching || elapsed < 0 || elapsed > 0.12 || height < Self.bands {
+            next = 0
+            last = time
+            return 0..<height
+        }
+        guard elapsed >= 0.030 else { return nil }
+        last = time
+        let rows = next*height/Self.bands..<(next+1)*height/Self.bands
+        next = (next+1)%Self.bands
+        return rows
     }
 }
 

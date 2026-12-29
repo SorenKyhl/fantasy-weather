@@ -877,7 +877,7 @@ final class GlobeScene {
         if local.feedback && look.on("haptics") { haptic?(0.62) }
         let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true
         let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
-                                        scripted: probe?.manual == false || (duel != nil && probe != nil))
+                                        scripted: probe?.manual == false)
         let sheetOnly = sheetActive && !camera.moving && !animating
         refreshRate(interacting: moving && !sheetOnly)
         let sample = probe?.frame(at: now, target: display.rate, drawable: drawable, pacing: pacing)
@@ -886,7 +886,7 @@ final class GlobeScene {
             sample.local = WeatherReading(variant: variant,
                 cells: local.rendered,particles: local.drops,pulse: local.flash.w,
                 haptic: local.feedback && look.on("haptics"),
-                moving: camera.moving, sheet: sheetActive, close: local.cloudCount)
+                moving: camera.moving || duel?.animating == true, sheet: sheetActive, close: local.cloudCount)
         }
         sample?.displayCallback = display.callback
         sample?.deadline = display.target
