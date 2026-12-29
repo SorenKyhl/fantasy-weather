@@ -299,7 +299,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     required DuelBar left,
     required DuelBar right,
     required EdgeInsets insets,
-    DuelAid aid = DuelAid.plain,
+    DuelAid aid = DuelAid.arc,
     double elevation = 13,
     bool animate = true,
   }) async {

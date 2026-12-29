@@ -36,7 +36,7 @@ struct DuelRequest {
               let b = DuelSide(data["right"],cities: cities,fallback: .opponent),
               a.id != b.id,
               let edges = data["insets"] as? [Any], edges.count == 4,
-              let aid = DuelAid(rawValue: (data["aid"] ?? "plain") as? String ?? ""),
+              let aid = DuelAid(rawValue: (data["aid"] ?? "arc") as? String ?? ""),
               let degrees = BarWeek.number(data["elevation"] ?? 13), (0...45).contains(degrees),
               let animate = BarWeek.flag(data["animate"] ?? true) else { return nil }
         // A repeated location or an antipodal pair has no unique tangent
@@ -100,7 +100,7 @@ struct DuelPose {
 /// leader to the point above the other axis at exactly the same radius.
 struct DuelLine {
     let summit, tangent, extensionBase: V4
-    var style: V4
+    var style: V4   // draw progress, half width, gap opacity, long-span taper
 }
 
 struct DuelLayout {
@@ -191,11 +191,18 @@ struct DuelLayout {
         }
         let pair = [column(request.left),column(request.right)]
         bars = pair
-        if request.aid == .arc && maximum > 0 {
+        // When the two roofs almost touch a shared level, a bright line
+        // makes them read as a tie. Fade by their actual projected gap,
+        // independent of the point units, viewport and distance between cities.
+        let gap = maximum > 0 ? leaderHeight*(1-request.other.points/maximum) : 0
+        let opacity = ramp(2,16,gap)
+        if request.aid == .arc && opacity > 0 {
             let leftLeads = request.left.points >= request.right.points
             let shorter = pair[leftLeads ? 1 : 0].model
-            arc = DuelLine(summit: V4(m,top),tangent: V4(leftLeads ? x : -x,atan2(q,c)),
-                           extensionBase: V4(shorter.axis,shorter.height),style: V4(1,unit,1,0))
+            let halfAngle = atan2(q,c)
+            let wide = ramp(18*radians,35*radians,halfAngle)
+            arc = DuelLine(summit: V4(m,top),tangent: V4(leftLeads ? x : -x,halfAngle),
+                           extensionBase: V4(shorter.axis,shorter.height),style: V4(1,unit,opacity,wide))
         } else { arc = nil }
     }
 }

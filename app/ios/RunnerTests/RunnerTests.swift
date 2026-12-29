@@ -1413,6 +1413,37 @@ struct DuelTests {
         #expect(half.pose.normal == end.pose.normal && half.pose.distance == end.pose.distance)
         #expect(focus.settled && !focus.animating)
     }
+
+    @Test func defaultAltitudeArcSoftensAtTheCrownAndFadesNearATie() throws {
+        func layout(_ i: Int, _ j: Int, _ a: Float, _ b: Float) throws -> DuelLayout {
+            var raw = input(cities[i].key,cities[j].key,points:(a,b))
+            raw.removeValue(forKey:"aid")
+            raw.removeValue(forKey:"elevation")
+            let request = try #require(DuelRequest(raw,cities:cities))
+            #expect(request.aid == .arc)
+            #expect(abs(request.elevation/radians-13) < 1e-4)
+            return DuelLayout(request,cities:cities,size:phone)
+        }
+        let equal = try layout(0,1,12,12)
+        let zero = try layout(0,1,0,0)
+        let sliver = try layout(0,1,12,11.95)
+        #expect(equal.arc == nil && zero.arc == nil && sliver.arc == nil)
+        let barely = try #require(try layout(0,1,19.4,19.2).arc)
+        let close = try #require(try layout(0,1,19.4,18.8).arc)
+        let usual = try #require(try layout(0,1,36.5,0.5).arc)
+        #expect(barely.style.z > 0 && barely.style.z < 0.04)
+        #expect(close.style.z > barely.style.z && close.style.z < usual.style.z)
+        #expect(usual.style.z == 1 && usual.style.w == 0)
+        let wide = try layout(4,5,2.8,24.4)
+        let line = try #require(wide.arc)
+        #expect(line.style.w > 0.99 && line.style.z == 1)
+        let m = V3(line.summit.x,line.summit.y,line.summit.z)
+        let tangent = V3(line.tangent.x,line.tangent.y,line.tangent.z)
+        let leader = wide.bars[1].model
+        #expect(length(cos(line.tangent.w)*m-sin(line.tangent.w)*tangent-leader.axis) < 1e-5)
+        #expect(leader.height == line.summit.w)
+        #expect(line.extensionBase == wide.bars[0].model.axisHeight)
+    }
 }
 
 struct SatelliteTests {

@@ -224,7 +224,7 @@ struct DuelVertex {
     float4 pos [[position]];
     float along;
     float side;
-    float2 strength;
+    float3 strength;
     uint ghost [[flat]];
 };
 
@@ -246,24 +246,33 @@ vertex DuelVertex levelVertex(uint i [[vertex_id]], uint instance [[instance_id]
     float2 p = float2(dot(ray,f.right.xyz),dot(ray,f.up.xyz));
     float2 d = float2(dot(tangent,f.right.xyz),dot(tangent,f.up.xyz))*z - p*dot(tangent,f.forward.xyz);
     float2 offset = float2(-d.y,d.x)*rsqrt(max(1.e-12f,dot(d,d)));
-    float width = instance == 1u ? l.style.y*f.screen.z/z : 6.f*f.forward.w;
+    float width = instance == 1u ? l.style.y*f.screen.z/z : (5.6f-0.7f*l.style.w)*f.forward.w;
     float2 clip = (p*f.screen.z + offset*sign*width*z)*2.f/f.screen.xy;
     clip += (f.geometry.xy/f.screen.xy-0.5f)*float2(2,-2)*z;
-    return {float4(clip,z-clipNear,z),u,sign,l.style.xz,instance};
+    return {float4(clip,z-clipNear,z),u,sign,l.style.xzw,instance};
 }
 
 fragment half4 levelFragment(DuelVertex v [[stage_in]]) {
     float r = abs(v.side);
     float end = smoothstep(0.f,0.035f,min(v.along,1.f-v.along));
+    float progress = v.strength.x, wide = v.strength.z;
     float alpha;
     if (v.ghost == 1u) {
         float aa = max(0.001f,fwidth(v.side));
-        alpha = (0.019f+0.075f*smoothstep(1.f-3.7f*aa,1.f-aa,r))*
-                (1.f-smoothstep(1.f-aa,1.f,r))*smoothstep(0.67f,1.f,v.strength.x);
+        float outline = smoothstep(1.f-3.7f*aa,1.f-aa,r)*(1.f-smoothstep(1.f-aa,1.f,r));
+        // Let the extension lose its hard sides on longer spans. Preserve
+        // the cap and the true intersection with the end of the guide.
+        float wash = mix(0.014f,0.012f*(1.f-smoothstep(0.36f,1.f,r)),wide);
+        alpha = (wash+mix(0.054f,0.008f,wide)*outline)*smoothstep(0.72f,1.f,progress);
     } else {
         float aa = 0.52f*fwidth(v.side);
-        float core = 1.f-smoothstep(0.20f-aa,0.20f+aa,r);
-        alpha = (0.58f*core+0.11f*exp(-5.f*r*r))*smoothstep(0.f,0.08f,v.strength.x);
+        float core = 1.f-smoothstep(0.185f-aa,0.185f+aa,r);
+        // The radius stays exact. On a long great circle, leave a trace
+        // of light at the crown rather than closing a bright arch.
+        float x = 2.f*v.along*progress-1.f;
+        float shoulder = smoothstep(0.06f,0.94f,abs(x));
+        float weight = mix(1.f,0.10f+0.76f*shoulder,wide);
+        alpha = (0.49f*core+0.065f*exp(-5.f*r*r))*smoothstep(0.f,0.08f,progress)*weight;
     }
     alpha *= end*v.strength.y;
     return half4(half3(float3(0.74f,0.94f,1.14f)*alpha),half(alpha));

@@ -1,13 +1,20 @@
 # Comparing two cities
 
-Use **plain bars at 13°**, with your city left and the opponent right. The header and the single row below the planet give the names and exact points. Team rings keep their meaning even when the two scores came from different weather types. [Channel and example](globe-channel.md#two-city-duel)
+Use **the altitude arc at 13°**, with your city left and the opponent right. The header and the single row below the planet give the names and exact points. Team rings keep their meaning even when the two scores came from different weather types. [Channel and example](globe-channel.md#two-city-duel)
 
 ## What changed after looking
 
 - At 6° Cleveland's half point can blend into the bright horizon. At 24° the visible roofs and foreshortening make the bars harder to judge. At 13° the ground is legible and there's still sky behind the tips.
 - Looking from the north feels like moving round the planet when the horizon stays level. The actual station coordinates place the camera south of Seattle–Orlando when Seattle is left. The reversed view is included in the study. Buffalo–Cleveland is seen from the north.
-- An arc at the leader's altitude helps trace a wide comparison. On close scores it visually connects the two caps. On the widest pairs it looks like a handle on the planet. Two active weather effects obscure the caps and can suggest current precipitation explains an earlier week's score. The normal request selects neither. The look study retains the two alternatives separately.
+- The chosen arc traces the leader's altitude over the other city, with a faint extension above the shorter cap. In the first study the line visually joined close scores, and the widest ones resembled a handle. The final treatment accounts for both. The weather alternative can obscure the caps and suggest current precipitation explains an earlier week's score.
 - At low angles the visible cloud deck can hide a very short bar. In the comparison, keep the light from the clouds and ease the occlusion surface to ground level. A weather ray looking away from the planet ignores intersections behind the eye.
+
+## The chosen altitude guide
+
+The line in [CityBars.metal](../assets/shaders/CityBars.metal) follows the shorter great circle at the leader's true radial height. It draws from the leader after an 80 ms pause and takes 350 ms. The translucent extension appears as the tip approaches the other city's axis. A retarget quickly fades the old guide without retracting it through space.
+
+- With a projected gap of 16 pt or more, use the full hairline. From 16 down to 2 pt, ease its opacity to zero. The 19.4 to 19.2 comparison leaves about 3 pt between roof levels and less than 2% of normal opacity. An exact tie or a gap of at most 2 pt has no line or extension.
+- Between 36° and 70° of geographic separation, progressively dim the apex and soften the walls of the extension. At the widest spans the crown receives 10% of the usual intensity. Both shoulders still read against the sky. No part of the guide changes radius. Both effects are continuous when scrubbing elevation.
 
 ## Screen fit
 
