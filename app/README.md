@@ -2,7 +2,7 @@
 
 A Flutter iOS study of a weather globe with two teams of eight cities. Tap Buffalo, follow the storm toward the Gulf, then turn across the Atlantic to the night side.
 
-[Recordings and full-size images](docs/captures/README.md#media-folder) · [Try City bars](docs/city-bars.md) · [Try weather at a city](docs/city-weather.md) · [See the six lighting changes](docs/captures/look/) · [Compare NASA and the simulator](docs/captures/README.md#photographic-comparisons)
+[Recordings and full-size images](docs/captures/README.md#media-folder) · [Try City bars](docs/city-bars.md) · [Compare two scores](docs/duel.md) · [Try weather at a city](docs/city-weather.md) · [See the six lighting changes](docs/captures/look/) · [Compare NASA and the simulator](docs/captures/README.md#photographic-comparisons)
 
 The [adaptive quality study](docs/automatic-quality.md) keeps close terrain and weather overlays sharp when the phone gets warm. The [previous five-minute comparison](docs/sustained.md) measured full and reduced drawables on iPhone 15 Pro. The [camera report](docs/camera-motion.md) covers pinch velocity and both zoom limits. Human touch latency remains unmeasured.
 

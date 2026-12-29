@@ -25,6 +25,8 @@ The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` i
 | --- | --- | --- |
 | `attach` | `{sample, extraCities}` from `controller.attach` | Appends the other 56 stations once and returns the initial configuration and `rosters`. The view creation parameters still hold the original 16. |
 | `setBarValues` | One full weekly snapshot, below | Applies atomically. Acknowledges acceptance before the animation settles. |
+| `focusPair` | Two IDs with scores, metrics, optional rings and destination insets | Enter or retarget the [duel](#two-city-duel). |
+| `clearFocus` | null | Return to the previous camera and restore anchors. Safe while already clear. |
 | `bars` | `{metric: "rain"/"snow"/"temperature", period: "week"/"season"}` | Changes the comparison without resending the lineup. |
 | `rosters` | null | Active indices by team in `controller.rosters`. Initially mine 0–7 and opponent 8–15. `setBarValues` adds a `none` list for unowned cities. |
 | `pose` | `"home"` | Clear selection and temporary shifts. Frame North America at 1.92× with the upper limb at 41.8% of height. |
@@ -72,12 +74,36 @@ await controller.hideBars();
 - The native display clock eases each roof, normal tick, color and ring from its last frame over 300 ms. A replacement mid-animation starts there. A removed station shrinks in place while its replacement rises at its own coordinates. Reduce Motion and `animate: false` apply the destination immediately. A change of weather or inset alone does not restart moving bars.
 - Raw `setBarValues` arguments are `{cities: List, animate: bool, liveWeather: bool, bottomInset: double}`. Each city is `{id: String, ring?: "mine"|"opponent"|"none", metric?: String, weather?: {rain, snow, thunder}, readings: {rain, snow, temperature}}`. Each reading is null or `{actual: number, normal: number, days: int}` with 0–7 days. Unknown or repeated IDs throw `ArgumentError` in Dart. Native rejects invalid batches with `PlatformException(code: 'bar_values')` and keeps the prior week.
 
+## Two-city duel
+
+Send the destination sheet geometry once at row selection. The globe view stays full screen. The header, one-row caption and tab bar are Flutter controls. The command accepts any two different catalog IDs, including a pair outside the current lineup.
+
+```dart
+import 'package:fantasy_weather/globe/duel.dart';
+
+await controller.focusPair(
+  left: const DuelBar(id: 'buffalo', points: 36.5, metric: BarMetric.snow),
+  right: const DuelBar(id: 'cleveland', points: 0.5, metric: BarMetric.snow),
+  insets: const EdgeInsets.only(top: 210, bottom: 190),
+);
+// A tap or caption swipe to another row sends another focusPair.
+// On dismissal, including leaving the tab, restore the previous globe.
+await controller.clearFocus();
+```
+
+- Send each city's **points in this place**, including its winning type for Any weather. No normal or raw measurement goes in this command. Use `setBarValues` for the underlying list and optional station weather. Zero is an earned score. Leave a pair with missing scores in the list until both are reported.
+- `left` defaults to `ring: DraftRoster.mine`, `right` to `DraftRoster.opponent`. A per-side override accepts either or `.none`. The channel payload has `left` and `right` maps with `id`, `points` (finite, nonnegative), `metric` and optional `ring`. `insets` is [left, top, right, bottom] in logical points relative to the full platform view. Malformed pairs return `PlatformException(code: 'pair')` without changing the current view.
+- The remaining options are `elevation: 13` in degrees (0–45 requested, lifted above the horizon as necessary), `aid: DuelAid.plain` and `animate: true`. The mutually exclusive `arc` and `weather` settings are look-study alternatives. The two cities retain their actual radial axes. Both feet have identical camera depth, and radial lengths are corrected for the projection. [Geometry, examples and measurements](duel.md).
+- Native owns the single light haptic for an animated row request. `animate: false` applies a cut without haptics. iOS Reduce Motion replaces flight with a 220 ms dissolve. Horizontal paging belongs on the Flutter caption. A vertical map drag changes elevation, a two-finger pinch down to 78% of the initial span returns to the list. The underlying camera stays parked. During the duel, refrain from sending map offsets or focus/pose commands for the caption.
+- Completion of the method acknowledges acceptance. Listen for a **new** `controller.pair` object (compare by identity). `PairState.settled` means the camera has arrived. `PairState.cleared` covers both the command and a pinch exit. A superseded flight never emits a stale completion. The normal `moving` event hides all map labels until fresh `anchors` arrive after exit. No per-frame messages.
+
 ## Native to Flutter
 
 | Event | Payload | Controller |
 | --- | --- | --- |
 | `city` | `{id: String, index: int, roster: "mine" / "opponent" / "none"}`. Clearing sends `{index: -1, roster: null}`. | `selected`, `selectedRoster` and `city` are nullable. |
 | `moving` | null, once on motion start, including idle rotation or a change in game bar heights | `moving == true` |
+| `pair` | `{state: "settled" / "cleared", left: String, right: String}` | `pair` of type `PairEvent?` |
 | `anchors` | One map per active city `{id: String, index: int, x: double, y: double, visible: bool}` | `anchors` contains `CityAnchor` objects. `moving` returns to false. |
 
 The renderer projects each solid roof, or its marker when the bar is absent. Points use logical pixels from the top left. Skip hidden and off-screen anchors, including those on the far side. A new list arrives after the view settles, the size changes or the bars finish growing for a metric, period or visibility change. A flight or drag sends no per-frame positions. Reduce Motion skips the flight and still publishes the final list.

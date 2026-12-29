@@ -1,0 +1,52 @@
+# Comparing two cities
+
+Use **plain bars at 13°**, with your city left and the opponent right. The header and the single row below the planet give the names and exact points. Team rings keep their meaning even when the two scores came from different weather types. [Channel and example](globe-channel.md#two-city-duel)
+
+## What changed after looking
+
+- At 6° Cleveland's half point can blend into the bright horizon. At 24° the visible roofs and foreshortening make the bars harder to judge. At 13° the ground is legible and there's still sky behind the tips.
+- Looking from the north feels like moving round the planet when the horizon stays level. The actual station coordinates place the camera south of Seattle–Orlando when Seattle is left. The reversed view is included in the study. Buffalo–Cleveland is seen from the north.
+- An arc at the leader's altitude helps trace a wide comparison. On close scores it visually connects the two caps. On the widest pairs it looks like a handle on the planet. Two active weather effects obscure the caps and can suggest current precipitation explains an earlier week's score. The normal request selects neither. The look study retains the two alternatives separately.
+- At low angles the visible cloud deck can hide a very short bar. In the comparison, keep the light from the clouds and ease the occlusion surface to ground level. A weather ray looking away from the planet ignores intersections behind the eye.
+
+## Screen fit
+
+[DuelCamera.swift](../ios/Runner/DuelCamera.swift) uses unit Earth radii and logical points. Let A and B be the city normals, M the normalized sum, X the normalized difference B − A, and V = M × X. The camera at M + d(sin ε M − cos ε V) looks at M, with right axis X and up vector cos ε M + sin ε V. Shifting the frustum keeps both feet at equal depth. Rotating the aim away from the bisector would spoil that equality.
+
+For half the angular separation t, write c = cos t and q = sin t. The lens focal length is f = 1.48 × the shorter view dimension. With half the base gap g, the common depth D = f q / g and d = D − (1 − c) sin ε. Both feet must be visible, so d sin ε must exceed 1/c − 1. Allow extra clearance for the ring and elastic elevation travel.
+
+The cap moves toward the lens with increasing radial height. To put it H points above its foot, solve
+
+    h = H D² / [c (f d cos ε + H D sin ε)]
+
+The leader can use 63.4% of the unobscured height. Start with the feet at 21% and 79% of free width. If a full leader on either side would clip, bring the feet inward together, as far as 29.8% and 70.2%, then reduce the shared scale. The fit includes headroom for the roof, works for either winner and preserves the real outward lean. A tiny positive score gets a 6 pt minimum. Zero gets a 3 pt unlit stub. Equal values give level tops. Missing scores stay in the list.
+
+**Catalog check.** A local Swift sweep compiled the app's solver with coordinates exported from [globeCities](../lib/globe/city.dart). All 5,112 ordered pairs × 3 elevations × 5 viewports (320 × 568 to 834 × 1194) retained both feet and cleared the guides. The test used 19.4 against 14.4, top 210 and bottom 190 pt. Maximum height error was 0.00284 pt and maximum baseline or symmetry error was 0.00312 pt. At 402 × 874 and 13°, leader heights ranged from 84.4 to 300.5 pt. Buffalo–Rochester spans 0.794°, Caribou–Honolulu 74.559°. In the latter case a 6° request rises to 8.57°. See `media/globe/duel/catalog.txt`. The [native tests](../ios/RunnerTests/RunnerTests.swift) exercise the near and far pairs, reversed order, a narrow win, zero, asymmetric safe areas and a 36.5 to 0.5 margin.
+
+## Motion
+
+[DuelFlight](../ios/Runner/DuelFlight.swift) carries the current tangent frame along the short great-circle path, yaws about the moving vertical, and eases log distance and frustum offset. A replacement row inherits the displayed position and velocity. The initial withdrawal starts farthest from the pair and finishes within 180 ms. Height changes begin at 39% of flight, with the taller bar last to arrive. The return takes 70% of the corresponding travel time. [DuelSession](../ios/Runner/DuelSession.swift) keeps vertical scrubbing symmetric, maps overtravel through an arctangent and coasts into a critically damped return. A zoom-out pinch dismisses the pair. Under Reduce Motion the GPU blends two stationary views over 220 ms. There is no screen readback.
+
+## Study on December 29
+
+[Media location](captures/README.md#media-folder) · `media/duel-study/` has the 108 full phone stills and their matching copies in `guides/`. File names give the pair, requested elevation (low 6°, mid 13°, high 24°), treatment and light. The second versions add one-point lines at y = 210 and 684. The scenes use the sample scores, plus a long Hawaii and a narrow Chicago–Sioux Falls comparison. The study's weather reports are controlled examples. Day and night use 2026-12-27 at 19:15 and 06:15 UTC respectively. All three recordings show only the globe through the same Flutter channel as the game. The row and game transitions belong to the Flutter screens.
+
+| Film | What to watch |
+| --- | --- |
+| `01-entry-retarget.mp4` | Day, plain. A second switch interrupts the Sioux Falls flight and lands at Seattle–Orlando. |
+| `02-altitude-night.mp4` | Night, altitude arc. Includes the opposite direction, Orlando–Seattle, and Honolulu–Bangor. |
+| `03-reduce-motion.mp4` | iOS Reduce Motion on. No travel between views. |
+
+### Whole-frame Metal times in ms, median / p95
+
+| Two active reports | Plain | Arc | Weather | Particles with weather |
+| --- | ---: | ---: | ---: | ---: |
+| Chicago–Sioux Falls, snow | 0.262 / 0.283 | 0.261 / 0.279 | 0.282 / 0.309 | 834 |
+| Seattle–Orlando, rain | 0.248 / 0.369 | 0.243 / 0.381 | 0.263 / 0.417 | 704 |
+| Chicago–Kansas City, snow and rain | 0.247 / 0.382 | 0.247 / 0.374 | 0.270 / 0.499 | 1,152 |
+
+Each row is one 16 s manual trace on the iPhone 18 Pro simulator, iOS 27.2, with 1.5 s warm-up and validation off. Interleaved 30 cuts between the three treatments in balanced forward and reverse order at one pose, fixed UTC and animation phase. The diagnostic kept the display request at 60 Hz. Both reports used the full near treatment in the weather intervals. Under load, the second falls back to a curtain first. These are **simulator GPU timestamps**. The simulator did not report physical presentation times. Across all three runs every callback submitted (2,879 total). Mean submission rates were 59.996–60.000 Hz and the longest submission interval was 18.783 ms. The CSV and JSON pairs are in `media/globe/duel/` as `snow`, `rain` and `mixed`. Use `city_weather` to group `gpu_us`. A simulator cannot establish the iPhone's GPU budget or haptic feel.
+
+In a second D351 pass, real UIKit swipes changed the Seattle–Orlando elevation without changing its team order. A two-finger pinch from Chicago–Kansas City emitted `cleared` and restored the weekly frame, including a 17th off-screen ID in the stress lineup. See `media/globe/duel/ddown.jpg`, `dup.jpg`, `dpinch.jpg` and `retarget.log`.
+
+After the study the camera gained continuous resistance below the horizon limit, and a second row in mid-transition now preserves the preceding marker visibility and any unfinished dissolve. These changes leave the three settled treatments unchanged.
