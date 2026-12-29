@@ -18,19 +18,19 @@ struct CityConditions: Equatable {
     }
 }
 
-// Fixed, independent station reports for matched A/B/C exports. These
+// Fixed, independent station reports for matched A/B exports. These
 // explicit launch options never infer conditions from weekly score totals.
 struct WeatherStudy {
     enum Variant: Int {
-        case A, B, C
-        var label: String { switch self { case .A: return "A"; case .B: return "B"; case .C: return "C" } }
+        case A, B
+        var label: String { self == .A ? "A" : "B" }
     }
-    static let routes: Set<String> = ["weather", "weatherCost"]
-    // ABCCBA between matched control frames. Rotate the first variant
+    static let routes: Set<String> = ["weather", "weatherCost", "weatherViews"]
+    // ABBA between matched control frames. Rotate the first variant
     // on every group so no treatment owns the same slot throughout a run.
     static func comparison(_ index: Int) -> Variant? {
-        let j = min(index%8,7-index%8)
-        return j == 0 ? nil : Variant(rawValue: (j-1+index/8)%3)
+        let j = min(index%6,5-index%6)
+        return j == 0 ? nil : Variant(rawValue: (j-1+index/6)%2)
     }
     enum Example: String, CaseIterable {
         case rain, snow, lightning
@@ -67,11 +67,7 @@ struct WeatherStudy {
         benchmark = Self.routes.contains(mode)
         isFixture = example != nil || sample == "reports" || film || benchmark
         still = isFixture && env["GLOBE_LOCAL_STILL"] == "1"
-        switch env["GLOBE_LOCAL_VARIANT"] {
-        case "A" where isFixture: variant = .A
-        case "C" where isFixture: variant = .C
-        default: variant = .B
-        }
+        variant = isFixture && env["GLOBE_LOCAL_VARIANT"] == "A" ? .A : .B
     }
 }
 
@@ -185,7 +181,7 @@ final class CityWeather {
         focus = picked
         let instant = fixed || reduced
         let unit = CityBars.displayUnit(zoom)
-        let near = ramp(1.26,3.96,zoom)
+        let near = ramp(1.55,4.72,zoom)
         let amount = instant ? 1 : 1-exp(-dt*6.8)
         for id in stations.indices {
             var s = stations[id]
@@ -268,11 +264,12 @@ final class CityWeather {
             if pulse > flash.w {
                 flash = V4(normalize(bar.model.axis+bar.model.east*(0.62*unit)),pulse)
             }
+            let treatment: WeatherStudy.Variant = emphasis > 0 && detail > 0 ? (variant ?? study.variant) : .A
             cells[i] = WeatherInstance(
                 levels: V4(body,emphasis*detail),
                 flow: V4(drift.x,drift.y,growth,Float(id)),
                 clock: V4(reduced ? 0 : seconds,pulse,Float(s.bolt),flakes),
-                style: V4(unit,Float((variant ?? study.variant).rawValue),close,amount))
+                style: V4(unit,Float(treatment.rawValue),close,amount))
             rendered += 1
             drops += cells[i].dropCount
             hasWeather = true

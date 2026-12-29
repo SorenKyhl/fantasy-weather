@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../weather/repository.dart';
 import '../weather/source.dart';
+import '../weather/station.dart';
 import '../weather/wind.dart';
 import 'bar_sample.dart';
 import 'city.dart';
@@ -18,6 +19,43 @@ import 'effect.dart';
 class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   MethodChannel? _channel;
   WeatherRepository? _repository;
+  StationWeather? _stations;
+  StationBatch stationReports = const {};
+  bool weatherReplay = false;
+
+  /// The dated preview belongs only to look development. The game always
+  /// returns to the latest station observations on leaving those controls.
+  void setWeatherReplay(bool on) {
+    if (_disposed || on == weatherReplay) return;
+    weatherReplay = on;
+    unawaited(_channel?.invokeMethod<void>('weatherReplay', on));
+    notifyListeners();
+  }
+
+  void _refreshStations() {
+    if (!effects.contains(Effect.cityWeather)) return;
+    unawaited(
+      _stations?.refresh((reports) {
+        if (_disposed || mapEquals(reports, stationReports)) return;
+        stationReports = reports;
+        final payload = [
+          for (final city in sampleDraft)
+            reports[stationByCity[city.name]]?.payload,
+        ];
+        if (kDebugMode) {
+          final active = reports.entries.where(
+            (e) => e.value.rain > 0 || e.value.snow > 0 || e.value.thunder,
+          );
+          debugPrint(
+            'City weather ${reports.length} stations, active ${active.map((e) => e.key).join(", ")}',
+          );
+        }
+        unawaited(_channel?.invokeMethod<void>('stations', payload));
+        notifyListeners();
+      }),
+    );
+  }
+
   Timer? _timer;
   bool _disposed = false;
 
@@ -136,8 +174,12 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     if (on) {
       effects.add(effect);
       if (effect == Effect.wind) unawaited(_wind());
+      if (effect == Effect.cityWeather) _refreshStations();
     } else {
       effects.remove(effect);
+      if (effect == Effect.cityBars) {
+        setWeatherReplay(false);
+      }
     }
     _applyEffects();
     notifyListeners();
@@ -277,14 +319,16 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
           mode == 'offline' ||
           mode == 'benchmark' ||
           mode == 'weather' ||
+          mode == 'weatherViews' ||
           mode == 'weatherCost') {
         if (effects.contains(Effect.wind)) unawaited(_wind());
         return;
       }
-      _repository = WeatherRepository(
-        directory: Directory('${Directory.systemTemp.path}/earth-maps-v1'),
-        upload: _upload,
-      );
+      final cache = Directory('${Directory.systemTemp.path}/earth-maps-v1');
+      _repository = WeatherRepository(directory: cache, upload: _upload);
+      if (mode.isEmpty && configuration?['weatherFixture'] != true) {
+        _stations = StationWeather(directory: cache);
+      }
       WidgetsBinding.instance.addObserver(this);
       _activate();
     } on PlatformException {
@@ -315,6 +359,8 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     await _channel?.invokeMethod<void>('map', {
       'layer': layer.name,
       'bytes': pixels,
+      if (time != DateTime.parse(layer.sampleTime))
+        'observed': time.millisecondsSinceEpoch ~/ 1000,
     });
   }
 
@@ -349,6 +395,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _refresh() {
+    _refreshStations();
     for (final layer in WeatherLayer.values) {
       if (layer == WeatherLayer.wind) {
         if (effects.contains(Effect.wind)) unawaited(_wind());
@@ -391,6 +438,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _repository?.close();
+    _stations?.close();
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }

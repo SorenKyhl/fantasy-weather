@@ -22,6 +22,17 @@ class _GlobeChromeState extends State<GlobeChrome> {
   Offset _shift = Offset.zero;
 
   @override
+  void dispose() {
+    final globe = widget.globe;
+    if (globe.weatherReplay) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => globe.setWeatherReplay(false),
+      );
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final globe = widget.globe;
     final visible = globe.panel != ControlPanel.hidden;
@@ -74,6 +85,7 @@ class _GlobeChromeState extends State<GlobeChrome> {
         globe.mode == 'capture' ||
         globe.mode == 'replay' ||
         globe.mode == 'weather' ||
+        globe.mode == 'weatherViews' ||
         globe.mode == 'weatherCost') {
       return const SizedBox.shrink();
     }

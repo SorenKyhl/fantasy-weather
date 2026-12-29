@@ -210,6 +210,33 @@ void main() {
     },
   );
 
+  testWidgets('the dated replay is explicit and stays in look development', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(390, 844));
+    globe.ready = true;
+    globe.toggle(Effect.cityBars, true);
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    final replay = find.text('Storm replay');
+    await tester.scrollUntilVisible(
+      replay,
+      90,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(globe.weatherReplay, isFalse);
+    expect(find.text('No current station reports'), findsOneWidget);
+    await tester.tap(replay);
+    await tester.pumpAndSettle();
+    expect(globe.weatherReplay, isTrue);
+    expect(find.textContaining('Bangor rain'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(globe.weatherReplay, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   test('renderer failures give the requested device message', () async {
     final globe = GlobeController();
     const channel = MethodChannel('earth/325');

@@ -90,7 +90,7 @@ def record(sim, version, output):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("simulator", type=UUID)
-    cli.add_argument("variant", choices=["A", "B", "C"])
+    cli.add_argument("variant", choices=["A", "B"])
     cli.add_argument("output", type=Path)
     args = cli.parse_args()
     record(str(args.simulator).upper(), args.variant, args.output)

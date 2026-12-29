@@ -274,7 +274,7 @@ final class FrameProbe {
         self.mode = mode
         initialThermal = thermal
         duration = mode == "sustained" ? 300 : (mode == "metro" ? 22 :
-            (study || mode == "weatherCost" ? 18 : Self.cycle))
+            (study || mode == "weatherCost" || mode == "weatherViews" ? 18 : Self.cycle))
         initial = home
         samples.reserveCapacity(Int(duration*120)+80)
     }

@@ -16,15 +16,16 @@ from statistics import mean, median, quantiles
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-TREATMENTS = ("off", "A", "B", "C")
-ROUTES = {"comparison": "weatherCost", "off": "weather", "B": "weather"}
+TREATMENTS = ("off", "A", "B")
+ROUTES = {"views-off": "weatherViews", "views-B": "weatherViews",
+          "comparison": "weatherCost", "off": "weather", "B": "weather"}
 
 
 def run(target, identifier, kind, output):
     prefix = "SIMCTL_CHILD_" if target == "simulator" else ""
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("GLOBE_", "SIMCTL_CHILD_GLOBE_", "SIMCTL_CHILD_MTL_"))}
-    if kind == "off":
+    if kind.endswith("off"):
         env[prefix + "GLOBE_DISABLE"] = "cityWeather"
     print(f"Running {kind} on {target}", flush=True)
     cmd = ["bash", f"tool/measure-{target}.sh", identifier, ROUTES[kind]]
@@ -53,15 +54,15 @@ def read(output, kind, environment=None):
             or data["totals"]["presented"] != sum(bool(r["presented_us"]) for r in rows)):
         raise ValueError(f"Incomplete or mismatched {kind} trace")
     labels = {r["city_weather"] for r in rows}
-    if labels != (set(TREATMENTS) if kind == "comparison" else {kind}):
+    if labels != (set(TREATMENTS) if kind == "comparison" else {kind.removeprefix("views-")}):
         raise ValueError(f"Unexpected treatments for {kind} {labels}")
     if any(int(r["weather_cells"]) or int(r["particles"]) or float(r["flash_intensity"])
            for r in rows if r["city_weather"] == "off"):
         raise ValueError("Off frame contains active local weather")
-    if kind != "off" and not any(int(r["particles"]) for r in rows):
+    if not kind.endswith("off") and not any(int(r["particles"]) for r in rows):
         raise ValueError("No particles. Check Reduce Motion and thermal state.")
     phases = {r["phase"] for r in rows}
-    if len(phases) != (18 if kind == "comparison" else 5):
+    if len(phases) != (5 if ROUTES[kind] == "weather" else 18):
         raise ValueError(f"Incomplete route {phases}")
     return data, rows
 
@@ -80,8 +81,10 @@ def comparison(rows):
     # This cancels a linear change in clock speed or background load.
     # A change of scene, heat, quality or refresh invalidates that group.
     delta = defaultdict(lambda: defaultdict(list))
-    for i in range(0, len(rows) - 7, 8):
-        group = rows[i:i + 8]
+    half = len(TREATMENTS)
+    width = 2 * half
+    for i in range(0, len(rows) - width + 1, width):
+        group = rows[i:i + width]
         keys = ("phase", "hz", "thermal", "quality", "sky_mix", "ground_mix",
                 "surface_width", "surface_height")
         if any(len({r[key] for r in group}) != 1 for key in keys):
@@ -89,7 +92,7 @@ def comparison(rows):
         if any(not r["gpu_us"] or float(r["gpu_us"]) <= 0 for r in group):
             continue
         order = [r["city_weather"] for r in group]
-        if order[:4] != order[:3:-1] or set(order[:4]) != set(TREATMENTS):
+        if order[:half] != order[:half-1:-1] or set(order[:half]) != set(TREATMENTS):
             raise ValueError(f"Unexpected comparison order at frame {i}: {order}")
         pair = {k: mean(float(r["gpu_us"]) for r in group if r["city_weather"] == k)
                 for k in TREATMENTS}

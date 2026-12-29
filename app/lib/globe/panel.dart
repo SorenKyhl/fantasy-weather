@@ -9,11 +9,11 @@ import 'effect.dart';
 enum Section {
   weather('Weather', [
     Effect.clouds,
+    Effect.cityWeather,
     Effect.radar,
     Effect.lightning,
     Effect.goes,
     Effect.wind,
-    Effect.cityWeather,
     Effect.shadows,
     Effect.parallax,
     Effect.crests,
@@ -336,8 +336,20 @@ class _Effects extends StatelessWidget {
                 ],
               ),
             ),
-        for (final effect in section.effects)
+        for (final effect in section.effects) ...[
           _Switch(effect, globe, feedHeight, reduced: reduced && effect.moves),
+          if (effect == Effect.cityWeather &&
+              globe.ready &&
+              globe.showingBars &&
+              globe.mode.isEmpty)
+            IgnorePointer(
+              ignoring: !globe.effects.contains(effect),
+              child: Opacity(
+                opacity: globe.effects.contains(effect) ? 1 : 0.48,
+                child: _StationSource(globe),
+              ),
+            ),
+        ],
         const SizedBox(height: 12),
         Text(
           switch (section) {
@@ -398,6 +410,53 @@ Future<void> measureFrames(
       ],
     ),
   );
+}
+
+class _StationSource extends StatelessWidget {
+  const _StationSource(this.globe);
+  final GlobeController globe;
+
+  @override
+  Widget build(BuildContext context) {
+    final stations = globe.stationReports;
+    String status;
+    if (globe.weatherReplay) {
+      status =
+          'Dec 23–29, 2026 · Bangor rain, Buffalo snow, New Orleans thunder';
+    } else if (stations.isEmpty) {
+      status = 'No current station reports';
+    } else {
+      final latest = stations.values
+          .map((r) => r.observed)
+          .reduce((a, b) => a > b ? a : b);
+      final time = DateTime.fromMillisecondsSinceEpoch(
+        latest * 1000,
+        isUtc: true,
+      );
+      status =
+          '${stations.length} NOAA stations · Latest ${time.toIso8601String().substring(11, 16)} UTC';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GlobePicker<bool>(
+            values: const [false, true],
+            current: globe.weatherReplay,
+            title: 'City weather source',
+            text: (v) => v ? 'Storm replay' : 'Latest',
+            onChanged: globe.setWeatherReplay,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            status,
+            style: label(12, weight: 550, number: true, color: secondary),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Switch extends StatelessWidget {

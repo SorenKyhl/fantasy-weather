@@ -17,6 +17,7 @@ final class GlobeScene {
     private let cities: [CityPoint]
     private var bars = CityBars()
     private let local: CityWeather
+    private let sources: CityWeatherSources
     private var navigation = GlobeNavigation()
     private var anchorEvents = AnchorEvents()
     private var attached = false
@@ -51,6 +52,7 @@ final class GlobeScene {
         quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
         self.cities = cities
         local = CityWeather(cities: cities,study: look.weatherStudy)
+        sources = CityWeatherSources(cities: cities)
         self.display = display
         self.layer = layer
         camera = GlobeCamera(pose: look.pose, at: CACurrentMediaTime())
@@ -93,6 +95,7 @@ final class GlobeScene {
     private var configuration: [String: Any] {
         ["mode": look.mode,
          "nearRadar": nearRadar,
+         "weatherFixture": look.weatherStudy.isFixture,
          "quality": look.quality.rawValue,
          "rosters": CityPoint.rosters(cities),
          "metric": bars.metric.rawValue,
@@ -380,6 +383,12 @@ final class GlobeScene {
 
     private func weatherCost(_ run: FrameProbe, at time: Double) {
         let second = max(0,Int(time-run.start))
+        if run.mode == "weatherViews" {
+            // In the two full-route passes each station has the same
+            // deterministic one-second animation on every approach.
+            let phase = Float(max(0,time-run.start)-Double(second))
+            look.frame = (second%9 >= 6 ? 0.94 : 1.84) + phase
+        }
         guard second != weatherSecond else { return }
         weatherSecond = second
         let view = WeatherComparison(second: second)
@@ -388,7 +397,7 @@ final class GlobeScene {
         camera.restore(GlobeCamera.Viewpoint(time: 0,longitude: Double(view.pose.longitude),
             latitude: Double(view.pose.latitude),logZoom: log(Double(view.pose.zoom)),
             pitch: 1,framing: 0,x: 0,y: 0,selected: selected))
-        look.frame = view.subject == .lightning ? 1.20 : 2.30
+        if run.mode == "weatherCost" { look.frame = view.subject == .lightning ? 1.20 : 2.30 }
         look.fixedUTC = view.night ? WeatherComparison.nightUTC : WeatherComparison.dayUTC
         setBars(view.subject == .snow ? .snow : .rain,.week)
     }
@@ -593,12 +602,24 @@ final class GlobeScene {
                 anchorEvents.request()
             }
             reply(nil)
+        case "stations":
+            if !look.weatherStudy.isFixture, let rows = call.arguments as? [Any] {
+                sources.stations(rows)
+            }
+            reply(nil)
+        case "weatherReplay":
+            if !look.weatherStudy.isFixture {
+                sources.replay = call.arguments as? Bool == true
+                interaction.wake(at: CACurrentMediaTime())
+            }
+            reply(nil)
         case "map":
             guard let args = call.arguments as? [String: Any],
                   let name = args["layer"] as? String, let engine = renderer,
                   let data = (args["bytes"] as? FlutterStandardTypedData)?.data
             else { reply(FlutterError(code: "map", message: "Missing map", details: nil)); return }
-            assetWorker.async { [display] in
+            let stamp = (args["observed"] as? NSNumber)?.doubleValue
+            assetWorker.async { [display,sources,cities] in
                 do {
                     let apply: () -> Void
                     switch name {
@@ -613,10 +634,18 @@ final class GlobeScene {
                         apply = { engine.radar = radar }
                     case "wind":
                         let grid = try engine.weatherMaps.wind(data)
-                        apply = { engine.wind = grid }
+                        let vectors = CityWeatherSources.winds(data,cities: cities)
+                        apply = {
+                            engine.wind = grid
+                            sources.wind(vectors,validTime: stamp)
+                        }
                     case "lightning":
                         let cells = try engine.weatherMaps.lightning(data)
-                        apply = { engine.lightning = cells }
+                        let nearby = CityWeatherSources.nearbyLightning(cells,cities: cities)
+                        apply = {
+                            engine.lightning = cells
+                            sources.lightning(nearby,observed: stamp)
+                        }
                     default: throw EarthError.invalidImage
                     }
                     display.post {
@@ -654,7 +683,7 @@ final class GlobeScene {
         // when a drag has changed the instant at which this frame is encoded.
         let animationTime = max(now,display.presentation)
         let compare = probe?.mode == "weatherCost"
-        if let probe, compare { weatherCost(probe, at: now) }
+        if let probe, compare || probe.mode == "weatherViews" { weatherCost(probe, at: now) }
         if look.weatherStudy.film || probe?.mode == "weather" { weatherTour(at: animationTime) }
         let seconds = look.frame ?? Float(animationTime-(weatherStart.isFinite ? min(weatherStart,animationTime) : started))
         configureCamera()
@@ -700,6 +729,10 @@ final class GlobeScene {
         let ready = bars.settled(at: animationTime,reduced: reducedMotion)
         visibleBars = bars.drawables(p, zoom: camera.pose.zoom, selected: selected,
                                      time: animationTime, reduced: reducedMotion)
+        let utc = Date()
+        if !look.weatherStudy.isFixture && look.mode.isEmpty {
+            sources.refresh(local,at: utc.timeIntervalSince1970,useWind: look.on("wind"))
+        }
         let treatment = compare ? WeatherStudy.comparison(probe?.comparisonIndex ?? 0) : look.weatherStudy.variant
         let enabled = active.on("cityWeather",since: 5) && treatment != nil
         local.update(visibleBars,selected: selected,view: p,zoom: camera.pose.zoom,
@@ -736,7 +769,7 @@ final class GlobeScene {
             active.flags.remove(omit)
         }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
-                      look: active, quality: quality, camera: camera, now: look.fixedUTC ?? Date(),
+                      look: active, quality: quality, camera: camera, now: look.fixedUTC ?? utc,
                       seconds: seconds, markers: markers(),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
                       local: local,sample: sample)

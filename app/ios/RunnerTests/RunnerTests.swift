@@ -1121,14 +1121,14 @@ struct CityWeatherTests {
     @Test func studyIsExplicitAndPairsEveryDrawingWithControls() {
         #expect(MemoryLayout<WeatherInstance>.stride == 64)
         #expect(!WeatherStudy().isFixture)
-        #expect(WeatherStudy(["GLOBE_LOCAL_VARIANT":"C"]).variant == .B)
+        #expect(WeatherStudy(["GLOBE_LOCAL_VARIANT":"A"]).variant == .B)
         #expect(WeatherStudy(["GLOBE_MODE":"capture","GLOBE_LOCAL_STUDY":"film"]).film)
         #expect(!WeatherStudy(["GLOBE_LOCAL_STUDY":"film"]).film)
         for chunk in 0..<16 {
-            let order = (0..<8).map { WeatherStudy.comparison(chunk*8+$0)?.label ?? "-" }
+            let order = (0..<6).map { WeatherStudy.comparison(chunk*6+$0)?.label ?? "-" }
             #expect(order == Array(order.reversed()))
             #expect(order[0] == "-")
-            #expect(Set(order.prefix(4)) == ["-","A","B","C"])
+            #expect(Set(order.prefix(3)) == ["-","A","B"])
         }
         let views = (0..<18).map { WeatherComparison(second: $0) }
         #expect(Set(views.map(\.phase)).count == 9)
@@ -1185,6 +1185,65 @@ struct CityWeatherTests {
         for f in 224...360 { frame(air,Double(f)/120,selected: 1) }
         #expect(air.cells[0].flow.z == 0 && air.cells[0].dropCount == 0)
         #expect(air.cells[1].dropCount == 900)
+    }
+
+    @Test func liveWeatherFollowsMeasuredCellsAndExpiresIndependently() {
+        let air = scene([])
+        let input = CityWeatherSources(cities: cities)
+        let t = 1_798_540_000.0
+        let row: [String:Any] = ["observed":t,"rain":1,"snow":0,"thunder":false,
+                                 "from":270,"knots":10]
+        input.stations([row,NSNull()])
+        input.wind([V2(0,10),V2(0,5)],validTime: t)
+        input.lightning([false,true],observed: t)
+        input.refresh(air,at: t,useWind: false)
+        frame(air,1.2,fixed: true)
+        #expect(air.rendered == 2 && air.cells[0].levels.x == 0.34)
+        #expect(air.cells[0].flow.x > 0.3 && abs(air.cells[0].flow.y) < 0.0001)
+        #expect(air.cells[1].levels.z == 1 && air.cells[1].dropCount == 0)
+        #expect(air.cells[1].style.y == 0 && air.cells[1].style.z == 0)
+        input.refresh(air,at: t+1,useWind: true)
+        frame(air,1.3,fixed: true)
+        #expect(air.cells[0].flow.x == 0 && air.cells[0].flow.y > 0.5)
+        input.refresh(air,at: t+1800,useWind: true)
+        frame(air,2,fixed: true)
+        #expect(air.rendered == 1 && !air.cells[1].active)
+        input.refresh(air,at: t+5400,useWind: true)
+        frame(air,3,fixed: true)
+        #expect(!air.hasWeather)
+        input.lightning([true,true],observed: nil)
+        input.refresh(air,at: t+5410,useWind: true)
+        frame(air,4,fixed: true)
+        #expect(!air.hasWeather)
+    }
+
+    @Test func nearLightningAndForecastUseTheCorrectGeographicCell() {
+        let cells = [cities[0].target.normal]
+        #expect(CityWeatherSources.nearbyLightning(cells,cities: cities) == [true,false])
+        #expect(CityWeatherSources.nearbyLightning([],cities: cities) == [false,false])
+        var grid = [Int16](repeating: 0,count: 360*181*2)
+        let center = 2*(53*360 + 270)
+        grid[center] = 256
+        grid[center+1] = -512
+        grid[center+2] = 2560
+        grid[center+3] = -1024
+        let vectors = grid.withUnsafeBytes { CityWeatherSources.winds(Data($0),cities: cities) }
+        #expect(simd_distance(vectors[0],V2(1,-2)) < 0.001)
+        #expect(simd_distance(vectors[1],V2(7,-2.8)) < 0.001)
+        #expect(CityWeatherSources.winds(Data([1,2]),cities: cities).isEmpty)
+    }
+
+    @Test func archivedThunderIsExplicitAndNeverFillsAnEmptyFeed() {
+        let city = CityPoint(["name":"New Orleans","latitude":37,"longitude":-90])!
+        let air = CityWeather(cities: [city],study: WeatherStudy())
+        let input = CityWeatherSources(cities: [city])
+        for show in [false,true,false] {
+            input.replay = show
+            input.refresh(air,at: 1_798_540_000,useWind: false)
+            frame(air,1.2,fixed: true)
+            #expect(air.hasWeather == show)
+            #expect((air.flash.w == 1) == show)
+        }
     }
 
     @Test func singleImpactDelayedThunderAndCancellation() {

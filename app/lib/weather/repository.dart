@@ -13,17 +13,23 @@ typedef Upload = Future<void> Function(
   DateTime time,
 );
 
-/// A short-lived, cookie-free client. Only the feeds defined by WeatherLayer
-/// are used and there are no redirects, tracking tokens or request bodies.
-Future<Uint8List> publicRasterRequest(Uri url) async {
+/// One cookie-free request to a fixed public source, without redirects,
+/// tracking tokens or a request body.
+Future<Uint8List> publicWeatherRequest(
+  Uri url, {
+  int cap = 4 * 1024 * 1024,
+  bool allowEmpty = false,
+}) async {
   final client = HttpClient()
     ..userAgent = 'ImageClient/1.0'
     ..connectionTimeout = const Duration(seconds: 8);
-  const cap = 4 * 1024 * 1024;
   try {
     final request = await client.getUrl(url);
     request.followRedirects = false;
     final response = await request.close().timeout(const Duration(seconds: 20));
+    if (allowEmpty && response.statusCode == HttpStatus.noContent) {
+      return Uint8List(0);
+    }
     if (response.statusCode != 200 || response.contentLength > cap) {
       throw HttpException('Map service returned ${response.statusCode}');
     }
@@ -46,7 +52,7 @@ class WeatherRepository {
   WeatherRepository({
     required this.directory,
     required this.upload,
-    this.get = publicRasterRequest,
+    this.get = publicWeatherRequest,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 

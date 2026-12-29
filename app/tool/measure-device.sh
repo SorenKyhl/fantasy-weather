@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${2:-benchmark}
-if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|gestures|read)$ ]]; then
-  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|gestures|read]" >&2
+if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|weatherViews|gestures|read)$ ]]; then
+  echo "Usage: $0 DEVICE_ID [benchmark|liveRoute|motion|metro|replay|bars|sustained|costs|weather|weatherCost|weatherViews|gestures|read]" >&2
   exit 2
 fi
 device=$1
@@ -36,7 +36,7 @@ env = {"GLOBE_MODE": mode}
 if mode == "metro":
     env["GLOBE_UTC"] = os.getenv("GLOBE_UTC","2026-06-21T17:00:00Z")
     env["GLOBE_POSE"] = os.getenv("GLOBE_POSE","37.77,-122.42,100")
-if mode in ("weather", "weatherCost"):
+if mode in ("weather", "weatherCost", "weatherViews"):
     env["GLOBE_UTC"] = "2026-05-24T00:46:00Z"
 if mode == "benchmark":
     env["GLOBE_UTC"] = "2026-12-27T22:36:00Z"
@@ -56,7 +56,7 @@ PY
   if [[ $mode == sustained ]]; then
     echo "Looping the City bars route for 5 minutes. Keep the app in front and untouched."
     sleep 303
-  elif [[ $mode == metro || $mode == replay || $mode == weatherCost ]]; then
+  elif [[ $mode == metro || $mode == replay || $mode == weatherCost || $mode == weatherViews ]]; then
     sleep 25
   else
     sleep 19

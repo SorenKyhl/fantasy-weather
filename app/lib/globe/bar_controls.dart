@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'bar_sample.dart';
 import 'controller.dart';
 import 'controls.dart';
+import 'effect.dart';
 
 /// Only drawn when the layer is enabled. Keep both switches in thumb reach
 /// and the top half of the screen clear for the tips of distant columns.
@@ -26,6 +27,14 @@ class BarControls extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (globe.weatherReplay && globe.effects.contains(Effect.cityWeather))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Text(
+                'Storm replay  ·  Dec 23–29',
+                style: label(13, weight: 700, color: mint),
+              ),
+            ),
           _Legend(globe, labelLeft),
           const SizedBox(height: 10),
           LayoutBuilder(

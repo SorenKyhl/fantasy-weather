@@ -69,10 +69,19 @@ float4 project(float3 ray, constant Frame &f) {
 }
 
 float strength(LocalAir w) { return max(w.levels.x,max(w.levels.y,w.levels.z)); }
-float radius(LocalAir w) { return mix(0.36f,0.72f+0.28f*smoothstep(1.1f,3.7f,w.style.z*3.8f+1.f),w.levels.w); }
-float deck(Tower b, LocalAir w) {
+// The distant view keeps the precipitation down in the mapped deck.
+// Only a nearby, settled subject gets a raised miniature of the cloud.
+float loft(LocalAir w) { return smoothstep(0.025f,0.93f,w.style.z); }
+float radius(LocalAir w) { return mix(0.39f+0.30f*w.levels.w,1.f,loft(w)); }
+float sheetLift(constant Frame &f) {
+    // When the station card lifts the world, leave clearance for the
+    // controls while keeping the rain attached to the same lower surface.
+    return smoothstep(0.015f,0.102f,0.5f-f.geometry.y/f.screen.y);
+}
+float deck(Tower b, LocalAir w, constant Frame &f) {
     float h = max(b.axisHeight.w,b.reference.x)/w.style.x;
-    return max(1.55f,h+mix(0.32f,0.53f,w.levels.w));
+    float low = max(0.56f,min(1.32f,0.52f+0.42f*h));
+    return mix(low,max(1.48f,h+0.53f-0.166f*sheetLift(f)),loft(w));
 }
 float2 drift(LocalAir w) { return w.flow.xy*radius(w); }
 
@@ -109,8 +118,8 @@ vertex Patch patchVertex(uint vid [[vertex_id]],uint i [[instance_id]],
     float3 v = b.axisHeight.xyz-f.eye.xyz;
     float3x3 axes = basis(b);
     float2 lo = float2(10.f),hi = -lo;
-    float cap = deck(b,w)+0.68f*s;
-    float2 extent = w.style.y==2.f ? float2(1.99f,1.84f) : cloudBox.xy+abs(w.flow.xy)+0.28f;
+    float cap = deck(b,w,f)+(loft(w)>0.f ? 0.71f*s : 0.f);
+    float2 extent = max(float2(1.45f),cloudBox.xy*float2(1.15f,1.08f)+abs(w.flow.xy)+0.12f);
     for (int k=0;k<8;k++) {
         float3 c = float3(float2(k&1 ? 1 : -1,k&2 ? 1 : -1)*extent*s,k&4 ? cap : -0.28f);
         float4 xy = project(v+unit*(axes*c),f);
@@ -127,13 +136,15 @@ struct Veil { half4 color [[color(0)]]; float depth [[depth(any)]]; };
 fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]],
                             constant Tower *bars [[buffer(2)]],constant LocalAir *air [[buffer(3)]],
                             texture3d<half> volume [[texture(0)]],
+                            texture2d<float> cover [[texture(5)]],
                             texture2d<float> variation [[texture(6)]],
+                            texture2d<float> regional [[texture(14)]], sampler earth [[sampler(0)]],
                             texture2d<float> cityLights [[texture(3)]]) {
     Tower b = bars[v.index]; LocalAir w = air[v.index];
     float2 xy = (v.pos.xy-f.geometry.xy)/f.screen.z;
     float3 ray = normalize(f.forward.xyz+xy.x*f.right.xyz-xy.y*f.up.xyz);
     float3x3 inv = transpose(basis(b));
-    float unit = w.style.x, span = radius(w), height = deck(b,w);
+    float unit = w.style.x, span = radius(w), height = deck(b,w,f);
     float3 eye = inv*(f.eye.xyz-b.axisHeight.xyz)/unit;
     float3 d = inv*ray;
     float3 lamp = inv*f.sun.xyz;
@@ -147,11 +158,7 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
     float focus = w.levels.w;
     float detail = w.style.z;
     float flash = w.clock.y;
-    bool dome = w.style.y==2.f;
-    float2 shell = sphere(eye/float3(1.93f*span,1.79f*span,height+0.67f*span),
-                          d/float3(1.93f*span,1.79f*span,height+0.67f*span));
-    if (dome && shell.y<0.f) discard_fragment();
-
+    float rise = loft(w);
     // Stop transport at the spherical ground and at the first opaque face.
     // The attachment still tests other columns, the global cloud shell and limb.
     float2 surface = sphere(f.eye.xyz,ray)/unit;
@@ -161,10 +168,9 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
     float2 block = float2(b.eastWidth.w/unit,b.axisHeight.w/(2.f*unit));
     float2 bar = interval(origin-float3(0.f,0.f,block.y),dir,block.xxy);
     if (bar.y>bar.x && bar.x>0.f) far = min(far,bar.x);
-    if (dome) far = min(far,shell.y);
 
     float3 cc = float3(-flow.x,0.10f*span-flow.y,height);
-    float3 box = cloudBox*span;
+    float3 box = cloudBox*span*float3(1.15f,1.08f,1.f-0.235f*sheetLift(f));
     float2 cloud = interval(eye-cc,d,box);
     cloud.y = min(cloud.y,far);
     // A sheared cylindrical density field follows the station wind.
@@ -175,10 +181,10 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
     column.x = max(column.x,vertical.x);
     column.y = min(far,min(column.y,vertical.y));
     bool shaft = column.y>column.x;
-    bool cap = cloud.y>cloud.x;
+    bool cap = rise>0.f && cloud.y>cloud.x;
     float2 foot = (eye+d*surface.x).xy/span;
     float shadow = far>=surface.x && surface.x<1000.f ? 1.f-smoothstep(0.39f,1.22f,length(foot+0.20f*lamp.xy)) : 0.f;
-    if (!shaft && !cap && !dome && shadow<=0.f) discard_fragment();
+    if (!shaft && !cap && shadow<=0.f) discard_fragment();
     float near = min(shaft ? column.x : 1.e4f, cap ? cloud.x : 1.e4f);
     float alpha = 0.f;
     float3 color = float3(0);
@@ -191,6 +197,10 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
         alpha = shadow*(0.18f+0.44f*day);
         color = float3(0.009f,0.025f,0.052f)*alpha;
     }
+    // Reuse Earth's IR rasters, projection, wind drift and GOES blending.
+    // The station can observe precipitation under a warm low cloud that IR
+    // misses, so the field shapes the illustration without changing its type.
+    float driftTime = f.clouds.z*sin(w.clock.x*0.013f)*0.0017f;
     if (shaft) {
         float3 q = eye+d*mix(column.x,column.y,0.46f);
         float h = saturate(q.z/height);
@@ -201,13 +211,27 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
         float finer = variation.sample(tile,c*float2(1.37f,0.62f)+h*0.008f,level(0.8f)).r;
         float edge = length(p)+(ragged-0.5f)*0.42f;
         float density = (1.f-smoothstep(0.18f,1.00f,edge))*(0.38f+ragged*0.66f+finer*0.44f);
-        float fade = smoothstep(-0.12f,0.30f,h)*(1.f-smoothstep(0.81f,1.f,h));
+        float upper = mix(0.53f,0.81f,rise);
+        float fade = smoothstep(-0.16f,0.27f,h)*(1.f-smoothstep(upper,1.f,h));
+        if (f.clouds.x>0.5f) {
+            float3 location = normalize(b.axisHeight.xyz+unit*(transpose(inv)*float3(q.xy,0.f)));
+            float2 uv = cloudUV(location,driftTime);
+            float px = length(f.eye.xyz-location)/f.screen.z;
+            float ir = cloudField(cover,regional,earth,uv,float2(px*0.28f,0.f),float2(0.f,px*0.43f),f.sun.w);
+            density *= mix(0.71f,1.24f,ir);
+        }
         float depth = (column.y-column.x)/span;
-        float thick = mix(0.62f,0.71f,snow)*mix(1.24f,0.78f,detail);
+        float thick = mix(0.62f,0.71f,snow)*mix(1.54f,0.78f,detail);
         float veil = 1.f-exp(-thick*density*fade*min(2.f,depth));
         float3 vapor = mix(float3(0.012f,0.034f,0.092f),float3(0.023f,0.060f,0.128f),day);
         vapor += (0.087f+0.21f*day)*snow*float3(0.60f,0.82f,1.f);
         vapor += sun*(0.066f+0.67f*scatter)*day*(0.3f+finer);
+        // From orbit, long streaks blend into streaks of light in the
+        // lower part of the shaft. Sample a band-limited cross section so
+        // no individual seeds shimmer when the column is only 20 px wide.
+        float bands = smoothstep(0.32f,0.79f,0.49f*ragged+0.51f*finer);
+        float3 reflected = mix(float3(0.074f,0.14f,0.30f),float3(0.33f,0.52f,0.82f),day);
+        vapor += reflected*(1.f-rise)*(0.15f+0.93f*bands)*(1.f+0.64f*snow);
         vapor += bounce*(1.f-h)*(1.f-h) + flashColor*flash*(0.13f+0.28f*h);
         color = mix(color,vapor,veil);
         alpha += veil*(1.f-alpha);
@@ -216,26 +240,32 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
     // Integrate the lit volume from its front face. Only a focused cell
     // uses the finer sampling. A steady lattice keeps the rim noise-free.
     if (cap) {
+        float field = 0.55f;
+        if (f.clouds.x>0.5f) {
+            float2 xy = (eye+d*mix(cloud.x,cloud.y,0.48f)).xy;
+            float3 location = normalize(b.axisHeight.xyz+unit*(transpose(inv)*float3(xy,0.f)));
+            // Only long-wavelength coverage can move a silhouette.
+            // Pixel-scale IR features would become tall vertical needles.
+            float px = max(length(f.eye.xyz-location)/f.screen.z,0.115f*unit*span);
+            field = cloudField(cover,regional,earth,cloudUV(location,driftTime),
+                               float2(px*0.31f,0.f),float2(0.f,px*0.47f),f.sun.w);
+        }
         float3 start = ((eye-cc)+d*cloud.x)/box;
         float3 step = d*(cloud.y-cloud.x)/box;
         float3 l = normalize(lamp+float3(0.f,0.f,0.52f));
         float trans = 1.f;
         float3 fog = float3(0);
-        // One far sample is the middle of each triplet of near samples.
-        // Fade optical depth between the two lattices without a phase jump.
-        float fine = smoothstep(0.f,0.55f,focus);
-        int stride = fine>0.f ? 1 : 3;
-        float dist = 6.4f*(cloud.y-cloud.x)/(span*24.f);
-        for (int k=(stride-1)/2;k<24;k+=stride) {
-            float weight = mix(k%3==1 ? 3.f : 0.f,1.f,fine);
-            float3 p = start + step*((float(k)+0.5f)/24.f);
+        float dist = (4.4f+3.35f*field)*(cloud.y-cloud.x)/(span*20.f);
+        float skew = sin(w.flow.w*0.60f);
+        for (int k=0;k<20;k++) {
+            float3 p = start + step*((float(k)+0.5f)/20.f);
             float3 uv = p*0.5f+0.5f;
             // Vary the silhouettes between cells, tied to the station.
             uv.y += 0.056f*sin(5.f*p.x+w.flow.w);
-            uv.z += 0.085f*p.x*sin(w.flow.w*0.60f);
+            uv.z += 0.085f*p.x*skew + (0.51f-field)*(0.052f+0.038f*abs(p.x));
             uv.x += 0.035f*sin(3.2f*p.y+0.23f*w.clock.x);
             float dense = float(volume.sample(soft,uv).r);
-            float opacity = 1.f-exp(-dense*dist*weight);
+            float opacity = 1.f-exp(-dense*dist);
             float shade = float(volume.sample(soft,uv+l*float3(0.066f,0.084f,0.14f)).r);
             float open = saturate(0.57f+0.53f*p.z-0.67f*shade+0.29f*dense);
             float3 top = float3(0.26f,0.36f,0.58f)*(0.21f+0.70f*open);
@@ -249,21 +279,9 @@ fragment Veil patchFragment(Patch v [[stage_in]], constant Frame &f [[buffer(0)]
             fog += trans*opacity*light;
             trans *= 1.f-opacity;
         }
-        color = fog+color*trans;
-        alpha = (1.f-trans)+alpha*trans;
-    }
-    if (dome) {
-        float3 pt = eye+d*shell.x;
-        if (pt.z<0.f || shell.x>=far) discard_fragment();
-        float3 radii = float3(1.93f*span,1.79f*span,height+0.67f*span);
-        float3 normal = normalize(pt/(radii*radii));
-        float edge = pow(1.f-saturate(dot(-d,normal)),3.5f);
-        float glint = pow(saturate(dot(normal,normalize(lamp-d))),65.f)*day;
-        float base = 1.f-smoothstep(0.016f,0.06f,pt.z);
-        float amount = 0.058f+0.69f*edge+base*0.28f;
-        color = color*(1.f-amount)+float3(0.28f,0.66f,1.0f)*amount+float3(1.8f*glint);
-        alpha += (1.f-alpha)*amount;
-        near = shell.x;
+        float cloudAlpha = (1.f-trans)*rise;
+        color = fog*rise+color*(1.f-cloudAlpha);
+        alpha += cloudAlpha*(1.f-alpha);
     }
     float fade = mix(0.62f,1.f,focus)*smoothstep(0.f,0.30f,amount);
     fade *= 0.71f+0.29f*amount;
@@ -316,16 +334,16 @@ vertex Particle dropVertex(uint vid [[vertex_id]],uint iid [[instance_id]],
     Tower b = bars[index]; LocalAir w = air[index];
     uint seed = dropSeed(num,w);
     float phase = random(seed+3);
-    float2 q = spot(seed)*0.73f;
+    float2 q = spot(seed)*(0.73f*radius(w));
     float sizeSeed = random(seed+5);
     float3 axis = b.axisHeight.xyz;
     bool snow = isSnow(seed,w);
-    float h = deck(b,w);
+    float h = deck(b,w,f);
     float time = w.clock.x;
     float speed = fallSpeed(sizeSeed,snow);
     float fall = fract(time*speed+phase);
     float z = 1.f-fall;
-    float2 velocity = w.flow.xy*(0.78f+0.39f*random(seed+6));
+    float2 velocity = drift(w)*(0.78f+0.39f*random(seed+6));
     float2 offset = q-velocity*z;
     float twirl = tau*phase + time*(1.7f+sizeSeed*1.7f);
     if (snow) {
@@ -421,7 +439,7 @@ vertex Particle splashVertex(uint vid [[vertex_id]],uint iid [[instance_id]],
     float speed = fallSpeed(random(seed+5),false);
     float t = w.clock.x*speed+random(seed+3);
     float age = fract(t)/(speed*0.54f);
-    float2 p = spot(seed)*0.73f;
+    float2 p = spot(seed)*(0.73f*radius(w));
     if (age>=1.f || length(p)<0.245f || isSnow(seed,w)) return {float4(2,2,0,1),0,0,0};
     uint impact = seed+uint(t)*3367u;
     float2 uv = corner(vid);
@@ -559,7 +577,7 @@ vertex Particle boltVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     uint seed = uint(w.flow.w)*571u+uint(w.clock.z)*1231u;
     uint branch = seg<28 ? 0 : 1+(seg-28)/11;
     uint knot = seg<28 ? seg : (seg-28)%11;
-    float h = deck(b,w);
+    float h = deck(b,w,f);
     float3x3 axes = basis(b);
     float3 a = lightningPoint(branch,knot,seed,h,w.flow.xy);
     float3 c = lightningPoint(branch,knot+1,seed,h,w.flow.xy);

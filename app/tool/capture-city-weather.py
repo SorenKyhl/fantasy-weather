@@ -17,7 +17,7 @@ POSES = {
 }
 LIGHT = {"day": "2026-05-24T21:02:00Z", "night": "2026-05-24T05:18:00Z"}
 ZOOM = ("orbit", "mid", "tilt")
-VERSIONS = ("A", "B", "C")
+VERSIONS = ("A", "B")
 
 
 def capture(sim, output, version, weather, zoom, light, still):
