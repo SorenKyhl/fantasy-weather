@@ -39,6 +39,10 @@ struct DuelRequest {
               let aid = DuelAid(rawValue: (data["aid"] ?? "plain") as? String ?? ""),
               let degrees = BarWeek.number(data["elevation"] ?? 13), (0...45).contains(degrees),
               let animate = BarWeek.flag(data["animate"] ?? true) else { return nil }
+        // A repeated location or an antipodal pair has no unique tangent
+        // frame. All pairs in the league catalog are comfortably inside.
+        let p = cities[a.id].target.normal, q = cities[b.id].target.normal
+        guard simd_length_squared(cross(p,q)) > 1e-10 else { return nil }
         let widths = edges.compactMap(BarWeek.number)
         guard widths.count == 4, widths.allSatisfy({ (0...10000).contains($0) }) else { return nil }
         insets = V4(widths)
@@ -105,11 +109,14 @@ struct DuelLayout {
     let arc: DuelLine?
     let weatherUnit: Float
     let height: Float
+    let pitchRange: ClosedRange<Double>
 
     init(_ request: DuelRequest, cities: [CityPoint], size: V2, elevation: Float? = nil) {
         let a = cities[request.left.id].target.normal
         let b = cities[request.right.id].target.normal
-        let m = normalize(a+b), x = normalize(b-a)
+        let m = normalize(a+b)
+        // Enforce orthogonality after subtracting nearly identical normals.
+        let x = normalize(cross(cross(m,b-a),m))
         let q = 0.5*length(b-a), c = 0.5*length(a+b)
         let f = 1.48*min(size.x,size.y)
         let e = request.insets
@@ -128,7 +135,17 @@ struct DuelLayout {
         // feet than below them. Preserve a distinct gap at ground level.
         var halfGap = 0.29*width
         let minimum = min(halfGap,max(0.202*width,3.95*halfWidth))
-        let angle = max(elevation ?? request.elevation,asin(min(0.9,(1/c-1)/(f*q/halfGap)+0.066)))
+        // The shortest lens occurs at the widest starting gap. A little
+        // extra clearance keeps the foot visible even with spring travel.
+        let horizon = (1/c-1)/(f*q/halfGap)
+        let low = max(6*radians,asin(min(0.9,horizon+0.066)))
+        let high = max(low,max(30*radians,request.elevation))
+        pitchRange = Double(low)...Double(high)
+        let raw = elevation ?? max(low,request.elevation)
+        let edge = clamp(raw,low,high)
+        // The axis keeps its entire travel and speed. Only its projection
+        // resists, approaching 2.7 degrees past either edge asymptotically.
+        let angle = edge+0.03*atan((raw-edge)/0.03)
         let s = sin(angle), k = cos(angle)
         func slope(_ gap: Float) -> Float {
             let d = f*q/gap - (1-c)*s
@@ -178,7 +195,7 @@ struct DuelLayout {
             let leftLeads = request.left.points >= request.right.points
             let shorter = pair[leftLeads ? 1 : 0].model
             arc = DuelLine(summit: V4(m,top),tangent: V4(leftLeads ? x : -x,atan2(q,c)),
-                           extensionBase: V4(shorter.axis,shorter.height),style: V4(1,unit,0,0))
+                           extensionBase: V4(shorter.axis,shorter.height),style: V4(1,unit,1,0))
         } else { arc = nil }
     }
 }

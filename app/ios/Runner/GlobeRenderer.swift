@@ -40,6 +40,7 @@ final class GlobeRenderer {
     private let weatherPatch, drops, splashes, frost, lightningBolt: MTLRenderPipelineState
     private let cloudLight, level, previousView: MTLRenderPipelineState
     private var savedPicture: MTLTexture?
+    private var savedOpacity: Float = 0
     private let stormCloud, cloudAtlas: MTLTexture
     private let cloudPass = MTLRenderPassDescriptor()
     // 72 × 64 bytes exceeds Metal's 4 KiB inline constant limit. Each
@@ -423,6 +424,15 @@ final class GlobeRenderer {
                 local: tiles.textureBytes,weather: weather,atlas: stream.allocated,staging: stream.staging,
                 targets: targets,device: store.device.currentAllocatedSize)
         }
+        // Under Reduce Motion a second row can be selected during the
+        // dissolve. Capture the composed frame with its previous opacity.
+        let prior = savedPicture
+        let opacity: Float
+        switch dissolve {
+        case .none: opacity = 0
+        case .blend(let alpha): opacity = alpha
+        case .save: opacity = savedOpacity
+        }
         func pass(_ target: MTLTexture, _ pipeline: MTLRenderPipelineState,
                   _ textures: [MTLTexture]) {
             let d = MTLRenderPassDescriptor()
@@ -539,11 +549,11 @@ final class GlobeRenderer {
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: points.count)
             }
-            if pipeline === finish, case .blend(var opacity) = dissolve, let savedPicture,
-               savedPicture.width == w && savedPicture.height == h {
+            if pipeline === finish, opacity > 0, let prior, prior.width == w && prior.height == h {
+                var opacity = opacity
                 encoder.setRenderPipelineState(previousView)
                 encoder.setFragmentBytes(&opacity,length: MemoryLayout<Float>.stride,index: 0)
-                encoder.setFragmentTexture(savedPicture,index: 0)
+                encoder.setFragmentTexture(prior,index: 0)
                 encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
             }
             encoder.endEncoding()
@@ -556,7 +566,9 @@ final class GlobeRenderer {
         } else { frame.post.x = 0 }
         let images = [hdr,glow ?? hdr]
         switch dissolve {
-        case .none: savedPicture = nil
+        case .none:
+            savedPicture = nil
+            savedOpacity = 0
         case .save:
             let spec = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.outputFormat,
                 width: w,height: h,mipmapped: false)
@@ -564,7 +576,8 @@ final class GlobeRenderer {
             spec.usage = [.renderTarget,.shaderRead]
             savedPicture = store.device.makeTexture(descriptor: spec)
             if let savedPicture { pass(savedPicture,finish,images) }
-        case .blend: break
+            savedOpacity = 1
+        case .blend: savedOpacity = opacity
         }
         pass(output.texture,finish,images)
         #if targetEnvironment(simulator)

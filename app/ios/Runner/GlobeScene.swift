@@ -27,6 +27,7 @@ final class GlobeScene {
     private var duel: DuelSession?
     private var lastView: Projection?
     private var lastArc: DuelLine?
+    private var lastDots: Float = 1
     private var velocity = DuelVelocity()
     private var anchorEvents = AnchorEvents()
     private var attached = false
@@ -303,7 +304,7 @@ final class GlobeScene {
         tapOrigin = nil
         lastTap = nil
         duel = DuelSession(request,cities: cities,from: initial,bars: visibleBars,arc: lastArc,
-                           velocity: velocity,reduced: reducedMotion || !look.on("flight"))
+                           velocity: velocity,reduced: reducedMotion || !look.on("flight"),dots: lastDots)
         anchorEvents.request()
         if request.animate && look.on("haptics") { haptic?(0.52) }
     }
@@ -316,7 +317,7 @@ final class GlobeScene {
         previousTouch = nil
         duel = DuelSession(pair.request,cities: cities,from: lastView ?? base,
                            bars: visibleBars,arc: lastArc,velocity: velocity,
-                           reduced: reducedMotion || !look.on("flight"),returningTo: (base,list))
+                           reduced: reducedMotion || !look.on("flight"),dots: lastDots,returningTo: (base,list))
         anchorEvents.request()
     }
 
@@ -829,6 +830,7 @@ final class GlobeScene {
         } else { velocity = DuelVelocity() }
         lastView = p
         lastArc = pair?.arc
+        lastDots = pair?.dots ?? 1
         lastBarFrame = animationTime
         if let event = duel?.takeEvent(cities: cities) {
             emit?("pair",event)
@@ -885,9 +887,9 @@ final class GlobeScene {
         }
         renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
                       look: active, quality: quality, view: p, pose: pose, now: look.fixedUTC ?? utc,
-                      seconds: seconds, markers: markers(view: p,weight: pair?.dots ?? 1),
+                      seconds: seconds, markers: markers(view: p,weight: lastDots),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
-                      arc: pair?.arc,comparison: 1-(pair?.dots ?? 1),dissolve: pair?.dissolve ?? .none,
+                      arc: pair?.arc,comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
                       local: local,sample: sample,probe: probe)
     }
 

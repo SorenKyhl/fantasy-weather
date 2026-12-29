@@ -30,12 +30,14 @@ final class DuelSession {
     private let morph: DuelMorph
     private let oldBars: [CityBar]
     private let oldArc: DuelLine?
+    private let oldDots: Float
     private let duration: Double
     private var start: Double?
     private let dissolve: Bool
     private var layout: DuelLayout
     private var size: V2
     private var pitch: CameraAxis
+    private var lastPitch: Float
     private var last: Double?
     private var holding = false
     private var pinchSpan: Float?
@@ -44,18 +46,20 @@ final class DuelSession {
     private(set) var animating = true
 
     init(_ request: DuelRequest, cities: [CityPoint], from view: Projection, bars: [CityBar],
-         arc: DuelLine?, velocity: DuelVelocity, reduced: Bool,
+         arc: DuelLine?, velocity: DuelVelocity, reduced: Bool, dots: Float = 1,
          returningTo saved: (view: Projection,bars: [CityBar])? = nil) {
         self.request = request
         size = view.size
         oldBars = bars
         oldArc = arc
+        oldDots = dots
         let target = DuelLayout(request,cities: cities,size: view.size)
         layout = target
         returning = saved != nil
         let dest = saved.map { DuelPose($0.view) } ?? target.camera
         path = DuelFlight(from: DuelPose(view),to: dest,velocity: velocity,returning: returning)
         pitch = CameraAxis(Double(target.camera.elevation))
+        lastPitch = target.camera.elevation
         morph = DuelMorph(from: bars,to: saved?.bars ?? target.bars,path: path,duel: request,returning: returning)
         dissolve = reduced && request.animate
         duration = request.animate ? (dissolve ? 0.22 : path.duration) : 0
@@ -72,9 +76,11 @@ final class DuelSession {
     // changes elevation only. A deliberate zoom-out pinch returns to the row.
     func input(_ sample: TouchSample, previous: TouchSample?, cancelled: Bool) -> Bool {
         guard !returning else { return false }
-        if cancelled || sample.count == 0 {
-            if holding { pitch.release(drag: 8) }
+        if holding && (cancelled || sample.count != 1) {
+            pitch.release(drag: 8)
             holding = false
+        }
+        if cancelled || sample.count == 0 {
             pinchSpan = nil
             return false
         }
@@ -85,9 +91,7 @@ final class DuelSession {
         guard settled, sample.count == 1, let previous, previous.count == 1 else { return false }
         if !holding { pitch.grab(); holding = true }
         let delta = Double((sample.point.y-previous.point.y)/max(size.y,1))*1.15
-        let goal = pitch.goal+delta
-        let edge = min(max(goal,0.115),0.52)
-        pitch.aim(edge + atan((goal-edge)*26)/26,interval: sample.time-previous.time)
+        pitch.aim(pitch.goal+delta,interval: sample.time-previous.time)
         return false
     }
 
@@ -98,7 +102,7 @@ final class DuelSession {
             start = now
             if dissolve {
                 return DuelFrame(pose: path.from,bars: oldBars,arc: oldArc,
-                                 dots: returning ? 0 : 1,dissolve: .save)
+                                 dots: oldDots,dissolve: .save)
             }
         }
         let elapsed = now-(start ?? now)
@@ -110,8 +114,11 @@ final class DuelSession {
             let pose = path.sample(elapsed)
             let view = pose.projection(base.size)
             var arc = oldArc
-            arc?.style.x *= 1-ramp(0,0.15,t)
-            let dots = returning ? ramp(0.58,1,t) : 1-ramp(0,0.19,t)
+            // Keep the old guide anchored at both ends as it fades. Never
+            // restore the list markers for a frame between two rows.
+            arc?.style.z *= 1-ramp(0,0.084,t)
+            if arc?.style.z == 0 { arc = nil }
+            let dots = returning ? oldDots+(1-oldDots)*ramp(0.58,1,t) : oldDots*(1-ramp(0,0.19,t))
             return DuelFrame(pose: pose,bars: morph.sample(t,view: view),arc: arc,dots: dots)
         }
         if returning {
@@ -119,10 +126,11 @@ final class DuelSession {
         }
 
         if holding || pitch.hasInput { pitch.follow(dt,omega: 72) }
-        else { pitch.coast(dt,within: 0.09...0.55) }
+        else { pitch.coast(dt,within: layout.pitchRange) }
         let angle = Float(pitch.position)
-        if abs(angle-layout.camera.elevation) > 0.000001 || size != base.size {
+        if abs(angle-lastPitch) > 0.000001 || size != base.size {
             size = base.size
+            lastPitch = angle
             layout = DuelLayout(request,cities: cities,size: size,elevation: angle)
         }
         animating = animating || holding || abs(pitch.velocity) > 0.0001

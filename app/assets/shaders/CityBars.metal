@@ -224,7 +224,7 @@ struct DuelVertex {
     float4 pos [[position]];
     float along;
     float side;
-    float strength;
+    float2 strength;
     uint ghost [[flat]];
 };
 
@@ -249,7 +249,7 @@ vertex DuelVertex levelVertex(uint i [[vertex_id]], uint instance [[instance_id]
     float width = instance == 1u ? l.style.y*f.screen.z/z : 6.f*f.forward.w;
     float2 clip = (p*f.screen.z + offset*sign*width*z)*2.f/f.screen.xy;
     clip += (f.geometry.xy/f.screen.xy-0.5f)*float2(2,-2)*z;
-    return {float4(clip,z-clipNear,z),u,sign,progress,instance};
+    return {float4(clip,z-clipNear,z),u,sign,l.style.xz,instance};
 }
 
 fragment half4 levelFragment(DuelVertex v [[stage_in]]) {
@@ -259,12 +259,12 @@ fragment half4 levelFragment(DuelVertex v [[stage_in]]) {
     if (v.ghost == 1u) {
         float aa = max(0.001f,fwidth(v.side));
         alpha = (0.019f+0.075f*smoothstep(1.f-3.7f*aa,1.f-aa,r))*
-                (1.f-smoothstep(1.f-aa,1.f,r))*smoothstep(0.67f,1.f,v.strength);
+                (1.f-smoothstep(1.f-aa,1.f,r))*smoothstep(0.67f,1.f,v.strength.x);
     } else {
         float aa = 0.52f*fwidth(v.side);
         float core = 1.f-smoothstep(0.20f-aa,0.20f+aa,r);
-        alpha = (0.58f*core+0.11f*exp(-5.f*r*r))*smoothstep(0.f,0.08f,v.strength);
+        alpha = (0.58f*core+0.11f*exp(-5.f*r*r))*smoothstep(0.f,0.08f,v.strength.x);
     }
-    alpha *= end;
+    alpha *= end*v.strength.y;
     return half4(half3(float3(0.74f,0.94f,1.14f)*alpha),half(alpha));
 }

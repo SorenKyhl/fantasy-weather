@@ -1182,6 +1182,239 @@ struct BarWeekTests {
     }
 }
 
+struct DuelTests {
+    private let phone = V2(402,874)
+    private let cities = [
+        CityPoint(["id":"buffalo","name":"Buffalo","latitude":42.9489,"longitude":-78.7367])!,
+        CityPoint(["id":"cleveland","name":"Cleveland","latitude":41.4133,"longitude":-81.86])!,
+        CityPoint(["id":"seattle","name":"Seattle","latitude":47.4447,"longitude":-122.3144])!,
+        CityPoint(["id":"orlando","name":"Orlando","latitude":28.4183,"longitude":-81.3242])!,
+        CityPoint(["id":"honolulu","name":"Honolulu","latitude":21.32,"longitude":-157.93])!,
+        CityPoint(["id":"bangor","name":"Bangor","latitude":44.7978,"longitude":-68.8186])!,
+    ]
+
+    private func input(_ a: String, _ b: String, points: (Float,Float) = (19.4,14.4),
+                       elevation: Float = 13, aid: String = "plain") -> [String:Any] {
+        ["left":["id":a,"points":points.0,"metric":"snow"] as [String:Any],
+         "right":["id":b,"points":points.1,"metric":"rain"] as [String:Any],
+         "insets":[0,210,0,190],"elevation":elevation,"aid":aid]
+    }
+
+    @Test func validateTheWholeDuelBeforeAFlight() throws {
+        let valid = input("honolulu","bangor")
+        let pair = try #require(DuelRequest(valid,cities:cities))
+        #expect(pair.left.id == 4 && pair.right.id == 5)
+        #expect(pair.left.ring == .mine && pair.right.ring == .opponent)
+        #expect(pair.left.metric == .snow && pair.right.metric == .rain)
+        #expect(pair.animate && pair.aid == .plain)
+        for other in [input("missing","bangor"),input("buffalo","buffalo"),
+                      input("buffalo","bangor",points:(-1,9)),input("buffalo","bangor",points:(5,.nan)),
+                      input("buffalo","bangor",elevation:.infinity),input("buffalo","bangor",aid:"both")] {
+            #expect(DuelRequest(other,cities:cities) == nil)
+        }
+        for inset in [[1,2,3], [0,-1,0,0], [0,0,0,12000]] {
+            var invalid = valid
+            invalid["insets"] = inset
+            #expect(DuelRequest(invalid,cities:cities) == nil)
+        }
+        var invalid = valid
+        invalid["left"] = ["id":"buffalo","metric":"rain","points":true] as [String:Any]
+        #expect(DuelRequest(invalid,cities:cities) == nil)
+    }
+
+    @Test func symmetricFootprintsWithTrueScreenRatiosAndRoomForBothRoofs() throws {
+        for (i,j) in [(0,1),(2,3),(3,2),(4,5)] {
+            for angle: Float in [6,13,24,30] {
+                let source = input(cities[i].key,cities[j].key,points:(7.5,15),elevation:angle,aid:"arc")
+                let request = try #require(DuelRequest(source,cities:cities))
+                for size in [V2(320,568),V2(375,667),phone,V2(440,956),V2(834,1194)] {
+                    let layout = DuelLayout(request,cities:cities,size:size)
+                    let p = layout.camera.projection(size)
+                    let l = layout.bars[0].model, r = layout.bars[1].model
+                    let a = try #require(p.project(l.axis)), b = try #require(p.project(r.axis))
+                    let u = try #require(p.project(l.tip)), v = try #require(p.project(r.tip))
+                    let level = try #require(p.project(l.axis*(1+r.height)))
+                    #expect(abs(length(l.axis-p.eye)-length(r.axis-p.eye)) < 0.00002)
+                    #expect(abs(a.y-b.y) < 0.03 && abs(a.x+b.x-size.x) < 0.03)
+                    #expect(abs(level.y-v.y) < 0.03 && abs(level.x+v.x-size.x) < 0.03)
+                    #expect(a.x < b.x && b.x-a.x > 0.4*size.x)
+                    #expect(level.x > 0.1*size.x && v.x < 0.9*size.x)
+                    #expect(v.y > 210 && a.y < size.y-190)
+                    #expect(abs(b.y-v.y-layout.height) < 0.03)
+                    #expect(abs((a.y-u.y)-0.5*(b.y-v.y)) < 0.03)
+                    let arc = try #require(layout.arc)
+                    #expect(arc.summit.w == r.height && arc.extensionBase.w == l.height)
+                    #expect(dot(p.up,layout.camera.normal) > 0.8)
+                }
+            }
+        }
+    }
+
+    @Test func placeCountsAreDistinctFromWeeklyReadingsAndIndependentOfTheWinner() throws {
+        var reference: DuelPose?
+        for (a,b) in [(Float(36.5),Float(0.5)),(0.5,36.5),(0,0),(19.4,19.2),(15,15)] {
+            var row = input("buffalo","cleveland",points:(a,b))
+            row["insets"] = [14,210,36,190]
+            let request = try #require(DuelRequest(row,cities:cities))
+            let layout = DuelLayout(request,cities:cities,size:phone)
+            let p = layout.camera.projection(phone)
+            let left = layout.bars[0].model, right = layout.bars[1].model
+            let l = try #require(p.project(left.axis)), r = try #require(p.project(right.axis))
+            let u = try #require(p.project(left.tip)), v = try #require(p.project(right.tip))
+            #expect(abs(l.x+r.x-(phone.x+14-36)) < 0.04)
+            #expect(left.tick == 0 && right.tick == 0)
+            #expect(layout.arc == nil)
+            if a == b { #expect(abs(u.y-v.y) < 0.02) }
+            if a == 0 { #expect(abs(l.y-u.y-3) < 0.02) }
+            if min(a,b) == 0.5 { #expect(abs(min(l.y-u.y,r.y-v.y)-6) < 0.02) }
+            if a > b { #expect(u.y < v.y) }
+            if a < b { #expect(u.y > v.y) }
+            if a > 0, let reference {
+                #expect(reference.center == layout.camera.center)
+                #expect(reference.distance == layout.camera.distance)
+            } else if a > 0 { reference = layout.camera }
+        }
+    }
+
+    @Test func twoWeatherCellsOnlyForTheWeatherStudy() throws {
+        let pair = try #require(DuelRequest(input("seattle","orlando",aid:"weather"),cities:cities))
+        let view = Projection(pose:CityBars.orbit,size:phone,tilt:true)
+        let session = DuelSession(pair,cities:cities,from:view,bars:[],arc:nil,
+                                  velocity:DuelVelocity(),reduced:false)
+        let first = session.frame(at:0,cities:cities,base:view,list:[])
+        #expect(first.weather == nil)
+        let frame = session.frame(at:1.2,cities:cities,base:view,list:[])
+        let air = try #require(frame.weather)
+        let local = CityWeather(cities:cities,study:WeatherStudy())
+        local.replace(Array(repeating:CityConditions(rain:1),count:cities.count))
+        func render(_ t: Double, _ heat: ProcessInfo.ThermalState) {
+            local.update(frame.bars,selected:nil,view:frame.pose.projection(phone),zoom:1.2,settled:true,
+                         time:t,seconds:2,fixed:true,enabled:true,reduced:false,heat:heat,pressure:false,pair:air)
+        }
+        render(1.3,.nominal)
+        #expect(local.cloudCount == 2 && local.drops > 0)
+        #expect(local.cells.prefix(2).allSatisfy { $0.dropCount > 0 })
+        render(1.4,.fair)
+        #expect(local.cloudCount == 1 && local.focus == pair.leader.id)
+        #expect(local.cells[0].dropCount > 0 && local.cells[1].dropCount == 0)
+    }
+
+    @Test func retargetCarriesOrientationZoomAndFramingVelocityWithoutRolling() throws {
+        let view = Projection(pose:CityBars.orbit,size:phone,tilt:true,offset:V2(0,-0.13))
+        let a = try #require(DuelRequest(input("seattle","orlando"),cities:cities))
+        let b = try #require(DuelRequest(input("orlando","seattle",elevation:24),cities:cities))
+        let start = DuelLayout(a,cities:cities,size:phone).camera
+        let end = DuelLayout(b,cities:cities,size:phone).camera
+        let first = DuelFlight(from:DuelPose(view),to:start,velocity:DuelVelocity(),returning:false)
+        let t = first.duration*0.43
+        let dt = 0.00025
+        let mid = first.sample(t)
+        let v = DuelVelocity(first.sample(t-dt),mid,dt:dt)
+        let redirect = DuelFlight(from:mid,to:end,velocity:v,returning:false)
+        let after = DuelVelocity(redirect.sample(0),redirect.sample(dt),dt:dt)
+        #expect(length(v.angular-after.angular) < 0.04)
+        #expect(abs(v.logDistance-after.logDistance) < 0.03)
+        #expect(abs(v.elevation-after.elevation) < 0.02)
+        #expect(length(v.center-after.center) < 0.01)
+        let turn = DuelFlight(from:start,to:end,velocity:DuelVelocity(),returning:false)
+        var previous = start
+        for frame in 0...120 {
+            let now = turn.sample(turn.duration*Double(frame)/120)
+            let p = now.projection(phone)
+            #expect(length(previous.right-now.right) < 0.06)
+            #expect(abs(dot(now.normal,now.right)) < 1e-5)
+            #expect(dot(p.up,now.normal) > 0.9 && length(p.eye) > 1)
+            previous = now
+        }
+        #expect(length(previous.right-end.right) < 1e-5)
+        let back = DuelFlight(from:end,to:start,velocity:DuelVelocity(),returning:true)
+        #expect(abs(back.duration-0.7*turn.duration) < 0.0001)
+    }
+
+    @Test func arcDelayOneEventAndExactReturnToSavedSheet() throws {
+        let row = try #require(DuelRequest(input("buffalo","cleveland",aid:"arc"),cities:cities))
+        let p = Projection(pose:CityBars.orbit,size:phone,tilt:true,offset:V2(0.02,-0.15))
+        let list = DuelLayout(try #require(DuelRequest(input("seattle","orlando"),cities:cities)),
+                              cities:cities,size:phone).bars
+        let focus = DuelSession(row,cities:cities,from:p,bars:list,arc:nil,velocity:DuelVelocity(),reduced:false)
+        func frame(_ t: Double) -> DuelFrame { focus.frame(at:t,cities:cities,base:p,list:list) }
+        _ = frame(0)
+        let withdrawn = frame(0.185)
+        #expect(withdrawn.bars.allSatisfy { $0.id < 2 })
+        #expect(focus.takeEvent(cities:cities) == nil)
+        var t = 0.19
+        while !focus.settled && t < 1.2 { _ = frame(t); t += 1/120.0 }
+        #expect(focus.takeEvent(cities:cities)?["state"] == "settled")
+        #expect(focus.takeEvent(cities:cities) == nil)
+        #expect(frame(t+0.03).arc?.style.x == 0)
+        let half = try #require(frame(t+0.24).arc)
+        #expect(half.style.x > 0 && half.style.x < 1)
+        let settled = frame(t+0.45)
+        #expect(settled.bars.map(\.id) == [0,1])
+        #expect(settled.arc?.style.x == 1)
+        let back = DuelSession(row,cities:cities,from:settled.pose.projection(phone),bars:settled.bars,
+                               arc:settled.arc,velocity:DuelVelocity(),reduced:false,returningTo:(p,list))
+        _ = back.frame(at:0,cities:cities,base:p,list:list)
+        let done = back.frame(at:0.8,cities:cities,base:p,list:list)
+        let recovered = done.pose.projection(phone)
+        #expect(length(recovered.eye-p.eye) < 0.00001 && length(recovered.up-p.up) < 0.00001)
+        #expect(length(recovered.center-p.center) < 0.0001)
+        #expect(done.bars.map(\.id) == list.map(\.id))
+        #expect(back.takeEvent(cities:cities)?["state"] == "cleared")
+        #expect(back.takeEvent(cities:cities) == nil)
+    }
+
+    @Test func lowViewRubberBandsInTheBisectorAndCanPinchAway() throws {
+        let request = try #require(DuelRequest(input("honolulu","bangor",elevation:6),cities:cities))
+        let target = DuelLayout(request,cities:cities,size:phone)
+        let p = target.camera.projection(phone)
+        let session = DuelSession(request,cities:cities,from:p,bars:target.bars,arc:nil,
+                                  velocity:DuelVelocity(),reduced:false,dots:0)
+        func frame(_ t: Double) -> DuelFrame { session.frame(at:t,cities:cities,base:p,list:[]) }
+        #expect(frame(0).dots == 0)
+        _ = frame(1.2)
+        var old = TouchSample(point:V2(200,610),span:0,time:1.2,count:1)
+        var previous = target.camera.elevation
+        for i in 1...30 {
+            let t = 1.2+Double(i)/60
+            let touch = TouchSample(point:V2(200,610-12*Float(i)),span:0,time:t,count:1)
+            #expect(!session.input(touch,previous:old,cancelled:false))
+            let pose = frame(t).pose
+            #expect(pose.elevation < previous)
+            #expect(pose.normal == target.camera.normal && pose.right == target.camera.right)
+            let view = pose.projection(phone)
+            #expect(target.bars.allSatisfy { view.project($0.model.axis) != nil })
+            old = touch
+            previous = pose.elevation
+        }
+        let lift = TouchSample(point:.zero,span:0,time:1.7,count:0)
+        #expect(!session.input(lift,previous:old,cancelled:false))
+        var end = previous
+        for i in 1...180 { end = frame(1.7+Double(i)/60).pose.elevation }
+        #expect(abs(end-target.camera.elevation) < 0.0001 && end > previous)
+        let wide = TouchSample(point:V2(202,400),span:150,time:5,count:2)
+        let close = TouchSample(point:V2(202,400),span:110,time:5.1,count:2)
+        #expect(!session.input(wide,previous:nil,cancelled:false))
+        #expect(session.input(close,previous:wide,cancelled:false))
+    }
+
+    @Test func reduceMotionDissolvesTwoStationaryPictures() throws {
+        let row = try #require(DuelRequest(input("seattle","orlando"),cities:cities))
+        let p = Projection(pose:CityBars.orbit,size:phone,tilt:true)
+        let focus = DuelSession(row,cities:cities,from:p,bars:[],arc:nil,
+                                velocity:DuelVelocity(),reduced:true,dots:0)
+        let start = focus.frame(at:0,cities:cities,base:p,list:[])
+        guard case .save = start.dissolve else { Issue.record("missing snapshot"); return }
+        #expect(start.dots == 0 && start.bars.isEmpty)
+        let half = focus.frame(at:0.11,cities:cities,base:p,list:[])
+        guard case .blend(let opacity) = half.dissolve else { Issue.record("no dissolve"); return }
+        #expect(abs(opacity-0.5) < 0.001)
+        let end = focus.frame(at:0.23,cities:cities,base:p,list:[])
+        #expect(half.pose.normal == end.pose.normal && half.pose.distance == end.pose.distance)
+        #expect(focus.settled && !focus.animating)
+    }
+}
+
 struct SatelliteTests {
     func scene(_ pose: Pose, daylight: Bool = true, width: Float = 1179) -> MapPyramid {
         let p = Projection(pose: pose,size: V2(width,width*2.165),tilt: true)

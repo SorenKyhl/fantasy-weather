@@ -8,7 +8,10 @@ import 'package:fantasy_weather/globe/bar_values.dart'
 import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
 import 'package:fantasy_weather/globe/controller.dart';
+import 'package:fantasy_weather/globe/duel.dart'
+    show DuelAid, DuelBar, PairState;
 import 'package:fantasy_weather/globe/effect.dart';
+import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -102,6 +105,86 @@ void main() {
         expect(globe.reading, isNull);
       },
     );
+
+    test('one duel request, one result per completed transition', () async {
+      const a = DuelBar(
+        id: 'honolulu',
+        points: 2.8,
+        metric: BarMetric.temperature,
+      );
+      const b = DuelBar(
+        id: 'bangor',
+        points: 24.4,
+        metric: BarMetric.rain,
+        ring: DraftRoster.none,
+      );
+      const inset = EdgeInsets.fromLTRB(8, 210, 14, 190);
+      await globe.focusPair(left: a, right: b, insets: inset);
+      final first = calls.single;
+      expect(first.method, 'focusPair');
+      expect(first.arguments, {
+        'left': {'id': 'honolulu', 'points': 2.8, 'metric': 'temperature'},
+        'right': {
+          'id': 'bangor',
+          'points': 24.4,
+          'metric': 'rain',
+          'ring': 'none',
+        },
+        'insets': [8.0, 210.0, 14.0, 190.0],
+        'elevation': 13.0,
+        'aid': 'plain',
+        'animate': true,
+      });
+      expect(globe.pair, isNull);
+      await globe.focusPair(
+        left: b,
+        right: a,
+        insets: inset,
+        aid: DuelAid.arc,
+        elevation: 24,
+        animate: false,
+      );
+      expect(calls.last.arguments['left']['id'], 'bangor');
+      expect(calls.last.arguments['aid'], 'arc');
+      expect(calls.last.arguments['elevation'], 24.0);
+      expect(calls.last.arguments['animate'], isFalse);
+      Future<void> event(String method, [Object? args]) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall(method, args)),
+          (_) {},
+        );
+      }
+
+      await event('moving');
+      expect(globe.moving, isTrue);
+      await event('pair', {
+        'state': 'settled',
+        'left': 'bangor',
+        'right': 'honolulu',
+      });
+      final saved = globe.pair;
+      expect(saved?.state, PairState.settled);
+      expect(saved?.left, 'bangor');
+      expect(saved?.right, 'honolulu');
+      await event('pair', {'state': 'wrong', 'left': 'x', 'right': 'y'});
+      expect(globe.pair, same(saved));
+      expect(globe.moving, isTrue);
+      await globe.clearFocus();
+      await event('pair', {
+        'state': 'cleared',
+        'left': 'bangor',
+        'right': 'honolulu',
+      });
+      await event('anchors', []);
+      expect(globe.pair?.state, PairState.cleared);
+      expect(globe.moving, isFalse);
+      expect(calls.map((c) => c.method), [
+        'focusPair',
+        'focusPair',
+        'clearFocus',
+      ]);
+    });
 
     test(
       'all 72, weather, roster override and focus share stable IDs',
