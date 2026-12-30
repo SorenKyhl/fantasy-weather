@@ -67,6 +67,7 @@ class EarthView(
     private val removed: (EarthView) -> Unit
 ) : PlatformView, SurfaceHolder.Callback, Choreographer.FrameCallback {
     private val view = SurfaceView(context)
+    private val displayName = context.applicationInfo.loadLabel(context.packageManager).toString()
     private val logging = study != null
     private val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish" ||
         Build.MODEL.contains("sdk_gphone") || Build.FINGERPRINT.startsWith("generic")
@@ -171,6 +172,7 @@ class EarthView(
                 when (val code = reply.optString("code")) {
                     "" -> {
                         if (call.method == "attach") {
+                            reply.getJSONObject("value").put("name", displayName)
                             attached = true
                             schedule()
                         }

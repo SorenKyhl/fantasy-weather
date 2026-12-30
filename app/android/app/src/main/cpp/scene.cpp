@@ -89,7 +89,6 @@ Json Scene::attach(const Json& args, double now) {
             {"rosters", cities.rosters()},
             {"metric", metrics[cities.metric]},
             {"period", cities.period},
-            {"name", "Fantasy Snowfall"},
             {"effects", flags}};
 }
 
