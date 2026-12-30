@@ -73,6 +73,8 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     game.addListener(_sync);
+    // Long before the result page can open.
+    unawaited(WaveReveal.warm());
     final route = widget.route;
     if (route != null && route.isNotEmpty) {
       unawaited(_whenReady().then((_) => measure(route)));
@@ -180,6 +182,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ('Measure city fly-to', 'fly'),
       ('Measure duel', 'duel'),
       ('Measure tab change', 'tabs'),
+      ('Measure the first view of a win', 'win'),
     ])
       (
         text,

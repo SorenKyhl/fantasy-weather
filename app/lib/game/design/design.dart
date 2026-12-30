@@ -53,6 +53,7 @@ export 'components/tag_pill.dart';
 export 'components/tap.dart';
 export 'components/title_row.dart';
 export 'components/value_row.dart';
+export 'components/wave_reveal.dart';
 export 'components/week_menu.dart';
 export 'components/week_row.dart';
 export 'components/week_rows.dart';

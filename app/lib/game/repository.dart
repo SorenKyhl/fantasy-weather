@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 
@@ -31,18 +32,83 @@ abstract interface class LeagueRepository {
   /// opponent, scores and weather. It does not change again.
   Future<League> pastWeek(int week);
 
+  /// Records that the manager saw the final result of [week]. True the
+  /// first time only, so the screen can mark that one view. A backend keeps
+  /// this with the account and the league, not with the phone: one field on
+  /// the member's document (the last week whose result was seen), set in a
+  /// transaction that returns whether it changed.
+  Future<bool> seeResult(int week);
+
   void dispose();
+}
+
+/// What the manager saw, kept on this phone: one key in one small file.
+/// With no file it lasts until the app closes.
+class SeenResults {
+  SeenResults([this.file]) {
+    try {
+      final saved = file?.existsSync() ?? false
+          ? jsonDecode(file!.readAsStringSync())
+          : null;
+      if (saved case {_key: final List<dynamic> list}) {
+        _seen.addAll(list.whereType<String>());
+      }
+    } on Exception {
+      // A file that cannot be read counts as nothing seen.
+    }
+  }
+
+  /// In the app's own support folder, which the system keeps.
+  factory SeenResults.onDevice() => SeenResults(
+    File(
+      '${Directory.systemTemp.parent.path}'
+      '/Library/Application Support/seen-results.json',
+    ),
+  );
+
+  static const _key = 'seenResults';
+  final File? file;
+  final _seen = <String>{};
+
+  /// True the first time for [id], and never again.
+  bool see(String id) {
+    if (!_seen.add(id)) return false;
+    try {
+      file?.parent.createSync(recursive: true);
+      file?.writeAsStringSync(jsonEncode({_key: _seen.toList()}));
+    } on FileSystemException {
+      // Not saved: it is seen until the app closes.
+    }
+    return true;
+  }
+
+  /// Review only: every result counts as new again.
+  void forget() {
+    _seen.clear();
+    try {
+      if (file?.existsSync() ?? false) file!.deleteSync();
+    } on FileSystemException {
+      // Nothing to remove.
+    }
+  }
 }
 
 /// One bundled league held in memory. The numbers come from the repository's
 /// scorer (see test/game/tool/build-sample-league.mjs). Changes last until
 /// the app closes. No network, no account.
 class SampleLeagueRepository implements LeagueRepository {
-  SampleLeagueRepository(this._source, {String state = 'sunday'})
-    : _league = League.fromJson(_source, state: state);
+  SampleLeagueRepository(
+    this._source, {
+    String state = 'sunday',
+    SeenResults? seen,
+  }) : seen = seen ?? SeenResults(),
+       _league = League.fromJson(_source, state: state);
 
-  factory SampleLeagueRepository.decode(String source) =>
-      SampleLeagueRepository(jsonDecode(source) as Map<String, dynamic>);
+  factory SampleLeagueRepository.decode(String source, {SeenResults? seen}) =>
+      SampleLeagueRepository(
+        jsonDecode(source) as Map<String, dynamic>,
+        seen: seen,
+      );
 
   static const asset = 'assets/ui/sample-league.json';
 
@@ -56,7 +122,11 @@ class SampleLeagueRepository implements LeagueRepository {
   static Future<SampleLeagueRepository> load([AssetBundle? bundle]) async =>
       SampleLeagueRepository.decode(
         await (bundle ?? rootBundle).loadString(asset),
+        seen: SeenResults.onDevice(),
       );
+
+  /// The results that the manager saw.
+  final SeenResults seen;
 
   final Map<String, dynamic> _source;
   League _league;
@@ -151,6 +221,9 @@ class SampleLeagueRepository implements LeagueRepository {
   @override
   Future<League> pastWeek(int week) async =>
       League.fromJson(_source, state: 'week$week');
+
+  @override
+  Future<bool> seeResult(int week) async => seen.see('${_league.id}/$week');
 
   @override
   void dispose() => unawaited(_changes.close());

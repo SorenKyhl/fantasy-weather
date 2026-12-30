@@ -212,6 +212,18 @@ Future<void> runRoute(
   final names = [for (final c in game.league!.home.cities) c.name];
   final w = size.width, h = size.height;
   switch (route) {
+    case 'win':
+      // Monday morning with the result not seen: the page opens and the
+      // wave runs once behind the headline. Then the same page again, where
+      // nothing may run.
+      game.replayResult();
+      await pause(1800);
+      game.back();
+      await pause(500);
+      game.preview('monday');
+      await pause(1200);
+      game.back();
+      await pause(300);
     case 'drag':
       game.openCity(names.first);
       await pause(1800);

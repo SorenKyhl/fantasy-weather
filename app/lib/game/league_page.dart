@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -77,6 +78,23 @@ class ResultPage extends StatefulWidget {
 class _ResultPageState extends State<ResultPage> {
   final _card = GlobalKey(), _button = GlobalKey();
 
+  /// The first view of a win: the headline gets its one wave.
+  bool _first = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Seen from now on, also for a loss, a tie and with Reduce Motion.
+    final last = widget.game.league?.lastWeek;
+    unawaited(
+      widget.game.seeResult().then((first) {
+        if (first && mounted && last?.result == 'Won') {
+          setState(() => _first = true);
+        }
+      }),
+    );
+  }
+
   /// Shares the result as a picture of the card and one line of text.
   Future<void> _share(LastWeek last) async {
     final card =
@@ -145,49 +163,20 @@ class _ResultPageState extends State<ResultPage> {
                   )
                 : null,
           ),
-          // The part that goes into the shared picture.
-          RepaintBoundary(
-            key: _card,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    last.result == 'Tied'
-                        ? 'Tied.'
-                        : 'You ${won ? 'won' : 'lost'}.',
-                    style: Txt.result.tint(won ? Ink.accentBright : Ink.text),
-                  ),
+          // The wave is behind the text and not in the shared picture.
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (won)
+                Positioned(
+                  left: -Space.s24,
+                  right: -Space.s24,
+                  top: -Sizes.waveAbove,
+                  height: Sizes.waveHeight,
+                  child: WaveReveal(play: _first),
                 ),
-                const Gap.h(Space.s10),
-                Text.rich(
-                  TextSpan(
-                    text: '${points(last.score)} ',
-                    children: [
-                      TextSpan(text: 'to', style: Txt.joiner.tint(Ink.dim)),
-                      TextSpan(
-                        text: ' ${points(last.against)}',
-                        style: Txt.numResult.tint(Ink.soft),
-                      ),
-                    ],
-                  ),
-                  style: Txt.numResult,
-                ),
-                const Gap.h(Space.s36),
-                FactRow(
-                  label: 'Best city',
-                  text: '${last.bestCity} ',
-                  number: points(last.bestPoints),
-                ),
-                FactRow(
-                  text:
-                      'You are ${ordinal(last.place)} of ${league.table.length}',
-                  last: true,
-                ),
-              ],
-            ),
+              _shared(league, last, won),
+            ],
           ),
           const Spacer(),
           PillButton(
@@ -205,6 +194,48 @@ class _ResultPageState extends State<ResultPage> {
       ),
     );
   }
+
+  /// The part that goes into the shared picture.
+  Widget _shared(League league, LastWeek last, bool won) => RepaintBoundary(
+    key: _card,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            last.result == 'Tied' ? 'Tied.' : 'You ${won ? 'won' : 'lost'}.',
+            style: Txt.result.tint(won ? Ink.accentBright : Ink.text),
+          ),
+        ),
+        const Gap.h(Space.s10),
+        Text.rich(
+          TextSpan(
+            text: '${points(last.score)} ',
+            children: [
+              TextSpan(text: 'to', style: Txt.joiner.tint(Ink.dim)),
+              TextSpan(
+                text: ' ${points(last.against)}',
+                style: Txt.numResult.tint(Ink.soft),
+              ),
+            ],
+          ),
+          style: Txt.numResult,
+        ),
+        const Gap.h(Space.s36),
+        FactRow(
+          label: 'Best city',
+          text: '${last.bestCity} ',
+          number: points(last.bestPoints),
+        ),
+        FactRow(
+          text: 'You are ${ordinal(last.place)} of ${league.table.length}',
+          last: true,
+        ),
+      ],
+    ),
+  );
 }
 
 class HowToPlayPage extends StatelessWidget {
@@ -288,6 +319,7 @@ class SettingsPage extends StatelessWidget {
           title('Sample league'),
           for (final entry in SampleLeagueRepository.states.entries)
             row(entry.value, () => game.preview(entry.key)),
+          row('Monday morning, result not seen', game.replayResult),
           row('Pick your 8', () => game.open(GamePage.draft)),
         ],
         if (tools.isNotEmpty) ...[

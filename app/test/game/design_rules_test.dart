@@ -348,6 +348,23 @@ void main() {
       expect(found, isEmpty, reason: 'Use Haptics.play(Haptic.…).');
     });
 
+    test('the wave package has one door, at a pinned version', () {
+      final found = [
+        for (final source in sources)
+          if (!source.path.endsWith('design/components/wave_reveal.dart') &&
+              source.code.contains('package:flutter_distortion_waves'))
+            source.path,
+      ];
+      expect(found, isEmpty, reason: 'Use WaveReveal from the design system.');
+      expect(
+        File('pubspec.yaml').readAsStringSync(),
+        contains(
+          'url: https://github.com/michaelmcroskey/flutter_distortion_waves\n'
+          '      ref: v0.1.0\n',
+        ),
+      );
+    });
+
     test('a silent tap says who speaks for it', () {
       final found = <String>[];
       for (final source in sources) {

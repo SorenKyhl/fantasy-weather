@@ -182,6 +182,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`TagPill`** ([tag_pill.dart](../../lib/game/design/components/tag_pill.dart)): A word in capitals on a small fill: a place, "YOU", "FREE".
 - **`TitleRow`** ([title_row.dart](../../lib/game/design/components/title_row.dart)): The title of a screen that has no tab, with one thing at its end.
 - **`ValueRow`** ([value_row.dart](../../lib/game/design/components/value_row.dart)): A soft label and one number, under a hairline: the foot of a card.
+- **`WaveReveal`** ([wave_reveal.dart](../../lib/game/design/components/wave_reveal.dart)): One pass of teal light from the left edge, behind a headline, in 684 ms. It is light only: it bends nothing, takes no touch and the text above it stays plain text. It plays only when its shader and its word come in 160 ms; later, and with Reduce Motion, nothing plays. The only file that imports the package [flutter_distortion_waves](https://github.com/michaelmcroskey/flutter_distortion_waves) (git, tag v0.1.0, MIT). The package's two licence texts go into the app's licence list at build time.
 - **`WeekMenu`** ([week_menu.dart](../../lib/game/design/components/week_menu.dart)): A pull-down menu drawn in Flutter, with the lines of the system menu. It stands in where the system menu cannot run: a widget test.
 - **`WeekRow`** ([week_row.dart](../../lib/game/design/components/week_row.dart)): My city and theirs in one place of the lineup. In the list the whole row is one target where the two can be compared. As the caption of a duel, each name opens its city and the scores go back to the list.
 - **`WeekRows`** ([week_rows.dart](../../lib/game/design/components/week_rows.dart)): The rows of This week in a glass sheet: a grabber, then my city and theirs for each place.
@@ -213,6 +214,9 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `ShareBar` | Ahead | ![ShareBar](../../test/game/goldens/components/sharebar-ahead.png) |
 | `Tap` | A target that gets smaller under a finger | ![Tap](../../test/game/goldens/components/tap-a-target-that-gets-smaller-under-a-finger.png) |
 | `Appear` | A line that has come | ![Appear](../../test/game/goldens/components/appear-a-line-that-has-come.png) |
+| `WaveReveal` | Behind a win at 176 ms | ![WaveReveal](../../test/game/goldens/components/wavereveal-behind-a-win-at-176-ms.png) |
+| `WaveReveal` | Behind a win at 400 ms | ![WaveReveal](../../test/game/goldens/components/wavereveal-behind-a-win-at-400-ms.png) |
+| `WaveReveal` | At rest | ![WaveReveal](../../test/game/goldens/components/wavereveal-at-rest.png) |
 | `WeekRow` | Ahead, behind, any weather | ![WeekRow](../../test/game/goldens/components/weekrow-ahead-behind-any-weather.png) |
 | `WeekRow` | Before the first report | ![WeekRow](../../test/game/goldens/components/weekrow-before-the-first-report.png) |
 | `WeekRows` | The tall height | ![WeekRows](../../test/game/goldens/components/weekrows-the-tall-height.png) |
@@ -286,6 +290,7 @@ All of them are tests in [design_rules_test.dart](../../test/game/design_rules_t
 | A tap target is made with `Tap` | In any file but `tap.dart`: a `GestureDetector`, `Listener` or `RawGestureDetector` with `onTap…`, `onDoubleTap…` or `onLongPress…` | `Tap`: it gives the tap its haptic. A detector with drags only is allowed. |
 | The phone's motor has one door | `HapticFeedback` in any file but `haptics.dart` | `Haptics.play(Haptic.…)`. |
 | A silent tap says who speaks for it | `Haptic.none` with no comment on the line above it | A comment that names the owner: the globe, or the controller. |
+| The wave package has one door, at a pinned version | An import of `flutter_distortion_waves` in any file but `wave_reveal.dart`, or a `pubspec.yaml` without the git tag `v0.1.0` | `WaveReveal`. |
 | A file stays small enough to read | A screen over 800 lines, a component over 200 lines | Split it. |
 
 `perf.dart` (the scripted routes of the frame measurements) may hold numbers: it times a scripted finger.

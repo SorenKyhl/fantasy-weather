@@ -85,10 +85,13 @@ abstract final class Ink {
   static const shadeMid = Color(0xb3000000);
   static const clear = Color(0x00000000);
 
+  /// Snow on a bar, and the cool end of the wave behind a win.
+  static const ice = Color(0xff7fe3f5);
+
   /// The fill of a bar and a tag is its weather type.
   static Color metric(Metric metric) => switch (metric) {
     Metric.rain => const Color(0xff5b9dff),
-    Metric.snow => const Color(0xff7fe3f5),
+    Metric.snow => ice,
     Metric.temperature => const Color(0xffff8e6b),
   };
 

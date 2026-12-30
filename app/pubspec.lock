@@ -70,6 +70,15 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  flutter_distortion_waves:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: "v0.1.0"
+      resolved-ref: "8da036b6c575cf1be353423d5bcbe83829a43403"
+      url: "https://github.com/michaelmcroskey/flutter_distortion_waves"
+    source: git
+    version: "0.1.0"
   flutter_lints:
     dependency: "direct dev"
     description:
@@ -255,4 +264,4 @@ packages:
     version: "6.6.1"
 sdks:
   dart: ">=3.14.4 <4.0.0"
-  flutter: ">=3.47.0"
+  flutter: ">=3.50.4"

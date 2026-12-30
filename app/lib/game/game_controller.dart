@@ -417,6 +417,21 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The result page shows: true when this is the manager's first view of
+  /// that week's final result. Seen from then on, with or without motion.
+  Future<bool> seeResult() async {
+    final last = league?.lastWeek;
+    return last != null && await repository.seeResult(last.week);
+  }
+
+  /// Review only: Monday morning again, as if nobody saw the result.
+  void replayResult() {
+    final sample = repository;
+    if (sample is! SampleLeagueRepository) return;
+    sample.seen.forget();
+    preview('monday');
+  }
+
   /// Review only: the sample league at another moment of the week.
   void preview(String state) {
     final sample = repository;

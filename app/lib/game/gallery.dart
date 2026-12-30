@@ -264,6 +264,28 @@ final galleryEntries = <GalleryEntry>[
       child: NoticeLine(key: ValueKey('notice'), 'Miami can’t score snow'),
     ),
   ),
+  for (final (state, at) in const [
+    ('behind a win at 176 ms', 176 / 684),
+    ('behind a win at 400 ms', 400 / 684),
+    ('at rest', 1.0),
+  ])
+    GalleryEntry(
+      'WaveReveal',
+      state,
+      (_) => SizedBox(
+        height: Sizes.waveHeight,
+        child: Stack(
+          children: [
+            Positioned.fill(child: WaveReveal(play: false, at: at)),
+            Positioned(
+              left: Space.s24,
+              top: Sizes.waveAbove,
+              child: Text('You won.', style: Txt.result.tint(Ink.accentBright)),
+            ),
+          ],
+        ),
+      ),
+    ),
   GalleryEntry(
     'SystemMenu',
     'where the system has no menu',

@@ -35,6 +35,14 @@ abstract final class Sizes {
   /// The room above the result, where Back can sit.
   static const resultTop = 56.0;
 
+  /// The wave behind "You won.": how far it starts above the headline, its
+  /// height down to the score, where its light starts in that box, and its
+  /// lengths against the package's reference phone.
+  static const waveAbove = 46.0;
+  static const waveHeight = 212.0;
+  static const waveFrom = Rect.fromLTWH(6, 48, 34, 114);
+  static const waveScale = 0.75;
+
   /// A small button, as in "Back to the game".
   static const smallButton = 44.0;
 

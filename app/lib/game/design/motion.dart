@@ -37,6 +37,10 @@ abstract final class Motion {
   /// What a popover and a banner start from: almost their full size.
   static const small = 0.94;
 
+  /// How long the wave behind a win may wait for its shader and its word
+  /// to play. After that the reader is at the score, and nothing plays.
+  static const waveWait = Duration(milliseconds: 160);
+
   static const ease = Curves.easeOut;
 
   /// A firm stop for a part that moves across the screen or grows.
