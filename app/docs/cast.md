@@ -228,7 +228,7 @@ The phone test targets `slip`. It had the highest median GPU time (0.528 ms) and
 
 ### Touch and accessibility
 
-On D351, a UIKit drag through the active preview rotated the map and a tap on a bar opened Reno. The screen images in `simulator/` include `menu.png`, `pan.png`, `reno.png` and `yeti.png`. In `simulator/access/`, the 984 × 758 actor region at 0.260 and 1.870 s matched pixel for pixel under Reduce Motion. A simulated failed load matched the forced two-still version. The normal moving frames differed over the same interval. The combined reel ran at 60.00 fps with the prop gone by 10.04 s, ahead of `oops` at 10.35 s. The recording is in `simulator/combined/simulator.mp4`.
+On D351, a UIKit drag through the active preview rotated the map and a tap on a bar opened Reno. The screen images in `simulator/` include `menu.png`, `pan.png`, `reno.png` and `yeti.png`. In `simulator/access/`, the 984 × 758 actor region at 0.260 and 1.870 s matched pixel for pixel under Reduce Motion. A simulated failed load matched the forced two-still version. The normal moving frames differed over the same interval. The mixed tour on D351 ran at 60.00 fps. The final frame with the gauge came at 10.036 s. Its first frame without the gauge came at 10.053 s, ahead of `oops` at 10.35 s. The recording is in `simulator/combined/simulator.mp4`.
 
 ## Reproduce the short reel
 
