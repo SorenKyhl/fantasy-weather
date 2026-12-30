@@ -11,7 +11,7 @@ media=${CAST_MEDIA:-"$HOME/orchestrate/fantasy-weather/media/cast"}
 out=${CAST_OUTPUT:-assets/cast}
 mkdir -p "$root" "$media/turnaround"
 xcrun swiftc -O tool/cast/Studio.swift \
-  ios/Runner/{GlobeMath,CastAnimation,CastPose,CastMesh,CastAsset,CastRenderer}.swift -o "$root/studio"
+  ios/Runner/{GlobeMath,CastAnimation,CastMotion,CastGrip,CastInteraction,CastChoreography,CastPose,CastMesh,CastAsset,CastRenderer}.swift -o "$root/studio"
 video() { ffmpeg -nostdin -y -loglevel error "$@"; }
 view() {
   CLIP=$1 START=$2 SCALE=$3 CENTER=$4 FOOT=$5 ANGLE=$6 SIZE=1200 "$root/studio" "$asset" "$work/view.raw"

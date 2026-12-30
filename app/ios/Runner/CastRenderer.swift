@@ -18,6 +18,8 @@ final class CastFigure {
     // deltas live in shared Metal buffers once the package leaves scope.
     let joints: [CastMesh.Joint]
     let triangles: Int
+    let hands: CastHands?
+    let sockets: GaugeSockets?
     private let count, shapeCount: Int
     private let pipeline: MTLRenderPipelineState
     private let glass: MTLRenderPipelineState?
@@ -35,6 +37,8 @@ final class CastFigure {
             return b
         }
         joints = mesh.joints
+        hands = CastHands(mesh)
+        sockets = GaugeSockets(joints)
         triangles = mesh.indices.count/6
         count = mesh.count
         shapeCount = mesh.shapes.count

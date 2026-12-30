@@ -128,8 +128,12 @@ def snow(m,f):
     center = f['crown'][0]+[.019,-.025,0]
     cap = f['crown'][1]*[.972,1.113,1.22]
     m.joint('cap',center)
-    m.joint('lean',center+cap*[-.065,1.025,.122],'cap')
+    first = len(m.verts)
     ice_cap(m,center,cap,'cap')
+    # The palm rests on the crown's actual supporting point, including
+    # displacement. Its socket compresses and rocks with the snow.
+    skin = np.concatenate([part['POSITION'] for part in m.verts[first:]])
+    m.joint('lean',skin[np.argmax(skin[:,1])],'cap')
     # Small solid grains come loose on impact, independently of the
     # three decorative crystals that float around the standalone gauge.
     for i in range(11):

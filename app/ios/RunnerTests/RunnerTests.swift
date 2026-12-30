@@ -2390,7 +2390,9 @@ struct CastLifetimeTests {
         let data = try Assets.bundled.load("cast/mascot.cast")
         let asset = try CastAsset(device: gpu,package: data)
         #expect(asset.mesh.indices.count/6 <= 30_000)
-        #expect(asset.mesh.joints.count == 58)
+        #expect(asset.mesh.joints.count == 59)
+        #expect(!asset.mesh.joints.contains { $0.name == "prop" })
+        #expect(CastHands(asset.mesh) != nil)
         #expect(asset.mesh.shapes == ["blink","wink","smile","open"])
         #expect(asset.albedo.pixelFormat == .astc_4x4_srgb)
         #expect(asset.surface.pixelFormat == .astc_4x4_ldr)
@@ -2439,13 +2441,19 @@ struct GaugeTests {
         }
         meter.rise(at: 5)
         #expect(reading(4.9) == 0)
-        for frame in 0...72 {
-            let sample = reading(5+Double(frame)/120)
-            #expect(abs(sample-0.8*Float(frame)/144) < 0.0001)
-        }
+        #expect(reading(5.05) < 0.008)
+        #expect(reading(5.45) > 0.32)
+        var complete = meter
+        let ramp = (0...144).map { complete.read(5+Double($0)/120,reduced: false) }
+        #expect(ramp.max()! > 0.8 && ramp.max()! < 0.85)
+        #expect(ramp.allSatisfy { (0...1).contains($0) } && ramp.last == 0.8)
+        let at = reading(5.6)
+        let incoming = (at-reading(5.5999))*10000
         meter.set(0.1,at: 5.6,reduced: false)
-        #expect(abs(reading(5.6)-0.4) < 0.0001)
-        #expect(abs(reading(6.2)-0.25) < 0.0001)
+        #expect(reading(5.6) == at)
+        let outgoing = (reading(5.6001)-at)*10000
+        #expect(abs(incoming-outgoing) < 0.02)
+        #expect(reading(6.2) < at && reading(6.2) > 0.09)
         #expect(reading(6.3,true) == 0.1)
         #expect(reading(6.4) == 0.1)
         meter.set(1,at: 7,reduced: true)
@@ -2626,6 +2634,133 @@ struct MedallionTests {
             #expect(sample(2,still: true) == sample(4,still: true))
             #expect(model.fit.pitch > 0 && model.fit.pitch < 15*radians)
             #expect(model.fit.shadow >= 0.5)
+        }
+    }
+}
+
+struct CastInteractionTests {
+    private func mesh(_ name: String) throws -> CastMesh {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let data = try Assets.bundled.load("cast/"+name+".cast")
+        return try CastAsset(device: gpu,package: data).mesh
+    }
+
+    @Test func discreteCommandAndPairedFallback() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let store = TextureStore(device: gpu,queue: try #require(gpu.makeCommandQueue()),assets: .bundled)
+        var args: [String:Any] = ["action":"interact","move":"measure",
+                                   "slot":"hero","prop":"snowGauge","fill":0.62]
+        let command = try #require(CastCommand.read(args))
+        for (key,bad) in ["slot":"" as Any,"prop":"rainGauge","move":"jump","fill":true] {
+            let previous = args.updateValue(bad,forKey: key)
+            #expect(CastCommand.read(args) == nil)
+            args[key] = previous
+        }
+        for bad in [Double.nan,-1,1.001] {
+            args["fill"] = bad
+            #expect(CastCommand.read(args) == nil)
+        }
+        #expect(CastCommand.read(["action":"previewGauge","move":"nudge","fill":0.7]) != nil)
+        #expect(CastCommand.read(["action":"previewGauge","move":"bad","fill":0.7]) == nil)
+        let stage = CastStage(store: store,display: DisplayLoop())
+        var stills = [CastStill]()
+        stage.reportStills = { stills = $0 }
+        stage.memoryWarning()
+        func send(_ cmd: CastCommand) -> Bool { stage.apply(cmd,now: 1,reduced: false) }
+        #expect(!send(command))
+        #expect(send(.place("hero",.mascot,.hero,.wave,0)))
+        #expect(!send(.interact("hero",.nudge,nil)))
+        #expect(send(command))
+        let view = Projection(pose: Pose(0,0,1),size: V2(393,852),tilt: true)
+        _ = stage.sample(now: 1.1,view: view,hot: false,reduced: false)
+        #expect(stills.map(\.model) == [.mascot,.snowGauge])
+        #expect(stills[0].slot != stills[1].slot && stills[0].rect.midX < stills[1].rect.midX)
+        #expect(send(.place("hero",.yetiAvatar,.hero,.wave,0)))
+        #expect(!send(command))
+        #expect(send(.interact("hero",.nudge,nil)))
+        _ = stage.sample(now: 1.2,view: view,hot: false,reduced: false)
+        #expect(stills.map(\.model) == [.yetiAvatar,.snowGauge])
+        #expect(send(.clear(nil)))
+        _ = stage.sample(now: 1.3,view: view,hot: false,reduced: false)
+        #expect(stills.isEmpty)
+    }
+
+    @Test func skinLocksToTheMovingSocketsAt120Hz() throws {
+        let actor = try mesh("mascot")
+        let hands = try #require(CastHands(actor))
+        let gauge = try mesh("snowGauge")
+        let rig = try #require(GaugeSockets(gauge.joints))
+        #expect(gauge.indices.count/6 <= 30_000 && rig.grains.count == 11)
+        let r = try #require(actor.joints.firstIndex { $0.name == "handR" })
+        let l = try #require(actor.joints.firstIndex { $0.name == "handL" })
+        let grips: [(CastInteraction,Float,Float)] = [
+            (.welcome,0.53,2.32),(.lean,0.72,2),(.measure,1.80,1.91),(.hug,1.06,2),
+            (.snow,0.43,1.59),(.bump,0.74,0.82),(.spin,0.44,2.63),(.peek,1.03,2.23),(.slip,0.82,1.57)
+        ]
+        for (move,from,to) in grips {
+            var error: Float = 0
+            for i in Int(ceil(from*120))...Int(to*120) {
+                let t = Float(i)/120
+                let p = CastPose.interaction(move,at: t,fill: 0.62,sockets: rig,hands: hands)
+                guard let gauge = p.prop else { Issue.record("Missing gauge"); return }
+                let bones = p.matrices(actor.joints)
+                func separation(_ index: Int, _ grip: CastGrip, _ site: V3) -> Float {
+                    let hand = actor.joints[index].pivot + hands.contact(grip,index == l ? -1 : 1)
+                    return simd_distance(bones[index].point(hand),gauge.matrix.point(site))
+                }
+                switch move {
+                case .lean:
+                    let top = gauge.pose["cap"].matrix(at: rig.cap).point(rig.lean)
+                    error = max(error,separation(r,.flat,top))
+                case .measure:
+                    let y = rig.reading(0.62).y
+                    error = max(error,separation(r,.tap,V3(rig.left.x,y,0)))
+                case .hug:
+                    error = max(error,separation(r,.clasp,rig.right),separation(l,.clasp,rig.left))
+                case .peek: error = max(error,separation(r,.clasp,rig.right))
+                case .spin: error = max(error,separation(r,.clasp,rig.hub))
+                default: error = max(error,separation(r,.clasp,rig.left))
+                }
+            }
+            #expect(error < 0.00001, "Socket error for \(move.rawValue) was \(error)")
+        }
+    }
+
+    @Test func interruptionsKeepTheIncomingMotionAndReduceMotionHoldsOnePose() throws {
+        let actor = try mesh("mascot")
+        let gauge = try mesh("snowGauge")
+        let rig = try #require(GaugeSockets(gauge.joints))
+        let hands = try #require(CastHands(actor))
+        let avatar = try mesh("yetiAvatar")
+        for move in CastInteraction.allCases {
+            var animator = CastAnimator(.wave,at: 1)
+            animator.hands = hands
+            animator.sockets = rig
+            if move == .nudge { animator.portrait = avatar.joints }
+            animator.interact(move,at: 1,reduced: false)
+            animator.beginPlayback(at: 1)
+            let a = animator.pose(at: 1,reduced: true)
+            let b = animator.pose(at: 5,reduced: true)
+            let skeleton = move == .nudge ? avatar.joints : actor.joints
+            #expect(a.matrices(skeleton) == b.matrices(skeleton))
+            #expect(a.prop != nil && a.prop?.matrix == b.prop?.matrix)
+            #expect(a.prop?.pose.matrices(rig.bones) == b.prop?.pose.matrices(rig.bones))
+            #expect(a.prop?.glint == 0)
+            let when = 1+Double(move.keyTime)
+            let dt = 1.0/2400
+            let before = animator.pose(at: when-dt,reduced: false)
+            let now = animator.pose(at: when,reduced: false)
+            if move == .nudge { animator.interact(move,at: when,reduced: false) }
+            else { animator.play(.point,at: when,reduced: false) }
+            let first = animator.pose(at: when,reduced: false)
+            let after = animator.pose(at: when+dt,reduced: false)
+            func tip(_ pose: CastPose) -> V3 { pose.prop?.matrix.point(rig.top) ?? V3.zero }
+            #expect(simd_distance(tip(first),tip(now)) < 0.00001)
+            let change = simd_length(tip(after)-tip(first)-(tip(now)-tip(before)))/Float(dt)
+            #expect(change < 0.3, "Velocity change for \(move.rawValue) was \(change)")
+            if move != .nudge {
+                #expect(animator.pose(at: when+2.5,reduced: false).prop == nil)
+            }
         }
     }
 }

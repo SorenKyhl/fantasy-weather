@@ -105,6 +105,8 @@ enum CastCommand {
     case preview(Bool,CastModel,Float)
     case place(String,CastModel,CastAnchor,CastClip,Float)
     case play(String,CastClip)
+    case interact(String,CastInteraction,Float?)
+    case previewGauge(CastInteraction?,Float)
     case fill(String,Float)
     case score(String)
     case clear(String?)
@@ -120,6 +122,12 @@ enum CastCommand {
                   n.floatValue.isFinite else { return nil }
             return n.floatValue
         }
+        if operation == "previewGauge" {
+            let action = CastInteraction(rawValue: args["move"] as? String ?? "")
+            guard action != nil || args["move"] == nil,
+                  let fill = number("fill"), (0...1).contains(fill) else { return nil }
+            return .previewGauge(action,fill)
+        }
         if operation == "preview" {
             guard let value = args["value"] as? NSNumber,
                   CFGetTypeID(value) == CFBooleanGetTypeID(),
@@ -133,6 +141,12 @@ enum CastCommand {
         guard let slot = key, !slot.isEmpty, slot.utf8.count <= 48 else { return nil }
         let clip = CastClip(rawValue: args["clip"] as? String ?? "wave")
         switch operation {
+        case "interact":
+            guard args["prop"] as? String == CastModel.snowGauge.rawValue,
+                  let action = CastInteraction(rawValue: args["move"] as? String ?? "") else { return nil }
+            let fill = number("fill")
+            if args["fill"] != nil, fill.map({ (0...1).contains($0) }) != true { return nil }
+            return .interact(slot,action,fill)
         case "clear": return .clear(slot)
         case "play": return clip.map { .play(slot,$0) }
         case "score": return .score(slot)

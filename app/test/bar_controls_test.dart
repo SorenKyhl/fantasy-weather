@@ -84,6 +84,54 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     });
 
+    test(
+      'each gauge interaction sends one command including a live reading',
+      () async {
+        final snow = gaugeExamples(sample).first;
+        await globe.cast.interact(
+          action: CastInteraction.measure,
+          fill: snow.fill,
+        );
+        expect(calls.single.method, 'cast');
+        expect(calls.single.arguments, {
+          'action': 'interact',
+          'slot': 'hero',
+          'prop': 'snowGauge',
+          'move': 'measure',
+          'fill': snow.fill,
+        });
+        await globe.cast.interact(slot: 'bust', action: CastInteraction.nudge);
+        expect(calls.last.arguments['slot'], 'bust');
+        expect(calls.last.arguments.containsKey('fill'), isFalse);
+        for (final level in [-1.0, double.nan, 1.01]) {
+          expect(
+            () => globe.cast.interact(action: CastInteraction.hug, fill: level),
+            throwsRangeError,
+          );
+        }
+        expect(
+          () => globe.cast.interact(
+            action: CastInteraction.measure,
+            prop: CastModel.rainGauge,
+          ),
+          throwsArgumentError,
+        );
+        expect(calls, hasLength(2));
+        globe.previewGauge(action: CastInteraction.snow, fill: snow.fill);
+        expect(globe.previewModel, isNull, reason: 'respect capture launches');
+        globe.mode = '';
+        globe.previewGauge(action: CastInteraction.snow, fill: snow.fill);
+        expect(globe.previewModel, CastModel.mascot);
+        expect(calls.last.arguments, {
+          'action': 'previewGauge',
+          'move': 'snow',
+          'fill': snow.fill,
+        });
+        globe.setCastPreview(false);
+        expect(globe.castPreview, isFalse);
+      },
+    );
+
     test('gauge fills come from the same week as the bars', () async {
       final samples = gaugeExamples(sample);
       expect(samples.map((s) => s.model), [

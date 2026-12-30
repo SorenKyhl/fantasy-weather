@@ -45,6 +45,26 @@ import MetalKit
         let file = URL(fileURLWithPath: cli[1])
         let asset = try CastAsset(device: device,package: Data(contentsOf: file))
         let figure = try CastFigure(device: device,library: shader,mesh: asset.mesh,asset: asset)
+        let actor = file.deletingPathExtension().lastPathComponent
+        let clip = CastClip(rawValue: env["CLIP"] ?? "wave")!
+        let study = env["STUDY"] == "1"
+        let meter = env["RISE"] == "1"
+        var player = CastAnimator(clip,at: 0)
+        var level = CastLevel(reading)
+        if meter { level.rise(at: 0.24) }
+        #if !ORIGINAL
+        let action = env["ACTION"].flatMap(CastInteraction.init(rawValue:))
+        var staff: CastFigure?
+        if action != nil || clip == .gauge {
+            let other = file.deletingLastPathComponent().appendingPathComponent("snowGauge.cast")
+            let gauge = try CastAsset(device: device,package: Data(contentsOf: other))
+            staff = try CastFigure(device: device,library: shader,mesh: gauge.mesh,asset: gauge)
+            player.sockets = staff?.sockets
+            player.hands = figure.hands
+            if actor.hasSuffix("Avatar") { player.portrait = figure.joints }
+            if let action { player.interact(action,at: 0,reduced: false); player.beginPlayback(at: 0) }
+        }
+        #endif
         func target(_ dim: Int, _ format: MTLPixelFormat, _ mode: MTLStorageMode = .private) -> MTLTexture {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format,width: dim,height: dim,
                                                             mipmapped: false)
@@ -71,6 +91,21 @@ import MetalKit
             d.colorAttachments[0].pixelFormat = format
             return try device.makeRenderPipelineState(descriptor: d)
         }
+        let floorSpec = MTLDepthStencilDescriptor()
+        floorSpec.isDepthWriteEnabled = false
+        floorSpec.depthCompareFunction = .always
+        let floorState = device.makeDepthStencilState(descriptor: floorSpec)!
+        let contact = MTLRenderPipelineDescriptor()
+        contact.vertexFunction = shader.makeFunction(name: "contactVertex")
+        contact.fragmentFunction = shader.makeFunction(name: "contactFragment")
+        contact.depthAttachmentPixelFormat = .depth32Float
+        let blend = contact.colorAttachments[0]!
+        blend.pixelFormat = .rgba16Float
+        blend.isBlendingEnabled = true
+        blend.writeMask = [.red,.green,.blue]
+        blend.sourceRGBBlendFactor = .zero
+        blend.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        let shadow = try device.makeRenderPipelineState(descriptor: contact)
         let extract = try pipeline("extractBloom",.rgba16Float)
         let horizontal = try pipeline("bloomX",.rgba16Float)
         let vertical = try pipeline("bloomY",.rgba16Float)
@@ -97,9 +132,14 @@ import MetalKit
                 let t = start+Float(index)/frameRate
                 let angle = heading+(spin ? 2*Float.pi*Float(index)/Float(count) : 0)
                 let time = spin ? start : t
-                let clip = CastClip(rawValue: env["CLIP"] ?? "wave")!
-                let h = cycle ? 0.5-0.5*cos(2*Float.pi*Float(index)/Float(count)) : reading
-                let pose = file.lastPathComponent == "mascot.cast" ? CastPose.sample(clip,at: time)
+                let h = cycle ? 0.5-0.5*cos(2*Float.pi*Float(index)/Float(count)) : level.read(Double(time),reduced: false)
+                #if ORIGINAL
+                let paired = false
+                #else
+                let paired = staff != nil
+                player.value = h
+                #endif
+                let pose = actor == "mascot" || paired ? player.pose(at: Double(time),reduced: false)
                     : CastPose.object(figure.joints,fill: h,at: time,still: spin)
                 let turn = CastMatrix(simd_quatf(angle: pitch,axis: V3(1,0,0)))
                     * CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
@@ -108,6 +148,13 @@ import MetalKit
                 params.expression = pose.expression
                 params.mesh.z = t
                 if celebrate { params.mesh.w = exp(-powf((t-2.12)/0.13,2)) }
+                if study {
+                    params.model.columns.3.y += pose.rise * 0.2 / 164
+                    if meter { params.mesh.w = ramp(1.44,1.53,t)*(1-ramp(1.54,1.98,t)) }
+                }
+                #if !ORIGINAL
+                params.mesh.w = max(params.mesh.w,pose.light)
+                #endif
                 params.detail = pose.detail
                 params.accent = pose.accent
                 let command = queue.makeCommandBuffer()!
@@ -131,6 +178,36 @@ import MetalKit
                 e.setVertexBytes(f,length: f.count*16,index: 0)
                 e.setDepthStencilState(test)
                 e.setFragmentTexture(glow,index: 3)
+                func shade(_ floor: V3, _ width: Float, _ strength: Float, feet: Bool) {
+                    let h = 2*diameter
+                    var bounds = V4(position+diameter*floor.x,baseline-diameter*floor.y,h*width,h*0.074)
+                    var options = V4(strength,0,feet ? 1 : 0,0)
+                    e.setDepthStencilState(floorState)
+                    e.setRenderPipelineState(shadow)
+                    e.setVertexBytes(&bounds,length: 16,index: 5)
+                    e.setFragmentBytes(&options,length: 16,index: 5)
+                    e.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4)
+                }
+                if study {
+                    var radius = Float(env["SHADOW"] ?? "0.49")!
+                    #if !ORIGINAL
+                    radius *= pose.shadowWidth
+                    if let prop = pose.prop { shade(prop.floor,0.488*prop.size,prop.shadow,feet: false) }
+                    #endif
+                    shade(pose["base"].shift*V3(1,0,1),radius,pose.shadow,feet: actor == "mascot")
+                }
+                e.setDepthStencilState(test)
+                #if !ORIGINAL
+                if let staff, let prop = pose.prop {
+                    let parts = prop.pose
+                    var frame = CastFrame(model: params.model*prop.matrix)
+                    frame.mesh.z = time
+                    frame.mesh.w = prop.glint
+                    frame.detail = parts.detail
+                    frame.accent = parts.accent
+                    staff.encode(e,frame: frame,bones: parts.matrices(staff.joints))
+                }
+                #endif
                 figure.encode(e,frame: params,bones: pose.matrices(figure.joints))
                 e.endEncoding()
                 for (src,dst,program) in [(scene,mask,extract),(mask,blur,horizontal),

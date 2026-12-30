@@ -38,6 +38,9 @@ struct CastPose {
     var accent = V4.zero
     var rise: Float = 0        // screen points, welcome drop only
     var shadow: Float = 1
+    var shadowWidth: Float = 1
+    var light: Float = 0
+    var prop: CastProp?
     subscript(_ name: String) -> CastTransform {
         get { joints[name] ?? CastTransform() }
         set { joints[name] = newValue }

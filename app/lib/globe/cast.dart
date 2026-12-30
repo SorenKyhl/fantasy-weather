@@ -41,6 +41,21 @@ enum CastClip {
   landing,
 }
 
+/// Actions run on the iOS display clock and return to a breathing hold.
+/// Nudge uses a bust. The other actions use the mascot.
+enum CastInteraction {
+  welcome,
+  lean,
+  measure,
+  hug,
+  snow,
+  bump,
+  spin,
+  peek,
+  slip,
+  nudge,
+}
+
 /// The anchor is the centre of the actor's feet. A screen fraction stays
 /// stable when the drawable changes resolution. Heights use logical points.
 final class CastAnchor {
@@ -102,6 +117,26 @@ final class GlobeCast {
   /// idle animation and accepts score events without a playback command.
   Future<void> play(CastClip clip, {String slot = 'hero'}) =>
       _send({'action': 'play', 'slot': slot, 'clip': clip.name});
+
+  /// Play against an existing cast slot. Keep the current fill when
+  /// omitted, except for the full-gauge celebration.
+  Future<void> interact({
+    String slot = 'hero',
+    CastModel prop = CastModel.snowGauge,
+    required CastInteraction action,
+    double? fill,
+  }) {
+    if (prop != CastModel.snowGauge) {
+      throw ArgumentError.value(prop, 'prop', 'Expected the snow gauge');
+    }
+    return _send({
+      'action': 'interact',
+      'slot': slot,
+      'prop': prop.name,
+      'move': action.name,
+      if (fill != null) 'fill': _level(fill),
+    });
+  }
 
   /// Normalized reading. The native display clock interpolates for 1.2 s.
   Future<void> setFill(double fraction, {String slot = 'hero'}) =>

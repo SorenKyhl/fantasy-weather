@@ -42,7 +42,8 @@ if mode == "cast":
     env.update(GLOBE_UTC="2026-12-27T17:36:00Z", GLOBE_POSE="29,-88,1",
                GLOBE_ENABLE="cityBars", GLOBE_DISABLE="rotation,network,cities",
                GLOBE_CAST_DEMO=os.getenv("GLOBE_CAST_DEMO","on"))
-    for key in ("GLOBE_CAST_MODEL","GLOBE_CAST_CLIP","GLOBE_CAST_AT","GLOBE_CAST_PLANE"):
+    for key in ("GLOBE_CAST_MODEL","GLOBE_CAST_CLIP","GLOBE_CAST_AT","GLOBE_CAST_PLANE",
+                "GLOBE_CAST_ACTION","GLOBE_CAST_FILL"):
         if os.getenv(key):
             env[key] = os.environ[key]
 if mode == "benchmark":

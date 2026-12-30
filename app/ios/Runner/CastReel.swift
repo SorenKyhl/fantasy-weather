@@ -14,6 +14,8 @@ final class CastReel {
         Cue(11.35,.dance),Cue(13.1,.shuffle),Cue(14.90,.landing)
     ]
     let model: CastModel
+    let move: CastInteraction?
+    var needsProp: Bool { move != nil || tour || initial == .gauge }
     let initial: CastClip
     let fill: Float
     let control, flat, reduced, fault: Bool
@@ -26,6 +28,7 @@ final class CastReel {
     var start: Double = 0
     var angle: Float = 0
     var action: String {
+        if let move { return move.rawValue }
         if model != .mascot { return spin ? "turntable" : "idle" }
         return tour ? Self.cues[last].clip.rawValue : initial.rawValue
     }
@@ -41,7 +44,8 @@ final class CastReel {
         reduced = env["GLOBE_CAST_REDUCED"] == "1"
         let single = CastClip(rawValue: env["GLOBE_CAST_CLIP"] ?? "")
         initial = single ?? .welcome
-        tour = model == .mascot && single == nil
+        move = CastInteraction(rawValue: env["GLOBE_CAST_ACTION"] ?? "")
+        tour = model == .mascot && single == nil && move == nil
         spin = env["GLOBE_CAST_SPIN"] == "1"
         fixed = Double(env["GLOBE_CAST_TIME"] ?? "")
         delay = env["GLOBE_MODE"] == "capture" ? Double(env["GLOBE_CAST_DELAY"] ?? "") ?? 0 : 0
@@ -56,6 +60,16 @@ final class CastReel {
         guard start > 0 else { return now }
         let t = fixed ?? max(0,now-start)
         angle = spin ? Float(t)*Float.pi/3 : 0
+        if let move {
+            let lap = Int(t/Double(move.duration))
+            if lap > last {
+                last = lap
+                if !control {
+                    let when = start + Double(lap)*Double(move.duration)
+                    stage.apply(.interact("demo",move,nil),now: when,reduced: enabled || reduced)
+                }
+            }
+        }
         while tour && last+1 < Self.cues.count, t >= Self.cues[last+1].time {
             last += 1
             let cue = Self.cues[last]
@@ -76,12 +90,42 @@ final class CastReel {
 /// clock or re-place the model at the seam. Its last pose crossfades into
 /// the next greeting even when the display pauses for several cycles.
 final class CastPreview {
+    let moves: [CastInteraction]
     private var start: Double?
+    private var lastMove = 0
+
+    let reading: Float
+    init(moves: [CastInteraction] = [], reading: Float = 0.73) {
+        self.moves = moves
+        self.reading = reading
+    }
     private var next = 1
     private static let duration = 16.5
 
     func advance(_ motion: inout CastAnimator, at now: Double, reduced: Bool) {
         guard !reduced else { return }
+        if !moves.isEmpty {
+            var origin = start ?? motion.started
+            let length = moves.reduce(0.0) { $0+Double($1.duration) }
+            if now-origin >= length {
+                origin += floor((now-origin)/length)*length
+                lastMove = -1
+            }
+            start = origin
+            var begins = origin
+            for (index,move) in moves.enumerated() {
+                let end = begins+Double(move.duration)
+                if now < end {
+                    if lastMove != index {
+                        motion.interact(move,at: begins,reduced: false)
+                        lastMove = index
+                    }
+                    break
+                }
+                begins = end
+            }
+            return
+        }
         // Use the timestamp of the placement, independent of how late
         // the first display callback happens to be.
         var origin = start ?? motion.started

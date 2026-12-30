@@ -13,6 +13,14 @@ model=${4:-mascot}
 [[ $model =~ ^[a-zA-Z]+$ && -f "assets/cast/$model.cast" ]] ||
   { echo "Expected one bundled cast model" >&2; exit 2; }
 export GLOBE_CAST_MODEL="$model" SIMCTL_CHILD_GLOBE_CAST_MODEL="$model"
+if [[ -n ${GLOBE_CAST_ACTION:-} ]]; then
+  case "$model:$GLOBE_CAST_ACTION" in
+    mascot:welcome|mascot:lean|mascot:measure|mascot:hug|mascot:snow|mascot:bump|mascot:spin|mascot:peek|mascot:slip|*Avatar:nudge) ;;
+    *) echo "Unknown cast pairing" >&2; exit 2 ;;
+  esac
+  export SIMCTL_CHILD_GLOBE_CAST_ACTION="$GLOBE_CAST_ACTION"
+fi
+if [[ -n ${GLOBE_CAST_FILL:-} ]]; then export SIMCTL_CHILD_GLOBE_CAST_FILL="$GLOBE_CAST_FILL"; fi
 if [[ $1 == device ]]; then
   owner="$HOME/orchestrate/fantasy-weather/locks/iphone/owner"
   [[ ! -d "$HOME/orchestrate/fantasy-weather/locks" || $(cat "$owner") == globe ]] ||
@@ -28,4 +36,4 @@ for mode in off on; do
   cp "$p" "$(dirname "$p")/frames.csv" "$out/$mode/"
   echo "$mode saved to $out/$mode"
 done
-python3 tool/cast/timing.py "$out" "$model"
+python3 tool/cast/timing.py "$out" "$model" "${GLOBE_CAST_ACTION:-}"

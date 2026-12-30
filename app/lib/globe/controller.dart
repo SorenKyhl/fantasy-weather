@@ -49,6 +49,24 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     closePanel();
   }
 
+  void previewGauge({CastInteraction? action, required double fill}) {
+    if (_disposed || !ready || mode.isNotEmpty) return;
+    if (!fill.isFinite || fill < 0 || fill > 1) {
+      throw RangeError.range(fill, 0, 1, 'fill');
+    }
+    _preview = action == CastInteraction.nudge
+        ? CastModel.yetiAvatar
+        : CastModel.mascot;
+    unawaited(
+      _channel?.invokeMethod<void>('cast', {
+        'action': 'previewGauge',
+        if (action != null) 'move': action.name,
+        'fill': fill,
+      }),
+    );
+    closePanel();
+  }
+
   /// Look controls use a private slot. A normal game placement with
   /// the same model or any user-facing slot name survives the preview.
   void previewObject(CastModel model, {required double fill}) {

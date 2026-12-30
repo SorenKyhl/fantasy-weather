@@ -118,11 +118,8 @@ class CastPicker extends StatelessWidget {
                               'assets/cast/${row.model.name}.webp',
                               cacheWidth: 102,
                               excludeFromSemantics: true,
-                              errorBuilder: (_, _, _) => Icon(
-                                shelf.icon,
-                                size: 22,
-                                color: secondary,
-                              ),
+                              errorBuilder: (_, _, _) =>
+                                  Icon(shelf.icon, size: 22, color: secondary),
                             ),
                           ),
                           const SizedBox(width: 16),
@@ -160,6 +157,86 @@ class CastPicker extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(shelf.button, style: label(15, color: mint)),
+        ),
+        const Icon(CupertinoIcons.chevron_right, size: 17, color: secondary),
+      ],
+    ),
+  );
+}
+
+/// This shelf uses the private preview slot, never a team's score.
+class GaugePlayPicker extends StatelessWidget {
+  const GaugePlayPicker(this.globe, {super.key});
+  final GlobeController globe;
+
+  static const _moves = <CastInteraction, String>{
+    CastInteraction.welcome: 'Carry and plant',
+    CastInteraction.lean: 'Lean on the cap',
+    CastInteraction.measure: 'Measure the snow',
+    CastInteraction.hug: 'Hug a full gauge',
+    CastInteraction.snow: 'Shake off snow',
+    CastInteraction.bump: 'Score bump',
+    CastInteraction.spin: 'Baton spin',
+    CastInteraction.peek: 'Peek out',
+    CastInteraction.slip: 'Slip and catch',
+    CastInteraction.nudge: 'Yeti checks the gauge',
+  };
+
+  Future<void> _choose(BuildContext context) async {
+    final snow = gaugeExamples(globe.bars)
+        .where((row) => row.model == CastModel.snowGauge)
+        .firstOrNull;
+    final selected = await showCupertinoModalPopup<int>(
+      context: context,
+      builder: (context) => CupertinoTheme(
+        data: const CupertinoThemeData(brightness: Brightness.dark),
+        child: CupertinoActionSheet(
+          title: Text('Snow gauge', style: label(17)),
+          message: snow == null
+              ? null
+              : Text(
+                  snow.caption,
+                  style: label(13, color: secondary, weight: 600),
+                ),
+          actions: [
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(context).pop(-1),
+              child: Text(
+                'Play mascot sequence',
+                style: label(16, color: mint),
+              ),
+            ),
+            for (final entry in _moves.entries)
+              CupertinoActionSheetAction(
+                onPressed: () => Navigator.of(context).pop(entry.key.index),
+                child: Text(entry.value, style: label(16)),
+              ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('Cancel', style: label(16)),
+          ),
+        ),
+      ),
+    );
+    if (selected == null || !context.mounted) return;
+    globe.previewGauge(
+      action: selected < 0 ? null : CastInteraction.values[selected],
+      fill: snow?.fill ?? .62,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => CupertinoButton(
+    onPressed: () => _choose(context),
+    padding: EdgeInsets.zero,
+    minimumSize: const Size(0, 48),
+    child: Row(
+      children: [
+        const Icon(CupertinoIcons.snow, size: 22, color: mint),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text('Snow gauge moves', style: label(15, color: mint)),
         ),
         const Icon(CupertinoIcons.chevron_right, size: 17, color: secondary),
       ],

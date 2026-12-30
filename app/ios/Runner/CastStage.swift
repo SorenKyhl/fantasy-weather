@@ -37,6 +37,8 @@ private final class CastLoader {
         let bytes = try store.assets.load("cast/\(name.rawValue).cast")
         let asset = try CastAsset(device: gpu,package: bytes)
         let model = try CastFigure(device: gpu,library: library,mesh: asset.mesh,asset: asset)
+        guard name != .snowGauge || model.sockets != nil,
+              name != .mascot || model.hands != nil else { throw CastMesh.Failure.skin }
         return (model,shadow)
     }
 }
@@ -60,38 +62,6 @@ struct CastLoads {
     }
 }
 
-/// A second reading starts at the visible height. Reduce Motion commits
-/// the value, so turning it off cannot replay part of a previous fill.
-struct CastLevel {
-    static let duration = 1.2
-    private var from, target: Float
-    private var began = 0.0
-
-    init(_ value: Float) {
-        from = value
-        target = value
-    }
-
-    mutating func rise(at time: Double) {
-        from = 0
-        began = time
-    }
-
-    mutating func read(_ now: Double, reduced: Bool) -> Float {
-        guard !reduced, now < began+Self.duration else {
-            from = target
-            return target
-        }
-        return from+(target-from)*clamp(Float((now-began)/Self.duration))
-    }
-
-    mutating func set(_ value: Float, at now: Double, reduced: Bool) {
-        from = reduced ? value : read(now,reduced: false)
-        target = value
-        began = now
-    }
-}
-
 private final class CastActor {
     let slot: String
     let model: CastModel
@@ -100,6 +70,22 @@ private final class CastActor {
     var preview: CastPreview?
     var level: CastLevel
     var currentClip: CastClip { motion.clip }
+    var pending: CastInteraction?
+    var paired: Bool {
+        pending != nil || motion.action != nil || (model == .mascot && currentClip == .gauge)
+    }
+
+    func bind(_ figure: CastFigure, gauge: CastFigure?, at now: Double, reduced: Bool) {
+        if model.rawValue.hasSuffix("Avatar") { motion.portrait = figure.joints }
+        motion.hands = figure.hands
+        motion.sockets = gauge?.sockets
+        motion.value = level.read(now,reduced: reduced)
+        if motion.sockets != nil, let pending {
+            motion.interact(pending,at: now,reduced: reduced)
+            self.pending = nil
+            if preview != nil { motion.beginPlayback(at: now) }
+        }
+    }
 
     init(_ name: CastModel, slot: String, anchor: CastAnchor, clip: CastClip, fill: Float, now: Double) {
         self.slot = slot
@@ -111,7 +97,7 @@ private final class CastActor {
 
     func beginPlayback(at now: Double) {
         motion.beginPlayback(at: now)
-        if preview != nil && model != .mascot {
+        if preview?.moves.isEmpty == true && model != .mascot {
             level.rise(at: now+0.2)
             motion.score(at: now+0.2+CastLevel.duration)
         }
@@ -196,6 +182,17 @@ final class CastStage {
         switch command {
         case .prepare(let name):
             request(name,retry: true)
+        case .previewGauge(let move,let reading):
+            guard reel == nil, actors.count < 16 || find("") != nil else { return false }
+            let moves = move.map { [$0] } ?? CastInteraction.allCases.filter { $0 != .nudge }
+            let name: CastModel = move == .nudge ? .yetiAvatar : .mascot
+            let a = CastActor(name,slot: "",anchor: .hero,clip: .wave,fill: move == .hug ? 1 : reading,now: now)
+            a.preview = CastPreview(moves: moves,reading: reading)
+            a.pending = moves.first
+            actors.removeAll { $0.preview != nil }
+            actors.append(a)
+            request(name)
+            request(.snowGauge)
         case .preview(let enabled,let name,let reading):
             // Empty slot names are reserved on the native side. Previewing
             // never overwrites a Flutter placement or a measured launch.
@@ -208,6 +205,7 @@ final class CastStage {
                 a.beginPlayback(at: now)
                 actors.append(a)
                 request(name)
+                if name == .mascot { request(.snowGauge) }
             } else {
                 actors.removeAll { $0.preview != nil }
                 if actors.isEmpty { releaseModels() }
@@ -215,7 +213,11 @@ final class CastStage {
         case .place(let slot,let name,let anchor,let clip,let fill):
             if let a = find(slot), a.model == name {
                 a.anchor = anchor
-                if name == .mascot && clip != a.currentClip { a.motion.play(clip,at: now,reduced: reduced) }
+                // Layout changes must not restart an active interaction.
+                if name == .mascot && clip != a.currentClip {
+                    a.pending = nil
+                    a.motion.play(clip,at: now,reduced: reduced)
+                }
                 a.level.set(fill,at: now,reduced: reduced)
             } else {
                 guard actors.count < 16 || find(slot) != nil else { return false }
@@ -223,8 +225,22 @@ final class CastStage {
                 actors.append(CastActor(name,slot: slot,anchor: anchor,clip: clip,fill: fill,now: now))
             }
             request(name)
+            if name == .mascot && clip == .gauge { request(.snowGauge) }
+        case .interact(let slot,let action,let reading):
+            guard let a = find(slot),
+                  action == .nudge ? a.model.rawValue.hasSuffix("Avatar") : a.model == .mascot else { return false }
+            if let value = reading ?? (action == .hug ? 1 : nil) {
+                a.level.set(value,at: now,reduced: reduced)
+            }
+            request(.snowGauge)
+            a.pending = action
+            if let figure = residents[a.model] {
+                a.bind(figure,gauge: residents[.snowGauge],at: now,reduced: reduced)
+            }
         case .play(let slot,let clip):
             guard let a = find(slot), a.model == .mascot else { return false }
+            a.pending = nil
+            if clip == .gauge { request(.snowGauge) }
             a.motion.play(clip,at: now,reduced: reduced)
         case .score(let slot):
             guard let a = find(slot) else { return false }
@@ -252,6 +268,9 @@ final class CastStage {
             fallback.insert(demo.model)
         } else {
             complete(demo.model,Result { try loader.load(demo.model) })
+            if demo.needsProp {
+                complete(.snowGauge,Result { try loader.load(.snowGauge) })
+            }
         }
         print("Cast \(demo.model.rawValue) \(residents[demo.model]?.triangles ?? 0) triangles")
     }
@@ -261,6 +280,10 @@ final class CastStage {
         reel.start = t+reel.delay
         if !reel.control {
             apply(.place("demo",reel.model,reel.anchor,reel.initial,reel.fill),now: reel.start,reduced: false)
+            if let move = reel.move {
+                apply(.interact("demo",move,reel.fill),now: reel.start,reduced: reel.reduced)
+                actors.first { $0.slot == "demo" }?.motion.beginPlayback(at: reel.start)
+            }
         }
     }
 
@@ -275,17 +298,32 @@ final class CastStage {
         for a in actors {
             let anchor = a.preview?.anchor(in: view) ?? a.anchor, h = anchor.height
             guard let p = anchor.resolve(view) else { continue }
-            if hot || fallback.contains(a.model) || reel?.flat == true {
-                let rect = a.model.fit.rect(at: p,height: h)
+            if hot || fallback.contains(a.model) || reel?.flat == true ||
+                (a.paired && fallback.contains(.snowGauge)) {
+                let center = a.paired ? p-V2(0.215*h,0) : p
+                let rect = a.model.fit.rect(at: center,height: h)
                 flat.append(CastStill(slot: a.slot,model: a.model,rect: rect))
+                if a.paired {
+                    let rect = CastModel.snowGauge.fit.rect(at: p+V2(0.46*h,0),height: h*0.62)
+                    flat.append(CastStill(slot: a.slot+"\u{0}prop",model: .snowGauge,rect: rect))
+                }
                 continue
             }
             guard let figure = residents[a.model] else { continue }
-            if a.model == .mascot { a.preview?.advance(&a.motion,at: time,reduced: quiet) }
-            let reading = a.level.read(time,reduced: quiet)
+            let gauge = residents[.snowGauge]
+            a.bind(figure,gauge: gauge,at: time,reduced: quiet)
+            if a.pending != nil && a.preview != nil { continue }
+            if let preview = a.preview, a.model == .mascot || a.motion.action != nil {
+                let before = a.motion.action
+                preview.advance(&a.motion,at: time,reduced: quiet)
+                if before != a.motion.action {
+                    a.level.set(a.motion.action == .hug ? 1 : preview.reading,at: time,reduced: quiet)
+                }
+            }
+            let reading = a.motion.value
             let elapsed = max(0,time-(reel?.start ?? a.motion.started))
             let clock = quiet ? 0 : Float(elapsed.truncatingRemainder(dividingBy: 600))
-            let pose = a.model == .mascot
+            let pose = a.model == .mascot || a.motion.action != nil
                 ? a.motion.pose(at: time,reduced: quiet)
                 : CastPose.object(figure.joints,fill: reading,at: clock,still: quiet)
             let angle = !quiet ? reel?.angle ?? 0 : 0
@@ -293,12 +331,28 @@ final class CastStage {
             var frame = CastFrame(model: anchor.model(view,foot: p,rise: pose.rise,angle: angle,pitch: fit.pitch))
             frame.expression = pose.expression
             frame.mesh.z = clock
-            frame.mesh.w = a.motion.shine(at: time,reduced: quiet)
+            frame.mesh.w = quiet ? 0 : max(pose.light,a.motion.shine(at: time,reduced: false))
             frame.detail = pose.detail
             frame.detail.x = reading
             frame.accent = pose.accent
-            let shape = V4(p.x/view.size.x,p.y/view.size.y,fit.shadow*h/view.size.x,0.074*h/view.size.y)
-            let options = V4(pose.shadow,anchor.plane == .card ? 0 : 1,a.model == .mascot ? 1 : 0,0)
+            let plane: Float = anchor.plane == .card ? 0 : 1
+            if let prop = pose.prop, let gauge {
+                let paired = prop.pose
+                var tool = CastFrame(model: frame.model*prop.matrix)
+                tool.mesh.z = clock
+                tool.mesh.w = quiet ? 0 : prop.glint
+                tool.detail = paired.detail
+                tool.accent = paired.accent
+                let foot = p+V2(prop.floor.x,-prop.floor.y)*h*0.5
+                let radius = CastModel.snowGauge.fit.shadow*prop.size*h
+                let contact = V4(foot.x/view.size.x,foot.y/view.size.y,radius/view.size.x,0.074*h*prop.size/view.size.y)
+                draws.append(CastDraw(bounds: contact,options: V4(prop.shadow,plane,0,0),
+                                      figure: gauge,frame: tool,bones: paired.matrices(gauge.joints)))
+                triangles += gauge.triangles
+            }
+            let center = p+V2(pose["base"].shift.x*h*0.5,0)
+            let shape = V4(center.x/view.size.x,center.y/view.size.y,fit.shadow*h*pose.shadowWidth/view.size.x,0.074*h/view.size.y)
+            let options = V4(pose.shadow,plane,a.model == .mascot ? 1 : 0,0)
             draws.append(CastDraw(bounds: shape,options: options,figure: figure,frame: frame,
                                   bones: pose.matrices(figure.joints)))
             moving = !quiet

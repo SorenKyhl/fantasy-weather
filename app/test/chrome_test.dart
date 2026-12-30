@@ -236,6 +236,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the gauge shelf reaches the last action on a small phone', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.ready = true;
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    for (final title in [
+      'Camera',
+      'Snow gauge moves',
+      'Yeti checks the gauge',
+    ]) {
+      await tester.ensureVisible(find.text(title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+    expect(globe.previewModel, CastModel.yetiAvatar);
+    expect(globe.panel, ControlPanel.hidden);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a city can be previewed without league or weather data', (
     tester,
   ) async {

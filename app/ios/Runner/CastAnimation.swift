@@ -78,14 +78,20 @@ enum CastClip: String, CaseIterable {
     }
 }
 
-/// Sample in continuous time. A new trigger snapshots even a partially
-/// blended pose, including the weight and position of each accessory.
+/// Display-time sampling. On interruption, carry the incoming velocity of
+/// the visible pose, including any prop and partially blended facial keys.
 struct CastAnimator {
     private(set) var clip: CastClip
     private(set) var started: Double
-    private var source: CastPose?
+    private(set) var action: CastInteraction?
+    private var source, previous: CastPose?
+    private var release: CastRelease?
     private var scoring: Double?
     private(set) var celebrated = false
+    var sockets: GaugeSockets?
+    var hands: CastHands?
+    var portrait: [CastMesh.Joint]?
+    var value: Float = 0.74
 
     init(_ clip: CastClip, at time: Double) {
         self.clip = clip
@@ -93,23 +99,50 @@ struct CastAnimator {
         celebrated = clip == .landing
     }
 
-    /// A command can arrive before the asset. Begin with the latest
-    /// requested cue and preserve the actor's one-shot celebration gate.
     mutating func beginPlayback(at time: Double) {
         started = time
+        release = nil
         source = nil
+        previous = nil
         if scoring != nil { scoring = time }
+    }
+
+    private mutating func interrupt(_ t: Double, reduced: Bool) {
+        // During a grip, interpolating two completed skeletons would cut
+        // through the solid staff. Finish or unwind the physical reach on
+        // its own path. A second interruption only changes the destination.
+        if !reduced, let release, t < release.end { return }
+        if !reduced, let rig = sockets, let hands,
+           let old = action ?? (clip == .gauge ? .lean : nil), old != .nudge,
+           t-started >= 0.25,
+           let departure = CastRelease(old,at: t,began: started,held: action == nil,fill: value) {
+            release = departure
+            started = departure.end
+            previous = departure.pose(at: started-1.0/480,rig: rig,hands: hands)
+            source = departure.pose(at: started,rig: rig,hands: hands)
+        } else {
+            let was = reduced ? nil : pose(at: t-1.0/480,reduced: false)
+            let poseNow = reduced ? nil : pose(at: t,reduced: false)
+            previous = was
+            source = poseNow
+            release = nil
+            started = t
+        }
     }
 
     mutating func play(_ target: CastClip, at t: Double, reduced: Bool) {
         guard target != .landing || !celebrated else { return }
         if target == .landing { celebrated = true }
-        source = reduced ? nil : pose(at: t,reduced: false)
+        interrupt(t,reduced: reduced)
+        action = nil
         clip = target
-        started = t
     }
 
-    /// Re-arm the single jump only in a new pass of the review reel.
+    mutating func interact(_ target: CastInteraction, at t: Double, reduced: Bool) {
+        interrupt(t,reduced: reduced)
+        action = target
+    }
+
     mutating func repeatPreview(at t: Double) {
         celebrated = false
         play(.welcome,at: t,reduced: false)
@@ -120,15 +153,35 @@ struct CastAnimator {
     func shine(at t: Double, reduced: Bool) -> Float {
         guard let scoring, !reduced else { return 0 }
         let phase = Float(t-scoring)
-        return ramp(0,0.09,phase)*(1-ramp(0.1,0.54,phase))
+        return CastBeat.hold(0,0.09,0.1,0.54,phase)
+    }
+
+    private func sample(_ elapsed: Float, still: Bool) -> CastPose {
+        if let portrait {
+            var p = CastPose.object(portrait,fill: value,at: elapsed,still: still)
+            if action == .nudge, let sockets {
+                p.look(at: sockets,time: elapsed,fill: value,still: still)
+            }
+            return p
+        }
+        if let sockets, let hands, action != nil || clip == .gauge {
+            return CastPose.interaction(action ?? .lean,at: elapsed,fill: value,
+                                        sockets: sockets,hands: hands,still: still,leaned: action == nil)
+        }
+        return CastPose.sample(still ? clip.still : clip,at: elapsed,still: still)
     }
 
     func pose(at t: Double, reduced: Bool) -> CastPose {
-        if reduced { return CastPose.sample(clip.still,at: 0,still: true) }
-        let elapsed = Float(max(0,t-started))
-        let target = CastPose.sample(clip,at: elapsed)
-        guard let source, elapsed < 0.25 else { return target }
-        return source.mix(target,ramp(0,0.25,elapsed))
+        if !reduced, let release, t < release.end, let sockets, let hands {
+            return release.pose(at: t,rig: sockets,hands: hands)
+        }
+        let elapsed: Float = reduced ? 0 : Float(max(0,t-started))
+        let target = sample(elapsed,still: reduced)
+        guard !reduced, let source, let previous, elapsed < 0.25 else { return target }
+        if elapsed == 0 { return source }
+        let advance = elapsed*exp(-28*elapsed)*480
+        let moving = previous.mix(source,1+advance)
+        return moving.mix(target,CastBeat.ease(0,0.25,elapsed))
     }
 }
 
@@ -136,26 +189,8 @@ extension CastPose {
     static let attachments = [
         "wet","pool","rain0","rain1","rain2","powder","drift","mound","catchL","catchR","flake0","flake1",
         "sun","sweat","tongue","fan","oops","paper0","paper1","paper2","paper3","paper4","paper5",
-        "hello","prop"
+        "hello"
     ]
-
-    func mix(_ target: Self, _ u: Float) -> Self {
-        if u <= 0 { return self }
-        if u >= 1 { return target }
-        var result = Self()
-        let v = 1-u
-        result.expression = v*expression+u*target.expression
-        result.detail = v*detail+u*target.detail
-        result.accent = v*accent+u*target.accent
-        result.rise = v*rise+u*target.rise
-        result.shadow = v*shadow+u*target.shadow
-        for name in Set(joints.keys).union(target.joints.keys) {
-            let a = self[name], b = target[name]
-            let spin = simd_slerp(a.rotation,b.rotation,u)
-            result[name] = CastTransform(shift: v*a.shift+u*b.shift,size: v*a.size+u*b.size,axis: spin)
-        }
-        return result
-    }
 
     mutating func show(_ name: String, _ size: Float = 1) {
         self[name].size = V3(repeating: max(0,size))
@@ -208,7 +243,7 @@ extension CastPose {
         case .wait:
             pose.waiting(t,beat)
         case .gauge:
-            pose.gauge(beat)
+            pose.waiting(t,beat) // The gauge load is still pending.
         case .rain,.snow,.heat:
             pose.weather(clip,at: t,beat: beat)
         case .cheer,.landing:
@@ -219,11 +254,11 @@ extension CastPose {
         return pose
     }
 
-    mutating func worry(_ angle: Float) {
+    mutating func worry(_ angle: Float, weight: Float = 1) {
         for (d,name) in [(Float(-1),"browL"),(1,"browR")] {
             self[name].turn.z = -d*angle
-            self[name].shift = V3(-d*0.034,0.009,0.047)
-            self[name].size = V3(0.86,0.77,0.89)
+            self[name].shift = V3(-d*0.034,0.009,0.047)*weight
+            self[name].size = V3(repeating: 1)-V3(0.14,0.23,0.11)*weight
         }
     }
 
@@ -246,26 +281,6 @@ extension CastPose {
         accent.y = 1
     }
 
-    mutating func gauge(_ a: Float) {
-        self["body"].turn = V3(-0.048,0.223,0.18+0.012*sin(a))
-        self["base"].shift.x = -0.081
-        self["thighL"].turn.z = 0.89
-        self["thighL"].shift.z = 0.223
-        self["thighR"].turn.z = -0.59
-        self["footL"].turn.z = -0.52
-        self["footR"].turn.z = 0.61
-        arm(-1,middle: V3(-0.837,0.615,0.107),hand: V3(-0.803,0.849,0.537),
-            turn: V3(-0.24,-0.25,-0.18),grip: 1,thumb: 0)
-        self["thumbL"].size = V3(1.05,1.38,1)
-        self["thumbL"].shift = V3(-0.063,0.058,0.106)
-        self["thumbL"].turn.z = 1.05
-        arm(1,middle: V3(0.8,1.013,0.225),hand: V3(0.768,0.945,0.623),
-            turn: V3(-0.47,-0.22,2.86),grip: 0.4)
-        expression.y = 1-expression.x
-        show("prop")
-        self["prop"].turn.y = -0.24
-        self["prop"].shift.x = 0.06
-    }
 }
 
 extension CastPose {
