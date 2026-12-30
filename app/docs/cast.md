@@ -82,3 +82,17 @@ The [local review gallery](../tool/preview.html) serves the reel, turntable, dan
 The underlying CSVs and JSON are in the project's local `media/cast/mascot/` folder under `trial-a/`, `sim-timing/` and `fit-sim-586921f/`. `reel/simulator.mp4` shows the GPU-rendered clips on the planet in sequence. `touch/` records a UIKit drag starting on the mascot and a real bar tap which opened Buffalo. The selection column passes in front of the model. The final touch sequence is `castV2.png`, `castV2Pan.png` and `castV2Tap.png`.
 
 In `checks/`, the two Reduce Motion dance captures at 0.4 and 1.1 seconds agree pixel-for-pixel across the upper 795 rows. The forced missing-model and forced flat-path captures also agree there. The flat-path test does not heat the phone. Other stills cover the day and night studio lighting, snow interaction and a foreground rain pose.
+
+
+## iPhone 15 Pro
+
+Development release `0278c8e` ran on December 29, 2026. Both 16-second trials requested 120 Hz throughout under Automatic quality. The drawable stayed at 1179 × 2556 with full-width sky and ground. All 3,839 submitted frames presented. Neither trace dropped a submission, went over the requested GPU budget or had an interval longer than 1.5 requested frames. The difference in counts comes from the boundaries of the timing windows.
+
+| Mascot | Thermal | Presented | Hz | Interval ms p50 / p95 / max | GPU ms p50 / p95 / max | CPU to commit ms p50 / p95 |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| Off | nominal | 1,920 | 119.98 | 8.335 / 8.336 / 8.336 | 6.436 / 6.862 / 7.097 | 0.566 / 0.689 |
+| On | nominal | 1,919 | 119.98 | 8.335 / 8.336 / 8.339 | 6.357 / 6.822 / 7.298 | 0.677 / 0.831 |
+
+All 13 cues ran in sequence. Each presented on-frame recorded one 29,858-triangle actor and zero flat layers. The two dances produced 210 and 216 frames. Their GPU p95 times at nominal were 6.782 ms for dance and 6.810 ms for shuffle. Cheer had the highest GPU time at 7.298 ms, also nominal. The CPU p95 rose by 0.142 ms. The small decrease in GPU p95 is within run-to-run variation. This pair measures a warm renderer over the short orbit sequence with bundled weather. It does not measure loading latency or sustained thermal behavior.
+
+The raw evidence is under `media/cast/mascot/phone-0278c8e/` in the local archive. It contains `off/` and `on/`, each with `frames.csv` and `metrics.json`. Run `python3 tool/cast/timing.py <folder>` on the parent to regenerate `summary.json` with the full cue breakdown.
