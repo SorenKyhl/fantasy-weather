@@ -70,7 +70,19 @@ The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe
 
 The iPhone tables below are from the first two screens (Home and City card), before the three tabs. The city card's sheet and the fly-to are the same code now. The rows sheet, the glass and the tab change are new: their first iPhone numbers are in the next table.
 
-### iPhone 15 Pro, 29 December 2026, joint build c427636 (current)
+### iPhone 15 Pro, 29 December 2026, joint build e44fbe3 (current: detent sheet, haptics, rolling scores)
+
+Release build, scripted routes, one run each, thermal state nominal. Reports are in `media/screens/iphone-e44fbe3/` (not in git).
+
+| Route | Flutter frames | Intervals over 17 ms | Worst interval | Worst build | Worst raster |
+| --- | --- | --- | --- | --- | --- |
+| Rows sheet: two rows, five rows, twice, then all rows | 610 | 1 (22.3 ms, the first frame of the recording, before any touch) | 22.3 ms | 13.2 ms | 16.7 ms |
+| City card drag | 777 | 0 | 15.7 ms | 8.2 ms | 7.5 ms |
+| Duel: a tap on a row, then back | 103 | 1 (17.9 ms, the frame that starts the way back to the list) | 17.9 ms | 7.2 ms | 14.5 ms |
+
+Idle, fly and tabs were not run again on this build.
+
+### iPhone 15 Pro, 29 December 2026, joint build c427636
 
 The globe lane measured the installed release with the scripted routes of `measure-screens.sh`: live weather on, thermal state nominal. The numbers and the reports are the globe lane's ([weather-cost.md](../weather-cost.md)).
 
