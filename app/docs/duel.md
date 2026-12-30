@@ -77,7 +77,11 @@ In `media/globe/duel/final/` the 18 final stills and matching `guides/` copies c
 
 Whole-frame simulator GPU ms, median / nearest-rank p95. Each 16 s trace submitted all 960 frames at a 60 Hz request. Maximum submission gaps were 17.678 and 17.861 ms. The arc intervals contain 337 and 318 samples respectively. See `card19` and `card19-hawaii` in `media/globe/duel/`. These measurements cover the globe in isolation. The Flutter sheet and header are outside this timing run.
 
-## What the glass measures
+## Decision on the highlighted segment
+
+The game keeps the plain bars, labels and leader arc. On December 30 Michael chose to leave off the glowing segment. The default `focusPair` call omits `segment`. The optional API stays available for the two studies below.
+
+### What the glass measures
 
 Both interpretations run through the same [optional Flutter argument](globe-channel.md#two-city-duel). The ordinary game still compares city points, with the new labels and elastic lens. A study build uses the actual Week 4 sample, header, caption and insets. The two readings change the meaning of the guide.
 
@@ -88,7 +92,7 @@ Both interpretations run through the same [optional Flutter argument](globe-chan
 
 The last complete day on the sample’s Sunday is Saturday, December 26. Neither snow station reported new snow. On Friday Buffalo earned all 36.5 points from 7.3 inches. Cleveland already had its half point. A separate Friday replay labels that date and omits Saturday’s team header. For temperature, the change comes from rescoring the observed mean through Friday and subtracting that result from Saturday’s cumulative score. Chicago’s prior score was 18.0 and Kansas City’s was 14.0. A drop in the anomaly can cost points. A loss keeps its signed number and gets no glowing gain.
 
-**Recommendation for showing each city’s contribution** is A. It makes Buffalo’s 34.1% and Cleveland’s 0.48% comparable even when neither earned points yesterday. The tradeoff is significant. The arc always shows the team leader, even on a row that the other city won. B preserves the city comparison and the meaning of the arc. Its highlight answers a different question about the last report and often vanishes in dry weather. The two labels name both numbers in either case.
+The study favored A for showing each city’s contribution. It makes Buffalo’s 34.1% and Cleveland’s 0.48% comparable even when neither earned points yesterday. The tradeoff is significant. The arc always shows the team leader, even on a row that the other city won. B preserves the city comparison and the meaning of the arc. Its highlight answers a different question about the last report and often vanishes in dry weather. The two labels name both numbers in either case.
 
 The split is calculated in screen points, then inverted to a radial height using the same projection as the roof. Cleveland gets its true sliver of glass without a minimum slice. The shader shades the upper facets, the cut and two narrow sky reflections within the existing bar draw. Both ends of the pulse have zero slope. The 2.4 s cycle runs on the renderer’s clock at the normal idle rate. Reduce Motion holds the highlight at its midpoint. No per-frame Flutter calls or new textures.
 
