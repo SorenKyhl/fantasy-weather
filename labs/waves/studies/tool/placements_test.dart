@@ -1,13 +1,12 @@
-// Run explicitly, outside the default test suite. See ../docs/where.md.
-// The only inputs are existing PNGs. No game code or assets ship in the package.
+// Run from studies/ with the private screenshots described in ../docs/where.md.
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:distortion_waves/distortion_waves.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_distortion_waves/flutter_distortion_waves.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:waves_example/study.dart';
+import 'package:waves_placement_studies/study.dart';
 
 const _ice = Color(0xff7fe3f5);
 const _rain = Color(0xff5b9dff);

@@ -1,7 +1,7 @@
-import 'package:distortion_waves/distortion_waves.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_distortion_waves/flutter_distortion_waves.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:waves_example/study.dart';
+import 'package:waves_placement_studies/study.dart';
 
 void main() {
   testWidgets('Monday leaves the action behind it live for the entire sweep', (

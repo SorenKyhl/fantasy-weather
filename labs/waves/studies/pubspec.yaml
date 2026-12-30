@@ -1,0 +1,19 @@
+name: waves_placement_studies
+description: Render the eight Fantasy Snowfall placement studies over local captures.
+publish_to: none
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_distortion_waves:
+    git:
+      url: https://github.com/michaelmcroskey/flutter_distortion_waves.git
+      ref: v0.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

@@ -1,5 +1,5 @@
-import 'package:distortion_waves/distortion_waves.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_distortion_waves/flutter_distortion_waves.dart';
 
 const _teal = Color(0xff00ceb8);
 const _ice = Color(0xff7fe3f5);
@@ -9,7 +9,7 @@ const _breeze = WavePalette(
   behind: _teal,
 );
 
-/// The exact colour-only pass used for the first study and the benchmark.
+/// The colour-only pass measured for the first Monday win.
 const monday = Study(
   Rect.fromLTWH(6, 48, 34, 114),
   type: WaveType.horizontal,

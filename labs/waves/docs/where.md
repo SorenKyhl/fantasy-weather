@@ -2,11 +2,11 @@
 
 **Build the Monday win first.** Give the headline one quick sweep when the manager first sees a final win. A week of changes has just become a fact. This is one of the few places where a visual finish tells the player something. Keep the score, share image and next action ready from the first frame.
 
-The [reference](reference.md) is a single transition. A permanent wave would need a new animation, an idle power budget and a reason for it to keep moving. Keep the globe as the background of This week, and keep its dim still behind My cities and League. Keep all three tabs and the cloud.
+[Distortion Waves by Jakub Antalik](https://libraries.dev/waves) is a single transition. A permanent wave would need a new animation, an idle power budget and a reason for it to keep moving. Keep the globe as the background of This week, and keep its dim still behind My cities and League. Keep all three tabs and the cloud.
 
 ## Ranked studies
 
-Each number matches a Flutter render below. The [capture harness](../example/tool/placements_test.dart) puts `DistortionWave` over real game captures or onboarding boards. It uses two captured faces only for 02 and 05. Everywhere else the wave draws colour over a still, without refracting the type. The studies are proposals. No app dependency or screen has changed.
+Each number matches a Flutter render below. The [capture harness](../studies/tool/placements_test.dart) puts `DistortionWave` over real game captures or onboarding boards. It uses two captured faces only for 02 and 05. Everywhere else the wave draws colour over a still, without refracting the type. The studies are proposals. No app dependency or screen has changed.
 
 Costs are estimates for adding the effect to an existing surface, including the relevant motion and interaction tests. Pixel counts are the maximum painted area at 3× per frame. Memory figures cover just two sharp RGBA images. Filters, masks and engine layers cost extra. Times beside filenames are the exact still positions.
 
@@ -73,19 +73,22 @@ An arc from the selected weather control could borrow `Ink.metric` on a user-ini
 ## Conditions for a first trial
 
 - Follow the [game design system](../../../app/docs/screens/design-system.md). Put a reusable effect and timing in the design layer, resolve colours from `Ink` and keep the screen declarative. Let `Tap` own the action and haptic. No hex values or animation curves in a game screen.
-- Use `capture: false` for Monday, a transparent child, a passive pointer layer and the existing final UI above it. The [Monday preset](../example/lib/study.dart) supplies the style, emitter and soft edges to both this study and the [benchmark](measurements.md). Use logical measurements from the real layout when integrating.
+- Use `capture: false` for Monday, a transparent child, a passive pointer layer and the existing final UI above it. The [Monday preset](../studies/lib/study.dart) supplies the style, emitter and soft edges. Use logical measurements from the real layout when integrating.
 - With Reduce Motion, show final content immediately for decorative passes. The package’s standard two-face fallback is a 300 ms crossfade. Use the game’s [180 ms reduced fade](../../../app/lib/game/design/motion.dart) when the flow calls for it instead.
 - Check a win, loss, tie, missing week, repeat open, interrupted navigation and a share taken during the pass. Drop the effect if the score becomes slower to read or if it misses budget on the target phone. No animation should run while someone is deciding what to tap.
 
+The original benchmark ran the Monday preset in isolation on a 402 × 212 pt strip. Across three prepared runs (129 frames), the highest per-run p95 was 1.106 ms for UI and 1.308 ms for raster. This was a 60 Hz iPhone 17 simulator in debug mode. Check cold starts and 120 Hz playback on a ProMotion device before shipping.
+
 ## Reproduce the captures
 
-The input files live outside git in the project’s `media/screens` and `ux/onboarding` folders. The full-size PNGs and clips with these same stems are in `media/waves/placements/`. From `labs/waves/example`, on a machine with the supplied captures, run the following.
+The [study harness](../studies/pubspec.yaml) uses [flutter_distortion_waves v0.1.0](https://github.com/michaelmcroskey/flutter_distortion_waves/tree/v0.1.0). The input files live outside git in the project’s `media/screens` and `ux/onboarding` folders. The full-size PNGs and clips with these same stems are in `media/waves/placements/`. From `labs/waves/studies`, on a machine with the supplied captures, run the following.
 
 ```sh
 FLUTTER="$HOME/fvm/versions/3.50.4/bin/flutter"
 STUDY="$HOME/orchestrate/fantasy-weather"
+"$FLUTTER" pub get
 "$FLUTTER" test tool/placements_test.dart --dart-define=WAVES_STUDY="$STUDY"
 "$FLUTTER" test tool/placements_test.dart --dart-define=WAVES_STUDY="$STUDY" --dart-define=WAVES_SEQUENCE=01-monday
 ```
 
-The second command writes a 60 fps sequence. Use another stem or `all` to render more. These are deterministic widget renders over still screens. The simulator recording and benchmark are separate.
+The first test renders all eight stills. The second writes a 60 fps sequence. Use another stem or `all` to render more. These are deterministic widget renders over still screens. The simulator recording and benchmark are separate.
