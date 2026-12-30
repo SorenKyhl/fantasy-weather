@@ -75,6 +75,65 @@ def fixtures():
                enable=['network'],env={'TILE_MODE':'cache'},settleMs=3500)
 
 
+    pages=[['map',dict(layer=name,asset='assets/weather/'+file)]
+           for name,file in [('clouds','infrared.jpg'),('goes','goes.jpg'),('radar','radar.png'),
+                             ('lightning','lightning.png'),('wind','wind.grib2')]]
+    yield case('maps','observations',pose=(35,-88,2.2),seconds=1.61,
+               disable=['network','rotation','cities','detail'],enable=['wind'],
+               commands=pages+[['map',dict(layer='radar'),'map'],
+                   ['map',dict(layer='goes',asset='assets/weather/radar.png'),'map']],settleMs=1800)
+    yield case('maps','surface-wind',pose=(30,-92,3.8),disable=BASE+['clouds','detail'],
+               enable=['wind'],commands=[pages[-1]],settleMs=1600)
+
+    sample=json.loads((ROOT/'app/assets/draft/city-bars.json').read_text())['cities']
+    cities=catalog()
+    def weekly(i,metric=None,weather=None):
+        c=cities[i]
+        row=dict(id=c['id'],readings={k:v['week'] for k,v in sample.get(c['name'],{}).items()
+                                     if k in ('rain','snow','temperature')})
+        if metric: row['metric']=metric
+        if weather is not None: row['weather']=weather
+        return row
+    def week(*rows,**kwargs):
+        return ['setBarValues',dict(cities=rows,**kwargs)]
+    for key,i,metric,pose,t,conditions in [
+        ('rain',14,'rain',(45.42,-68.82,16),2.375,dict(rain=1)),
+        ('snow',0,'snow',(43.56,-78.7367,16),2.375,dict(snow=1)),
+        ('storm',7,'rain',(30.64,-90.2778,16),1.20,dict(thunder=1,rain=1)),
+    ]:
+        utc='2026-05-24T05:18:00Z' if key=='storm' else '2026-05-24T21:02:00Z'
+        yield case('weather',key,pose=pose,utc=utc,seconds=t,commands=[
+            week(weekly(i,metric,conditions),animate=False)],settleMs=2300,roi=[80,350,1126,1960])
+    fresh=int(time.time())
+    station=dict(observed=fresh,rain=0,snow=3,thunder=False,knots=12,**{'from':270})
+    for key,age in [('station',0),('expired',5401)]:
+        yield case('weather',key,pose=(43.56,-78.7367,16),commands=[
+            week(weekly(0,'snow'),liveWeather=True,animate=False),
+            ['stations',[dict(station,observed=fresh-age)]]],settleMs=2100)
+    yield case('weather','replay',pose=(45.42,-68.82,16),commands=[
+        week(weekly(14,'rain'),animate=False),['weatherReplay',True]],settleMs=2100)
+
+    scoring=['network','rotation','detail','radar','lightning','clouds']
+    lineup=week(*(weekly(i) for i in range(16)),animate=False)
+    home=['pose','home']
+    defaults=dict(mode='offline',disable=scoring,settleMs=1500,expect=['anchors'])
+    for metric,period in [('rain','week'),('snow','week'),('temperature','week'),('rain','season')]:
+        yield case('bars',metric+'-'+period,commands=[lineup,home,['bars',dict(metric=metric,period=period)],
+                   ['rosters']],**defaults)
+    swap=dict(weekly(0,'snow'),ring='opponent')
+    missing=dict(weekly(5),ring='none',readings={'rain':None})
+    extra=dict(id='new-york',ring='mine',readings={'rain':dict(actual=2.3,normal=1.0,days=4)})
+    zero=dict(weekly(3),readings={'rain':dict(actual=0,normal=0,days=7)})
+    mixed=week(swap,missing,extra,zero,weekly(10,'temperature'),animate=True,bottomInset=190.)
+    yield case('bars','mixed',commands=[home,mixed,['rosters'],
+        ['setBarValues',{'cities':[swap,swap]},'bar_values'],['setBarValues',{'cities':[zero],'animate':0},'bar_values'],
+        ['setBarValues',{'cities':[dict(weekly(5),weather={'snow':1.1})]},'bar_values']],**defaults)
+    yield case('bars','hidden',commands=[home,mixed,['focus',0],['wait',1100],week(),['rosters']],
+               **{**defaults,'expect':['anchors','city','moving']})
+    all_rows=[dict(id=c['id'],readings={'rain':dict(actual=1+i%4,normal=2,days=4)}) for i,c in enumerate(cities)]
+    yield case('bars','pool',commands=[home,week(*all_rows,animate=False),['rosters']],**defaults)
+
+
 def run(*cmd, **options):
     return sp.check_output([str(x) for x in cmd], **options)
 
@@ -267,7 +326,7 @@ def main():
     for group,results in groups.items():
         path=args.out/group
         pair=results[0][1]
-        columns=min(3,len(results))
+        columns=2 if len(results)==4 else min(3,len(results))
         rows=(len(results)+columns-1)//columns
         sheet=Image.new('RGB',(columns*pair.width,rows*pair.height),'#10151b')
         for j,(_,im) in enumerate(results): sheet.paste(im,((j%columns)*im.width,(j//columns)*im.height))

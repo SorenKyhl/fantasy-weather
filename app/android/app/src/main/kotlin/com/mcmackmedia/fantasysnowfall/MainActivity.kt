@@ -34,7 +34,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= 10) views.forEach { it.releaseMemory() }
+        if (level in 10..15 || level >= 40) views.forEach { it.releaseMemory() }
     }
 
     override fun onResume() {

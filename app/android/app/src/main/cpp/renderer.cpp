@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include <cstring>
 namespace earth {
 constexpr auto hdrFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
@@ -45,6 +46,10 @@ Renderer::Renderer(Gpu& gpu, Reader assets) : tiles(assets), gpu(gpu), read(std:
     t[14] = clouds(gpu, Pixels::decode(read("weather/goes.jpg"), 1, 4096, 2048), true);
     t[20] = jpg("earth/cloud-relief.jpg");
     recent = lightning(Pixels::decode(read("weather/lightning.png"), 4, 2048, 1024));
+    storm = gpu.image(128, 96, VK_FORMAT_R32_SFLOAT, 1, 1, 48, VK_IMAGE_USAGE_STORAGE_BIT);
+    gpu.bakeCloud(storm);
+    radiance = gpu.target(512, 384, hdrFormat);
+    gpu.layout(radiance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     t[8] = t[15] = gpu.image(1, 1, VK_FORMAT_R8G8B8A8_UNORM, 1, 6);
     gpu.layout(t[8], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     for (int i = 16; i <= 19; ++i)
@@ -53,6 +58,57 @@ Renderer::Renderer(Gpu& gpu, Reader assets) : tiles(assets), gpu(gpu), read(std:
     gpu.warm({"planet", "fullscreen", Blend::opaque, Depth::planet}, hdrFormat);
     for (auto name : {"extractBloom", "bloomX", "bloomY"})
         gpu.warm({name}, hdrFormat);
+}
+
+// Replacement bytes have already been decoded on the asset worker. Bind
+// only complete images. The previous descriptor remains valid in flight.
+void Renderer::map(std::string_view layer, Data pixels) {
+    if (layer == "lightning") {
+        validate(pixels.size() % sizeof(V3) == 0 && pixels.size() <= 32769 * sizeof(V3));
+        recent.resize(pixels.size() / sizeof(V3));
+        if (!recent.empty()) std::memcpy(recent.data(), pixels.data(), pixels.size());
+        return;
+    }
+    bool grid = layer == "wind", ir = layer == "clouds" || layer == "goes";
+    validate(grid || ir || layer == "radar");
+    validate(pixels.size() == (grid ? 360 * 181 * 4 : ir ? 4096 * 2048 : 2048 * 1024));
+    gpu.begin();
+    try {
+        if (grid) {
+            auto next = gpu.image(360, 181, VK_FORMAT_R16G16_SNORM);
+            gpu.write(next, pixels);
+            wind = next;
+        } else if (ir) {
+            auto next = clouds(gpu, Pixels{4096, 2048, Bytes(pixels.begin(), pixels.end())}, layer == "goes");
+            planet.textures[layer == "goes" ? 14 : 5] = next;
+        } else
+            planet.textures[7] = grayTexture(gpu, Pixels{2048, 1024, Bytes(pixels.begin(), pixels.end())});
+    } catch (...) {
+        gpu.submit();
+        throw;
+    }
+    gpu.submit();
+}
+
+void Renderer::drawWeather(const SceneFrame& scene, Bindings b) {
+    b.textures[0] = radiance;
+    gpu.draw({"patchFragment", "patchVertex", Blend::preserveEmission, Depth::test, true}, b, 4,
+             scene.towers.size());
+    for (unsigned i = 0; i < scene.air.cells.size(); ++i) {
+        auto& cell = scene.air.cells[i];
+        auto base = i << 11;
+        int count = cell.drops();
+        if (count > 0) {
+            gpu.draw({"dropFragment", "dropVertex", Blend::preserveEmission, Depth::test, true}, b, 4, count,
+                     0, base);
+            if (cell.style.y == 1 && cell.levels.x > 0)
+                gpu.draw({"splashFragment", "splashVertex", Blend::preserveEmission, Depth::test, true}, b, 4,
+                         4 * std::min(64, count), 0, base);
+        }
+        if (cell.style.y == 1 && cell.clock.y > 0)
+            gpu.draw({"boltFragment", "boltVertex", Blend::premultiplied, Depth::test, true}, b, 4,
+                     28 + 6 * 11, 0, base);
+    }
 }
 
 void Renderer::resize(uint32_t w, uint32_t h, VkFormat fmt) {
@@ -69,20 +125,48 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
     resize(width, height, fmt);
     Frame f = scene.uniforms(width, height);
     f.flash = flash(recent, scene.seconds);
+    if (scene.air.flash.w > 0) {
+        f.flash = scene.air.flash;
+        f.weather.y = 1;
+        f.layers.w = Cities::unit(scene.pose.zoom);
+    }
     Bindings b = planet;
     b.buffers[32] = gpu.uniform(f);
     Pyramid footprint{scene.view.scaled(V2{float(width), float(height)}), f.sun.xyz, scene.on("night"),
                       scene.pose.zoom};
     tiles.encode(gpu, b, scene.pose, footprint, scene.on("detail"), scene.on("network"), scene.time);
+    auto count = uint32_t(scene.towers.size());
+    if (count) {
+        b.buffers[36] = gpu.array(scene.towers);
+        b.buffers[37] =
+            scene.air.cells.empty() ? gpu.array(std::vector<Cell>(count)) : gpu.array(scene.air.cells);
+        b.buffers[38] = gpu.uniform(scene.air.indices);
+        b.buffers[39] = gpu.uniform(scene.segment);
+        if (scene.air.clouds) {
+            auto ray = b;
+            ray.textures[0] = storm;
+            gpu.pass({radiance});
+            gpu.draw({"cloudRayFragment", "cloudRayVertex", Blend::opaque, Depth::none, true}, ray, 4,
+                     scene.air.clouds);
+            gpu.endPass();
+        }
+    }
     gpu.pass({hdr, depth});
     gpu.draw({"planet", "fullscreen", Blend::opaque, Depth::planet}, b);
-    if (!scene.towers.empty()) {
-        uint32_t count = scene.towers.size();
-        b.buffers[36] = gpu.array(scene.towers);
-        b.buffers[37] = gpu.array(std::vector<std::array<V4, 4>>(count));
-        b.buffers[39] = gpu.uniform(scene.segment);
+    if (scene.on("wind") && wind) {
+        auto flow = b;
+        flow.textures[0] = wind;
+        auto seeds = uint32_t(std::min(42000.f, 6400 * scene.pose.zoom + 512));
+        gpu.draw({"windFragment", "windVertex", Blend::preserveEmission, Depth::test, true}, flow, 4, seeds);
+    }
+    if (count) {
         gpu.draw({"barSolid", "barVertex", Blend::opaque, Depth::solid}, b, 72, count);
+        if (std::any_of(scene.air.cells.begin(), scene.air.cells.end(),
+                        [](auto& c) { return c.flow.z * c.levels.y > 0 && c.style.y == 1; }))
+            gpu.draw({"frostFragment", "frostVertex", Blend::preserveEmission, Depth::solid}, b, 32 * 4 * 6,
+                     count);
         gpu.draw({"barReference", "barVertex", Blend::preserveEmission, Depth::test}, b, 36, count, 72);
+        if (scene.air.rendered) drawWeather(scene, b);
     }
     gpu.endPass();
     auto post = [&](const char* name, const Texture& target, const Texture& input) {

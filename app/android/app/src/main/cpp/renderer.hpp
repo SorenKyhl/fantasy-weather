@@ -2,6 +2,7 @@
 #include "assets.hpp"
 #include "cities.hpp"
 #include "tiles.hpp"
+#include "weather.hpp"
 #include <set>
 #include <string>
 
@@ -31,6 +32,7 @@ struct SceneFrame {
     std::vector<Tower> towers;
     std::vector<Marker> markers;
     V4 segment{};
+    Air air;
     bool on(std::string_view key) const { return flags.contains(key); }
     Frame uniforms(uint32_t width, uint32_t height) const;
 };
@@ -42,12 +44,15 @@ class Renderer {
                  VkFormat format = VK_FORMAT_R8G8B8A8_SRGB);
     std::vector<V3> recent;
     Tiles tiles;
+    void map(std::string_view layer, Data pixels);
 
   private:
     Gpu& gpu;
     Reader read;
     Bindings planet;
     Texture hdr, depth, glow, scratch, output;
+    Texture storm, radiance, wind;
+    void drawWeather(const SceneFrame& scene, Bindings b);
     void resize(uint32_t w, uint32_t h, VkFormat format);
 };
 } // namespace earth

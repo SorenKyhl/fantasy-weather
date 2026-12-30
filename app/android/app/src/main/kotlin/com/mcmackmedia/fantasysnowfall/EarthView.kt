@@ -3,7 +3,10 @@ package com.mcmackmedia.fantasysnowfall
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.AssetManager
+import android.os.Build
 import android.os.Handler
+import android.os.PowerManager
+import java.util.concurrent.Executors
 import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
@@ -34,7 +37,8 @@ internal object Vulkan {
     external fun command(handle: Long, packet: ByteArray, data: ByteArray?, reduced: Boolean): ByteArray
     external fun input(handle: Long, x: Float, y: Float, span: Float, angle: Float,
                        count: Int, seconds: Double, moved: Boolean, cancelled: Boolean)
-    external fun frame(handle: Long, seconds: Double, reduced: Boolean): ByteArray?
+    external fun frame(handle: Long, seconds: Double, reduced: Boolean, thermal: Int): ByteArray?
+    external fun decodeMap(key: String, bytes: ByteArray): ByteArray?
     external fun decodeTile(layer: Int, z: Int, x: Int, y: Int, bytes: ByteArray): ByteArray?
     external fun tile(handle: Long, layer: Int, z: Int, x: Int, y: Int, pixels: ByteArray?)
     external fun pressure(handle: Long)
@@ -64,6 +68,10 @@ class EarthView(
     @Volatile private var disposed = false
 
     // All the following mutable state belongs to the render looper.
+    private val power = context.getSystemService(PowerManager::class.java)
+    private var lastThermalCheck = 0L
+    private var thermal = 0
+    private val images = Executors.newSingleThreadExecutor()
     private val tiles = TileLoader(File(context.cacheDir, "surface-v1"), study != null)
     private var native = 0L
     private var failure: String? = null
@@ -108,6 +116,29 @@ class EarthView(
             result.error("renderer", "Earth disposed", null)
             return
         }
+        if (call.method != "map") {
+            deliver(call, result, null)
+            return
+        }
+        val args = call.arguments as? Map<*, *>
+        val layer = args?.get("layer") as? String
+        val bytes = args?.get("bytes") as? ByteArray
+        if (layer == null || bytes == null) {
+            result.error("map", "Missing map", null)
+            return
+        }
+        images.execute {
+            val pixels = Vulkan.decodeMap(layer, bytes)
+            if (pixels == null) result.error("map", "Invalid image", null)
+            else deliver(call, result, pixels)
+        }
+    }
+
+    private fun deliver(call: MethodCall, result: MethodChannel.Result, pixels: ByteArray?) {
+        if (disposed) {
+            result.error("renderer", "Earth disposed", null)
+            return
+        }
         render.post {
             if (disposed || failure != null) {
                 result.error("renderer", failure ?: "Earth disposed", null)
@@ -118,7 +149,7 @@ class EarthView(
                 val args = map?.filterKeys { it != "bytes" } ?: call.arguments
                 val packet = JSONArray().put(call.method).put(JSONObject.wrap(args))
                 val response = Vulkan.command(
-                    native, packet.toString().toByteArray(), map?.get("bytes") as? ByteArray,
+                    native, packet.toString().toByteArray(), pixels,
                     !ValueAnimator.areAnimatorsEnabled()
                 )
                 val reply = JSONObject(response.toString(Charsets.UTF_8))
@@ -180,7 +211,11 @@ class EarthView(
         posted = false
         if (!active || !surfaceReady) return
         safely {
-            val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled())
+            if (Build.VERSION.SDK_INT >= 29 && frameTimeNanos - lastThermalCheck > 1_000_000_000L) {
+                thermal = power?.currentThermalStatus ?: 0
+                lastThermalCheck = frameTimeNanos
+            }
+            val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled(), thermal)
             if (batch != null) events(JSONArray(batch.toString(Charsets.UTF_8)))
             schedule()
         }
@@ -263,6 +298,7 @@ class EarthView(
         disposed = true
         removed(this)
         tiles.close()
+        images.shutdown()
         channel.setMethodCallHandler(null)
         view.setOnTouchListener(null)
         view.holder.removeCallback(this)

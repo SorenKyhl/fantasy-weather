@@ -210,6 +210,7 @@ struct View {
     Scene scene;
     bool study = false;
     int settled = 0;
+    double pressureUntil = 0;
     View(AAssetManager* a, const Json& draft, const Json& spec)
         : renderer(gpu, assets(a)), display(gpu), scene(draft, spec, timeNow()) {
         scene.engine = &renderer;
@@ -287,10 +288,13 @@ extern "C" JNIEXPORT void JNICALL JNI(pause)(JNIEnv* env, jobject, jlong ptr) {
     protect(env, [&] { reinterpret_cast<View*>(ptr)->scene.pause(timeNow()); });
 }
 extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong ptr, jdouble time,
-                                                   jboolean reduced) {
+                                                   jboolean reduced, jint thermal) {
     return protect(env, [&]() -> jbyteArray {
         auto& v = *reinterpret_cast<View*>(ptr);
         v.scene.reduced = reduced;
+        v.scene.weather.hot = thermal > 0;
+        v.scene.weather.critical = thermal >= 3;
+        v.scene.weather.pressure = time < v.pressureUntil;
         auto frame = v.scene.step(time, utcNow());
         bool shown = v.display.draw(v.renderer, frame);
         auto events = v.scene.takeEvents();
@@ -301,9 +305,13 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         if (v.study) {
             if (!shown || !tiles.settled() || v.scene.moving())
                 v.settled = 0;
-            else if (v.settled < 2 && ++v.settled == 2)
+            else if (v.settled < 2 && ++v.settled == 2) {
                 __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Earth frame settled, %d detail, %d remote",
                                     tiles.detailCount(), tiles.pageCount());
+                __android_log_print(ANDROID_LOG_INFO, "Snowfall",
+                                    "Local air %d cells, %d clouds, %d drops, flash %.5f", frame.air.rendered,
+                                    frame.air.clouds, frame.air.drops, frame.air.flash.w);
+            }
         }
         return events.empty() ? nullptr : reply(env, events);
     });
@@ -330,5 +338,25 @@ extern "C" JNIEXPORT void JNICALL JNI(tile)(JNIEnv* env, jobject, jlong ptr, jin
     });
 }
 extern "C" JNIEXPORT void JNICALL JNI(pressure)(JNIEnv* env, jobject, jlong ptr) {
-    protect(env, [&] { reinterpret_cast<View*>(ptr)->renderer.tiles.pressure(timeNow()); });
+    protect(env, [&] {
+        auto& v = *reinterpret_cast<View*>(ptr);
+        v.pressureUntil = timeNow() + 2;
+        v.renderer.tiles.pressure(timeNow());
+    });
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(decodeMap)(JNIEnv* env, jobject, jstring key, jbyteArray bytes) {
+    auto raw = env->GetStringUTFChars(key, nullptr);
+    if (!raw) return nullptr;
+    std::string layer = raw;
+    env->ReleaseStringUTFChars(key, raw);
+    try {
+        auto decoded = Weather::decode(layer, readBytes(env, bytes));
+        auto result = env->NewByteArray(decoded.size());
+        if (result && !decoded.empty())
+            env->SetByteArrayRegion(result, 0, decoded.size(), reinterpret_cast<jbyte*>(decoded.data()));
+        return result;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }

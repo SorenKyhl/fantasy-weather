@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Feed both caches the same dated public tiles for a fixed SF test pose."""
 import argparse
-import math
 import os
 import subprocess as sp
 import time
@@ -10,7 +9,6 @@ from pathlib import Path
 from PIL import Image
 
 APP='com.mcmackmedia.fantasysnowfall'
-CENTER=(37.77,-122.42)
 
 class Strict(url.HTTPRedirectHandler):
     def redirect_request(self,*args):
@@ -18,20 +16,19 @@ class Strict(url.HTTPRedirectHandler):
 
 
 def tiles():
-    lat,lon=CENTER
-    for layer,z,prefix,ext in [
-        (0,11,'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g','jpg'),
-        (1,10,'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/ASTER_GDEM_Color_Index/default/GoogleMapsCompatible_Level12','png'),
-        (2,8,'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8','png'),
-    ]:
-        n=1<<z
-        u=(.5+lon/360)*n
-        v=(.5-math.asinh(math.tan(math.radians(lat)))/(2*math.pi))*n
-        offsets=[(a,b) for a in range(-1,2) for b in range(-1,2)]
-        for a,b in [(0,0)]+[p for p in offsets if p!=(0,0)]:
-            x,y=int(u)+a,int(v)+b
-            name=('s2-2016-' if not layer else '')+f'{layer}-{z}-{x}-{y}.tile'
-            yield name,f'{prefix}/{z}/{y}/{x}.{ext}',layer
+    exe=Path(os.environ['GLOBE_TOOLS'])/'host/plan'
+    prefixes=[
+        'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g',
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/ASTER_GDEM_Color_Index/default/GoogleMapsCompatible_Level12',
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8',
+    ]
+    for line in sp.check_output([exe],text=True).splitlines():
+        layer,z,x,y=map(int,line.split())
+        if not 0<=layer<=2 or not 6<=z<=11 or layer==0 and z<8:
+            raise ValueError(line)
+        name=('s2-2016-' if not layer else '')+f'{layer}-{z}-{x}-{y}.tile'
+        ext='jpg' if not layer else 'png'
+        yield name,f'{prefixes[layer]}/{z}/{y}/{x}.{ext}',layer
 
 
 def main():
@@ -66,7 +63,7 @@ def main():
                     file.write_bytes(data)
             except OSError as err:
                 print(filename,err,flush=True)
-                failed.add(layer)
+                if getattr(err,"code",500)==429 or getattr(err,"code",500)>=500:failed.add(layer)
         if not file.exists():continue
         with Image.open(file) as im:
             if im.size!=(256,256):raise ValueError(filename)

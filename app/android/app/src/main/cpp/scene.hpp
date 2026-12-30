@@ -19,6 +19,7 @@ class Scene {
     Camera camera;
     Navigation navigation;
     Cities cities;
+    Weather weather;
     Flags flags = defaults;
     std::string quality = "automatic", mode;
     bool on(std::string_view flag) const { return flags.contains(flag); }

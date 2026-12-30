@@ -91,7 +91,7 @@ Json Scene::attach(const Json& args, double now) {
             {"effects", flags}};
 }
 
-Json Scene::command(const std::string& name, const Json& args, double now, double utc, Data) {
+Json Scene::command(const std::string& name, const Json& args, double now, double utc, Data data) {
     configure();
     try {
         if (name == "attach") return attach(args, now);
@@ -113,6 +113,17 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
                 if (cities.enabled && cities.selected < 0 && camera.pose().zoom < 1.4f)
                     camera.fly(Cities::orbit, now, 1);
             }
+        } else if (name == "stations") {
+            weather.stations(args);
+        } else if (name == "weatherReplay") {
+            weather.replay = args == true;
+        } else if (name == "map") {
+            if (!engine || !args.contains("layer")) throw Error("map", "Missing map");
+            auto layer = args.at("layer").get<std::string>();
+            double observed = args.value("observed", -INFINITY * 1.);
+            engine->map(layer, data);
+            if (layer == "wind") weather.winds(cities.catalog, data, observed);
+            if (layer == "lightning") weather.detections(cities.catalog, engine->recent, observed);
         } else if (name == "setBarValues") {
             validate(attached);
             Week week(cities.catalog, args);
@@ -289,6 +300,10 @@ SceneFrame Scene::step(double now, double utc) {
     out.markers = dots;
     for (auto& bar : visible)
         out.towers.push_back(bar.model);
+    bool ready = cities.settled(now, reduced) && !camera.moving() && !sheetActive;
+    out.air = weather.update(cities, visible, out.view, p.zoom, ready, now, out.seconds, utc,
+                             frame.has_value(), on("cityWeather"), reduced, on("wind"));
+    if (out.air.feedback) feedback(.62f);
     if (attached && mode != "capture") {
         bool settled = cities.settled(now, reduced);
         if (camera.labelsMoving() || (cities.week && !settled)) {

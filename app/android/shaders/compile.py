@@ -263,7 +263,7 @@ def stage_code(name, stage, result, params, body):
         resources.append('[[vk::binding(27)]] RWTexture3D<float> volume;')
         prefix = '[numthreads(8,8,4)]\n'
         body = body.replace('float3(volume.get_width(),volume.get_height(),volume.get_depth())', 'float3(128,96,48)')
-        body = body.replace('volume.write(half4(half(density)),gid);', 'volume[gid] = density;')
+        body = body.replace('volume.write(half4(half(density)),gid);', 'volume[gid] = round(density*255.0)/255.0;')
     if result in ('float4', 'half4'):
         suffix = ' : SV_Position' if stage == 'vertex' else ' : SV_Target0'
         result = 'float4'

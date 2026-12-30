@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/city.dart';
+import 'package:fantasy_weather/weather/source.dart';
+import 'package:fantasy_weather/weather/wind.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -48,14 +50,21 @@ Future<void> main() async {
         }
         final args = item.length > 1 ? item[1] : null;
         if (method == 'map' && args['asset'] != null) {
-          args['bytes'] = Uint8List.sublistView(
+          final bytes = Uint8List.sublistView(
             await rootBundle.load(args.remove('asset')),
           );
+          args['bytes'] = args['layer'] == 'wind'
+              ? WindGrid.decode(
+                  bytes,
+                  DateTime.parse(WeatherLayer.wind.sampleTime),
+                )
+              : bytes;
         }
         try {
           final result = await earth.invokeMethod(method, args);
-          if (item.length > 2)
+          if (item.length > 2) {
             throw StateError('Expected ${item[2]} from $method');
+          }
           record('ack:$method', result);
         } on PlatformException catch (error) {
           if (item.length < 3 || error.code != item[2]) rethrow;
