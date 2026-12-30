@@ -73,6 +73,8 @@ Future<void> main() async {
       // app only the photo that the person chose.
       pickPhoto: () async => (await ImagePicker().pickImage(
         source: ImageSource.gallery,
+        // A profile picture needs no place and no date of the photo.
+        requestFullMetadata: false,
         maxWidth: _photoEdge,
         maxHeight: _photoEdge,
         imageQuality: _photoQuality,
@@ -122,6 +124,7 @@ class _GameScreenState extends State<GameScreen> {
 
   // The game of the league that is open. Another league is another game.
   GameController? _game;
+  bool _bare = false;
   LeagueRepository? _league;
 
   GameController? get game {
@@ -155,6 +158,14 @@ class _GameScreenState extends State<GameScreen> {
         final tooling = controller.ready && controller.mode.isNotEmpty;
         final session = widget.session;
         final game = this.game;
+        // With no league open the globe shows no city: the cities of the
+        // last league, or of the globe's own sample, are not this person's.
+        if (game == null && controller.ready && !_bare && !tooling) {
+          _bare = true;
+          unawaited(controller.setBarValues(const [], animate: false));
+        } else if (game != null) {
+          _bare = false;
+        }
         return ColoredBox(
           color: Ink.space,
           child: tooling
@@ -171,7 +182,11 @@ class _GameScreenState extends State<GameScreen> {
                   fit: StackFit.expand,
                   children: [
                     earth!,
-                    if (session != null) OnboardingPage(session: session),
+                    if (session != null)
+                      OnboardingPage(
+                        session: session,
+                        cast: controller.ready ? controller.cast : null,
+                      ),
                   ],
                 )
               : GameShell(

@@ -962,4 +962,9 @@ final galleryEntries = <GalleryEntry>[
       ),
     ),
   ),
+  GalleryEntry(
+    'CityToy',
+    'a toy, and a keycap for a city without one',
+    (_) => _row(const [CityToy('Buffalo'), CityToy('Anchorage')]),
+  ),
 ];

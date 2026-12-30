@@ -16,6 +16,7 @@ export 'components/choice_row.dart';
 export 'components/city_head.dart';
 export 'components/city_label.dart';
 export 'components/city_row.dart';
+export 'components/city_toy.dart';
 export 'components/code_card.dart';
 export 'components/column_label.dart';
 export 'components/count_text.dart';

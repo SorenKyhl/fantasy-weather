@@ -40,6 +40,8 @@ class PickRow extends StatelessWidget {
           ),
           child: Row(
             children: [
+              CityToy(city.name),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   city.name,
