@@ -1,0 +1,5 @@
+analyzer:
+  exclude:
+    - ios/**
+    - web/**
+include: ../analysis_options.yaml
