@@ -2,7 +2,9 @@
 
 Run from `app/` on the Mac. [Identity.xcconfig](../ios/Flutter/Identity.xcconfig) holds the app ID, name, team and automatic signing setting. Keep each archive, export, provisioning log and symbol file outside source control. Pin the agreed source revision before signing. Use the same version and a new build number for a later archive.
 
-## What the app uses
+## Findings for the 0.1.0 (1) dry run at `e201e80`
+
+These findings cover only the local export of this revision. It predates the Firebase integration. The approved real-league revision will need a fresh dependency and encryption review, a check of embedded privacy manifests and permission prompts, and a new size measurement on the exported IPA. Keep the export local until an upload is separately authorized.
 
 The iOS app uses Apple HTTPS through [URLSession for weather](../ios/Runner/WeatherTransport.swift) and [imagery](../ios/Runner/MapLoader.swift). It requests public data with a generic client name. It has no account backend, custom encryption, VPN, encrypted chat or encrypted storage. The initial production dependencies supply Flutter, Cupertino components and icons, XML parsing and the distortion effect. Flutter ships networking capabilities in its engine. Our iOS requests do not use the Dart HTTP fallback, which remains available on other platforms.
 
