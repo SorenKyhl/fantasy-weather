@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Builds data/cities.json from the prototype's catalog and weather archive (read only).
+// Builds data/cities.json and data/prior-weeks.json from the prototype's catalog and
+// weather archive (read only).
 // Each city gets what scoring needs without the 20-year archive: which positions it can
 // start at, and its normal for each ISO week. The rules are those of
 // public/scoring/index.js with the default config (baseline seasons 2007-2018, a window
@@ -60,3 +61,16 @@ const cities = catalog.map((c, pool_index) => {
 if (new Set(cities.map(c => c.city_id)).size !== cities.length) throw Error('City ids are not unique')
 writeFileSync(new URL('../data/cities.json', import.meta.url), JSON.stringify(cities, null, 1) + '\n')
 console.error(`wrote data/cities.json (${cities.length} cities)`)
+
+// What each city did in each of the last 5 years of weeks, in weather units. The
+// projection scores the same week of the three years before (src/projection.ts). This is
+// not in cities.json because that file is written to Firestore and the app has no use for it.
+const PRIOR_WEEKS = 5 * 52
+const first = history.weekStarts.length - PRIOR_WEEKS
+const prior = {
+  first_week_start: history.weekStarts[first],
+  cities: Object.fromEntries(cities.map(c => [c.city_id, Object.fromEntries(
+    Object.entries(FIELD).map(([position, field]) => [position, history.series[c.station_id][field].slice(first)]))])),
+}
+writeFileSync(new URL('../data/prior-weeks.json', import.meta.url), JSON.stringify(prior) + '\n')
+console.error(`wrote data/prior-weeks.json (${PRIOR_WEEKS} weeks from ${prior.first_week_start})`)

@@ -38,6 +38,7 @@ All of it is in `backend/src`.
 | `run.ts` | What the three scheduler runs share: `run()` records a run, `eachLeague()` keeps one bad league from stopping the rest. |
 | `ingest.ts` | Reads NWS daily climate reports and stores raw readings. |
 | `scoring.ts` | The pure scoring function, ported from the prototype. No database, no clock. |
+| `projection.ts` | Projected points, expected final points and the win chance, ported from the prototype. Pure. Reads `data/prior-weeks.json` (each city's weekly weather of the last five years). |
 | `score.ts` | The score run: lineups + readings → matchups and standings. |
 | `week_close.ts` | Moves leagues to the next week at Monday noon Central. |
 | `game.ts`, `time.ts` | League rules and the calendar, with no database. |
@@ -56,7 +57,7 @@ A scoring week is Monday to Sunday. The league turns to the next week on **Monda
 The three scheduler runs:
 
 1. **Ingest** (hourly). Fetches the last 8 days of NWS Daily Climate Reports from Iowa Environmental Mesonet, one request per day, the same source as the prototype's `scripts/update-live.mjs`. It writes a reading only when it changed.
-2. **Score** (hourly). For every active league: scores the week in play to date from the stored readings and that week's lineups, makes a closed week final if it is not yet, and rebuilds the standings from the final weeks. It writes a document only when its content changed.
+2. **Score** (hourly). For every active league: scores the week in play to date from the stored readings and that week's lineups, makes a closed week final if it is not yet, projects next week from its lineups as they stand, and rebuilds the standings from the final weeks. Each game also gets its projection, its expected finish and the home team's win chance, so both people see one number. It writes a document only when its content changed.
 3. **Week-close** (hourly; it acts at the first run after Monday noon). For every active league, for every week whose Monday noon has passed: `current_week` moves on (which makes the week before final and locks the new week's lineups), each team gets a copy of its lineup for the week after, and the league is scored. After week 7 the league becomes `complete`.
 
 **The weather source is the NWS Daily Climate Report, and a final week never changes.** The first scoring after a week closes makes its games final, from the reports in Firestore at that moment. No later run scores that week again: a report that arrives or is corrected afterwards moves nothing, and no other source (such as NOAA's archive, which the prototype switches to after about 8 days) replaces it. So a result a person saw on Monday is the result for good. The cost: a city whose Sunday report is not in by Monday noon Central scores nothing at that position for that week. (Ruling of December 29.)

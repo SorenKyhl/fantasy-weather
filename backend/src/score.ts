@@ -1,5 +1,6 @@
 // The score run: scores the week in play to date, makes a week final the first time it is
-// scored after it closed, and rebuilds the standings from the final weeks. A final week
+// scored after it closed, projects next week from its lineups as they stand, and rebuilds
+// the standings from the final weeks. A final week
 // is never scored again. It writes a document only when its content changed: a second
 // run writes nothing.
 
@@ -12,6 +13,7 @@ import {INGEST_DAYS} from './ingest.ts'
 import {refs} from './model.ts'
 import type {League, LeagueDoc, LineupDoc, MatchupDoc, MatchupSlot, StandingsRow} from './model.ts'
 import {eachLeague, run} from './run.ts'
+import {expectedPoints, marginError, projectedPoints, winChance} from './projection.ts'
 import {round, scoreSlot, teamTotal} from './scoring.ts'
 import type {DailyReading, WeekPhase} from './scoring.ts'
 import {DAY_MS, seasonEnd, weekEndDate, weekStartDate} from './time.ts'
@@ -29,13 +31,40 @@ export async function loadReadings(db: Firestore, fromDate: string, toDate: stri
   return byCity
 }
 
-function scoreTeam(lineup: LineupDoc, weekStart: string, readings: ReadingsByCity, phase: WeekPhase): MatchupSlot[] {
+type GameStatus = MatchupDoc['status']
+
+function scoreTeam(lineup: LineupDoc, weekStart: string, readings: ReadingsByCity, status: GameStatus): MatchupSlot[] {
+  const phase: WeekPhase = status === 'final' ? 'closed' : 'in_progress'
   return STARTER_POSITIONS.map(([slot, position]) => {
     const city_id = lineup.slots[slot]
     const city = CITY_BY_ID.get(city_id)
     if (!city) throw Error(`Lineup of ${lineup.team_id} week ${lineup.week} holds unknown city "${city_id}"`)
-    return {slot, city_id, ...scoreSlot(city, position, weekStart, readings.get(city_id) ?? [], phase)}
+    const cityReadings = readings.get(city_id) ?? []
+    const score = scoreSlot(city, position, weekStart, cityReadings, phase)
+    const projected_points = projectedPoints(city, position, weekStart)
+    const expected_points = status === 'final' ? score.points : status === 'live' ? expectedPoints(city, position, weekStart, cityReadings, phase) : projected_points
+    return {slot, city_id, ...score, projected_points, expected_points}
   })
+}
+
+// The numbers of one game that both people must see alike. `error` is the league's own
+// projection error so far.
+function outlook(status: GameStatus, home: MatchupSlot[], away: MatchupSlot[], error: number) {
+  const points = [teamTotal(home), teamTotal(away)] as const
+  const projected = [home, away].map(slots => teamTotal(slots.map(s => ({points: s.projected_points})))) as [number | null, number | null]
+  // A starter with no expected points would count as zero, so the week in play gives no
+  // total and no odds instead.
+  const expected = (status === 'final' ? points : status === 'upcoming' ? projected : [home, away].map(slots =>
+    slots.every(s => s.expected_points != null) ? teamTotal(slots.map(s => ({points: s.expected_points}))) : null)) as readonly [number | null, number | null]
+  const daysReported = Math.max(...[...home, ...away].map(s => s.days_reported))
+  const [mine, theirs] = expected
+  const home_win_chance = mine == null || theirs == null ? null
+    : status === 'final' ? Math.sign(mine - theirs) * 50 + 50
+    : winChance(mine - theirs, error, status === 'live' ? (7 - daysReported) / 7 : 1)
+  return {
+    home_points: points[0], away_points: points[1], home_projected_points: projected[0], away_projected_points: projected[1],
+    home_expected_points: expected[0], away_expected_points: expected[1], home_win_chance,
+  }
 }
 
 // Standings count closed weeks only, and skip a game where a team has no scored starter.
@@ -71,12 +100,13 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
     result.documents_written++
   }
 
-  for (let week = 1; week <= data.current_week; week++) {
-    const closed = week < data.current_week || data.status === 'complete'
-    const phase: WeekPhase = closed ? 'closed' : 'in_progress'
+  // Next week's games get their projection too, from the lineups as they stand now.
+  const lastWeek = data.status === 'complete' ? data.current_week : Math.min(data.current_week + 1, data.weeks_count)
+  for (let week = 1; week <= lastWeek; week++) {
+    const status: GameStatus = week > data.current_week ? 'upcoming' : week < data.current_week || data.status === 'complete' ? 'final' : 'live'
     const weekStart = weekStartDate(data.season_start_date, week)
     const [lineups, matchups] = await Promise.all([r.lineups(week).get(), r.matchups(week).get()])
-    const slotsOf = new Map(lineups.docs.map(d => [d.id, scoreTeam(d.data() as LineupDoc, weekStart, readings, phase)]))
+    const slotsOf = new Map(lineups.docs.map(d => [d.id, scoreTeam(d.data() as LineupDoc, weekStart, readings, status)]))
     for (const doc of matchups.docs) {
       const before = doc.data() as MatchupDoc
       // Final is final: a report that arrives or changes after the week closed moves nothing.
@@ -87,19 +117,18 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
       }
       const home_slots = slotsOf.get(before.home_team_id), away_slots = slotsOf.get(before.away_team_id)
       if (!home_slots || !away_slots) throw Error(`League ${id} week ${week} has no lineup for ${before.home_team_id} or ${before.away_team_id}`)
-      const game = {
-        ...before, status: closed ? 'final' as const : 'live' as const,
-        home_points: teamTotal(home_slots), away_points: teamTotal(away_slots), home_slots, away_slots,
-      }
+      // Weeks are scored in order, so every final game is known before the open ones need
+      // the league's projection error.
+      const game = {...before, status, ...outlook(status, home_slots, away_slots, marginError(closedGames)), home_slots, away_slots}
       const {updated_at: _, ...content} = game
       writeIfChanged(doc.ref, before, content)
-      if (closed) closedGames.push(game)
+      if (status === 'final') closedGames.push(game)
     }
   }
 
   const teamIds = Array.from({length: data.size}, (_, seat) => teamId(seat))
   const through_week = data.status === 'complete' ? data.current_week : Math.max(0, data.current_week - 1)
-  writeIfChanged(r.standings, (await r.standings.get()).data(), {through_week, rows: standingsFrom(teamIds, closedGames)})
+  writeIfChanged(r.standings, (await r.standings.get()).data(), {through_week, margin_error: marginError(closedGames), rows: standingsFrom(teamIds, closedGames)})
   if (writes.length) {
     // The scores above came from the league as this run first read it. If week-close moved
     // the league on meanwhile, they are stale: writing them would mark a final week live.
@@ -142,7 +171,7 @@ export function runScore(deps: Deps, request_id: string) {
     const last = deps.now().getTime() - INGEST_DAYS * DAY_MS
     const leagues = (await refs(deps.db).leagues.where('status', 'in', ['active', 'complete']).get()).docs
       .map(doc => ({id: doc.id, data: doc.data() as LeagueDoc}))
-      .filter(({data}) => data.current_week > 0 && (data.status === 'active' || last < seasonEnd(data.season_start_date, data.weeks_count).getTime()))
+      .filter(({data}) => data.status === 'active' || last < seasonEnd(data.season_start_date, data.weeks_count).getTime())
     return (await scoreLeagues(deps, leagues, request_id)).totals
   })
 }

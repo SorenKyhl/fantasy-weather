@@ -139,13 +139,16 @@ Week 1's lineup is the draft order. When week *n* begins, each team's lineup for
 
 ### weeks/{week}/matchups/{matchup_id}
 
-`m1` … `m4`. Created with the season, filled by the score run.
+`m1` … `m4`. Created with the season, filled by the score run: the weeks so far, and next week (`upcoming`) with its projection from the lineups as they stand.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `week`, `home_team_id`, `away_team_id` | | |
 | `status` | string | `upcoming`, `live` (scored to date), `final`. Says whether these scores can still change. The score run writes it with the scores. Once `final`, the document is never written again. |
 | `home_points`, `away_points` | number \| null | Sum of the seven starters that have points. |
+| `home_projected_points`, `away_projected_points` | number \| null | Sum of the starters' `projected_points`. Fixed once the week begins, because the lineup is locked. |
+| `home_expected_points`, `away_expected_points` | number \| null | Where the game is heading. Upcoming: the projection. Live: the sum of the starters' `expected_points`, null if a starter has none. Final: the points. |
+| `home_win_chance` | number \| null | Whole percent. 1 to 99 while the game is open, from the expected margin and the league's `margin_error`; it hardens as days are reported. 100, 50 or 0 once final. null when a side has no expected points. The away team's chance is 100 minus this. |
 | `home_slots`, `away_slots` | array of 7 | One entry per starter, below. Empty until first scored. |
 | `updated_at` | Timestamp | Changes only when the content changed. |
 
@@ -164,6 +167,8 @@ A slot entry:
 | `normal` | number \| null | |
 | `signed_deviation_f` | number \| null | Temperature only: observed − normal. |
 | `days_reported` | number | |
+| `projected_points` | number \| null | The mean of the city's points at this position in the same week of the three years before. It never changes. null when no such year has points. |
+| `expected_points` | number \| null | Live: the expected final points, from the reports so far plus each prior year's weather for the days not yet reported. Upcoming: the projection. Final: the points. Not a weather forecast. |
 | `reason` | string \| null | Why there are no points, as a sentence. |
 
 ### standings/current
@@ -173,6 +178,7 @@ Rebuilt by the score run from closed weeks only.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `through_week` | number | The last closed week. |
+| `margin_error` | number | How far projected margins were from real ones in this league's final games (root mean square, points). 30 until a final game has a projection. It sets the width of the win chance. |
 | `rows` | array | `{team_id, wins, losses, ties, points_for, points_against}`, best first: wins, then ties, then points for. |
 | `updated_at` | Timestamp | |
 

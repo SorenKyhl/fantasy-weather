@@ -93,6 +93,11 @@ export const newLineup = (week: number, team_id: string, slots: Slots, updated_b
 export interface MatchupSlot extends SlotScore {
   slot: string
   city_id: string
+  // The projection made before the week (src/projection.ts). It never changes.
+  projected_points: number | null
+  // Where the slot is heading: the projection before the week, the expected final
+  // points while it is in play, the points once final.
+  expected_points: number | null
 }
 
 export interface MatchupDoc {
@@ -103,6 +108,13 @@ export interface MatchupDoc {
   status: 'upcoming' | 'live' | 'final'
   home_points: number | null
   away_points: number | null
+  home_projected_points: number | null
+  away_projected_points: number | null
+  // null in a week in play when a starter has no expected points.
+  home_expected_points: number | null
+  away_expected_points: number | null
+  // 1 to 99 while the game is open; 100, 50 or 0 once final. null when it cannot be told.
+  home_win_chance: number | null
   home_slots: MatchupSlot[]
   away_slots: MatchupSlot[]
   updated_at: Timestamp

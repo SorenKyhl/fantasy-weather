@@ -32,9 +32,32 @@ test('the seed plays Fisher Hall to day 6 of week 4, with the numbers the app sh
   assert.deepEqual([home.name, away.name], ['Lake Effect Mob', 'Dew Point Dynasty'])
   assert.deepEqual([game.status, game.home_points, game.away_points], ['live', 106.9, 104.6])
 
+  // Both people of a game read one projection, one expected finish and one win chance
+  // from this document. The app's sample (app/assets/ui/sample-league.json, "sunday")
+  // has the same numbers: New Orleans at rain is projected 10.33 and expected 28.33.
+  const neworleans = game.home_slots[0]
+  assert.deepEqual([neworleans.city_id, neworleans.points, neworleans.projected_points, neworleans.expected_points], ['new-orleans', 27, 10.33, 28.33])
+  const sumOf = (slots: Record<string, number>[], key: string) => Math.round(slots.reduce((total, slot) => total + slot[key]!, 0) * 100) / 100
+  assert.equal(game.home_projected_points, sumOf(game.home_slots, 'projected_points'))
+  assert.equal(game.home_expected_points, sumOf(game.home_slots, 'expected_points'))
+  assert.ok(game.home_win_chance >= 1 && game.home_win_chance <= 99, `win chance ${game.home_win_chance}`)
+  assert.equal(game.home_win_chance > 50, game.home_expected_points > game.away_expected_points)
+  // A final game is settled, and next week's game is projected from its lineups.
+  const [last, next] = await Promise.all([doc(`leagues/${SAMPLE_LEAGUE_ID}/weeks/3/matchups/m1`), doc(`leagues/${SAMPLE_LEAGUE_ID}/weeks/5/matchups/m1`)])
+  assert.deepEqual([last.status, last.home_win_chance, last.home_expected_points], ['final', last.home_points > last.away_points ? 100 : 0, last.home_points])
+  assert.deepEqual([next.status, next.home_points, next.home_expected_points], ['upcoming', null, next.home_projected_points])
+  assert.equal(next.home_slots.length, 7)
+  assert.ok(next.home_projected_points > 0 && next.home_win_chance >= 1 && next.home_win_chance <= 99)
+
   // Three closed weeks: 12 games, so 12 wins and 12 losses among eight teams.
   const standings = await doc(`leagues/${SAMPLE_LEAGUE_ID}/standings/current`)
   assert.equal(standings.through_week, 3)
+  // The league's own projection error, from its 12 final games. (The sample says 27.89:
+  // the prototype takes weeks 1 and 2 from NOAA's archive, so its final scores differ.)
+  const finals = (await Promise.all([1, 2, 3].map(w => deps.db.collection(`leagues/${SAMPLE_LEAGUE_ID}/weeks/${w}/matchups`).get()))).flatMap(q => q.docs.map(d => d.data()))
+  const squares = finals.map(g => (g.home_points - g.away_points - g.home_projected_points + g.away_projected_points) ** 2)
+  assert.equal(finals.length, 12)
+  assert.equal(standings.margin_error, Math.round(Math.sqrt(squares.reduce((a, b) => a + b, 0) / 12) * 100) / 100)
   assert.equal(standings.rows.length, 8)
   const sum = (key: string) => standings.rows.reduce((total: number, row: Record<string, number>) => total + row[key]!, 0)
   assert.equal(sum('wins') + sum('ties') / 2, 12)

@@ -56,7 +56,9 @@ How this maps to `LeagueRepository`:
 **What changes against the bundled sample:**
 
 - The current week's lineup is locked. Start and Bench on the current week must act on next week's lineup (`current_week + 1`), or be shown as locked. Michael's ruling of December 29.
-- A matchup slot has `points`, `observed`, `normal`, `value`, `status`, `reason`, `days_reported`, `winner`. It does **not** have `projected`, `expected`, `winChance` or `marginError`. The backend does not compute projections or odds yet. See open questions in the done report.
+- A matchup slot has `points`, `observed`, `normal`, `value`, `status`, `reason`, `days_reported`, `winner`, and since December 30 `projected_points` and `expected_points`.
+- **Projection and win chance come from the server, so both people of a game see one number.** Read them from the matchup document and compute nothing: `home_projected_points`, `away_projected_points`, `home_expected_points`, `away_expected_points`, `home_win_chance` (whole percent; away = 100 − home; null = show no odds). Drop the app's own `winChance` and `marginError` math. `standings/current.margin_error` is there if a screen wants to show it. Field meanings: data-model.md.
+- Next week's matchup (`current_week + 1`, `status: upcoming`) holds the projection of next week's lineups. The score run rewrites it each hour (:20), so after a lineup change or a swap it can be up to an hour behind. To preview a change at once, the app may add and subtract the `projected_points` of the slots it has; a city that was on the bench has no slot yet, so its number arrives with the next run.
 - City ids are slugs (`new-orleans`), and team ids are `team-1` … `team-8`.
 - Scores can be null. `status: pending` with a `reason` means a report is missing. Never show that as zero.
 

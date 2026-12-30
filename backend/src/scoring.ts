@@ -78,6 +78,11 @@ export function weekAmount(position: Position, weekReadings: DailyReading[], pha
   return {observed: round(sum, position === 'snow' ? 1 : 2), days_reported}
 }
 
+// The city's normal for that time of year, at full precision. null = too little history.
+export function normalFor(city: CityScoringData, position: Position, weekStartDate: string): number | null {
+  return city.normals[NORMALS_KEY[position]][isoWeek(weekStartDate) - 1] ?? null
+}
+
 // Points for an amount that is already a weekly total or mean (score() in the prototype).
 export function scoreAmount(city: CityScoringData, position: Position, weekStartDate: string, observed: number | null, phase: WeekPhase, days_reported: number): PositionScore {
   const status: ScoreStatus = observed == null ? 'pending' : phase === 'closed' ? 'final' : 'live'
@@ -86,7 +91,7 @@ export function scoreAmount(city: CityScoringData, position: Position, weekStart
   })
   if (!city.eligible[position]) return none(city.ineligible_reason[position] ?? 'Not eligible')
   if (observed == null) return none(phase === 'closed' ? 'No complete report this week' : 'Waiting for reports')
-  const normal = city.normals[NORMALS_KEY[position]][isoWeek(weekStartDate) - 1] ?? null
+  const normal = normalFor(city, position, weekStartDate)
   if (normal == null) return none('Not enough history for this time of year')
   const value = position === 'temperature' ? Math.abs(observed - normal) : observed
   const rate = RATES[position]

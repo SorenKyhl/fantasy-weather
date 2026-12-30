@@ -13,7 +13,7 @@ ENV NODE_ENV=production PORT=8080
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
-# src/cities.ts reads ../data/cities.json relative to dist/src.
+# src/cities.ts and src/projection.ts read ../data/*.json relative to dist/src.
 COPY data ./dist/data
 USER node
 CMD ["node", "dist/src/server.js"]

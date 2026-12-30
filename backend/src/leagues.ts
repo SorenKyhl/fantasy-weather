@@ -162,7 +162,8 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
         tx.create(r.week(week), {week, start_date: weekStartDate(season_start_date, week), locks_at: weekLocksAt(season_start_date, week), ends_at: weekLocksAt(season_start_date, week + 1)})
         pairings(league.size, week).forEach(([home, away], i) => tx.create(r.matchup(week, `m${i + 1}`), {
           week, home_team_id: teamId(home), away_team_id: teamId(away), status: 'upcoming',
-          home_points: null, away_points: null, home_slots: [], away_slots: [], updated_at: now,
+          home_points: null, away_points: null, home_projected_points: null, away_projected_points: null,
+          home_expected_points: null, away_expected_points: null, home_win_chance: null, home_slots: [], away_slots: [], updated_at: now,
         }))
       }
       for (let seat = 0; seat < league.size; seat++) {
