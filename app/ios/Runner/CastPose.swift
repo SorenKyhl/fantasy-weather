@@ -241,6 +241,12 @@ extension CastPose {
                 self[key].turn.z = 0.218*sin(2*a-0.8)
             case "spray":
                 self[key].size.y = 0.841+0.249*sin(2*a-1.1)
+            case "beam", "rod":
+                // The child cancels the beam's rotation. Its pivot rides
+                // on the horsehead while the polished rod stays vertical.
+                self[key].turn.z = (key == "beam" ? 0.16 : -0.16)*sin(2*a)
+            case "husk0", "husk1":
+                self[key].turn.z = (key == "husk1" ? 0.067 : -0.067)*sin(2*a-0.24)
             default: break
             }
         }

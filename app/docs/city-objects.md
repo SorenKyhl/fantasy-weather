@@ -1,6 +1,8 @@
 # One object per city
 
-Each city gets a toy with a distinct silhouette, a maximum of three pigments and a small movement. The body and all visible details are 3D. The list pictures use transparent Metal renders of the bundled models. There is no island, stand, background or text on the object.
+Each of the 72 cities has a toy with a distinct silhouette, at most three pigments and a small movement. The body and visible details are 3D. The 216 list pictures use transparent Metal renders of the bundled models. There is no island, stand, background or text on the object.
+
+**Try it on the globe.** In the game open **League → Settings → Look development controls → Layers → Camera → Preview a city**. The first 16 belong to the two sample teams. Scroll to the end to see Cincinnati’s flying pig. The review slot leaves the weather controls, camera and roster intact.
 
 ## Flutter
 
@@ -28,9 +30,15 @@ The `art` method chooses a plate for up to 28, up to 44 or over 44 logical point
 
 Run `tool/cast/build.sh league` for the first two teams, `tool/cast/build.sh cities` for the registry or `tool/cast/build.sh cityBuffalo` for one. The builder uses Blender, Swift, Metal, Python with NumPy and Pillow, and the same GLB and ASTC packer as the mascot. It reads no external art. Editable Blender files and the high-resolution render intermediates stay in `.cache/cast/city-objects/`.
 
-The [model registry](../tool/cast/city_catalog.py) is ordered like `globeCities`. After adding a shape, run `python3 tool/cast/city_catalog.py --sync` to refresh the Swift and Dart cases and the inventory below. The package contains one mesh, named joints, a vertex cavity bake and two 128² ASTC mip chains. Pigments come from the D1 palette. The Blender builder precomputes the exposure for the globe’s ACES curve. Moving studio reflections, sky fill, local city lights and the sun act on the surfaces in Metal.
+The [model registry](../tool/cast/city_catalog.py) is ordered like `globeCities`. After changing a subject, run `python3 tool/cast/city_catalog.py --sync` to refresh the Swift and Dart cases and the inventory below. The package contains one mesh, named joints, a vertex cavity bake and two 128² ASTC mip chains. Pigments come from the D1 palette. The Blender builder precomputes the exposure for the globe’s ACES curve. Moving studio reflections, sky fill, local city lights and the sun act on the surfaces in Metal.
 
 [The studio](../tool/cast/Studio.swift) reads depth to separate solids from clear pixels. A 1152 px render supplies coverage for the edges of each smaller silhouette. [The row builder](../tool/cast/build_cities.py) checks clipping and lossless alpha. It decodes the finished WebPs for `media/cast/city-objects/proof.png` and the transparent 1× PNGs under `28/`, `44/` and `96/`. The media root is described [here](captures/README.md#media-folder).
+
+## Motion and small sizes
+
+All 72 move gently on the same six-second display clock. The 54 with moving parts also have individual gestures. Boston lifts its claws in turn, the bridge span rises in Sacramento, and Tulsa’s pump rod stays upright as the walking beam tilts. The baked list art holds a neutral pose. The app loads a mesh only when a screen requests it.
+
+The 28 pt review led to thicker tower legs, a wider trumpet throat, extra clearance around deep models and a broader crest on the St. Louis arch. The plate builder measures the rendered silhouette before cropping. The [catalog test](../tool/city-objects.test.mjs) checks scorer IDs, Swift cases, the inventory and all assets. Flutter checks the last selection at 320 × 568. The native suite opens every package, verifies pigment and triangle limits, and checks the loop boundary, Reduce Motion and every moving joint separately.
 
 ## Inventory
 
@@ -102,4 +110,12 @@ The first eight subjects come from the approved D1 reference sheet. Other subjec
 | Fairbanks | `fairbanks` | Snow crystal | proposal |
 | Juneau | `juneau` | Humpback whale | proposal |
 | Honolulu | `honolulu` | Hibiscus | proposal |
+| Savannah | `savannah` | Magnolia blossom | proposal |
+| Richmond | `richmond` | Cardinal | proposal |
+| Birmingham | `birmingham` | Steel anvil | proposal |
+| Tulsa | `tulsa` | Pumpjack | proposal |
+| Madison | `madison` | Dairy barn | proposal |
+| Des Moines | `des-moines` | Sweet corn | proposal |
+| Louisville | `louisville` | Horseshoe | proposal |
+| Cincinnati | `cincinnati` | Flying pig | proposal |
 <!-- End city list -->

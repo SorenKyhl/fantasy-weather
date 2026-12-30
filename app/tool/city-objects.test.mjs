@@ -13,7 +13,10 @@ test('each city has one native model, a stable scorer ID and three row sizes', a
   const swift = (await text('ios/Runner/CastAnchor.swift')).split('// City models')[1].split('// End city models')[0]
   const names = mobile.map(m => m[1])
   assert.equal(ids.length, 72)
-  assert.deepEqual(mobile.map(m => m[2]), ids.slice(0, 64))
+  assert.deepEqual(mobile.map(m => m[2]), ids)
+  const inventory = [...(await text('docs/city-objects.md')).matchAll(/^\| [^|]+ \| `([a-z-]+)` \| [^|]+ \| (D1 reference|proposal) \|$/gm)]
+  assert.deepEqual(inventory.map(m => m[1]), ids)
+  assert.equal(inventory.filter(m => m[2] === 'D1 reference').length, 8)
   assert.equal(new Set(names).size, names.length)
   assert.deepEqual(swift.match(/\bcity\w+/g), names)
   const files = await readdir(file('assets/cast'))

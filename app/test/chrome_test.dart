@@ -258,8 +258,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the smallest phone can select the 72nd city preview', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.ready = true;
+    final before = {...globe.effects};
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    for (final title in ['Camera', 'Preview a city', 'Cincinnati']) {
+      await tester.ensureVisible(find.text(title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+    expect(globe.previewModel, CastModel.cityCincinnati);
+    expect(globe.effects, before);
+    expect(globe.panel, ControlPanel.hidden);
+    expect(tester.takeException(), isNull);
+  });
+
   test('city models map stable scorer IDs to three row sizes', () {
-    for (final city in globeCities.take(64)) {
+    for (final city in globeCities) {
       final model = CastModel.forCity(city.id)!;
       expect(model.cityId, city.id);
       expect(model.art(points: 28), 'assets/cast/${model.name}-28.webp');
@@ -269,6 +289,8 @@ void main() {
     }
     expect(CastModel.forCity('new-orleans'), CastModel.cityNewOrleans);
     expect(CastModel.forCity('kansas-city'), CastModel.cityKansasCity);
+    expect(CastModel.forCity('st-louis'), CastModel.cityStLouis);
+    expect(CastModel.forCity('san-francisco'), CastModel.citySanFrancisco);
     expect(CastModel.forCity('../mascot'), isNull);
     expect(CastModel.forCity(''), isNull);
     expect(CastModel.sunAvatar.art(points: 28), 'assets/cast/sunAvatar.webp');
