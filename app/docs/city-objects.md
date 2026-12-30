@@ -70,4 +70,20 @@ The first eight subjects come from the approved D1 reference sheet. Other subjec
 | Raleigh | `raleigh` | Acorn | proposal |
 | Houston | `houston` | Space shuttle | proposal |
 | Billings | `billings` | Cowboy hat | proposal |
+| Omaha | `omaha` | T-bone steak | proposal |
+| Spokane | `spokane` | Lilac spray | proposal |
+| Tampa | `tampa` | Bay sloop | proposal |
+| El Paso | `el-paso` | Chile pepper | proposal |
+| Milwaukee | `milwaukee` | Cheese wedge | proposal |
+| Philadelphia | `philadelphia` | Liberty Bell | proposal |
+| Dallas | `dallas` | Lone star | proposal |
+| San Diego | `san-diego` | Striped surfboard | proposal |
+| Burlington | `burlington` | Maple leaf | proposal |
+| Jackson | `jackson` | Ski goggles | proposal |
+| Charleston | `charleston` | Pineapple | proposal |
+| St. Louis | `st-louis` | Gateway Arch | proposal |
+| Syracuse | `syracuse` | Snowplow | proposal |
+| Rochester | `rochester` | Film camera | proposal |
+| Erie | `erie` | Striped lighthouse | proposal |
+| Duluth | `duluth` | Ore freighter | proposal |
 <!-- End city list -->

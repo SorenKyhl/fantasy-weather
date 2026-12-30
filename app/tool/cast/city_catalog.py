@@ -3,8 +3,9 @@ import re
 from city_toy import Toy
 import city_league
 import city_pool_a
+import city_pool_b
 
-GROUPS = [city_league, city_pool_a]
+GROUPS = [city_league, city_pool_a, city_pool_b]
 
 
 def slug(city):

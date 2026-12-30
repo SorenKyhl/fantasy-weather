@@ -2603,7 +2603,7 @@ struct CityObjectTests {
     @Test func everyCityHasThreeTransparentPlatesAndAContinuousIdle() throws {
         let gpu = try #require(MTLCreateSystemDefaultDevice())
         let ids = CastModel.allCases.filter(\.isCity)
-        #expect(ids.count == 32)
+        #expect(ids.count == 48)
         for model in ids {
             let key = model.rawValue
             for (suffix, pixels) in [("-28",84),("-44",132),("",288)] {

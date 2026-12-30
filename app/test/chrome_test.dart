@@ -259,7 +259,7 @@ void main() {
   });
 
   test('city models map stable scorer IDs to three row sizes', () {
-    for (final city in globeCities.take(32)) {
+    for (final city in globeCities.take(48)) {
       final model = CastModel.forCity(city.id)!;
       expect(model.cityId, city.id);
       expect(model.art(points: 28), 'assets/cast/${model.name}-28.webp');

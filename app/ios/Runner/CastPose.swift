@@ -203,6 +203,18 @@ extension CastPose {
             case "flame":
                 self[key].size.y = 1+0.058*sin(4*a)
                 self[key].turn.z = 0.087*sin(3*a)
+            case "pennant":
+                self[key].turn.y = 0.19*sin(4*a)
+            case "swing":
+                self[key].turn.z = 0.109*sin(2*a)
+            case "plow":
+                self[key].turn.z = -0.133*lift
+            case "lens":
+                self[key].shift.z = 0.038*sin(2*a)
+            case "shutter":
+                self[key].shift.y = -0.071*pow(max(0,sin(2*a)),8)
+            case "lantern":
+                self[key].turn.y = a
             default: break
             }
         }

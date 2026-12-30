@@ -56,7 +56,12 @@ def render(name):
     plate = Image.frombytes("RGBA", (PLATE, PLATE), dst.read_bytes())
     # The small plates use a little more of the square. Only the 96 pt
     # plate is used as the thermally reduced, exact-anchor fallback.
+    # A deep shape projects farther at the lower edge than its center
+    # plane suggests. Keep two pixels of clear space even on the 84px icon.
+    left, top, right, bottom = plate.getchannel('A').getbbox()
+    gap = min(left, top, PLATE-right, PLATE-bottom)
     for pt, inset in zip(SIZES, (0, 10, 17)):
+        inset = max(0, min(inset, gap-round(2*PLATE/(pt*3))))
         raster = plate.crop((inset, inset, PLATE-inset, PLATE-inset))
         raster = raster.resize((pt*3, pt*3), Image.Resampling.LANCZOS)
         alpha = raster.getchannel('A')
