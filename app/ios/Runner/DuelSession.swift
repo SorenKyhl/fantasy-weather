@@ -18,6 +18,7 @@ struct DuelFrame {
     var arc: DuelLine?
     var weather: DuelWeather?
     var labels: DuelLabelFrame?
+    var segment: V4 = .zero
     var dots: Float = 0
     var dissolve: DuelDissolve = .none
 }
@@ -29,6 +30,7 @@ final class DuelSession {
     let returning: Bool
     let words: DuelWords?
     private let previousLabels: DuelLabelFrame?
+    private let previousSegment: V4
     private let lead: Double
     private let path: DuelFlight
     private let morph: DuelMorph
@@ -38,6 +40,7 @@ final class DuelSession {
     private let duration: Double
     private var start: Double?
     private let dissolve: Bool
+    var reduced: Bool
     private var layout: DuelLayout
     private var size: V2
     private var pitch: CameraAxis
@@ -52,7 +55,7 @@ final class DuelSession {
     init(_ request: DuelRequest, cities: [CityPoint], from view: Projection, bars: [CityBar],
          arc: DuelLine?, velocity: DuelVelocity, reduced: Bool, dots: Float = 1,
          returningTo saved: (view: Projection,bars: [CityBar])? = nil, roll: Float = 0,
-         previousLabels: DuelLabelFrame? = nil) {
+         previousLabels: DuelLabelFrame? = nil, previousSegment: V4 = .zero) {
         self.request = request
         size = view.size
         oldBars = bars
@@ -63,6 +66,7 @@ final class DuelSession {
         returning = saved != nil
         words = request.labels && saved == nil ? DuelWords(request,cities: cities) : nil
         self.previousLabels = previousLabels
+        self.previousSegment = previousSegment
         let stationary = abs(velocity.logDistance)+abs(velocity.roll)+abs(velocity.elevation) < 0.001
         // Fade at rest before leaving. When a pinch hands us a moving
         // camera, keep its velocity and fade over the very first frames.
@@ -72,8 +76,18 @@ final class DuelSession {
         pitch = CameraAxis(Double(target.camera.elevation))
         lastPitch = target.camera.elevation
         morph = DuelMorph(from: bars,to: saved?.bars ?? target.bars,path: path,duel: request,returning: returning)
+        self.reduced = reduced
         dissolve = reduced && request.animate
         duration = request.animate ? (dissolve ? 0.22 : path.duration) : 0
+    }
+
+    // One slow cycle shared by both cities. The idle display rate is
+    // sufficient for a 2.4 s pulse. A zero increment leaves the bar alone.
+    static func segment(cuts: V2, age: Double, reduced: Bool, animated: Bool) -> V4 {
+        guard cuts.x >= 0 || cuts.y >= 0 else { return .zero }
+        let alpha = animated && !reduced ? ramp(0,0.26,Float(age)) : 1
+        let phase = age.truncatingRemainder(dividingBy: 2.4)*(2*Double.pi/2.4)
+        return V4(cuts.x,cuts.y,alpha,reduced ? 0 : -Float(cos(phase)))
     }
 
     func takeEvent(cities: [CityPoint]) -> [String:String]? {
@@ -106,7 +120,7 @@ final class DuelSession {
             start = now
             if dissolve {
                 return DuelFrame(pose: path.from,bars: oldBars,arc: oldArc,labels: previousLabels,
-                                 dots: oldDots,dissolve: .save)
+                                 segment: previousSegment,dots: oldDots,dissolve: .save)
             }
         }
         lens.step(dt)
@@ -118,9 +132,14 @@ final class DuelSession {
         animating = !settled
         if !settled && !dissolve {
             var retiring = age < 0.12 ? previousLabels : nil
-            retiring?.alpha *= 1-ramp(0,0.12,Float(age))
+            let remaining = 1-ramp(0,0.12,Float(age))
+            retiring?.alpha *= remaining
+            var prior = previousSegment
+            prior.z *= remaining
             let pose = lens.apply(path.sample(elapsed),window: layout.window,size: base.size)
-            if age < lead { return DuelFrame(pose: pose,bars: oldBars,arc: oldArc,labels: retiring,dots: oldDots) }
+            if age < lead {
+                return DuelFrame(pose: pose,bars: oldBars,arc: oldArc,labels: retiring,segment: prior,dots: oldDots)
+            }
             let view = pose.projection(base.size)
             var arc = oldArc
             // Keep the old guide anchored at both ends as it fades. Never
@@ -128,7 +147,12 @@ final class DuelSession {
             arc?.style.z *= 1-ramp(0,0.084,t)
             if arc?.style.z == 0 { arc = nil }
             let dots = returning ? oldDots+(1-oldDots)*ramp(0.58,1,t) : oldDots*(1-ramp(0,0.19,t))
-            return DuelFrame(pose: pose,bars: morph.sample(t,view: view),arc: arc,labels: retiring,dots: dots)
+            let items = morph.sample(t,view: view)
+            if prior.z > 0 && items.count == 2 && oldBars.count == 2 {
+                if items[0].id == oldBars[1].id { prior = V4(prior.y,prior.x,prior.z,prior.w) }
+                if !items.allSatisfy({ item in oldBars.contains { $0.id == item.id } }) { prior = .zero }
+            } else { prior = .zero }
+            return DuelFrame(pose: pose,bars: items,arc: arc,labels: retiring,segment: prior,dots: dots)
         }
         if returning {
             return DuelFrame(pose: DuelPose(base),bars: list,dots: 1,dissolve: fade)
@@ -160,7 +184,11 @@ final class DuelSession {
                                     bars: layout.bars,arc: layout.arc,alpha: opacity)
             animating = animating || opacity < 1
         }
-        return DuelFrame(pose: pose,bars: layout.bars,arc: line,weather: weather,labels: labels,dissolve: fade)
+        let segment = Self.segment(cuts: layout.cuts,age: elapsed-duration,
+                                   reduced: reduced,animated: request.animate)
+        if segment.z > 0 && segment.z < 1 { animating = true }
+        return DuelFrame(pose: pose,bars: layout.bars,arc: line,weather: weather,labels: labels,
+                         segment: segment,dissolve: fade)
     }
 }
 

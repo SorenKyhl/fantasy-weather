@@ -11,6 +11,10 @@ const captures = [
   ...['wave', 'point', 'rain', 'snow', 'heat', 'cheer', 'gauge', 'wait', 'oops']
     .map(name => 'cast/mascot/' + name + '-pair.png'),
   ...['turntable', 'dance', 'shuffle'].map(name => 'cast/mascot/' + name + '.mp4'),
+  ...['A.mp4','B.mp4','gestures.mp4','B-friday-replay.jpg',
+    'A-buffalo-cleveland.jpg','B-buffalo-cleveland.jpg','A-chicago-kansas-city.jpg',
+    'B-chicago-kansas-city.jpg','buffalo-cleveland-labels.jpg','chicago-kansas-city-labels.jpg']
+    .map(file => 'duel-study/segment/' + file),
   'globe/system/app-icon.jpg', 'globe/duel/final/arc.mp4',
   ...['buffalo-cleveland-mid-arc-night', 'chicago-sioux-falls-mid-arc-day',
     'honolulu-bangor-mid-arc-day', 'seattle-orlando-mid-arc-night']

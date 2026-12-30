@@ -333,6 +333,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     required EdgeInsets insets,
     DuelAid aid = DuelAid.arc,
     bool labels = true,
+    DuelSegment? segment,
     double elevation = 13,
     bool animate = true,
   }) async {
@@ -343,6 +344,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       'insets': [insets.left, insets.top, insets.right, insets.bottom],
       'aid': aid.name,
       'labels': labels,
+      if (segment != null) 'segment': segment.toMap(),
       'elevation': elevation,
       'animate': animate,
     });

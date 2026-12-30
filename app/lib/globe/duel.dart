@@ -4,6 +4,32 @@ export 'bar_values.dart' show BarMetric, DraftRoster, cityId;
 
 enum DuelAid { plain, arc, weather }
 
+/// Optional look-study data. DuelBar.points always remains the city's score.
+/// A team bar highlights the city's share. A city bar can light the latest
+/// positive change. An unchanged or falling score never earns a bright cap.
+class DuelSegment {
+  const DuelSegment.team({
+    required double leftTotal,
+    required double rightTotal,
+  }) : _mode = 'team',
+       _left = leftTotal,
+       _right = rightTotal;
+
+  const DuelSegment.day({required double leftDelta, required double rightDelta})
+    : _mode = 'day',
+      _left = leftDelta,
+      _right = rightDelta;
+
+  final String _mode;
+  final double _left, _right;
+
+  Map<String, Object> toMap() => {
+    'mode': _mode,
+    'left': _left,
+    'right': _right,
+  };
+}
+
 /// Comparisons use the points for this place, never inches or degrees.
 class DuelBar {
   const DuelBar({

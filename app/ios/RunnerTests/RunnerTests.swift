@@ -1425,6 +1425,95 @@ struct DuelTests {
         }
     }
 
+    @Test func contributionUsesTheScreenShareEvenAtTheHorizon() throws {
+        for ids in [(0,1),(4,5)] {
+            for angle: Float in [6,13,30] {
+                for reading in ["team","day"] {
+                    var payload = input(cities[ids.0].key,cities[ids.1].key,
+                                        points:(36.5,0.5),elevation:angle,aid:"arc")
+                    let team = reading == "team"
+                    payload["segment"] = ["mode":reading,"left":team ? 106.9 : 1.4,
+                                          "right":team ? 104.6 : 0.4] as [String:Any]
+                    let pair = try #require(DuelRequest(payload,cities:cities))
+                    let l = DuelLayout(pair,cities:cities,size:phone)
+                    let view = l.camera.projection(phone)
+                    let words = DuelWords(pair,cities:cities)
+                    #expect(words.lines[2].first?.text == (team ? "Team " : "City "))
+                    #expect(words.lines[2].last?.text == (team ? "36.5" : "+1.4"))
+                    #expect(pair.left.city == 36.5 && pair.right.city == 0.5)
+                    for (i,side) in [pair.left,pair.right].enumerated() {
+                        let b = l.bars[i].model
+                        let bottom = try #require(view.project(b.axis))
+                        let top = try #require(view.project(b.tip))
+                        let cut = try #require(view.project(b.axis*(1+b.height*l.cuts[i])))
+                        let pixels = (bottom.y-top.y)*side.part/side.points
+                        #expect(abs((cut.y-top.y)-pixels)<0.02)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func noInventedSegmentForAnEmptyOrNegativeDay() throws {
+        var data = input("buffalo","cleveland",points:(36.5,0.5))
+        for invalid: Any in [
+            false, ["mode":"unexpected"], ["mode":"day","left":1,"right":3] as [String:Any],
+            ["mode":"team","left":36.4,"right":104.6] as [String:Any],
+            ["mode":"day","left":true,"right":0.5] as [String:Any],
+            ["mode":"team","left":106.9] as [String:Any]
+        ] {
+            data["segment"] = invalid
+            #expect(DuelRequest(data,cities:cities) == nil)
+        }
+        data["segment"] = ["mode":"day","left":0,"right":-0.2] as [String:Any]
+        let pair = try #require(DuelRequest(data,cities:cities))
+        let layout = DuelLayout(pair,cities:cities,size:phone)
+        #expect(layout.cuts == V2(-1,-1))
+        #expect(DuelSession.segment(cuts:layout.cuts,age:1,reduced:false,animated:true) == .zero)
+        data["segment"] = ["mode":"day","left":36.5,"right":0] as [String:Any]
+        let full = try #require(DuelRequest(data,cities:cities))
+        #expect(DuelLayout(full,cities:cities,size:phone).cuts == V2(0,-1))
+    }
+
+    @Test func glassMovesSlowlyAndReduceMotionFreezesTheHighlight() {
+        func light(_ age: Double, _ reduced: Bool = false) -> V4 {
+            DuelSession.segment(cuts:V2(0.417,0.98),age:age,reduced:reduced,animated:true)
+        }
+        #expect(light(0).z == 0 && light(0.27).z == 1)
+        #expect(light(1.2).w == 1 && light(2.4).w == -1)
+        #expect(light(1.2) == light(3.6))
+        #expect(abs(light(1.2).w-light(1.2+1/120).w) < 0.001)
+        #expect(light(0,true) == V4(0.417,0.98,1,0))
+        #expect(light(0,true) == light(1.2,true))
+    }
+
+    @Test func aPinchCannotSwitchTheScoresToTheOtherSideOfTheGuide() throws {
+        // A 12% gap projects near the former 44 pt placement threshold.
+        // The capsule must keep one relationship to the guide for all
+        // magnifications and pitches in a given free rectangle.
+        for values: (Float,Float) in [(100,88),(88,100),(19.4,14.4),(0.5,36.5)] {
+            let request = try #require(DuelRequest(input("buffalo","cleveland",points:values,aid:"arc"),cities:cities))
+            let words = DuelWords(request,cities:cities)
+            let i = request.left.points < request.right.points ? 0 : 1
+            var stayedAbove: Bool?
+            for angle: Float in [6,13,30] {
+                let l = DuelLayout(request,cities:cities,size:phone,elevation:angle*radians)
+                for factor: Float in [0.85,0.98,1,1.04,1.09] {
+                    var pose = l.camera
+                    pose.distance /= factor
+                    let view = pose.projection(phone)
+                    let frame = DuelLabelFrame(words:words,view:view,window:l.window,bars:l.bars,arc:l.arc,alpha:1)
+                    let score = frame.boxes(widths:[90,90,157,148])[2+i]
+                    let summit = try #require(l.arc).summit
+                    let end = try #require(view.project(l.bars[i].model.axis*(1+summit.w)))
+                    let above = score.y+score.w < end.y
+                    if let previous = stayedAbove { #expect(above == previous) }
+                    stayedAbove = above
+                }
+            }
+        }
+    }
+
     @Test func validateTheWholeDuelBeforeAFlight() throws {
         let valid = input("honolulu","bangor")
         let pair = try #require(DuelRequest(valid,cities:cities))

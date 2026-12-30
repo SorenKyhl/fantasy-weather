@@ -15,15 +15,32 @@ struct DuelWords: Equatable {
         }
     }
     let lines: [[Run]] // feet L, R, then caps L, R
+    private let difference: Float
+    func placeBeside(_ index: Int, span: Float, threshold: Float) -> Bool {
+        (index == 0 ? -difference : difference)*span > threshold
+    }
 
     init(_ request: DuelRequest, cities: [CityPoint]) {
         func number(_ value: Float) -> String {
             String(format: "%.1f",locale: Locale(identifier: "en_US_POSIX"),value)
         }
         let sides = [request.left,request.right]
+        let total = request.leader.points
+        difference = total > 0 ? (request.left.points-request.right.points)/total : 0
         let names = sides.map { [Run(cities[$0.id].name)] }
-        let values = sides.map { side in
-            [Run(number(side.points),numeric: true,mine: side.ring == .mine)]
+        let values: [[Run]] = sides.map { side in
+            let mine = side.ring == .mine
+            let city = Run(number(side.city),numeric: true,mine: mine)
+            switch request.measure {
+            case .team:
+                return [Run("Team "),Run(number(side.points),numeric: true),Run("  ·  City "),city]
+            case .day:
+                let prefix = side.part > 0 ? "+" : ""
+                let delta = Run(prefix+number(side.part),numeric: true,mine: mine)
+                return [Run("City "),Run(number(side.city),numeric: true),Run("  ·  Day "),delta]
+            case nil:
+                return [city]
+            }
         }
         lines = names+values
     }
@@ -92,12 +109,15 @@ struct DuelLabelFrame {
             let high = min(name.y-height-pad,tip.y-height-radius*0.72-8)
             var score = centered(V2(tip.x,max(top,high)),width: w)
             if let arc, arc.style.z > 0, let altitude = view.project(model.axis*(1+arc.summit.w)) {
-                let gap = tip.y-altitude.y
+                // Decide which side to occupy from the scores and
+                // the free rectangle once. A projected gap can cross
+                // a threshold mid-pinch or mid-tilt, teleporting a pill.
+                let span = min(0.47*space,0.70*(right-left))
                 // For a close result put both numbers above the line.
                 // The extension is a full-width ghost. Move the lower
                 // score to its inside instead of covering either edge.
                 let room = radius*1.48+pad
-                if gap > height+2*pad+6 {
+                if words.placeBeside(i,span: span,threshold: height+2*pad+6) {
                     let x = i == 0 ? tip.x+room : tip.x-room-w
                     // A short bar's value can extend across the midline
                     // underneath the other label. Keep the far tower clear.

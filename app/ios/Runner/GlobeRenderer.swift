@@ -445,7 +445,7 @@ final class GlobeRenderer {
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
               quality: AdaptiveQuality, view: Projection, pose: Pose, now: Date, seconds: Float,
-              markers: [Marker], bars: [CityBar], arc: DuelLine?, labels: DuelLabelFrame?,
+              markers: [Marker], bars: [CityBar], arc: DuelLine?, labels: DuelLabelFrame?, segment: V4,
               comparison: Float, dissolve: DuelDissolve,
               local: CityWeather, sample: FrameSample?, probe: FrameProbe?, shared: Bool, viewport: Float) {
         guard slots.wait(timeout: .now()) == .success else { return }
@@ -617,6 +617,8 @@ final class GlobeRenderer {
                 encoder.setVertexBuffer(buffer,offset: 0,index: 1)
                 encoder.setFragmentBuffer(buffer,offset: 0,index: 2)
                 encoder.setFragmentBuffer(buffer,offset: Self.airOffset,index: 3)
+                var cut = segment
+                encoder.setFragmentBytes(&cut,length: MemoryLayout<V4>.stride,index: 4)
                 encoder.setRenderPipelineState(solid)
                 encoder.setDepthStencilState(testDepth)
                 // Eight walls and eight triangles on the roof.

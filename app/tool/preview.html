@@ -106,9 +106,9 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 .showcase video { width:min(100%, 310px, 35svh) }
 .stills { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:20px }
 .stills img { aspect-ratio:0.88; object-position:50% 34% }
-#duels .stills img { object-position:50% 52% }
-#duels .stills a:last-child img { object-position:50% 71% }
-#duels .stills span { display:block; font-variant-numeric:tabular-nums; color:#aebed4; font-weight:500 }
+#arc-study .stills img { object-position:50% 52% }
+#arc-study .stills a:last-child img { object-position:50% 71% }
+#arc-study .stills span { display:block; font-variant-numeric:tabular-nums; color:#aebed4; font-weight:500 }
 .stills a { text-align:center; color:#d9e3ef; font-size:clamp(.75rem,3vw,.92rem); font-weight:650; text-decoration:none }
 @media (max-width:699px) {
  .showcase { gap:12px; justify-items:stretch }
@@ -123,6 +123,20 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
  .showcase video { grid-column:1; grid-row:1 }
 }
 
+#duels h2 { margin-top:8px }
+#duels .duel-choices { display:grid; grid-template-columns:minmax(0,1fr); gap:12px 36px; margin-bottom:8px }
+.duel-choices h3 { font-size:1.24rem; margin:18px 0 10px }
+.duel-choices h3 span { display:inline-block; width:28px; line-height:28px; margin-right:4px; text-align:center; border-radius:50%; background:#58e6d3; color:#071d23; font-size:1rem }
+.duel-choices p { font-size:.95rem; line-height:1.46 }
+.duel-choices video { margin:18px auto; width:min(100%, 28svh, 294px) }
+#duels > p { max-width:76ch }
+#duels .jump { margin:0 }
+#duels > .film-links { margin:16px 0 0 }
+@media (min-width:700px) {
+ #duels .duel-choices { grid-template-columns:repeat(2,minmax(0,1fr)); gap:34px }
+ .duel-choices article { display:grid; align-items:start; grid-template-rows:auto 1fr auto auto }
+ .duel-choices video { width:min(100%,33svh,306px); margin-bottom:6px }
+}
 #cast .showcase { padding:0 }
 #cast .showcase img { height:auto }
 #cast figure { text-align:center }
@@ -182,7 +196,42 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     </details>
   </section>
 
-  <section class="showcase" id="duels">
+  <section id="duels">
+    <div class="eyebrow">Head to head · Week 4 · iOS simulator</div>
+    <h2>What lit up the bar?</h2>
+    <div class="duel-choices">
+      <article>
+        <h3><span>A</span> The city’s share</h3>
+        <p>Each bar shows a team’s week. Buffalo earned 36.5 of your 106.9 points. Cleveland earned 0.5 of your opponent’s 104.6.</p>
+        <video src="/duel-study/segment/A.mp4" poster="/duel-study/segment/A-buffalo-cleveland.jpg" aria-label="Team scores with each city’s share in glass, first snow and then temperature" controls playsinline muted preload="none"></video>
+        <div class="film-links">
+          <a href="/duel-study/segment/A-buffalo-cleveland.jpg">Buffalo</a>
+          <a href="/duel-study/segment/A-chicago-kansas-city.jpg">Chicago</a>
+          <a href="/duel-study/segment/A.mp4">Film <small>16 s</small></a>
+        </div>
+      </article>
+      <article>
+        <h3><span>B</span> Saturday’s gain</h3>
+        <p>Each bar shows a city’s week. Both snow scores held steady. Chicago added 1.4 points for temperature and Kansas City added 0.4.</p>
+        <video src="/duel-study/segment/B.mp4" poster="/duel-study/segment/B-chicago-kansas-city.jpg" aria-label="City scores with the most recent gain in glass, first snow and then temperature" controls playsinline muted preload="none"></video>
+        <div class="film-links">
+          <a href="/duel-study/segment/B-buffalo-cleveland.jpg">Buffalo</a>
+          <a href="/duel-study/segment/B-chicago-kansas-city.jpg">Chicago</a>
+          <a href="/duel-study/segment/B.mp4">Film <small>16 s</small></a>
+        </div>
+      </article>
+    </div>
+    <p>Buffalo earned all its snow points on Friday. <a class="jump" href="/duel-study/segment/B-friday-replay.jpg">See Friday’s replay</a></p>
+    <h3>Pinch and release</h3>
+    <p>Spread or twist two fingers to nudge the camera. Let go and it springs back. Pinch farther in to return to the map.</p>
+    <div class="film-links">
+      <a href="/duel-study/segment/gestures.mp4">Watch the gestures <small>19 s</small></a>
+      <a href="/duel-study/segment/buffalo-cleveland-labels.jpg">Buffalo’s labels</a>
+      <a href="/duel-study/segment/chicago-kansas-city-labels.jpg">Chicago’s labels</a>
+    </div>
+  </section>
+
+  <section class="showcase" id="arc-study">
     <div>
       <div class="eyebrow">Head to head · simulator</div>
       <h2>Two cities, one scale</h2>

@@ -99,7 +99,8 @@ vertex BarVertex barVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
 // HDR target alpha is the emission mask read by extractBloom.
 fragment half4 barSolid(BarVertex v [[stage_in]], constant Frame &f [[buffer(0)]],
                         constant Tower *cities [[buffer(2)]],
-                        constant LocalAir *air [[buffer(3)]]) {
+                        constant LocalAir *air [[buffer(3)]],
+                        constant float4 &segment [[buffer(4)]]) {
     Tower b = cities[v.id];
     // Preserve the separation of the blue and cyan pigments in the
     // shoulder of the filmic response. Leave the brightest channel alone.
@@ -157,7 +158,45 @@ fragment half4 barSolid(BarVertex v [[stage_in]], constant Frame &f [[buffer(0)]
         flash = w.clock.y*(0.030f+0.94f*saturate(dot(v.normal,impact))+0.16f*lid);
         color += flash*float3(0.76f,0.82f,1.38f);
     }
-    return half4(half3(color),half(glow*(cap+0.24f*pow(t,12.f))+0.35f*flash));
+    float emission = glow*(cap+0.24f*pow(t,12.f))+0.35f*flash;
+    // The cut lives in radial coordinates on all eight faces. It shares
+    // the cap, the planet's lighting, the depth buffer and the bloom pass.
+    if (segment.z > 0.f && v.id < 2u) {
+        float start = v.id == 0u ? segment.x : segment.y;
+        if (start >= 0.f) {
+            float cycle = segment.w;
+            float feather = max(.00001f,.68f*fwidth(t));
+            float height = max(.00001f,1.f-start);
+            float progress = saturate((t-start)/height);
+            float portion = max(lid,smoothstep(-feather,feather,t-start));
+            float width = max(feather,b.eastWidth.w/b.axisHeight.w);
+            float dist = (t-start)/width;
+            float seamAA = max(.01f,feather/width);
+            float stroke = (1.f-lid)*smoothstep(.0f,.013f,start);
+            stroke *= smoothstep(.014f,.21f,height*b.axisHeight.w/b.eastWidth.w);
+            float bead = stroke*(1.f-smoothstep(.01f,.052f+seamAA,abs(dist-.045f)));
+            float inset = stroke*(1.f-smoothstep(.03f,.135f+seamAA,abs(dist+.035f)));
+            // A submerged copy of the grooves, two narrow reflections
+            // and a bright cut edge give the insert depth as it turns.
+            float u = abs(v.local.x) > abs(v.local.y)
+                ? v.local.y*sign(v.local.x) : -v.local.x*sign(v.local.y);
+            float sparkle = max(.035f,.67f*fwidth(u));
+            float streak = 1.f-smoothstep(.005f,.093f+sparkle,abs(u-.51f+.061f*cycle));
+            float shoulder = 1.f-smoothstep(.06f,.29f+sparkle,abs(u+.62f));
+            float transmission = .28f+.085f*day+.13f*sunlit+.21f*facet+.1f*progress;
+            float3 skin = mix(tint,float3(1.f),.018f+.052f*progress);
+            float3 glass = .44f*body+skin*transmission*(1.f+.16f*cycle);
+            float reflection = .29f*streak+.11f*shoulder+.12f*rim+.24f*gloss+.038f*facet;
+            glass += reflection*(.88f+.12f*cycle)*mix(tint,float3(1.f),.62f);
+            glass = mix(glass,capColor*(.96f+.121f*cycle),max(lid,band*.59f));
+            float3 shaded = mix(.76f*body,glass,portion);
+            shaded = shaded*(1.f-.44f*inset) + bead*(.82f+.15f*cycle)*mix(tint,float3(1.f),.43f);
+            color = mix(color,shaded,segment.z);
+            float gleam = portion*(.16f+.087f*cycle+.25f*cap+.043f*progress);
+            emission = mix(emission,gleam+.18f*bead,segment.z);
+        }
+    }
+    return half4(half3(color),half(emission));
 }
 
 float contour(float distance, float halfWidth, float aa) {

@@ -76,3 +76,41 @@ In `media/globe/duel/final/` the 18 final stills and matching `guides/` copies c
 | Honolulu–Bangor | 0.251 / 0.275 | 0.254 / 0.293 | 0.274 / 0.302 |
 
 Whole-frame simulator GPU ms, median / nearest-rank p95. Each 16 s trace submitted all 960 frames at a 60 Hz request. Maximum submission gaps were 17.678 and 17.861 ms. The arc intervals contain 337 and 318 samples respectively. See `card19` and `card19-hawaii` in `media/globe/duel/`. These measurements cover the globe in isolation. The Flutter sheet and header are outside this timing run.
+
+## What the glass measures
+
+Both interpretations run through the same [optional Flutter argument](globe-channel.md#two-city-duel). The ordinary game still compares city points, with the new labels and elastic lens. A study build uses the actual Week 4 sample, header, caption and insets. The two readings change the meaning of the guide.
+
+| Reading | Bar and guide | Top segment on Buffalo / Cleveland | Top segment on Chicago / Kansas City |
+| --- | --- | --- | --- |
+| A, share of team | Team totals 106.9 / 104.6 on each row | 36.5 / 0.5 | 19.4 / 14.4 |
+| B, last change | City scores 36.5 / 0.5 or 19.4 / 14.4 | 0.0 / 0.0 | +1.4 / +0.4 |
+
+The last complete day on the sample’s Sunday is Saturday, December 26. Neither snow station reported new snow. On Friday Buffalo earned all 36.5 points from 7.3 inches. Cleveland already had its half point. A separate Friday replay labels that date and omits Saturday’s team header. For temperature, the change comes from rescoring the observed mean through Friday and subtracting that result from Saturday’s cumulative score. Chicago’s prior score was 18.0 and Kansas City’s was 14.0. A drop in the anomaly can cost points. A loss keeps its signed number and gets no glowing gain.
+
+**Recommendation for showing each city’s contribution** is A. It makes Buffalo’s 34.1% and Cleveland’s 0.48% comparable even when neither earned points yesterday. The tradeoff is significant. The arc always shows the team leader, even on a row that the other city won. B preserves the city comparison and the meaning of the arc. Its highlight answers a different question about the last report and often vanishes in dry weather. The two labels name both numbers in either case.
+
+The split is calculated in screen points, then inverted to a radial height using the same projection as the roof. Cleveland gets its true sliver of glass without a minimum slice. The shader shades the upper facets, the cut and two narrow sky reflections within the existing bar draw. Both ends of the pulse have zero slope. The 2.4 s cycle runs on the renderer’s clock at the normal idle rate. Reduce Motion holds the highlight at its midpoint. No per-frame Flutter calls or new textures.
+
+### Reproduce on a simulator
+
+Use a booted simulator’s UUID as `SIM`. Run from `app/` with the pinned Flutter SDK on PATH. This separate entry point only exercises the two rows above. The normal target never reads the study file.
+
+```sh
+flutter build ios --simulator --debug --no-pub --target=tool/duel_study.dart
+id=$(awk '/^APP_BUNDLE_ID/ {print $3}' ios/Flutter/Identity.xcconfig)
+xcrun simctl install "$SIM" build/ios/iphonesimulator/Runner.app
+data=$(xcrun simctl get_app_container "$SIM" "$id" data)
+mkdir -p "$data/Library/Caches"
+echo 'team reel' > "$data/Library/Caches/duel-study.txt"
+SIMCTL_CHILD_GLOBE_UTC=2026-12-27T06:15:00Z SIMCTL_CHILD_GLOBE_DISABLE=network \
+  xcrun simctl launch --terminate-running-process "$SIM" "$id"
+```
+
+Select `day reel` for B, `friday reel` for the single replay or omit `reel` for manual taps. The harness writes the exact amounts to `$data/tmp/duel-data.txt`. Rebuild with `--target=lib/main.dart` and install that product to return to the app.
+
+### Evidence
+
+Open `#duels` in the local gallery or `media/duel-study/segment/`. Each 16 s movie shows both rows and returns to the weekly view. The stills are named by reading and city pair. `gestures.mp4` is the regular build with UIKit touches. It includes both pinch directions, the elevation drag, caption paging, a pinch exit, a real pan and a tap that selects Buffalo.
+
+On D351, sampling a patch of the left cap at 30 Hz in each movie recovered a 2.40 s period on both A rows and on Chicago in B. The three lossless stills of B’s snow bar 1.2 s apart were identical in that patch. Repeating A and B with the simulator’s Reduce Motion setting enabled gave zero channel change in both patches on both rows. See `checks/pulse.txt` and `checks/reduce-motion.txt`. The layout sweep covered 736,128 cases including roll and elastic zoom, with 5 pt minimum free-rectangle clearance. These are simulator checks.

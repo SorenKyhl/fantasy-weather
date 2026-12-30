@@ -9,7 +9,9 @@ final class GlobeScene {
     private var maximumHz = 60
     private var visible = false
     private var drawable = CGSize.zero
-    var reducedMotion = false
+    var reducedMotion = false {
+        didSet { duel?.reduced = reducedMotion || !look.on("flight") }
+    }
     var emit: ((String, Any?) -> Void)?
     var haptic: ((CGFloat?) -> Void)?
     var diagnostic: ((String?) -> Void)?
@@ -31,6 +33,7 @@ final class GlobeScene {
     private var lastRoll: Float = 0
     private var lastArc: DuelLine?
     private var lastLabels: DuelLabelFrame?
+    private var lastSegment: V4 = .zero
     private var lastDots: Float = 1
     private var velocity = DuelVelocity()
     private var anchorEvents = AnchorEvents()
@@ -317,7 +320,7 @@ final class GlobeScene {
         lastTap = nil
         duel = DuelSession(request,cities: cities,from: initial,bars: visibleBars,arc: lastArc,
                            velocity: velocity,reduced: reducedMotion || !look.on("flight"),dots: lastDots,roll: lastRoll,
-                           previousLabels: lastLabels)
+                           previousLabels: lastLabels,previousSegment: lastSegment)
         renderer?.duelInk.prepare(duel?.words)
         anchorEvents.request()
         if request.animate && look.on("haptics") { haptic?(0.52) }
@@ -332,7 +335,7 @@ final class GlobeScene {
         duel = DuelSession(pair.request,cities: cities,from: lastView ?? base,
                            bars: visibleBars,arc: lastArc,velocity: velocity,
                            reduced: reducedMotion || !look.on("flight"),dots: lastDots,returningTo: (base,list),roll: lastRoll,
-                           previousLabels: lastLabels)
+                           previousLabels: lastLabels,previousSegment: lastSegment)
         renderer?.duelInk.prepare(nil)
         anchorEvents.request()
     }
@@ -872,6 +875,7 @@ final class GlobeScene {
         lastRoll = pair?.pose.roll ?? 0
         lastArc = pair?.arc
         lastLabels = pair?.labels
+        lastSegment = pair?.segment ?? .zero
         lastDots = pair?.dots ?? 1
         lastBarFrame = animationTime
         if let event = duel?.takeEvent(cities: cities) {
@@ -949,7 +953,8 @@ final class GlobeScene {
                       look: active, quality: quality, view: p, pose: pose, now: look.fixedUTC ?? utc,
                       seconds: seconds, markers: markers(view: p,weight: lastDots),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
-                      arc: pair?.arc,labels: lastLabels,comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
+                      arc: pair?.arc,labels: lastLabels,segment: lastSegment,
+                      comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
                       local: local,sample: sample,probe: probe,shared: shared,viewport: viewport)
     }
 

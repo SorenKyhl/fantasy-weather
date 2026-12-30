@@ -10,7 +10,7 @@ import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
 import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/duel.dart'
-    show DuelAid, DuelBar, PairState;
+    show DuelAid, DuelBar, DuelSegment, PairState;
 import 'package:fantasy_weather/globe/effect.dart';
 import 'package:fantasy_weather/globe/share.dart';
 import 'package:flutter/services.dart';
@@ -185,6 +185,40 @@ void main() {
         expect(globe.reading, isNull);
       },
     );
+
+    test('optional duel highlights preserve both city scores', () async {
+      const left = DuelBar(id: 'buffalo', points: 36.5, metric: BarMetric.snow);
+      const right = DuelBar(
+        id: 'cleveland',
+        points: 0.5,
+        metric: BarMetric.snow,
+      );
+      for (final (measure, segment, a, b) in [
+        (
+          'team',
+          const DuelSegment.team(leftTotal: 106.9, rightTotal: 104.6),
+          106.9,
+          104.6,
+        ),
+        (
+          'day',
+          const DuelSegment.day(leftDelta: 0.0, rightDelta: 0.0),
+          0.0,
+          0.0,
+        ),
+      ]) {
+        await globe.focusPair(
+          left: left,
+          right: right,
+          insets: EdgeInsets.zero,
+          segment: segment,
+        );
+        final args = calls.last.arguments;
+        expect(args['segment'], {'mode': measure, 'left': a, 'right': b});
+        expect(args['left']['points'], 36.5);
+        expect(args['right']['points'], 0.5);
+      }
+    });
 
     test('one duel request, one result per completed transition', () async {
       const a = DuelBar(

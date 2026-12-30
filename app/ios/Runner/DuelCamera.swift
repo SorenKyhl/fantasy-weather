@@ -3,13 +3,18 @@ import simd
 
 enum DuelAid: String { case plain, arc, weather }
 
+enum DuelMeasure: String { case team, day }
+
 struct DuelSide {
     let id: Int
-    let points: Float
+    let points: Float // total height, in points
+    let city: Float
+    let part: Float
     let metric: BarMetric
     let ring: DraftRoster
 
-    init?(_ input: Any?, cities: [CityPoint], fallback: DraftRoster) {
+    init?(_ input: Any?, cities: [CityPoint], fallback: DraftRoster,
+          measure: DuelMeasure? = nil, amount: Any? = nil) {
         guard let row = input as? [String:Any], let key = row["id"] as? String,
               let index = cities.firstIndex(where: { $0.key == key }),
               let score = BarWeek.number(row["points"]), score >= 0,
@@ -17,7 +22,23 @@ struct DuelSide {
               let ring = DraftRoster(rawValue: (row["ring"] ?? fallback.rawValue) as? String ?? "")
         else { return nil }
         id = index
-        points = score
+        city = score
+        if let measure {
+            guard let value = BarWeek.number(amount) else { return nil }
+            switch measure {
+            case .team:
+                guard value >= score else { return nil }
+                points = value
+                part = score
+            case .day:
+                guard value <= score else { return nil }
+                points = score
+                part = value
+            }
+        } else {
+            points = score
+            part = 0
+        }
         self.metric = metric
         self.ring = ring
     }
@@ -26,14 +47,20 @@ struct DuelSide {
 struct DuelRequest {
     let left, right: DuelSide
     let aid: DuelAid
+    let measure: DuelMeasure?
     let insets: V4 // left, top, right, bottom in logical points
     let elevation: Float
     let animate, labels: Bool
 
     init?(_ input: Any?, cities: [CityPoint]) {
-        guard let data = input as? [String:Any],
-              let a = DuelSide(data["left"],cities: cities,fallback: .mine),
-              let b = DuelSide(data["right"],cities: cities,fallback: .opponent),
+        guard let data = input as? [String:Any] else { return nil }
+        let segment = data["segment"] as? [String:Any]
+        let reading = DuelMeasure(rawValue: segment?["mode"] as? String ?? "")
+        guard data["segment"] == nil || reading != nil,
+              let a = DuelSide(data["left"],cities: cities,fallback: .mine,
+                               measure: reading,amount: segment?["left"]),
+              let b = DuelSide(data["right"],cities: cities,fallback: .opponent,
+                               measure: reading,amount: segment?["right"]),
               a.id != b.id,
               let edges = data["insets"] as? [Any], edges.count == 4,
               let aid = DuelAid(rawValue: (data["aid"] ?? "arc") as? String ?? ""),
@@ -51,6 +78,7 @@ struct DuelRequest {
         right = b
         elevation = degrees*radians
         self.aid = aid
+        measure = reading
         self.animate = animate
         self.labels = labels
     }
@@ -115,6 +143,7 @@ struct DuelLayout {
     let bars: [CityBar]
     let arc: DuelLine?
     let weatherUnit: Float
+    let cuts: V2 // normalized radial start of each contribution, -1 if absent
     let height: Float
     let pitchRange: ClosedRange<Double>
     let window: V4 // left, top, right, bottom coordinates of the free region
@@ -217,6 +246,15 @@ struct DuelLayout {
         }
         let pair = [column(request.left),column(request.right)]
         bars = pair
+        func cut(_ side: DuelSide, _ bar: BarInstance) -> Float {
+            guard side.points > 0, side.part > 0 else { return -1 }
+            // Project the rest of the score first. A linear split in world
+            // space would enlarge the top segment nearer the camera.
+            let pixels = max(6,leaderHeight*(side.points/maximum))
+            let rest = pixels*(1-side.part/side.points)
+            return clamp(radialHeight(rest)/bar.height)
+        }
+        cuts = V2(cut(request.left,pair[0].model),cut(request.right,pair[1].model))
         // When the two roofs almost touch a shared level, a bright line
         // makes them read as a tie. Fade by their actual projected gap,
         // independent of the point units, viewport and distance between cities.

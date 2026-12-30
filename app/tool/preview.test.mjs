@@ -53,6 +53,12 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal([...links].filter(url => url.startsWith('/globe/teams/')).length, 10)
   assert.ok(html.includes('id="city-weather"'))
   assert.ok(html.includes('id="duels"'))
+  for (const file of ['A.mp4', 'B.mp4', 'B-friday-replay.jpg', 'gestures.mp4',
+      'A-buffalo-cleveland.jpg', 'B-buffalo-cleveland.jpg',
+      'A-chicago-kansas-city.jpg', 'B-chicago-kansas-city.jpg',
+      'buffalo-cleveland-labels.jpg', 'chicago-kansas-city-labels.jpg']) {
+    assert.ok(links.has('/duel-study/segment/' + file))
+  }
   assert.ok(html.includes('id="cast"'))
   assert.equal([...links].filter(url => url.startsWith('/cast/mascot/') && url.endsWith('-pair.png')).length, 9)
   assert.ok(links.has('/cast/mascot/checks/day.png'))
@@ -91,6 +97,7 @@ test('only the review, stills and seekable video are available', async t => {
     assert.equal(media.headers.get('Content-Type'), types[url.split('.').pop()])
   }
   for (const path of ['/private.jpg','/package.json','/../.git/config','/.cache/','/layers/','/ios/Flutter/Identity.xcconfig',
+    '/duel-study/segment/checks/A-values.txt','/duel-study/segment/A.mov',
     '/cast/mascot/sim-timing/summary.json', '/cast/mascot/checks/day.log', '/cast/mascot.cast',
     '/globe/system/events.txt','/globe/duel/final/arc-events.txt','/globe/duel/card19.csv',
     '/compare/','/look/','/iphone-bars-look.csv','/iphone-bars-sustained.csv.gz','/iphone-bars-efficient.csv.gz',
