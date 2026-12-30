@@ -2413,7 +2413,7 @@ struct CastLifetimeTests {
 struct CastPreviewTests {
     @Test func aCityPreviewClearsTheSelectedBarAsTheCameraFliesIn() {
         let preview = CastPreview()
-        for size in [V2(320,568),V2(402,874),V2(874,402)] {
+        for size in [V2(320,568),V2(375,667),V2(402,874),V2(440,956),V2(874,402)] {
             var previous: V2?
             for step in 0...120 {
                 let zoom = 1.92 + Float(step)/120*(3.7-1.92)
@@ -2423,6 +2423,10 @@ struct CastPreviewTests {
                 let bounds = CastModel.cityCincinnati.fit.rect(at: point,height: toy.height)
                 #expect(toy.plane == .card)
                 #expect(bounds.minX > 0 && bounds.minY > 0)
+                if size.x < size.y {
+                    #expect(bounds.minY > min(166,CGFloat(size.y)*0.235))
+                    #expect(bounds.maxY < CGFloat(size.y*GlobeNavigation.horizon))
+                }
                 if let previous {
                     #expect(point.x <= previous.x+0.001)
                     #expect(simd_distance(point,previous) < 4)
@@ -2430,10 +2434,11 @@ struct CastPreviewTests {
                 if step == 0 {
                     let original = preview.anchor(in: view,for: .mascot)
                     #expect(original.plane == .globe)
-                    #expect(toy.coordinate == original.coordinate && toy.height == original.height)
+                    #expect(toy.coordinate.x == original.coordinate.x)
+                    #expect(toy.height <= original.height)
                 } else if step == 120 {
                     #expect(bounds.maxX < CGFloat(size.x*0.42))
-                    if size.x < size.y { #expect(bounds.minY > 140) }
+                    if size.y >= 840 { #expect(bounds.maxY < CGFloat(size.y*0.30)) }
                 }
                 previous = point
             }

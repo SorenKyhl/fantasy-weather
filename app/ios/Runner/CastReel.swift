@@ -152,15 +152,20 @@ final class CastPreview {
         let foot = wide ? V2(0.30,0.55) : V2(0.50,0.435)
         let height = min(174,view.size.x*0.415,view.size.y*(wide ? 0.25 : 0.196))
         if model.isCity {
+            if wide { return CastAnchor(plane: .card,coordinate: foot,height: height) }
             // The sample can be unrelated to the bar under the finger. Keep
             // it in the foreground and ease out of the center during focus.
             // Distance is continuous for flight, pinch and the return trip.
             let t = ramp(1.16,0.66,view.distance)
-            let small = min(height*0.68,view.size.x*0.28)
-            let y = wide ? 0.50 : max(0.34,(145+small*1.08)/view.size.y)
-            let corner = V2(0.235,y)
-            return CastAnchor(plane: .card,coordinate: foot+(corner-foot)*t,
-                              height: height+(small-height)*t)
+            // Reserve the game header above and the skyline below. Allow
+            // some padding for a tall silhouette, including the idle bob.
+            let header = min(166,0.235*view.size.y)
+            let start = 0.394*view.size.y
+            let end = max(header+64,0.286*view.size.y)
+            let bottom = start+(end-start)*t
+            let widthLimit = view.size.x*(0.415-0.20*t)
+            let h = min(174,widthLimit,0.88*(bottom-header))
+            return CastAnchor(plane: .card,coordinate: V2(0.5-0.30*t,bottom/view.size.y),height: h)
         }
         return CastAnchor(plane: .globe,coordinate: foot,height: height)
     }
