@@ -28,6 +28,8 @@ Place a non-interactive colour layer behind the headline, outside the share `Rep
 
 In O4 → S3, grow a ring from the new character’s nose through the old portrait. This is a direct two-picture use of the effect. Clip it inside the existing teal ring and put the camera badge above it. Start only after the chosen character asset has decoded and the selection differs. A second choice should settle the first immediately. Replace the existing scale treatment for this experiment. The name fields, focus and keyboard stay still. Skip the effect if the photo is unavailable. The two local frames never need to leave the device.
 
+The board shows the onboarding penguin. With the [new avatar set](../../../app/docs/cast.md), composite each local WebP portrait over the same opaque backdrop. Keep the Metal bust and its four-second idle cycle out of the capture. If the picker uses the moving model, let its own entrance carry the change.
+
 ### 3 · Landing after the eighth city — Should try as a substitute for confetti
 
 `03-landing.png` · 150 ms · 390 × 246 pt · 0.86 million pixels · about 1 day
@@ -54,7 +56,7 @@ In S6, a horizontal lens reveals the league name, seats and faces from the leagu
 
 `06-saved.png` · 95 ms · 130 × 70 pt · 0.08 million pixels · about half a day
 
-A small ring could start at the check after [useBest, exchange or undo](../../../app/lib/game/game_controller.dart) completes. It would need a new successful operation, since `saved` can remain true across consecutive edits. The check, updated lineup and existing light impact already confirm the change. Players often make several edits together. Repeated light near the deadline competes with the rows. Never signal success on a refusal or an optimistic tap.
+A small ring could start at the check after [useBest, exchange or undo](../../../app/lib/game/game_controller.dart) completes. It would need a new successful operation, since `saved` can remain true across consecutive edits. On a successful exchange, the [rows move into place](../../../app/lib/game/my_cities.dart), the guess rolls and the controller plays `Haptic.success`. The check already has its own appearance treatment. Players often make several edits together. Repeated light near the deadline competes with the rows. Never signal success on a refusal or an optimistic tap.
 
 ### 7 · Behind My cities and League — Should not replace the still globe
 
@@ -70,9 +72,9 @@ An arc from the selected weather control could borrow `Ink.metric` on a user-ini
 
 ## Conditions for a first trial
 
-- Follow the [game design system](../../../app/docs/screens/design-system.md). Put a reusable effect and timing in the design layer, resolve colours from `Ink` and keep the screen declarative. No hex values or animation curves in a game screen.
+- Follow the [game design system](../../../app/docs/screens/design-system.md). Put a reusable effect and timing in the design layer, resolve colours from `Ink` and keep the screen declarative. Let `Tap` own the action and haptic. No hex values or animation curves in a game screen.
 - Use `capture: false` for Monday, a transparent child, a passive pointer layer and the existing final UI above it. The [Monday preset](../example/lib/study.dart) supplies the style, emitter and soft edges to both this study and the [benchmark](measurements.md). Use logical measurements from the real layout when integrating.
-- With Reduce Motion, show final content immediately for decorative passes. The package’s standard two-face fallback is a 300 ms crossfade. Use the app’s own reduced transition if a flow needs a shorter fade.
+- With Reduce Motion, show final content immediately for decorative passes. The package’s standard two-face fallback is a 300 ms crossfade. Use the game’s [180 ms reduced fade](../../../app/lib/game/design/motion.dart) when the flow calls for it instead.
 - Check a win, loss, tie, missing week, repeat open, interrupted navigation and a share taken during the pass. Drop the effect if the score becomes slower to read or if it misses budget on the target phone. No animation should run while someone is deciding what to tap.
 
 ## Reproduce the captures
