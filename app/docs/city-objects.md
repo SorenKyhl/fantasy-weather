@@ -86,4 +86,20 @@ The first eight subjects come from the approved D1 reference sheet. Other subjec
 | Rochester | `rochester` | Film camera | proposal |
 | Erie | `erie` | Striped lighthouse | proposal |
 | Duluth | `duluth` | Ore freighter | proposal |
+| Indianapolis | `indianapolis` | Checkered flag | proposal |
+| Columbus | `columbus` | Buckeye in its husk | proposal |
+| Washington | `washington` | Capitol dome | proposal |
+| Caribou | `caribou` | Caribou | proposal |
+| Charlotte | `charlotte` | Jeweled crown | proposal |
+| Memphis | `memphis` | Blues record | proposal |
+| Jacksonville | `jacksonville` | Big cat paw | proposal |
+| Mobile | `mobile` | Carnival mask | proposal |
+| Austin | `austin` | Bat | proposal |
+| Oklahoma City | `oklahoma-city` | Tornado | proposal |
+| Tucson | `tucson` | Desert sun | proposal |
+| Sacramento | `sacramento` | Tower Bridge | proposal |
+| Anchorage | `anchorage` | Bush plane | proposal |
+| Fairbanks | `fairbanks` | Snow crystal | proposal |
+| Juneau | `juneau` | Humpback whale | proposal |
+| Honolulu | `honolulu` | Hibiscus | proposal |
 <!-- End city list -->

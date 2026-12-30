@@ -180,7 +180,7 @@ extension CastPose {
                 self[key].turn.z = 0.032*sin(2*a)
             case "strum":
                 self[key].turn.z = 0.148*sin(4*a)
-            case "reel0", "reel1":
+            case "reel0", "reel1", "disc", "funnel":
                 self[key].turn.z = -a
             case "claw0", "claw1":
                 let right = key == "claw1"
@@ -215,6 +215,32 @@ extension CastPose {
                 self[key].shift.y = -0.071*pow(max(0,sin(2*a)),8)
             case "lantern":
                 self[key].turn.y = a
+            case "flag":
+                self[key].turn.y = 0.13*sin(3*a)
+                self[key].turn.z = 0.037*sin(2*a)
+            case "ear0", "ear1":
+                let twitch = pow(max(0,sin(a+(key == "ear1" ? 0.38 : 0))),8)
+                self[key].turn.z = (key == "ear1" ? 0.19 : -0.19)*twitch
+            case "nose":
+                self[key].shift.y = 0.017*pow(max(0,sin(4*a)),4)
+            case "pad":
+                self[key].size = V3(repeating: 1+0.043*sin(2*a))
+            case "plume", "pollen":
+                self[key].turn.z = 0.118*sin(2*a)
+            case "wing0", "wing1":
+                self[key].turn.y = (key == "wing0" ? 0.361 : -0.361)*sin(4*a)
+            case "rays", "crystal":
+                self[key].turn.z = 0.162*sin(a)
+            case "lift":
+                self[key].shift.y = 0.243*pow(max(0,sin(a)),2)
+            case "propeller":
+                self[key].turn.y = 4*a
+            case "fluke":
+                self[key].turn.z = -0.249*sin(2*a)
+            case "flipper0", "flipper1":
+                self[key].turn.z = 0.218*sin(2*a-0.8)
+            case "spray":
+                self[key].size.y = 0.841+0.249*sin(2*a-1.1)
             default: break
             }
         }

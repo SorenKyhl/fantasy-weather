@@ -13,7 +13,7 @@ test('each city has one native model, a stable scorer ID and three row sizes', a
   const swift = (await text('ios/Runner/CastAnchor.swift')).split('// City models')[1].split('// End city models')[0]
   const names = mobile.map(m => m[1])
   assert.equal(ids.length, 72)
-  assert.deepEqual(mobile.map(m => m[2]), ids.slice(0, 48))
+  assert.deepEqual(mobile.map(m => m[2]), ids.slice(0, 64))
   assert.equal(new Set(names).size, names.length)
   assert.deepEqual(swift.match(/\bcity\w+/g), names)
   const files = await readdir(file('assets/cast'))

@@ -63,6 +63,10 @@ enum CastModel: String, CaseIterable {
     case cityMilwaukee, cityPhiladelphia, cityDallas, citySanDiego
     case cityBurlington, cityJackson, cityCharleston, cityStLouis
     case citySyracuse, cityRochester, cityErie, cityDuluth
+    case cityIndianapolis, cityColumbus, cityWashington, cityCaribou
+    case cityCharlotte, cityMemphis, cityJacksonville, cityMobile
+    case cityAustin, cityOklahomaCity, cityTucson, citySacramento
+    case cityAnchorage, cityFairbanks, cityJuneau, cityHonolulu
     // End city models
 
     var isCity: Bool { rawValue.hasPrefix("city") }
