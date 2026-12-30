@@ -38,8 +38,7 @@ class MetricSwitch extends StatelessWidget {
                 selected: item == metric,
                 label: item.label,
                 excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                child: Tap(
                   onTap: () => onChanged(item),
                   // The drawn pill is 40 high as on the board. The target
                   // is the full 48 of the switch.

@@ -41,8 +41,7 @@ class CityHead extends StatelessWidget {
               button: true,
               label: city.slot.label,
               excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: Tap(
                 onTap: onTag,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8, bottom: 14, right: 24),

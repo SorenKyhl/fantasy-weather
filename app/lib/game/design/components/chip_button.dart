@@ -2,8 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import '../design.dart';
 
-/// A chip that does something: the week (it opens the week menu), or "Now"
-/// (back to the week in play). The chip is 30 high and its target is 44.
+/// A chip that does something: the week (it opens the week menu). The chip
+/// is 30 high and its target is 44.
 class ChipButton extends StatelessWidget {
   const ChipButton(
     this.text, {
@@ -20,7 +20,8 @@ class ChipButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  /// In the accent colour: it goes back to now.
+  /// Its text in the accent colour: the week it names is not the week in
+  /// play.
   final bool accent;
 
   /// Two small chevrons at its end: it opens a menu.
@@ -33,9 +34,9 @@ class ChipButton extends StatelessWidget {
     button: true,
     label: label,
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
+      press: true,
       child: SizedBox(
         height: 44,
         child: Center(
@@ -43,8 +44,8 @@ class ChipButton extends StatelessWidget {
           child: Container(
             height: height,
             padding: EdgeInsets.only(left: 12, right: menu ? 9 : 12),
-            decoration: BoxDecoration(
-              color: accent ? Ink.accentWash : Ink.rule,
+            decoration: const BoxDecoration(
+              color: Ink.rule,
               borderRadius: Corners.pill,
             ),
             child: Row(

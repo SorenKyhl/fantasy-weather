@@ -31,7 +31,7 @@ class Readout extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) => Tap(
     onTap: onTap,
     child: Container(
       padding: const EdgeInsets.all(12),

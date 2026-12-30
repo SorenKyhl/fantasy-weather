@@ -43,6 +43,9 @@ class SheetShadow extends CustomPainter {
     }
     canvas
       ..restore()
+      // The hairline stops at the sheet's foot: nothing of it shows under
+      // the tab bar.
+      ..clipRect(Offset.zero & size)
       ..drawPath(
         outline,
         Paint()

@@ -164,6 +164,7 @@ class _PickPageState extends State<PickPage> {
                   opacity: _selected == null ? 0.4 : 1,
                   child: PillButton(
                     _selected == null ? 'Pick a city' : 'Pick $_selected',
+                    haptic: Haptic.confirm,
                     onTap: _selected == null ? null : _pick,
                   ),
                 ),

@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
 import 'design/design.dart';
 import 'game_controller.dart';
 import 'label_layer.dart';
 import 'model.dart';
+import 'sheet_motion.dart';
 import 'week_picker.dart';
 
 /// This week above the live globe: the score bar, the rows in their glass
@@ -34,8 +37,8 @@ class WeekLayer extends StatefulWidget {
   final Size size;
   final bool reduced;
 
-  /// The height of the rows sheet when it comes to rest, so the globe can
-  /// keep its cities clear of it.
+  /// The rest height that the rows sheet goes to, so the globe can keep
+  /// its cities clear of it.
   final ValueChanged<double> onRows;
 
   @override
@@ -43,42 +46,34 @@ class WeekLayer extends StatefulWidget {
 }
 
 class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
-  final rows = DraggableScrollableController();
+  /// The rows sheet: a sheet with detents, as iOS has them. It rests at two
+  /// rows, at five, and at all of them where the screen has the room.
+  late final rows =
+      SheetMotion(
+          this,
+          detents: const [WeekRows.short, WeekRows.tall],
+          at: WeekRows.tall,
+        )
+        ..onActive = ((active) => widget.game.sheetMoves(#rows, active))
+        ..onTarget = ((height) => widget.onRows(height));
+  final _list = ScrollController();
+  late final _drag = SheetDrag(rows, _list);
 
   // 0 with the list of rows, 1 with the caption of a duel.
   late final _duel = AnimationController(vsync: this, duration: Motion.week);
 
+  // 0 without the app's guess, 1 with it. A spring moves it, so a tap in
+  // the middle of the move turns it round with no step.
+  late final _guess = AnimationController(vsync: this);
+  bool _guessOn = false;
+
+  // Where the guess points: the centre of the tapped score, from the left
+  // edge of the card.
+  double _guessAt = Space.s36;
+
   // Where the tapped row was, so the caption starts its move there.
   Rect? _duelFrom;
   double _swipe = 0, _pull = 0;
-
-  // The rows sheet moves: a finger drags it, or it goes to a rest height.
-  late final _watch = createTicker(_watchRows);
-  int _fingers = 0, _stillFrames = 0;
-  double _seen = 0;
-  Duration _since = Duration.zero;
-
-  void _rowsMoved() {
-    if (_watch.isActive) return;
-    _seen = _rowsShown;
-    _since = Duration.zero;
-    _stillFrames = 0;
-    widget.game.sheetMoves(#rows, true);
-    unawaited(_watch.start());
-  }
-
-  // Still means: no finger on the sheet, and the same height for a moment
-  // and for some frames (a spring to a rest height starts a frame late).
-  void _watchRows(Duration now) {
-    if (_rowsShown != _seen || _fingers > 0) {
-      _seen = _rowsShown;
-      _since = now;
-      _stillFrames = 0;
-    } else if (++_stillFrames > 2 && now - _since >= Motion.quick) {
-      _watch.stop();
-      widget.game.sheetMoves(#rows, false);
-    }
-  }
 
   void _duelMoves(AnimationStatus status) =>
       widget.game.sheetMoves(#duel, status.isAnimating);
@@ -87,14 +82,33 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _duel.addStatusListener(_duelMoves);
+    _fit(first: true);
   }
 
-  /// How much of the rows sheet shows, in points.
-  double get _rowsShown => rows.isAttached ? rows.pixels : WeekRows.tall;
+  double get _block => widget.top + ScoreBar.height;
+
+  // The rest heights that this screen has room for.
+  void _fit({bool first = false}) {
+    final room =
+        widget.size.height - _block - Sizes.labelsClear - widget.tabHeight;
+    final full = math.min(WeekRows.full(widget.league.rows.length), room);
+    final detents = [
+      WeekRows.short,
+      if (room >= WeekRows.tall) WeekRows.tall,
+      if (full > WeekRows.tall) full,
+    ];
+    if (rows.hasDetents(detents)) return;
+    if (first) return rows.setDetents(detents, animate: false);
+    // The sheet moves to its new height after this build, not in it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) rows.setDetents(detents, animate: !widget.reduced);
+    });
+  }
 
   @override
   void didUpdateWidget(WeekLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _fit();
     // The caption follows the duel, from wherever the move is.
     final target = widget.game.duel == null ? 0.0 : 1.0;
     if (_duel.value != target && !_duel.isAnimating ||
@@ -102,16 +116,31 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
             (_duel.status == AnimationStatus.forward) != (target == 1)) {
       unawaited(_duel.animateTo(target, curve: Motion.ease));
     }
+    final guess = widget.game.guessOpen;
+    if (guess != _guessOn) {
+      _guessOn = guess;
+      unawaited(
+        _guess.animateWith(
+          SpringSimulation(
+            Motion.pop,
+            _guess.value,
+            guess ? 1 : 0,
+            _guess.velocity,
+            // Exactly open, and exactly gone.
+            snapToEnd: true,
+          ),
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
     rows.dispose();
+    _list.dispose();
     _duel.dispose();
-    _watch.dispose();
-    widget.game
-      ..sheetMoves(#rows, false)
-      ..sheetMoves(#duel, false);
+    _guess.dispose();
+    widget.game.sheetMoves(#duel, false);
     super.dispose();
   }
 
@@ -119,12 +148,14 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final game = widget.game, league = widget.league;
     final top = widget.top, tabHeight = widget.tabHeight;
-    final block = top + ScoreBar.height;
+    final block = _block;
+    final at = rows.position;
     // What a duel leaves to the globe: from the header to the caption.
     game.duelInsets = (block, tabHeight + WeekRows.caption);
     // The sheet's height as it shows: the rows, or on the way to a caption.
-    double shown() => lerpDouble(_rowsShown, WeekRows.caption, _duel.value)!;
-    final moving = Listenable.merge([rows, _duel]);
+    double shown() => lerpDouble(at.value, WeekRows.caption, _duel.value)!;
+    final moving = Listenable.merge([at, _duel]);
+    final weekLabel = 'Week ${league.week}, choose a week';
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -139,7 +170,7 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
                 game: game,
                 league: league,
                 clearTop: block + Sizes.labelsClear,
-                clearBottom: tabHeight + _rowsShown + Space.s12,
+                clearBottom: tabHeight + at.value + Space.s12,
                 reduced: widget.reduced,
               ),
             ),
@@ -160,94 +191,56 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
             child: CustomPaint(painter: SheetShadow()),
           ),
         ),
-        // The rows lower and fade as a duel opens.
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: tabHeight,
-          child: AnimatedBuilder(
-            animation: moving,
-            builder: (context, child) => IgnorePointer(
+        // The rows sheet. A drag anywhere on it moves all of it. It gets
+        // lower and fades as a duel opens.
+        AnimatedBuilder(
+          animation: moving,
+          builder: (context, child) => Positioned(
+            left: 0,
+            right: 0,
+            bottom: tabHeight,
+            height: shown(),
+            child: IgnorePointer(
               ignoring: _duel.value > 0,
-              child: Transform.translate(
-                offset: Offset(0, _rowsShown - shown()),
-                child: Opacity(opacity: 1 - _duel.value, child: child),
-              ),
-            ),
-            child: NotificationListener<DraggableScrollableNotification>(
-              onNotification: (_) {
-                widget.onRows(_rowsShown);
-                _rowsMoved();
-                return false;
-              },
-              child: Listener(
-                onPointerDown: (_) => _fingers++,
-                onPointerUp: (_) => _fingers--,
-                onPointerCancel: (_) => _fingers--,
-                child: LayoutBuilder(
-                  builder: (context, box) => DraggableScrollableSheet(
-                    controller: rows,
-                    minChildSize: WeekRows.short / box.maxHeight,
-                    maxChildSize: WeekRows.tall / box.maxHeight,
-                    initialChildSize: WeekRows.tall / box.maxHeight,
-                    snap: true,
-                    builder: (context, scroll) => WeekRows(
-                      league: league,
-                      scroll: scroll,
-                      onCity: game.openCity,
-                      onPair: (row, at) {
-                        // With Reduce Motion the caption does not travel.
-                        _duelFrom = widget.reduced ? null : at;
-                        game.openDuel(row);
-                      },
-                    ),
+              child: Opacity(
+                opacity: 1 - _duel.value,
+                child: ClipRect(
+                  // The content keeps the height of the highest detent, so
+                  // it lays out once. Past it, the sheet itself gets longer.
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: math.max(rows.top, at.value),
+                    maxHeight: math.max(rows.top, at.value),
+                    child: child,
                   ),
                 ),
               ),
+            ),
+          ),
+          child: GestureDetector(
+            key: const ValueKey('rows-sheet'),
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragDown: (_) => _drag.down(),
+            onVerticalDragUpdate: (drag) => _drag.update(drag.delta.dy),
+            onVerticalDragEnd: (drag) => _drag.up(
+              drag.velocity.pixelsPerSecond.dy,
+              animate: !widget.reduced,
+            ),
+            onVerticalDragCancel: () => _drag.up(0, animate: !widget.reduced),
+            child: WeekRows(
+              league: league,
+              scroll: _list,
+              physics: const SheetListPhysics(),
+              onCity: game.openCity,
+              onPair: (row, at) {
+                // With Reduce Motion the caption does not travel.
+                _duelFrom = widget.reduced ? null : at;
+                game.openDuel(row);
+              },
             ),
           ),
         ),
         _caption(league, tabHeight),
-        Positioned(
-          top: top,
-          left: Space.screen,
-          right: Space.screen,
-          child: ScoreBar(
-            mine: league.home.score,
-            theirs: league.away.score,
-            opponent: league.away.name,
-            // The app guesses only about a week that is still in play.
-            onTapScores: league.live ? game.toggleGuess : null,
-            center: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (league.past) ...[
-                  ChipButton(
-                    'Now',
-                    label: 'Week ${game.league!.week}, now',
-                    accent: true,
-                    onTap: () => game.selectWeek(game.league!.week),
-                  ),
-                  const Gap.w(Space.s6),
-                ],
-                SystemMenu(
-                  system: game.globe.systemMenus,
-                  label: 'Week ${league.week}, choose a week',
-                  entries: weekEntries(game.league!, league.week),
-                  onSelected: game.selectWeek,
-                  onOpened: () => game.toggleGuess(false),
-                  child: ChipButton(
-                    'Week ${league.week}',
-                    label: 'Week ${league.week}, choose a week',
-                    menu: true,
-                    onTap: () => game.setWeekMenu(!game.weekMenu),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
         Positioned(
           top: block + Space.s6,
           left: Space.s6,
@@ -266,25 +259,72 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
             ),
           ),
         ),
-        if (game.guessOpen) ...[
-          // A tap anywhere closes the guess.
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => game.toggleGuess(false),
-            child: const ColoredBox(color: Ink.scrim),
+        // Behind the guess, under the scores: a tap anywhere else closes
+        // it, and a tap on the other score moves it there.
+        AnimatedBuilder(
+          animation: _guess,
+          builder: (context, child) => _guess.value <= 0 && !game.guessOpen
+              ? const SizedBox.shrink()
+              : IgnorePointer(
+                  ignoring: !game.guessOpen,
+                  child: Opacity(
+                    opacity: _guess.value.clamp(0, 1),
+                    child: child,
+                  ),
+                ),
+          child: Scrim(onTap: () => game.toggleGuess(false)),
+        ),
+        Positioned(
+          top: top,
+          left: Space.screen,
+          right: Space.screen,
+          child: ScoreBar(
+            mine: league.home.score,
+            theirs: league.away.score,
+            opponent: league.away.name,
+            // The app guesses only about a week that is still in play.
+            onTapScores: league.live
+                ? (mine, number) {
+                    _guessAt = number.center.dx - Space.screen;
+                    game.showGuess(mine);
+                  }
+                : null,
+            // The way back to the week in play is the first line of the
+            // menu. The chip's text is teal while another week shows.
+            center: SystemMenu(
+              system: game.globe.systemMenus,
+              label: weekLabel,
+              entries: weekEntries(game.league!, league.week),
+              onSelected: game.selectWeek,
+              onOpened: () => game.toggleGuess(false),
+              child: ChipButton(
+                'Week ${league.week}',
+                label: weekLabel,
+                menu: true,
+                accent: league.past,
+                onTap: () => game.setWeekMenu(!game.weekMenu),
+              ),
+            ),
           ),
-          Positioned(
-            top: block - Space.s6,
-            left: Space.screen,
-            right: Space.screen,
-            child: IgnorePointer(child: GuessCard(league)),
-          ),
-        ],
+        ),
+        AnimatedBuilder(
+          animation: _guess,
+          builder: (context, _) => _guess.value <= 0 && !game.guessOpen
+              ? const SizedBox.shrink()
+              : Positioned(
+                  top: block - Space.s6,
+                  left: Space.screen,
+                  right: Space.screen,
+                  child: IgnorePointer(
+                    child: GuessCard(league, caret: _guessAt, shown: _guess),
+                  ),
+                ),
+        ),
         if (game.weekMenu) ...[
           // A tap anywhere else closes the menu, as the system menu does.
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          Tap(
             onTap: () => game.setWeekMenu(false),
+            child: const SizedBox.expand(),
           ),
           // Under the chip, in the centre.
           Positioned(

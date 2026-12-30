@@ -38,18 +38,18 @@ class WeekRow extends StatelessWidget {
     final ahead = started && (a ?? 0) > (b ?? 0);
     final behind = started && (b ?? 0) > (a ?? 0);
 
-    Widget target(String label, VoidCallback? onTap, Widget child) =>
-        onTap == null
+    Widget target(
+      String label,
+      VoidCallback? onTap,
+      Widget child, {
+      Haptic haptic = Haptic.select,
+    }) => onTap == null
         ? child
         : Semantics(
             button: true,
             label: label,
             excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: child,
-            ),
+            child: Tap(onTap: onTap, haptic: haptic, child: child),
           );
 
     Widget name(RosterCity city, {required bool left, required bool wins}) =>
@@ -77,12 +77,15 @@ class WeekRow extends StatelessWidget {
     Widget score(double? value, {required bool left, required bool wins}) =>
         SizedBox(
           width: 48,
-          child: Text(
-            show(value),
-            maxLines: 1,
-            textAlign: left ? TextAlign.right : TextAlign.left,
-            style: (wins ? Txt.numRowWin : Txt.numRow).tint(
-              wins ? (left ? Ink.accentBright : Ink.text) : Ink.dim,
+          child: Align(
+            alignment: left ? Alignment.centerRight : Alignment.centerLeft,
+            child: CountText(
+              value,
+              text: show(value),
+              end: left,
+              style: (wins ? Txt.numRowWin : Txt.numRow).tint(
+                wins ? (left ? Ink.accentBright : Ink.text) : Ink.dim,
+              ),
             ),
           ),
         );
@@ -152,6 +155,8 @@ class WeekRow extends StatelessWidget {
               ),
         child: Row(children: parts),
       ),
+      // The globe gives the one haptic of a pair.
+      haptic: Haptic.none,
     );
   }
 }

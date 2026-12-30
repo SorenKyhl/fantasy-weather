@@ -54,8 +54,7 @@ class Scrim extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: 'Close',
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
       child: ColoredBox(color: deep ? Ink.scrimDeep : Ink.scrim),
     ),

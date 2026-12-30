@@ -26,9 +26,9 @@ class RoundButton extends StatelessWidget {
     button: true,
     label: label,
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
+      press: true,
       // The drawn circle is [size]. The target is 44.
       child: SizedBox.square(
         dimension: 44,

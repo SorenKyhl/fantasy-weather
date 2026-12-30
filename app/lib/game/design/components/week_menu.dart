@@ -47,8 +47,7 @@ class WeekMenu extends StatelessWidget {
             selected: entry.checked,
             label: [entry.title, ?entry.detail].join(', '),
             excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: Tap(
               onTap: () => onSelected(entry.id),
               child: Container(
                 height: 44,

@@ -23,7 +23,7 @@ void main() {
       tester.widget<Text>(find.text(text)).style!.color!;
 
   testWidgets('the score bar shows the lead with no sentence', (tester) async {
-    var taps = 0;
+    final taps = <bool>[];
     await tester.pumpWidget(
       wide(
         ScoreBar(
@@ -31,7 +31,7 @@ void main() {
           theirs: 104.6,
           opponent: 'Dew Point Dynasty',
           center: chip,
-          onTapScores: () => taps++,
+          onTapScores: (mine, _) => taps.add(mine),
         ),
       ),
     );
@@ -59,17 +59,13 @@ void main() {
     expect(find.text('Fisher Hall'), findsNothing);
 
     // The scores are the control, with a 44-point target. "You" is not.
-    await tester.tap(find.text('106.9'));
-    await tester.tap(find.text('104.6'));
-    expect(taps, 2);
+    // Each says whose it is.
+    await tester.tap(find.text('106.9'), warnIfMissed: false);
+    await tester.tap(find.text('104.6'), warnIfMissed: false);
+    expect(taps, [true, false]);
     await tester.tap(find.text('You'), warnIfMissed: false);
-    expect(taps, 2);
-    expect(
-      tester
-          .getSize(find.bySemanticsLabel('You 106.9, Dew Point Dynasty 104.6'))
-          .height,
-      44,
-    );
+    expect(taps, hasLength(2));
+    expect(tester.getSize(find.bySemanticsLabel('You 106.9')).height, 44);
   });
 
   testWidgets('behind and tied', (tester) async {
@@ -108,7 +104,7 @@ void main() {
   });
 
   testWidgets('the guess gives both finals and the chance', (tester) async {
-    await tester.pumpWidget(wide(GuessCard(sampleLeague())));
+    await tester.pumpWidget(wide(GuessCard(sampleLeague(), caret: 36)));
     expect(find.text('THE APP’S GUESS'), findsOneWidget);
     expect(
       find.text('You finish 109.6, they finish 111.3.', findRichText: true),
@@ -145,6 +141,8 @@ void main() {
         WeekRow(mine: mine, theirs: theirs, started: false, onCity: opened.add),
       ),
     );
+    // The scores roll there.
+    await tester.pumpAndSettle();
     expect(find.text('0.0'), findsNWidgets(2));
   });
 }

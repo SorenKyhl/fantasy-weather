@@ -69,21 +69,33 @@ class MyCitiesPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (game.swapped case final swap?)
-                ActionBanner(
-                  text: swap,
-                  action: 'Undo',
-                  primary: false,
-                  onTap: game.undo,
-                )
-              else if (best != null)
-                ActionBanner(
-                  lead: 'Best lineup: ',
-                  text: describe(league, best),
-                  action: 'Use it',
-                  onTap: game.useBest,
-                ),
-              if (game.notice case final notice?) NoticeLine(notice),
+              // A banner and a notice grow into the list and make their
+              // own room: the rows under them move, they do not jump.
+              Appear(
+                child: switch ((game.swapped, best)) {
+                  (final swap?, _) => ActionBanner(
+                    key: const ValueKey('undo'),
+                    text: swap,
+                    action: 'Undo',
+                    primary: false,
+                    onTap: game.undo,
+                  ),
+                  (_, final best?) => ActionBanner(
+                    key: const ValueKey('best'),
+                    lead: 'Best lineup: ',
+                    text: describe(league, best),
+                    action: 'Use it',
+                    onTap: game.useBest,
+                  ),
+                  _ => null,
+                },
+              ),
+              Appear(
+                child: switch (game.notice) {
+                  final notice? => NoticeLine(key: ValueKey(notice), notice),
+                  null => null,
+                },
+              ),
               const Gap.h(Space.s12),
               GroupTitle('Counts next week (${counts.length})', 'App’s guess'),
               for (final entry in counts) row(entry),
@@ -268,6 +280,7 @@ class _SwapSheetState extends State<SwapSheet> {
               Expanded(
                 child: PillButton(
                   'Swap',
+                  haptic: Haptic.confirm,
                   onTap: () => game.swapIn(widget.city, _out),
                 ),
               ),

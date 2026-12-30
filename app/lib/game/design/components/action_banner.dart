@@ -49,6 +49,8 @@ class ActionBanner extends StatelessWidget {
         PillButton(
           action,
           onTap: onTap,
+          // Its action makes a change: the best lineup, or Undo.
+          haptic: Haptic.confirm,
           primary: primary,
           height: Sizes.bannerButton,
         ),

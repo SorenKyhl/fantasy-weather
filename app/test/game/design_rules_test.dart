@@ -311,6 +311,65 @@ void main() {
     });
   });
 
+  group('a tap cannot be silent', () {
+    test('a tap target is made with Tap', () {
+      final found = <String>[];
+      final taps = RegExp(r'\bon(Tap|DoubleTap|LongPress)\w*:');
+      for (final source in sources) {
+        if (source.path.endsWith('components/tap.dart')) continue;
+        for (final match in RegExp(
+          r'\b(GestureDetector|Listener|RawGestureDetector)\(',
+        ).allMatches(source.code)) {
+          final args = arguments(source.code, match.end - 1);
+          // A drag is not a tap: a sheet and a caption own their drags.
+          if (args.any((arg) => taps.matchAsPrefix(arg) != null)) {
+            found.add('${source.path}:${source.lineOf(match.start)}');
+          }
+        }
+      }
+      expect(
+        found,
+        isEmpty,
+        reason:
+            'Use Tap from design/components/tap.dart: it gives the tap its '
+            'haptic.',
+      );
+    });
+
+    test('the phone’s motor has one door', () {
+      final found = [
+        for (final source in sources)
+          if (!source.path.endsWith('design/haptics.dart'))
+            for (final match in RegExp(
+              r'\bHapticFeedback\b',
+            ).allMatches(source.code))
+              '${source.path}:${source.lineOf(match.start)}',
+      ];
+      expect(found, isEmpty, reason: 'Use Haptics.play(Haptic.…).');
+    });
+
+    test('a silent tap says who speaks for it', () {
+      final found = <String>[];
+      for (final source in sources) {
+        if (source.path.endsWith('design/haptics.dart')) continue;
+        final lines = File(source.path).readAsLinesSync();
+        for (final (i, line) in lines.indexed) {
+          if (!line.contains('Haptic.none')) continue;
+          if (line.trim().startsWith('//')) continue;
+          final above = i == 0 ? '' : lines[i - 1].trim();
+          if (!above.startsWith('//')) found.add('${source.path}:${i + 1}');
+        }
+      }
+      expect(
+        found,
+        isEmpty,
+        reason:
+            'Haptic.none needs a comment on the line above it that names '
+            'the owner of the haptic: the globe, or the controller.',
+      );
+    });
+  });
+
   test('the words a person reads follow the copy rules', () {
     final strikes = {
       RegExp(r'\b[Pp]lease\b'): 'no "please"',

@@ -32,6 +32,11 @@ class SystemMenu extends StatefulWidget {
 
 class _SystemMenuState extends State<SystemMenu> {
   MethodChannel? _menu;
+  bool _down = false;
+
+  void _press(bool down) {
+    if (down != _down && mounted) setState(() => _down = down);
+  }
 
   Map<String, Object> get _content => {
     'label': widget.label,
@@ -62,26 +67,42 @@ class _SystemMenuState extends State<SystemMenu> {
   @override
   Widget build(BuildContext context) {
     if (!widget.system) return widget.child;
-    return Stack(
-      children: [
-        ExcludeSemantics(child: widget.child),
-        Positioned.fill(
-          child: UiKitView(
-            viewType: 'pull-down-menu',
-            creationParamsCodec: const StandardMessageCodec(),
-            creationParams: _content,
-            onPlatformViewCreated: (id) {
-              _menu = MethodChannel('pull-down-menu/$id')
-                ..setMethodCallHandler((call) async {
-                  if (call.method == 'opened') widget.onOpened?.call();
-                  if (call.method == 'selected') {
-                    widget.onSelected(int.parse(call.arguments as String));
-                  }
-                });
-            },
+    // The system button takes the touch, so the control under it cannot see
+    // a tap. The finger's own events still pass here: the control gets a
+    // little smaller under the finger, and the system button stays as it is.
+    return Listener(
+      onPointerDown: (_) => _press(true),
+      onPointerUp: (_) => _press(false),
+      onPointerCancel: (_) => _press(false),
+      child: Stack(
+        children: [
+          ExcludeSemantics(
+            child: Pressed(down: _down, child: widget.child),
           ),
-        ),
-      ],
+          Positioned.fill(
+            child: UiKitView(
+              viewType: 'pull-down-menu',
+              creationParamsCodec: const StandardMessageCodec(),
+              creationParams: _content,
+              onPlatformViewCreated: (id) {
+                _menu = MethodChannel('pull-down-menu/$id')
+                  ..setMethodCallHandler((call) async {
+                    // The system gives no haptic for its menu: these do.
+                    if (call.method == 'opened') {
+                      _press(false);
+                      Haptics.play(Haptic.select);
+                      widget.onOpened?.call();
+                    }
+                    if (call.method == 'selected') {
+                      Haptics.play(Haptic.select);
+                      widget.onSelected(int.parse(call.arguments as String));
+                    }
+                  });
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

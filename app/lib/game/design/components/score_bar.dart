@@ -6,7 +6,7 @@ import '../design.dart';
 /// the centre, the other team's name in full. Line two: the two scores on
 /// one baseline, the lead as a small number beside mine, and a hairline bar
 /// of the two shares between them. The leader is bright and the other dim.
-/// Mine is always left. A tap on the scores is [onTapScores].
+/// Mine is always left. A tap on a score is [onTapScores].
 class ScoreBar extends StatelessWidget {
   const ScoreBar({
     super.key,
@@ -20,9 +20,12 @@ class ScoreBar extends StatelessWidget {
   final double mine, theirs;
   final String opponent;
 
-  /// The week chip, and "Now" beside it in a week that ended.
+  /// The week chip.
   final Widget center;
-  final VoidCallback? onTapScores;
+
+  /// A tap on a score: whose it is (mine is true), and where the number is
+  /// on the screen.
+  final void Function(bool mine, Rect number)? onTapScores;
 
   static const height = 82.0;
 
@@ -39,6 +42,11 @@ class ScoreBar extends StatelessWidget {
         : behind
         ? '−${(-margin).toStringAsFixed(1)}'
         : null;
+    BuildContext? left, right;
+    final time = Motion.unless(
+      MediaQuery.disableAnimationsOf(context),
+      Motion.week,
+    );
     return SizedBox(
       height: height,
       child: Column(
@@ -72,98 +80,104 @@ class ScoreBar extends StatelessWidget {
               ],
             ),
           ),
-          Semantics(
-            button: onTapScores != null,
-            label:
-                'You ${mine.toStringAsFixed(1)}, '
-                '$opponent ${theirs.toStringAsFixed(1)}',
-            hint: onTapScores == null ? null : 'The app’s guess',
-            excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTapScores,
-              // The line is 40 high. The target is 44.
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: SizedBox(
-                  height: 40,
-                  child: Row(
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          CountText(
-                            mine,
-                            style: Txt.numResult.tint(
-                              ahead ? Ink.text : Ink.soft,
+          SizedBox(
+            height: 44,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // The line is 40 high. The target is 44.
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: ExcludeSemantics(
+                    child: Row(
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Builder(
+                              builder: (context) {
+                                left = context;
+                                return CountText(
+                                  mine,
+                                  style: Txt.numResult.tint(
+                                    ahead ? Ink.text : Ink.soft,
+                                  ),
+                                );
+                              },
                             ),
-                          ),
-                          if (lead != null) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              lead,
+                            // The lead keeps its room only while there is
+                            // one, and the room moves.
+                            AnimatedContainer(
+                              duration: time,
+                              curve: Motion.arrive,
+                              width: lead == null ? 0 : 6,
+                            ),
+                            CountText(
+                              margin,
+                              text: lead ?? '',
                               style: Txt.numLead.tint(
                                 ahead ? Ink.accentBright : Ink.soft,
                               ),
                             ),
                           ],
-                        ],
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _Shares(mine: mine, theirs: theirs),
-                      ),
-                      const SizedBox(width: 12),
-                      CountText(
-                        theirs,
-                        style: Txt.numResult.tint(behind ? Ink.text : Ink.soft),
-                      ),
-                    ],
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ShareBar(mine: mine, theirs: theirs),
+                        ),
+                        const SizedBox(width: 12),
+                        Builder(
+                          builder: (context) {
+                            right = context;
+                            return CountText(
+                              theirs,
+                              end: true,
+                              style: Txt.numResult.tint(
+                                behind ? Ink.text : Ink.soft,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+                // Each score is a target of its own: the app's guess points
+                // at the one that was tapped.
+                Row(
+                  children: [
+                    for (final (side, value, who) in [
+                      (true, mine, 'You'),
+                      (false, theirs, opponent),
+                    ])
+                      Expanded(
+                        child: Semantics(
+                          button: onTapScores != null,
+                          label: '$who ${value.toStringAsFixed(1)}',
+                          hint: onTapScores == null ? null : 'The app’s guess',
+                          child: Tap(
+                            onTap: onTapScores == null
+                                ? null
+                                : () {
+                                    final box =
+                                        (side ? left : right)!
+                                                .findRenderObject()!
+                                            as RenderBox;
+                                    onTapScores!(
+                                      side,
+                                      box.localToGlobal(Offset.zero) & box.size,
+                                    );
+                                  },
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The two shares of the points as a hairline in two colours.
-class _Shares extends StatelessWidget {
-  const _Shares({required this.mine, required this.theirs});
-
-  final double mine, theirs;
-
-  @override
-  Widget build(BuildContext context) {
-    final none = mine + theirs <= 0;
-    // Neither side shrinks to nothing.
-    final share = none ? 0.5 : (mine / (mine + theirs)).clamp(0.06, 0.94);
-    Widget part(int flex, Color color) => Expanded(
-      flex: flex,
-      child: SizedBox(
-        height: 4,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: color, borderRadius: Corners.pill),
-        ),
-      ),
-    );
-    // The shares move with the scores.
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: share.toDouble()),
-      duration: Motion.unless(
-        MediaQuery.disableAnimationsOf(context),
-        Motion.week,
-      ),
-      curve: Motion.ease,
-      builder: (context, shown, _) => Row(
-        children: [
-          part((shown * 1000).round(), none ? Ink.away : Ink.accent),
-          const SizedBox(width: 3),
-          part(1000 - (shown * 1000).round(), Ink.away),
         ],
       ),
     );

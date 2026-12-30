@@ -33,8 +33,7 @@ class ChoiceRow extends StatelessWidget {
     selected: selected,
     label: '$name, ${slot.label}, ${points(guess)}',
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
       child: Container(
         height: 46,

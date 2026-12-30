@@ -150,3 +150,20 @@ class FakeGlobe extends ChangeNotifier implements GlobeLink {
   @override
   Future<Map<String, dynamic>?> measure() async => null;
 }
+
+/// What the phone's motor is asked for from now on, in order: the last
+/// word of each request ("selectionClick", "lightImpact").
+List<String?> hearHaptics(WidgetTester tester) {
+  final felt = <String?>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'HapticFeedback.vibrate') {
+      felt.add((call.arguments as String?)?.split('.').last);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return felt;
+}

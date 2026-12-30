@@ -25,8 +25,7 @@ class PickRow extends StatelessWidget {
       selected: selected,
       label: '${city.name}, ${city.usualKind.label}, usually $usual a week',
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Tap(
         onTap: onTap,
         child: Container(
           height: 60,

@@ -63,8 +63,7 @@ class _PageHeader extends StatelessWidget {
               button: true,
               label: text,
               excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: Tap(
                 onTap: action,
                 child: SizedBox(
                   height: 44,

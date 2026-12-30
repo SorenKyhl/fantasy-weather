@@ -21,8 +21,7 @@ class CityLabel extends StatelessWidget {
     button: true,
     label: '$name, $value points',
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
       // The pill is 26 high. The padding makes the target 44.
       child: Padding(

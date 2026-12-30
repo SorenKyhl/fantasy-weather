@@ -42,8 +42,7 @@ class GameTabBar extends StatelessWidget {
               selected: tab == current,
               label: tab.label,
               excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: Tap(
                 onTap: () => onChanged(tab),
                 child: SizedBox(
                   width: 96,

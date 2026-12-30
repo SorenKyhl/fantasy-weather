@@ -19,6 +19,8 @@ class GalleryEntry {
 }
 
 void _none() {}
+
+void _score(bool mine, Rect number) {}
 void _city(String _) {}
 void _metric(Metric _) {}
 void _tab(GameTab _) {}
@@ -37,7 +39,7 @@ Widget _row(List<Widget> children) => Wrap(
 Widget _tall(double height, Widget child) =>
     SizedBox(height: height, child: child);
 
-/// The score bar with the week chip, and "Now" beside it in a past week.
+/// The score bar with the week chip. Its text is teal in a past week.
 GalleryEntry _scoreBar(
   String state,
   double mine,
@@ -51,26 +53,13 @@ GalleryEntry _scoreBar(
     mine: mine,
     theirs: theirs,
     opponent: opponent,
-    onTapScores: _none,
-    center: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (past != null) ...[
-          const ChipButton(
-            'Now',
-            label: 'Week 4, now',
-            accent: true,
-            onTap: _none,
-          ),
-          const Gap.w(Space.s6),
-        ],
-        ChipButton(
-          'Week ${past ?? 4}',
-          label: 'Week ${past ?? 4}, choose a week',
-          menu: true,
-          onTap: _none,
-        ),
-      ],
+    onTapScores: _score,
+    center: ChipButton(
+      'Week ${past ?? 4}',
+      label: 'Week ${past ?? 4}, choose a week',
+      menu: true,
+      accent: past != null,
+      onTap: _none,
     ),
   ),
 );
@@ -203,13 +192,19 @@ final galleryEntries = <GalleryEntry>[
   ),
   GalleryEntry(
     'ChipButton',
-    'a past week: Now, and the week',
+    'the week in play, and a week that ended',
     (_) => _row(const [
-      ChipButton('Now', label: 'Week 4, now', accent: true, onTap: _none),
+      ChipButton(
+        'Week 4',
+        label: 'Week 4, choose a week',
+        menu: true,
+        onTap: _none,
+      ),
       ChipButton(
         'Week 3',
         label: 'Week 3, choose a week',
         menu: true,
+        accent: true,
         onTap: _none,
       ),
     ]),
@@ -236,7 +231,39 @@ final galleryEntries = <GalleryEntry>[
   _scoreBar('tied on Monday', 0, 0),
   _scoreBar('a past week', 51, 42.9, opponent: 'Jet Streamers', past: 3),
   _scoreBar('a long name in a past week', 62.2, 86.1, past: 2),
-  const GalleryEntry('GuessCard', 'both finals', GuessCard.new),
+  GalleryEntry(
+    'GuessCard',
+    'the caret under my score',
+    (league) => GuessCard(league, caret: Space.s36),
+  ),
+  GalleryEntry(
+    'GuessCard',
+    'the caret under their score',
+    (league) => LayoutBuilder(
+      builder: (context, box) =>
+          GuessCard(league, caret: box.maxWidth - Space.s36),
+    ),
+  ),
+  GalleryEntry(
+    'ShareBar',
+    'ahead',
+    (_) => const ShareBar(mine: 106.9, theirs: 60),
+  ),
+  GalleryEntry(
+    'Tap',
+    'a target that gets smaller under a finger',
+    (_) => _row(const [
+      Tap(onTap: _none, press: true, child: CapsPill('Tap')),
+      Pressed(down: true, child: CapsPill('Under a finger')),
+    ]),
+  ),
+  GalleryEntry(
+    'Appear',
+    'a line that has come',
+    (_) => const Appear(
+      child: NoticeLine(key: ValueKey('notice'), 'Miami can’t score snow'),
+    ),
+  ),
   GalleryEntry(
     'SystemMenu',
     'where the system has no menu',
@@ -299,6 +326,7 @@ final galleryEntries = <GalleryEntry>[
       WeekRows(
         league: league,
         scroll: ScrollController(),
+        physics: const ClampingScrollPhysics(),
         onCity: _city,
         onPair: _pair,
       ),

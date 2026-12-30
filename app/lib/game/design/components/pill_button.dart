@@ -10,6 +10,7 @@ class PillButton extends StatelessWidget {
     required this.onTap,
     this.primary = true,
     this.height = 54,
+    this.haptic = Haptic.select,
   });
 
   final String text;
@@ -17,15 +18,19 @@ class PillButton extends StatelessWidget {
   final bool primary;
   final double height;
 
+  /// [Haptic.confirm] on the button that makes a change.
+  final Haptic haptic;
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     enabled: onTap != null,
     label: text,
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
+      haptic: haptic,
+      press: true,
       child: Container(
         height: height,
         padding: EdgeInsets.symmetric(horizontal: height < 54 ? 14 : 20),

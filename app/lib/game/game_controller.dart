@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
+import 'design/haptics.dart';
 import 'globe_link.dart';
 import 'model.dart';
 import 'repository.dart';
@@ -198,7 +198,6 @@ class GameController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    unawaited(HapticFeedback.selectionClick());
     if (city != null) closeCity();
     if (duel != null) closeDuel();
     guessOpen = false;
@@ -242,6 +241,18 @@ class GameController extends ChangeNotifier {
     } else {
       page = null;
     }
+    notifyListeners();
+  }
+
+  /// The score that the app's guess points at: mine, or theirs.
+  bool guessMine = true;
+
+  /// A tap on a score: the guess opens at it, moves to it, or closes when
+  /// it was there.
+  void showGuess(bool mine) {
+    if (guessOpen && guessMine == mine) return toggleGuess(false);
+    guessMine = mine;
+    guessOpen = true;
     notifyListeners();
   }
 
@@ -289,19 +300,19 @@ class GameController extends ChangeNotifier {
       if (now == null) {
         if (city != null) closeCity();
       } else if (now != city && find(now) != null && tab == GameTab.week) {
-        // The globe gives its own light tap when a finger selects a city.
-        openCity(now, haptic: false);
+        openCity(now);
       }
     }
     notifyListeners();
   }
 
-  void openCity(String name, {bool haptic = true}) {
+  /// The tap that asks for it gives the haptic: a label or a name here, a
+  /// bar on the globe.
+  void openCity(String name) {
     final entry = find(name);
     if (entry == null) return;
     city = name;
     guessOpen = false;
-    if (haptic) unawaited(HapticFeedback.selectionClick());
     // Bars, callouts and the card must speak about the same weather.
     globe.setMetric(entry.metricFor(metric));
     // One city takes the place of two. The pair is back when it closes.
@@ -322,10 +333,10 @@ class GameController extends ChangeNotifier {
 
   // ---- Next week ----------------------------------------------------------
 
+  // The button that asked for the change gave its haptic.
   void _changed() {
     saved = true;
     notice = null;
-    unawaited(HapticFeedback.lightImpact());
   }
 
   /// A tap on one of my cities: the first tap picks it, a tap on another
@@ -339,7 +350,7 @@ class GameController extends ChangeNotifier {
       picked = first == name ? null : name;
       notice = null;
       saved = false;
-      unawaited(HapticFeedback.selectionClick());
+      Haptics.play(Haptic.select);
       notifyListeners();
       return;
     }
@@ -347,9 +358,11 @@ class GameController extends ChangeNotifier {
     if (await repository.exchange(first, name)) {
       swapped = null;
       _changed();
+      Haptics.play(Haptic.success);
     } else {
       saved = false;
       notice = _refusal(first, name);
+      Haptics.play(Haptic.warning);
     }
     notifyListeners();
   }

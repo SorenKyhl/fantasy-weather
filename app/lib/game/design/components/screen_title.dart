@@ -28,20 +28,30 @@ class ScreenTitle extends StatelessWidget {
             ],
           ),
         ),
-        if (saved)
-          Semantics(
-            liveRegion: true,
-            child: SizedBox(
-              height: 32,
-              child: Row(
-                children: [
-                  const GameIconView(GameIcon.check, color: Ink.accentBright),
-                  const SizedBox(width: 4),
-                  Text('Saved', style: Txt.note.tint(Ink.accentBright)),
-                ],
-              ),
-            ),
-          ),
+        // "Saved" grows from the end of the title's line.
+        Appear(
+          origin: Alignment.centerRight,
+          room: false,
+          child: !saved
+              ? null
+              : Semantics(
+                  key: const ValueKey('saved'),
+                  liveRegion: true,
+                  child: SizedBox(
+                    height: 32,
+                    child: Row(
+                      children: [
+                        const GameIconView(
+                          GameIcon.check,
+                          color: Ink.accentBright,
+                        ),
+                        const SizedBox(width: 4),
+                        Text('Saved', style: Txt.note.tint(Ink.accentBright)),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
       ],
     ),
   );

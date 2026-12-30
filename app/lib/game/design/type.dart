@@ -624,4 +624,8 @@ abstract final class Txt {
 extension Tint on TextStyle {
   /// The same style in another colour role.
   TextStyle tint(Color color) => copyWith(color: color);
+
+  /// The same style with every digit one width, for a number that changes.
+  TextStyle get tabular =>
+      copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }

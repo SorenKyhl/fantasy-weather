@@ -21,8 +21,7 @@ class SummaryCard extends StatelessWidget {
     button: true,
     label: label,
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
       child: Container(
         height: 50,

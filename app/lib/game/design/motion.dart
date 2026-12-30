@@ -25,11 +25,34 @@ abstract final class Motion {
   /// the globe's bars move in the same time.
   static const week = Duration(milliseconds: 300);
 
+  /// A control under a finger: how long it takes to get smaller, and how
+  /// small it gets.
+  static const press = Duration(milliseconds: 140);
+  static const pressed = 0.97;
+
+  /// A popover that grows from its caret, and a banner or a line that
+  /// grows into a list.
+  static const grow = Duration(milliseconds: 220);
+
+  /// What a popover and a banner start from: almost their full size.
+  static const small = 0.94;
+
   static const ease = Curves.easeOut;
+
+  /// A firm stop for a part that moves across the screen or grows.
+  static const arrive = Cubic(0.22, 1, 0.36, 1);
 
   /// [quick] and the like, or no time at all with Reduce Motion.
   static Duration unless(bool reduced, Duration time) =>
       reduced ? Duration.zero : time;
+
+  /// A popover that opens and closes: quick, and it never goes past its
+  /// place.
+  static final pop = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 520,
+    ratio: 1,
+  );
 
   /// The settle of a released sheet.
   static final settle = SpringDescription.withDampingRatio(

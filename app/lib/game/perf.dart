@@ -213,7 +213,7 @@ Future<void> runRoute(
   final w = size.width, h = size.height;
   switch (route) {
     case 'drag':
-      game.openCity(names.first, haptic: false);
+      game.openCity(names.first);
       await pause(1800);
       final top = h - cardHeight + 24;
       for (var i = 0; i < 2; i++) {
@@ -257,7 +257,7 @@ Future<void> runRoute(
       await pause(1200);
     case 'fly':
       for (final name in [names[2], names[1], names[0]]) {
-        game.openCity(name, haptic: false);
+        game.openCity(name);
         await pause(2600);
         game.closeCity();
         await pause(1900);

@@ -32,9 +32,10 @@ class CityRow extends StatelessWidget {
         '${hint == null ? '' : ', ${hint!.text}'}'
         ', ${points(guess)}',
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Tap(
       onTap: onTap,
+      // The controller knows the outcome: a pick, a change or a refusal.
+      haptic: Haptic.none,
       child: Container(
         height: 54,
         padding: const EdgeInsets.symmetric(horizontal: 8),

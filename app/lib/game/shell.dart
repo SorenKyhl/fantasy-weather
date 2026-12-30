@@ -53,10 +53,14 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     vsync: this,
     duration: Motion.reducedFade,
   );
-  // The height of the rows sheet at its last rest.
+  // The rest height that the rows sheet is at, or on its way to.
   double _rowsRest = WeekRows.tall;
   bool _lookDevelopment = false;
   bool _opening = false;
+
+  // How many times the card has come up. A cross-fade is for a card that
+  // is up already.
+  int _rises = 0;
   bool _reduced = false;
   String? _card;
   String? _measured;
@@ -87,6 +91,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     if (!mounted) return;
     final open = game.city;
     if (open != null) {
+      if (!sheet.isOpen && !_opening) _rises++;
       _card = open;
       if (!sheet.isOpen && _reduced) {
         sheet.open(animate: false);
@@ -119,12 +124,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     } else if (game.fullGlobe) {
       covered = Sizes.globeClear;
     } else {
-      // At rest only: the globe moves once, after the finger lets go.
-      covered =
-          _tabHeight +
-          (_rowsRest > (WeekRows.short + WeekRows.tall) / 2
-              ? WeekRows.tall
-              : WeekRows.short);
+      // The globe moves once, when the finger lets go. It gives no more
+      // room than the five rows take: above that the rows cover it.
+      covered = _tabHeight + math.min(_rowsRest, WeekRows.tall);
     }
     game.globe.shift(
       Offset(0, -(covered - Sizes.globeClear) / 2 / _size.height),
@@ -531,11 +533,19 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               alignment: Alignment.topCenter,
               child: SizedBox(
                 height: CitySheet.contentHeight,
-                child: CitySheet(
-                  league: league,
-                  city: city,
-                  mine: game.isMine(city.name),
-                  metric: city.metricFor(game.metric),
+                // Another city in an open card: its content cross-fades in
+                // place. A card that rises shows its city at once.
+                child: AnimatedSwitcher(
+                  key: ValueKey(_rises),
+                  // A fade is right with Reduce Motion too.
+                  duration: Motion.quick,
+                  child: CitySheet(
+                    key: ValueKey(city.name),
+                    league: league,
+                    city: city,
+                    mine: game.isMine(city.name),
+                    metric: city.metricFor(game.metric),
+                  ),
                 ),
               ),
             ),

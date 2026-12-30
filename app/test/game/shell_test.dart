@@ -30,8 +30,10 @@ void main() {
     Widget? background,
     bool reduceMotion = false,
     String state = 'sunday',
+    Size? size,
   }) async {
     usePhone(tester);
+    if (size != null) tester.view.physicalSize = size * 2;
     globe = FakeGlobe();
     game = GameController(
       repository: sampleRepository(state: state),
@@ -156,7 +158,120 @@ void main() {
     expect(globeTaps, 0);
   });
 
-  testWidgets('the rows rest at two heights and scroll at the tall one', (
+  testWidgets('the guess points at the score that was tapped', (tester) async {
+    await start(tester);
+    double caret() => tester
+        .getCenter(
+          find.descendant(
+            of: find.byType(GuessCard),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .dx;
+    final mine = tester.getCenter(find.text('106.9')).dx;
+    final theirs = tester.getCenter(find.text('104.6')).dx;
+    await tester.tap(find.text('104.6'), warnIfMissed: false);
+    // It grows: half way it shows, and is not at its full size.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final growing = tester.widget<Opacity>(
+      find.descendant(
+        of: find.byType(GuessCard),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(growing.opacity, inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(caret(), closeTo(theirs, 0.5));
+    // The other score: the guess stays open and its caret slides there.
+    await tester.tap(find.text('106.9'), warnIfMissed: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(GuessCard), findsOneWidget);
+    expect(caret(), inExclusiveRange(mine, theirs));
+    await tester.pumpAndSettle();
+    expect(caret(), closeTo(mine, 0.5));
+    // The same score again closes it.
+    await tester.tap(find.text('106.9'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(GuessCard), findsNothing);
+  });
+
+  testWidgets('each touch has one haptic, from one owner', (tester) async {
+    await start(tester);
+    final felt = hearHaptics(tester);
+    // A tab, a score, a chip, a line of the menu: the tick of a choice.
+    await tab(tester, 'League');
+    await tab(tester, 'This week');
+    await tester.tap(find.text('106.9'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Week 4, choose a week'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Week 4').last);
+    await tester.pumpAndSettle();
+    expect(felt, List.filled(5, 'selectionClick'));
+    felt.clear();
+
+    // A row that opens a pair: the globe gives that haptic, not Flutter.
+    // The touch is on the sheet too, and a sheet that did not move is
+    // silent.
+    await tester.tap(find.text('New Orleans'));
+    await tester.pumpAndSettle();
+    expect(game.duel, 1);
+    expect(felt, isEmpty);
+    // Back to the list by the scores: a tick.
+    await tester.tap(find.bySemanticsLabel(RegExp('all cities')));
+    await tester.pumpAndSettle();
+    expect(felt, ['selectionClick']);
+    felt.clear();
+
+    // A sheet that a finger let go: one light impact when it is at rest.
+    await tester.dragFrom(
+      const Offset(195, rowsTop + 10),
+      const Offset(0, 140),
+    );
+    await tester.pump();
+    expect(felt, isEmpty);
+    await tester.pumpAndSettle();
+    expect(felt, ['lightImpact']);
+    felt.clear();
+
+    // My cities: the first tap picks (a tick), the second changes the
+    // lineup ("Saved": success).
+    await tab(tester, 'My cities');
+    felt.clear();
+    final next = game.league!.lineup;
+    final counts = next.firstWhere((row) => row.$2.starts).$1;
+    final sits = next.firstWhere((row) => !row.$2.starts).$1;
+    await game.pick(counts);
+    await game.pick(sits);
+    expect(felt.first, 'selectionClick');
+    expect(felt.last, anyOf('successNotification', 'warningNotification'));
+    expect(felt, hasLength(2));
+  });
+
+  testWidgets('another city in an open card cross-fades in place', (
+    tester,
+  ) async {
+    await start(tester);
+    game.openCity('Buffalo');
+    await tester.pumpAndSettle();
+    final top = sheetTop(tester);
+    game.openCity('Seattle');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    // Both contents show for a moment, and the sheet stays where it is.
+    expect(find.byType(CitySheet), findsNWidgets(2));
+    expect(sheetTop(tester), top);
+    await tester.pumpAndSettle();
+    expect(find.byType(CitySheet), findsOneWidget);
+    expect(
+      tester.widget<CitySheet>(find.byType(CitySheet)).city.name,
+      'Seattle',
+    );
+  });
+
+  testWidgets('the rows sheet rests at its detents and moves as one piece', (
     tester,
   ) async {
     await start(tester);
@@ -170,18 +285,90 @@ void main() {
     await tester.tapAt(const Offset(195, 844 - 84 - WeekRows.short - 6));
     expect(globeTaps, 1);
     final lifted = globe.calls.last;
-    await tester.dragFrom(const Offset(195, 640), const Offset(0, -140));
+    // A drag on a row, not on the handle, moves the whole sheet too.
+    await tester.dragFrom(const Offset(195, 700), const Offset(0, -140));
     await tester.pumpAndSettle();
     expect(rowsAt(tester), closeTo(rowsTop, 0.5));
     // The planet moved with each rest height.
     expect(globe.calls.last, isNot(lifted));
 
-    // At the tall height a drag up scrolls to the last places.
-    expect(find.text('Denver'), findsNothing);
+    // At five rows the last places are under the tab bar. A drag up does
+    // not scroll: it lifts the sheet to the height that shows all seven.
+    expect(find.text('Denver').hitTestable(), findsNothing);
     await tester.dragFrom(const Offset(195, 640), const Offset(0, -150));
     await tester.pumpAndSettle();
-    expect(rowsAt(tester), closeTo(rowsTop, 0.5));
-    expect(find.text('Denver'), findsOneWidget);
+    expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.full(7), 0.5));
+    expect(find.text('Denver').hitTestable(), findsOneWidget);
+    expect(find.byType(WeekRow).hitTestable(), findsNWidgets(7));
+
+    // Past the highest detent the sheet itself stretches a little: the
+    // handle stays on its top edge and the first row under the handle.
+    final sheet = find.byKey(const ValueKey('week-rows'));
+    final finger = await tester.startGesture(const Offset(195, 400));
+    await finger.moveBy(const Offset(0, -30));
+    await finger.moveBy(const Offset(0, -120));
+    await tester.pump();
+    final top = rowsAt(tester);
+    expect(
+      top,
+      inExclusiveRange(
+        844 - 84 - WeekRows.full(7) - 120,
+        844 - 84 - WeekRows.full(7),
+      ),
+    );
+    expect(
+      tester
+          .getTopLeft(
+            find.descendant(of: sheet, matching: find.byType(Grabber)),
+          )
+          .dy,
+      top,
+    );
+    expect(
+      tester.getTopLeft(find.byType(WeekRow).first).dy,
+      top + Grabber.height,
+    );
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.full(7), 0.5));
+
+    // A flick down goes past one detent to the lowest.
+    await tester.flingFrom(const Offset(195, 400), const Offset(0, 120), 2400);
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.short, 0.5));
+  });
+
+  testWidgets('on a short phone the list scrolls only at the highest detent', (
+    tester,
+  ) async {
+    await start(tester, size: const Size(390, 700));
+    // 700 high: the header takes 144, the labels 44 and the tab bar 84.
+    // That leaves 428 for a sheet whose seven rows need 440.
+    const full = 428.0, foot = 700.0 - 84;
+    final first = find.byType(WeekRow).first;
+    await tester.dragFrom(const Offset(195, foot - 100), const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(foot - full, 0.5));
+    expect(tester.getTopLeft(first).dy, closeTo(foot - full + 20, 0.5));
+
+    // One drag: up scrolls the list to its end (12 points) and then
+    // stretches the sheet. The handle never leaves the sheet's top.
+    final finger = await tester.startGesture(const Offset(195, foot - 200));
+    await finger.moveBy(const Offset(0, -30));
+    await finger.moveBy(const Offset(0, -8));
+    await tester.pump();
+    expect(rowsAt(tester), closeTo(foot - full, 0.5));
+    expect(tester.getTopLeft(first).dy, lessThan(foot - full + 20));
+    // Down in the same drag: the list goes back to its start first, and
+    // then the sheet comes down with the finger.
+    await finger.moveBy(const Offset(0, 100));
+    await tester.pump();
+    final top = rowsAt(tester);
+    expect(top, greaterThan(foot - full + 50));
+    expect(tester.getTopLeft(first).dy, closeTo(top + 20, 0.5));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(foot - WeekRows.tall, 0.5));
   });
 
   testWidgets('a tapped row shows its two cities alone, with a caption', (
@@ -558,25 +745,34 @@ void main() {
     expect(globe.calls.where((c) => c.startsWith('focus')), isEmpty);
     // Half way, the scores are between the two weeks.
     await tester.pump(const Duration(milliseconds: 150));
-    final mid = double.parse(
-      tester
-          .widget<Text>(
-            find.descendant(
-              of: find.byType(CountText).first,
-              matching: find.byType(Text),
-            ),
-          )
-          .data!,
+    // Half way, my score rolls: it is in columns, a digit in each.
+    expect(find.text('106.9'), findsNothing);
+    expect(find.text('51.0'), findsNothing);
+    expect(
+      find.descendant(
+        of: find
+            .descendant(
+              of: find.byType(ScoreBar),
+              matching: find.byType(CountText),
+            )
+            .first,
+        matching: find.byType(Text),
+      ),
+      findsAtLeastNWidgets(4),
     );
-    expect(mid, inExclusiveRange(51.0, 106.9));
     await tester.pumpAndSettle();
     expect(find.text('+8.1'), findsOneWidget);
     expect(find.text('51.0'), findsOneWidget);
     expect(find.text('42.9'), findsOneWidget);
     expect(find.text('Jet Streamers'), findsOneWidget);
-    // The chip names the week, and "Now" goes back. No "Final".
+    // The chip names the week in teal: it is not the week in play. No
+    // "Now" pill beside it, and no "Final".
     expect(find.text('Week 3'), findsOneWidget);
-    expect(find.text('Now'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Week 3')).style!.color,
+      Ink.accentBright,
+    );
+    expect(find.text('Now'), findsNothing);
     expect(find.textContaining('Final'), findsNothing);
     // That week's rows: Seattle was my best city.
     expect(
@@ -605,11 +801,13 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Back').hitTestable());
     await tester.pumpAndSettle();
 
-    // "Now" goes back to the week in play.
-    await tester.tap(find.bySemanticsLabel('Week 4, now'));
+    // The first line of the menu goes back to the week in play.
+    await tester.tap(find.bySemanticsLabel('Week 3, choose a week'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Week 4, Now'));
     await tester.pumpAndSettle();
     expect(game.shown!.week, 4);
-    expect(find.text('Now'), findsNothing);
+    expect(tester.widget<Text>(find.text('Week 4')).style!.color, Ink.text);
     expect(find.text('+2.3'), findsOneWidget);
     expect(globe.calls, contains('league week 4 day 6'));
   });
@@ -619,12 +817,24 @@ void main() {
     await game.selectWeek(2);
     await tester.pump();
     await tester.pump();
+    // The digits cross-fade in place: no column moves.
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(FractionalTranslation), findsWidgets);
+    for (final moved in tester.widgetList<FractionalTranslation>(
+      find.descendant(
+        of: find.byType(ScoreBar),
+        matching: find.byType(FractionalTranslation),
+      ),
+    )) {
+      expect(moved.translation, Offset.zero);
+    }
+    await tester.pumpAndSettle();
     expect(find.text('62.2'), findsOneWidget);
     expect(find.text('86.1'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('−23.9'), findsOneWidget);
     // Week 2 is from the archive: totals, and no day bars to draw.
-    game.openCity('New Orleans', haptic: false);
+    game.openCity('New Orleans');
     await tester.pumpAndSettle();
     expect(find.text('3.10 in of rain, so 31.0 points.'), findsOneWidget);
     expect(find.byType(DayBars), findsNothing);
