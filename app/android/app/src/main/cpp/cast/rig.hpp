@@ -225,6 +225,7 @@ struct Pose {
                        Pulse response = {});
     static Pose sample(Clip clip, float seconds, bool still = false);
     void instrument(const Rig& rig, string_view model, float t, Pulse hit);
+    void city(const Rig& bones, float time);
     void glance(string_view model, float seconds);
     void worry(float angle, float weight = 1);
     void follow(float a, float ripple, float roll = 0);

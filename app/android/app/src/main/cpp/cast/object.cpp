@@ -32,40 +32,105 @@ Pose Pose::object(const Rig& bones, float fill, float time, bool still, string_v
         pose.instrument(bones, model, time, response);
         return pose;
     }
-    for (auto& joint : bones) {
-
-        const auto& key = joint.name;
-        if (key == "wheel") {
-            pose[key].turn.z = -pi * time / 12;
-        } else if (key == "storm") {
-            pose[key].shift = v3(0.019f * sin(1.3f * time), 0.009f * sin(1.57f * time), 0);
-        } else if (key == "ferry") {
-            pose[key].shift = v3(0.056f * sin(1.3f * time), 0.004f * sin(3.14f * time), 0);
-            pose[key].turn.z = 0.021f * sin(2.7f * time);
-        } else if (key == "tram") {
-            pose[key].shift = v3(0.072f * sin(1.34f * time), 0, 0);
-        } else if (key == "streetcar") {
-            auto travel = 0.087f * sin(1.34f * time);
-            pose[key].shift = v3(cos(34 * rad) * travel, 0, -sin(34 * rad) * travel);
-        } else if (key == "palm") {
-            pose[key].turn.z = 0.035f * sin(1.65f * time);
-        } else if (key == "bison") {
-            pose[key].turn.z = 0.079f * sin(1.64f * time);
-        } else if (key == "sunset") {
-            pose[key].shift.y = 0.016f * sin(1.2f * time);
-        } else if (key.starts_with("flake")) {
-            auto a = 1.68f * time + 5 * joint.pivot.y;
-            pose[key].turn.z = 0.115f * sin(a);
-            pose[key].shift.y = 0.021f * cos(a);
-        } else if (key.starts_with("drip")) {
-            auto a = 2.57f * time + 8 * joint.pivot.x;
-            pose[key].shift.y = 0.019f * sin(a);
-            pose[key].size.y = 1 + 0.047f * cos(a);
-        } else if (key == "sun") {
-            pose[key].turn.z = 0.115f * sin(1.4f * time);
-        }
-    }
+    if (model.starts_with("city")) pose.city(bones, time);
     return pose;
+}
+
+// Same six-second beat as CastPose.swift. A part name identifies the
+// authored joint and its pivot, so a city shares the mascot skinning pass.
+void Pose::city(const Rig& bones, float time) {
+    float a = tau * fmodf(time, 6) / 6, lift = .5f - .5f * cos(2 * a);
+    (*this)["base"].turn = {.024f * sin(2 * a), .126f * sin(a), .017f * sin(2 * a)};
+    (*this)["base"].shift.y = .043f * lift;
+    shadow = .89f - .12f * lift;
+    shadowWidth = .96f - .05f * lift;
+    studio = .82f * sin(a);
+    auto pulse = [](float x, float n) { return powf(max(0, sin(x)), n); };
+    for (size_t i = 1; i < bones.size(); ++i) {
+        const auto& part = bones[i];
+        const auto& key = part.name;
+        auto& local = (*this)[key];
+        if (key == "nod")
+            local.turn.z = .088f * pulse(a, 4);
+        else if (key == "tail")
+            local.turn.x = .36f * sin(3 * a);
+        else if (key == "lookout")
+            local.turn.y = .19f * sin(a);
+        else if (key == "crown" || key == "sprig" || key == "bloom")
+            local.turn.z = .091f * sin(2 * a - .42f) + .034f * sin(a);
+        else if (key == "tip0" || key == "tip1")
+            local.turn.z = .069f * sin(3 * a) * (key == "tip0" ? 1 : -1);
+        else if (key == "badge")
+            local.turn.z = .093f * sin(2 * a);
+        else if (key == "key0" || key == "key1" || key == "key2") {
+            float push = max(0, sin(3 * a - (key.back() - '0') * 1.74f));
+            local.shift.y = -.084f * push * push * push * push;
+        } else if (key == "jet" || key == "foam") {
+            local.size.y = 1 + .112f * sin(3 * a);
+            local.turn.z = .032f * sin(2 * a);
+        } else if (key == "strum")
+            local.turn.z = .148f * sin(4 * a);
+        else if (key == "reel0" || key == "reel1" || key == "disc" || key == "funnel")
+            local.turn.z = -a;
+        else if (key == "claw0" || key == "claw1") {
+            bool right = key == "claw1";
+            float up = max(0, sin(2 * a + (right ? pi : 0)));
+            local.turn.z = (right ? .152f : -.152f) * up * up;
+        } else if (key == "flap0" || key == "flap1")
+            local.turn.z = (key == "flap1" ? .079f : -.079f) * sin(2 * a);
+        else if (key == "pom" || key == "bell") {
+            local.turn.z = .17f * sin(3 * a);
+            local.shift.y = .016f * sin(4 * a);
+        } else if (key == "lever")
+            local.turn.x = .41f * pulse(a, 4);
+        else if (key == "hub0" || key == "hub1" || key == "hub2" || key == "hub3")
+            local.shift.y = .023f * sin(3 * a + (part.pivot.x < 0 ? 0 : .72f));
+        else if (key == "mic")
+            local.turn.x = .111f * sin(2 * a);
+        else if (key == "basket")
+            local.turn.z = .093f * sin(a - .7f);
+        else if (key == "flame") {
+            local.size.y = 1 + .058f * sin(4 * a);
+            local.turn.z = .087f * sin(3 * a);
+        } else if (key == "pennant")
+            local.turn.y = .19f * sin(4 * a);
+        else if (key == "swing")
+            local.turn.z = .109f * sin(2 * a);
+        else if (key == "plow")
+            local.turn.z = -.133f * lift;
+        else if (key == "lens")
+            local.shift.z = .038f * sin(2 * a);
+        else if (key == "shutter")
+            local.shift.y = -.071f * pulse(2 * a, 8);
+        else if (key == "lantern")
+            local.turn.y = a;
+        else if (key == "flag") {
+            local.turn.y = .13f * sin(3 * a);
+            local.turn.z = .037f * sin(2 * a);
+        } else if (key == "ear0" || key == "ear1") {
+            float twitch = pulse(a + (key == "ear1" ? .38f : 0), 8);
+            local.turn.z = (key == "ear1" ? .19f : -.19f) * twitch;
+        } else if (key == "nose")
+            local.shift.y = .017f * pulse(4 * a, 4);
+        else if (key == "pad")
+            local.size = splat(1 + .043f * sin(2 * a));
+        else if (key == "plume" || key == "pollen")
+            local.turn.z = .118f * sin(2 * a);
+        else if (key == "wing0" || key == "wing1")
+            local.turn.y = (key == "wing0" ? .361f : -.361f) * sin(4 * a);
+        else if (key == "rays" || key == "crystal")
+            local.turn.z = .162f * sin(a);
+        else if (key == "lift")
+            local.shift.y = .243f * pulse(a, 2);
+        else if (key == "propeller")
+            local.turn.y = 4 * a;
+        else if (key == "fluke")
+            local.turn.z = -.249f * sin(2 * a);
+        else if (key == "flipper0" || key == "flipper1")
+            local.turn.z = .218f * sin(2 * a - .8f);
+        else if (key == "spray")
+            local.size.y = .841f + .249f * sin(2 * a - 1.1f);
+    }
 }
 void Pose::instrument(const Rig& rig, string_view model, float t, Pulse hit) {
     float loop = model == "rainGauge"   ? 2.5f

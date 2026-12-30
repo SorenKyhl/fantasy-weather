@@ -43,6 +43,20 @@ def catalog():
     return data
 
 
+def cast_models():
+    source=(ROOT/'app/lib/globe/cast.dart').read_text()
+    enum=source.split('enum CastModel {',1)[1].split(';',1)[0]
+    models=re.findall(r"^  (\w+)(?:\('([a-z-]+)'\))?[,;]?$",enum,re.M)
+    names=[name for name,_ in models]
+    ids=[key for _,key in models if key]
+    pool=[city['id'] for city in catalog()]
+    packets={p.stem for p in (ROOT/'app/assets/cast').glob('*.cast')}
+    if (not ids or ids!=pool[:len(ids)] or len(names)!=len(packets) or
+            set(names)!=packets or len(names)-len(ids)!=14):
+        raise ValueError('CastModel, the city pool and assets disagree')
+    return names
+
+
 def fixtures():
     night = '2026-12-27T06:15:00Z'
     yield case('earth','day',disable=BASE+['clouds'])
@@ -214,10 +228,9 @@ def fixtures():
         count=2 if move or clip=='gauge' else 1
         return case(group,name,env=env,commands=commands,settleMs=1550,
                     roi=[70,485,1136,1320],skinned=0 if flat else count,flat=count if flat else 0)
-    names=re.findall(r'^  (\w+),$',(ROOT/'app/lib/globe/cast.dart').read_text().split('}')[0],re.M)
-    if len(names)!=22:raise ValueError('Check CastModel in Dart')
-    for name in names:
-        yield still('models','model-'+name,model=name)
+    for name in cast_models():
+        group='city-objects' if name.startswith('city') else 'models'
+        yield still(group,'model-'+name,model=name)
     for clip,t in [('welcome',.494),('wave',.72),('point',.82),('rain',.83),('snow',.71),
                    ('heat',.95),('cheer',.34),('gauge',1.44),('wait',1.07),('oops',.63),
                    ('dance',.833),('shuffle',.48),('landing',.34)]:
@@ -249,8 +262,8 @@ def fixtures():
         place(slot='')+['cast'],place(plane='location',x=92)+['cast'],
         place(height=1)+['cast'],cast('preview',value=1)+['cast']],settleMs=1300,skinned=1,**demo)
     yield case('cast-channel','location',commands=[
-        place('chicagoIsland','chi',plane='location',x=41.98,y=-87.9,height=125),
-        place('denverIsland','den',plane='location',x=-42,y=109,height=125),
+        place('cityChicago','chi',plane='location',x=41.98,y=-87.9,height=125),
+        place('cityDenver','den',plane='location',x=-42,y=109,height=125),
         place('bearAvatar','bear',x=.84,y=.39,height=83),cast('clear',slot='bear')],
         settleMs=1480,skinned=1,**demo)
     yield case('cast-channel','clear-cast',commands=[hero,cast('preview',model='rainGauge',value=True),

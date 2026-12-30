@@ -38,7 +38,7 @@ import simd
             let asset = try mesh(name)
             var level = CastLevel(0,model: name)
             level.set(0.73,at: 0,reduced: false)
-            for i in 0...120 {
+            for i in 0...(name.hasPrefix("city") ? 181 : 120) {
                 let t = Double(i)/30
                 if i == 18 { level.set(0.46,at: t,reduced: false) }
                 let value = level.read(t,reduced: false)

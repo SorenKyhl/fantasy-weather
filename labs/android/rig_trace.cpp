@@ -7,7 +7,7 @@ using earth::Bytes;
 using earth::V4;
 int main(int argc, char** argv) {
     try {
-        if (argc != 24) throw std::invalid_argument("Expected the 22 original cast packages");
+        if (size_t(argc) != models.size() + 2) throw std::invalid_argument("Wrong cast package count");
         auto load = [&](const string& path) {
             std::ifstream in(string(argv[1]) + "/" + path, std::ios::binary | std::ios::ate);
             if (!in) throw std::invalid_argument(path);
@@ -38,10 +38,11 @@ int main(int argc, char** argv) {
         };
         for (int k = 2; k < argc; ++k) {
             string name = argv[k];
+            if (!models.contains(name)) throw std::invalid_argument("Unknown cast model " + name);
             auto asset = Package::load(load, name);
             Level level(0, name);
             level.set(.73f, 0, false);
-            for (int i = 0; i <= 120; ++i) {
+            for (int i = 0; i <= (name.starts_with("city") ? 181 : 120); ++i) {
                 double t = i / 30.;
                 if (i == 18) level.set(.46f, t, false);
                 auto value = level.read(t, false);

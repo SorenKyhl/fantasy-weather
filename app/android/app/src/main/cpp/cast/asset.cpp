@@ -5,6 +5,7 @@
 namespace earth::cast {
 // Calibration from the same square plates used by CastAnchor.swift. The
 // shadow radius, authored pitch and fallback crop belong to the model.
+constexpr Fit cityFit{.5f, .934f, .433f, 5, .431f};
 const std::map<string, Fit> models{
     {"mascot", {0.47f, 0.89f, 0.5f / 1.22f, 0, 0.49f, 0.74f}},
     {"snowGauge", {0.50195f, 0.97266f, 0.47461f, 2.45f, 0.488f, 0.73f}},
@@ -20,14 +21,7 @@ const std::map<string, Fit> models{
     {"snowmanAvatar", {0.5f, 1, 0.46924f, 0, 0.483f}},
     {"sunAvatar", {0.5f, 1, 0.48730f, 0, 0.423f}},
     {"yetiAvatar", {0.5f, 1, 0.48828f, 0, 0.491f}},
-    {"buffaloIsland", {0.5f, 0.95215f, 0.43457f, 9, 0.569f}},
-    {"chicagoIsland", {0.5f, 0.92090f, 0.43994f, 9, 0.553f}},
-    {"denverIsland", {0.5f, 0.91113f, 0.37793f, 10, 0.638f}},
-    {"miamiIsland", {0.5f, 0.92578f, 0.44141f, 9, 0.521f}},
-    {"nolaIsland", {0.5f, 0.91113f, 0.43408f, 10, 0.571f}},
-    {"phoenixIsland", {0.5f, 0.90234f, 0.41992f, 11, 0.561f}},
-    {"sanantonioIsland", {0.5f, 0.91699f, 0.41455f, 13, 0.594f}},
-    {"seattleIsland", {0.5f, 0.93262f, 0.44727f, 9, 0.542f}},
+#include "city-models.inc"
 };
 
 optional<V2> Anchor::resolve(const Projection& view) const {

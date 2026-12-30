@@ -48,6 +48,25 @@ get_filename_component(APP "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE
 set(LAB "${APP}/../labs/android")
 set(TRANSLATE "${APP}/android/shaders/compile.py")
 set(MSL "${APP}/assets/shaders")
+# City toys all use the same calibrated square. Take only names from
+# CastModel, never a filename supplied by a platform channel.
+set(CAST "${APP}/lib/globe/cast.dart")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CAST}")
+file(STRINGS "${CAST}" CITY_CASES REGEX "^  city[A-Z][a-zA-Z]*[(]'")
+if(NOT CITY_CASES)
+    message(FATAL_ERROR "No city objects in CastModel")
+endif()
+set(CITY_TABLE "")
+foreach(line IN LISTS CITY_CASES)
+    string(REGEX MATCH "city[A-Z][a-zA-Z]*" name "${line}")
+    foreach(ext .cast .webp -28.webp -44.webp)
+        if(NOT EXISTS "${APP}/assets/cast/${name}${ext}")
+            message(FATAL_ERROR "Missing cast asset for ${name}${ext}")
+        endif()
+    endforeach()
+    string(APPEND CITY_TABLE "{\"${name}\", cityFit},\n")
+endforeach()
+file(GENERATE OUTPUT city-models.inc CONTENT "${CITY_TABLE}")
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 find_program(GLSLC glslc HINTS "${CMAKE_ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}"
     "${CMAKE_ANDROID_NDK}/shader-tools/darwin-x86_64"

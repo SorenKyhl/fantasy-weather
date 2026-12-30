@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare the original Swift and NDK deformation matrices on the two devices."""
 from camera import IOS, ROOT, LAB, run
+from parity import cast_models
 import argparse
 import json
 import os
@@ -15,7 +16,8 @@ def compare(root,names,other):
     a,b=[np.fromfile(root/(name+'.f32'),dtype='<f4') for name in ['swift',other]]
     if a.size!=b.size or not np.isfinite(a).all() or not np.isfinite(b).all():
         raise ValueError(f'Invalid sample values or counts {a.size} vs {b.size}')
-    rows=[('model/'+name,121) for name in names]+[('clip/'+key,242) for key in CLIPS]
+    rows=[('model/'+name,182 if name.startswith('city') else 121) for name in names]
+    rows.extend(('clip/'+key,242) for key in CLIPS)
     rows.extend(('interact/'+key,242 if key=='nudge' else 363) for key in MOVES)
     cursor=0
     gauge=None
@@ -58,8 +60,7 @@ def main():
     build=tools/'rig'
     build.mkdir(parents=True,exist_ok=True)
     data=ROOT/'app/assets/cast'
-    names=sorted(p.stem for p in data.glob('*.cast'))
-    if len(names)!=22:raise ValueError('Expected all 22 packages')
+    names=sorted(cast_models())
     other='android' if args.android else 'host'
     if not args.read:
         math=build/'GlobeMath.swift'
