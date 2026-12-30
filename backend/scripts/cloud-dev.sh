@@ -3,7 +3,7 @@
 # Called by `make setup-dev` and `make deploy-dev`; read docs/deploy.md first.
 #
 #   scripts/cloud-dev.sh setup     everything, once: project, APIs, data, service, schedulers
-#   scripts/cloud-dev.sh release   a new version of fs-api and of the Firestore rules
+#   scripts/cloud-dev.sh release   a new version of fs-api, the Firestore rules and the reference data
 #
 # Inputs (environment): PROJECT_ID, BILLING_ACCOUNT (its id), ACCOUNT, REGION.
 # Optional: BUDGET_USD (default 25; 0 = no budget alert), MIXPANEL_TOKEN_FILE (once, when a Mixpanel
@@ -156,6 +156,9 @@ release() {
   say "Firestore rules and indexes"
   with_token node "$BACKEND/scripts/cloud-rest.mjs" rules "$PROJECT_ID"
 
+  say "The 72 cities and app_config/mobile (the kill switch of an existing app_config/mobile is left alone)"
+  (cd "$BACKEND" && with_token env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST "GCLOUD_PROJECT=$PROJECT_ID" npm run -s seed:reference)
+
   say "Check: the service answers, and the scheduler routes are closed to the public"
   if [[ $DRY ]]; then
     echo "+ curl $SERVICE_URL/health                     expect 200"
@@ -167,13 +170,8 @@ release() {
   fi
 }
 
-reference_data() {
-  say "5. The 72 cities and app_config/mobile (an existing app_config/mobile is left alone)"
-  (cd "$BACKEND" && with_token env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST "GCLOUD_PROJECT=$PROJECT_ID" npm run -s seed:reference)
-}
-
 schedulers() {
-  say "6. Three hourly Cloud Scheduler jobs (week-close :00, ingest :05, score :20)"
+  say "5. Three hourly Cloud Scheduler jobs (week-close :00, ingest :05, score :20)"
   local job minute verb
   for job in week-close:0 ingest:5 score:20; do
     minute=${job#*:} job=${job%:*} verb=create
@@ -193,7 +191,6 @@ if [[ $MODE == setup ]]; then
   accounts_secret_registry
   say "4. First release"
   release
-  reference_data
   schedulers
 else
   release
