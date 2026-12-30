@@ -7,7 +7,6 @@ SNOW = paint(235,248,255,.68,.21,12)
 WATER = paint(62,141,213,.12,.42,13)
 HONEY = paint(255,184,32,.27,.42,14)
 SUN = paint(255,93,37,.21,.33,15)
-NAVY = paint(20,23,37,.4,.12,16)
 MINT = paint(0,191,180,.31,.27,17)
 PUNCH = paint(255,91,78,.38,.29,18)
 ICE = paint(118,219,251,.16,.21,19)
@@ -194,37 +193,8 @@ def celebration(m):
              (.024,.061,.028),10,6,rotate=-a)
 
 
-def companion(m):
-    """The character's small arm rest. The independent meter comes later."""
-    j = m.joint('prop',(.806,.0,.283))
-    center = np.array([.806,.562,.283])
-    u,v,tri = lattice(22,10)
-    a,b = (u-.5)*np.pi*2,(v-.5)*np.pi
-    def flat(t,p):
-        return np.sign(t)*np.abs(t)**p
-    w = flat(np.cos(b),.286)
-    p = np.stack([.211*flat(np.sin(a),.553)*w,.535*flat(np.sin(b),.39),
-                  .162*flat(np.cos(a),.45)*w],-1)
-    n = normal_grid(p)
-    n[0] = [0,-1,0]
-    n[-1] = [0,1,0]
-    p[0] = [0,-.535,0]
-    p[-1] = [0,.535,0]
-    m.patch(p+center,tri,j,HONEY,np.stack([u,1-v],-1),n)
-    for i in range(7):
-        w = .088 if i%2==0 else .061
-        cube(m,j,NAVY,(.652+w,.192+.124*i,.448),(w,.014,.008))
-        for x in [.652,.652+2*w]:
-            oval(m,j,NAVY,(x,.192+.124*i,.447),(.014,.014,.01),8,4)
-    oval(m,j,SNOW,(.806,1.11,.292),(.254,.081,.182),14,8)
-    for i in range(4):
-        oval(m,j,SNOW,(.618+i*.126,1.097,.393),(.085,.101,.078),10,6)
-    oval(m,j,SNOW,(.818,.031,.272),(.364,.108,.281),14,6)
-
-
 def attach(m,body):
     rain(m,body)
     powder(m,body)
     sunshine(m,body)
     celebration(m)
-    companion(m)

@@ -97,7 +97,7 @@ def face(m, body, form):
         p[:,2]+=.024
         strand(m,'brow'+side,NAVY,p,.004+.029*(1-a*a)**.41,8)
         (x,y,_), (rx,ry,_) = form['blush'+side]
-        dome(m,body,'body',BLUSH,(x,y),(.994*rx,1.022*ry),.037,18,5)
+        dome(m,body,'cheek'+side,BLUSH,(x,y),(.994*rx,1.022*ry),.037,18,5)
     (_, y, _), (rx,_,_) = form['mouth']
     u,v,tri = lattice(32,10)
     # Two independent morphs. The corners lift while the jaw drops.
@@ -145,6 +145,7 @@ def rig(m, form):
     for d,s in SIGN:
         m.joint('eye'+s, form['eye'+s][0],'body')
         m.joint('brow'+s,form['brow'+s][0],'body')
+        m.joint('cheek'+s,form['blush'+s][0],'body')
         m.joint('thigh'+s, (d*.23,.491,.023), 'base')
         m.joint('foot'+s, (d*.334,.146,.04), 'thigh'+s)
         for j in range(7):

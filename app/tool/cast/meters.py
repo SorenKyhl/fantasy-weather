@@ -63,7 +63,7 @@ def drift(m,at,radii,joint='base',lod=12):
     oval(m,joint,SNOW,at,size,lod,max(5,lod//2))
 
 
-def ice_cap(m,center,size):
+def ice_cap(m,center,size,joint='base'):
     # A continuous crest. Let the soft foot of each lobe overhang the
     # yellow frame, with one broad shoulder on the right.
     lobes = []
@@ -74,13 +74,13 @@ def ice_cap(m,center,size):
     def scatter(p):
         h = .0036*np.sin(143*p[...,0]+226*p[...,1])*np.sin(169*p[...,2]-14*p[...,0])
         return p+h[...,None]*(p-center)/size
-    Sculpt(lobes).sculpt(m,'base',SNOW,center,sides=56,rows=23,deform=scatter)
+    Sculpt(lobes).sculpt(m,joint,SNOW,center,sides=56,rows=23,deform=scatter)
     for k in range(13):
         theta = k*2.399
         x = (k-6)*.159
         p = center+size*[x,-.318-.458*x*x+.106*np.sin(theta),.72-.21*abs(x)]
         r = .054+.017*np.sin(5*k)
-        drift(m,p,[r,1.1*r,.79*r],lod=9)
+        drift(m,p,[r,1.1*r,.79*r],joint,lod=9)
 
 
 def enamel(m,forms):
@@ -107,6 +107,14 @@ def flakes(m,forms):
 
 def snow(m,f):
     pos,size = f['staff']
+    # Keep contact points in the shipped rig. The root is the planting
+    # point. The bank remains on the floor when the staff is picked up.
+    for side, sign in [('L',-1),('R',1)]:
+        m.joint('hand_'+side,pos + [sign*size[0],0,0])
+    m.joint('top',pos + [0,size[1],0])
+    m.joint('butt',pos - [0,size[1],0])
+    m.joint('hub',pos - [0,0,size[2]])
+    m.joint('bank',[0,0,0])
     panel(m,'base',GOLD,pos,size,.134,.111,n=8,steps=5)
     enamel(m,f)
     # A narrow raised strip of frost reads against the exposed right edge.
@@ -117,7 +125,18 @@ def snow(m,f):
     panel(m,'fill',FROST,(.255,(lo+hi)/2,.213),(.036,(hi-lo)/2,.023),.029,.019)
     for j in (-1,0,1):
         drift(m,[.259+.032*j,hi+.012*np.cos(j*3),.239],(.032,.033,.032),'level')
-    ice_cap(m,f['crown'][0]+[.019,-.025,0],f['crown'][1]*[.972,1.113,1.22])
+    center = f['crown'][0]+[.019,-.025,0]
+    cap = f['crown'][1]*[.972,1.113,1.22]
+    m.joint('cap',center)
+    m.joint('lean',center+cap*[-.065,1.025,.122],'cap')
+    ice_cap(m,center,cap,'cap')
+    # Small solid grains come loose on impact, independently of the
+    # three decorative crystals that float around the standalone gauge.
+    for i in range(11):
+        r = .03+.009*np.sin(7*i)+.013*(i%2)
+        q = center+[(i-5)*.051,.014*np.sin(i),.069+.04*np.cos(5*i)]
+        j = m.joint('powder'+str(i),q,'cap')
+        drift(m,q,[r,.88*r,1.06*r],j,8)
     pos,r = f['bank']
     # Mounds higher at the back, swept low in front of the final tick.
     for k in range(14):
@@ -125,14 +144,14 @@ def snow(m,f):
         x,z = .715*np.sin(theta),.674*np.cos(theta)
         h = 1.021-.741*z+.129*np.sin(5*theta)
         center = [pos[0]+x*r[0],.111+.119*h,pos[2]+z*r[2]]
-        drift(m,center,[.241+.052*np.sin(1.7*k),h*r[1]*1.56,.241],lod=18)
-    drift(m,(0,.12,0),(.86,.119,.555),lod=24)
+        drift(m,center,[.241+.052*np.sin(1.7*k),h*r[1]*1.56,.241],joint='bank',lod=18)
+    drift(m,(0,.12,0),(.86,.119,.555),joint='bank',lod=24)
     for k in range(9):
         a = k*2*np.pi/9
-        drift(m,(.659*np.sin(a),.108,.374*np.cos(a)),(.205,.099,.201),lod=12)
+        drift(m,(.659*np.sin(a),.108,.374*np.cos(a)),(.205,.099,.201),joint='bank',lod=12)
     for x,z,h in ((.44,.361,.187),(-.425,.364,.188),(-.256,.477,.145),(.244,.514,.153)):
-        drift(m,(x,h*1.321,z),(.242,h,.183),lod=16)
-    drift(m,(.02,.119,.543),(.248,.112,.126),lod=16)
+        drift(m,(x,h*1.321,z),(.242,h,.183),joint='bank',lod=16)
+    drift(m,(.02,.119,.543),(.248,.112,.126),joint='bank',lod=16)
     for i in range(18):
         x = (.33+.042*np.sin(11*i))*(-1 if i%2 else 1)
         y = .345+.078*i+.018*np.cos(i)
