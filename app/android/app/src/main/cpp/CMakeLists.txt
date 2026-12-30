@@ -48,11 +48,11 @@ add_custom_command(OUTPUT shaders.inc
     DEPENDS ${TRANSLATE} ${MSL}/Earth.metal ${MSL}/CityBars.metal ${MSL}/CityWeather.metal ${MSL}/Cast.metal
     VERBATIM)
 
-add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp)
+add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp)
 target_include_directories(earth PUBLIC . "${json_SOURCE_DIR}/single_include"
     PRIVATE ${stb_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(earth PRIVATE unpack astcdec-none-static)
-target_compile_options(earth PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(earth PRIVATE -ffp-contract=off -Wall -Wextra -Wno-missing-field-initializers)
 if(ANDROID)
     target_compile_definitions(earth PUBLIC VK_USE_PLATFORM_ANDROID_KHR)
     add_library(snowfall SHARED android.cpp)
