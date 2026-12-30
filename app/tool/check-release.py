@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Read a local Release Runner.app. Never signs, registers or uploads anything."""
+import argparse
+import datetime
+import json
+import plistlib
+import re
+import subprocess
+from pathlib import Path
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit("Release check failed: " + message)
+
+
+def run(*args):
+    result = subprocess.run(args, capture_output=True)
+    require(result.returncode == 0, f"{args[0]} failed on {Path(args[-1]).name}")
+    return result.stdout
+
+
+def plist(path):
+    return plistlib.loads(path.read_bytes())
+
+
+def check_bundle(bundle, identity, version, build):
+    info = plist(bundle / "Info.plist")
+    for field, value in {
+        "CFBundleIdentifier": identity["APP_BUNDLE_ID"],
+        "CFBundleDisplayName": identity["APP_DISPLAY_NAME"],
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": build,
+        "CFBundleSupportedPlatforms": ["iPhoneOS"],
+    }.items():
+        require(info.get(field) == value, field)
+    require(info.get("ITSAppUsesNonExemptEncryption") is False, "review encryption use")
+    require("NSBonjourServices" not in info, "debug Dart service")
+    require(not (bundle / "PlugIns").exists(), "review new embedded extensions")
+    require(not list(bundle.rglob("*.p8")), "unexpected key")
+    require(not list(bundle.rglob("kernel_blob.bin")), "debug kernel")
+    for path in [bundle / info["CFBundleExecutable"],
+                 bundle / "Frameworks/App.framework/App",
+                 bundle / "Frameworks/Flutter.framework/Flutter"]:
+        require(run("xcrun", "lipo", "-archs", path).split() == [b"arm64"], "arm64 " + path.name)
+    print(f"{info['CFBundleDisplayName']} {version} ({build}), iPhoneOS, arm64, minimum iOS {info['MinimumOSVersion']}")
+    print("Usage descriptions:", sorted(k for k in info if k.endswith("UsageDescription")))
+    entries = json.loads(run("xcrun", "assetutil", "--info", bundle / "Assets.car"))
+    icons = [i for i in entries if i.get("Name") == "AppIcon" and i.get("AssetType") == "Icon Image"]
+    require(any(i["PixelWidth"] == i["PixelHeight"] == 1024 for i in icons), "1024 px marketing icon")
+    require(all(i.get("Opaque") is True for i in icons), "icon transparency")
+    for root in [bundle, bundle / "Frameworks/Flutter.framework"]:
+        manifest = plist(root / "PrivacyInfo.xcprivacy")
+        require(manifest.get("NSPrivacyTracking") is False, "review tracking")
+        require(not manifest.get("NSPrivacyCollectedDataTypes"), "review data collection")
+        reasons = {row["NSPrivacyAccessedAPIType"]: row["NSPrivacyAccessedAPITypeReasons"]
+                   for row in manifest["NSPrivacyAccessedAPITypes"]}
+        require("C617.1" in reasons.get("NSPrivacyAccessedAPICategoryFileTimestamp", []),
+                "container file access")
+    print("Opaque icons including 1024 px, app and Flutter privacy manifests, encryption flag false")
+    return bundle / info["CFBundleExecutable"]
+
+
+def check_distribution(bundle, identity):
+    run("codesign", "--verify", "--deep", "--strict", bundle)
+    signed = plistlib.loads(run("codesign", "-d", "--entitlements", ":-", bundle))
+    profile = plistlib.loads(run("security", "cms", "-D", "-i", bundle / "embedded.mobileprovision"))
+    require("ProvisionedDevices" not in profile and not profile.get("ProvisionsAllDevices"), "profile type")
+    require(profile["ExpirationDate"].replace(tzinfo=datetime.timezone.utc)
+            > datetime.datetime.now(datetime.timezone.utc), "expired profile")
+    team = identity["DEVELOPMENT_TEAM"]
+    require(profile["TeamIdentifier"] == [team], "profile team")
+    for entitlements in [signed, profile["Entitlements"]]:
+        require(entitlements["application-identifier"] == team + "." + identity["APP_BUNDLE_ID"], "app ID")
+        require(entitlements["com.apple.developer.team-identifier"] == team, "signing team")
+        require(not entitlements.get("get-task-allow"), "debug entitlement")
+        require(entitlements.get("beta-reports-active") is True, "beta entitlement")
+    print("Deep signature, distribution profile, app and team entitlements, beta reports, no debugger")
+
+
+def uuids(executable):
+    return set(re.findall(rb"UUID: ([A-Fa-f0-9-]+)", run("xcrun", "dwarfdump", "--uuid", executable)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bundle", type=Path, help="device .app, or Payload/Runner.app after export")
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--build", required=True)
+    parser.add_argument("--distribution", action="store_true", help="require a verified App Store signature")
+    parser.add_argument("--archive", type=Path, help="check the matching Runner dSYM in this xcarchive")
+    args = parser.parse_args()
+    config = Path(__file__).resolve().parents[1] / "ios/Flutter/Identity.xcconfig"
+    identity = dict(line.strip().split(" = ", 1) for line in config.read_text().splitlines() if " = " in line)
+    binary = check_bundle(args.bundle, identity, args.version, args.build)
+    if args.distribution:
+        check_distribution(args.bundle, identity)
+    if args.archive:
+        symbols = args.archive / "dSYMs/Runner.app.dSYM"
+        ids = uuids(binary)
+        require(ids and ids <= uuids(symbols), "matching Runner dSYM")
+        print("Runner dSYM matches the executable")
+
+
+if __name__ == "__main__":
+    main()

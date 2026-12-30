@@ -27,6 +27,8 @@ For hardware use `"$FLUTTER" --suppress-analytics run --release -d "$DEVICE"` wi
 
 The [1024 px marketing icon](ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png) is the opaque, square original. iOS applies the corner mask. After replacing the master, run `tool/render-icon.sh` with Node and FFmpeg to regenerate the phone and tablet sizes, then `node --test tool/app-icon.test.mjs` to check sizes and opacity.
 
+See [internal release checks](docs/internal-release.md) for privacy, the local archive and distribution signature verification.
+
 ## Explore
 
 Open **League → Settings → Look development controls** in the game. To watch the cloud on the globe, tap the Layers icon, **Camera → Play mascot reel**. Choose **Preview a gauge** for sample weather, **Preview an avatar** for a character bust or **Preview a city** for an animated skyline. **Back to the game** ends the preview. The [globe channel](docs/globe-channel.md) supports a tilted North American home view, city label positions, a return flight and a signal for moving sheets. All 16 stations fit above the metric switch. The globe button in the look controls returns to a separate whole-Earth view.
