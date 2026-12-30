@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Drive the same channel sequence on an explicit iOS simulator and Android emulator.
+
+The host option is a separate Vulkan development check. It cannot satisfy an
+Android gate. All media stays local. The script never boots or erases devices.
+"""
+import argparse
+import datetime as dt
+import io
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess as sp
+import time
+import numpy as np
+from PIL import Image, ImageDraw, ImageCms
+
+ROOT = Path(__file__).resolve().parents[2]
+MEDIA = Path(os.environ.get('GLOBE_MEDIA', Path.home()/'orchestrate/fantasy-weather/media/android'))
+APP = 'com.mcmackmedia.fantasysnowfall'
+BASE = ['network', 'rotation', 'cities', 'radar', 'lightning']
+
+
+def case(group, name, pose=(25,-73,1), utc='2026-12-27T19:15:00Z', seconds=2.375,
+         disable=BASE, commands=(), **options):
+    return dict(group=group, id=name, pose=pose, utc=int(dt.datetime.fromisoformat(
+        utc.replace('Z', '+00:00')).timestamp()), seconds=seconds, disable=disable,
+        commands=commands, quality='full', **options)
+
+
+def fixtures():
+    night = '2026-12-27T06:15:00Z'
+    yield case('earth','day',disable=BASE+['clouds'])
+    yield case('earth','night',utc=night,disable=BASE+['clouds'])
+    yield case('clouds','clouds')
+    yield case('clouds','clouds-night',utc=night)
+
+
+def run(*cmd, **options):
+    return sp.check_output([str(x) for x in cmd], **options)
+
+
+def until(read, reason, seconds=45):
+    end = time.monotonic()+seconds
+    while time.monotonic() < end:
+        try:
+            value = read()
+            if value:
+                return value
+        except (sp.CalledProcessError, FileNotFoundError, json.JSONDecodeError):
+            pass
+        time.sleep(.12)
+    raise TimeoutError(reason)
+
+
+def verify(log, spec):
+    if log.get('id') != spec['id'] or 'error' in log:
+        raise RuntimeError(log)
+    events = [e['type'] for e in log['events']]
+    expected = ['attach'] + [
+        ('reject:' if len(row)>2 else 'ack:')+row[0]
+        for row in spec['commands'] if row[0] != 'wait']
+    actual = [e for e in events if e == 'attach' or e.startswith(('ack:', 'reject:'))]
+    if actual != expected:
+        raise RuntimeError(f'Channel log mismatch {actual} vs {expected}')
+    for event in spec.get('expect',[]):
+        if event not in events:
+            raise RuntimeError(f'Missing {event} in {events}')
+
+
+def ios(sim, spec, folder):
+    def ctl(*args, **kw):
+        return run('xcrun','simctl',args[0],sim,*args[1:],**kw)
+    data = Path(ctl('get_app_container',APP,'data').decode().strip())/'tmp'
+    data.mkdir(exist_ok=True)
+    result = data/'earth-result.json'
+    result.unlink(missing_ok=True)
+    (data/'earth-events.jsonl').write_text('')
+    (data/'earth-spec.json').write_text(json.dumps(spec))
+    env = {k:v for k,v in os.environ.items() if not k.startswith('SIMCTL_CHILD_GLOBE_')}
+    options = dict(MODE=spec.get('mode','capture'), QUALITY=spec['quality'],
+                   FRAME=spec['seconds'], POSE=','.join(map(str,spec['pose'])),
+                   UTC=dt.datetime.fromtimestamp(spec['utc'],dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                   ENABLE=','.join(spec.get('enable',[])), DISABLE=','.join(spec['disable']))
+    options.update(spec.get('env',{}))
+    env.update({'SIMCTL_CHILD_GLOBE_'+k:str(v) for k,v in options.items()})
+    env.update(SIMCTL_CHILD_NSUnbufferedIO='YES',SIMCTL_CHILD_MTL_DEBUG_LAYER='1')
+    out,err = folder/'ios.log',folder/'ios.err'
+    out.write_text('')
+    err.write_text('')
+    started = run('xcrun','simctl','launch','--stdout='+str(out),'--stderr='+str(err),sim,APP,env=env)
+    pid = int(started.decode().strip().split(':')[-1])
+    (folder/'ios.pid').write_text(str(pid))
+    try:
+        log = until(lambda:json.loads(result.read_text()),f'iOS channel did not settle in {folder}')
+        (folder/'ios.json').write_text(json.dumps(log,indent=2))
+        verify(log,spec)
+        if options['MODE']=='capture':
+            until(lambda:'Earth capture settled' in out.read_text(errors='replace'),str(out))
+        time.sleep(.30)
+        ctl('io','screenshot',folder/'ios.png',stderr=sp.DEVNULL)
+        errors = err.read_text(errors='replace')+out.read_text(errors='replace')
+        if any(s in errors for s in ['Validation Error','failed assertion','Earth frame failed','Earth startup:']):
+            raise RuntimeError(f'Metal error in {folder}')
+    finally:
+        process = sp.run(['ps','-p',str(pid),'-o','command='],text=True,capture_output=True)
+        if 'Runner.app/Runner' in process.stdout:
+            os.kill(pid,signal.SIGTERM)
+            until(lambda:sp.run(['ps','-p',str(pid)],capture_output=True).returncode,'iOS exit',6)
+
+
+def android(serial, spec, folder):
+    def adb(*args,**kw):
+        return run('adb','-s',serial,*args,**kw)
+    def local(*args,**kw):
+        return adb('exec-out','run-as',APP,*args,**kw)
+    if adb('shell','getprop','ro.kernel.qemu').strip() != b'1':
+        raise RuntimeError('Choose the dedicated Android emulator')
+    if sp.run(['adb','-s',serial,'shell','pidof',APP],capture_output=True).returncode == 0:
+        raise RuntimeError('An existing app process is running on this emulator')
+    local('mkdir','-p','cache')
+    local('rm','-f','cache/earth-result.json','cache/earth-events.jsonl')
+    adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
+    adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')
+    pid = int(until(lambda:adb('shell','pidof',APP).strip(),'No Android app PID'))
+    (folder/'android.pid').write_text(str(pid))
+    try:
+        log = until(lambda:json.loads(local('cat','cache/earth-result.json')),str(folder))
+        (folder/'android.json').write_text(json.dumps(log,indent=2))
+        verify(log,spec)
+        time.sleep(.30)
+        png = adb('exec-out','screencap','-p')
+        Image.open(io.BytesIO(png)).verify()
+        (folder/'android.png').write_bytes(png)
+    finally:
+        (folder/'android.log').write_bytes(adb('logcat','-d','--pid='+str(pid)))
+        if local('cat',f'/proc/{pid}/cmdline').split(b'\0')[0] == APP.encode():
+            local('kill','-TERM',str(pid))
+
+
+def srgb(path):
+    with Image.open(path) as source:
+        profile = source.info.get('icc_profile')
+        frame = source.convert('RGB')
+        if profile:
+            frame = ImageCms.profileToProfile(frame,ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+                                             ImageCms.createProfile('sRGB'),outputMode='RGB')
+        return frame
+
+
+def compare(folder, test, other):
+    ref, obs = srgb(folder/'ios.png'),srgb(folder/(other+'.png'))
+    if ref.size != obs.size:
+        raise ValueError(f'Native pixel size mismatch {ref.size} vs {obs.size}')
+    a,b = np.array(ref,dtype=np.int16),np.array(obs,dtype=np.int16)
+    if max(a.max(),b.max())<100 or any(np.mean(x.max(axis=2)>32)<.004 for x in (a,b)):
+        raise ValueError(f'Empty frame {folder}')
+    delta = np.abs(a-b)
+    active = np.maximum(a,b).max(axis=2)>24
+    def stats(arr):
+        return dict(mae=round(float(arr.mean()),4),p99=float(np.percentile(arr,99)),
+                    rmse=round(float(np.mean(np.square(arr,dtype=np.float32))**.5),4))
+    metrics = dict(id=test['id'],platform=other,whole=stats(delta),lit=stats(delta[active]))
+    if 'roi' in test:
+        x0,y0,x1,y1 = test['roi']
+        metrics['detail'] = stats(delta[y0:y1,x0:x1])
+    (folder/(other+'-diff.json')).write_text(json.dumps(metrics,indent=2))
+    Image.fromarray(np.clip(delta*4,0,255).astype('uint8')).save(folder/(other+'-error.png'))
+    scale=348/ref.width
+    w,h = round(ref.width*scale),round(ref.height*scale)
+    sheet = Image.new('RGB',(w*2+2,h+48),'#18202b')
+    draw = ImageDraw.Draw(sheet)
+    for i,pic in enumerate([ref,obs]):
+        x=i*(w+2)
+        sheet.paste(pic.resize((w,h),Image.Resampling.LANCZOS),(x,48))
+        label = ['iOS Metal', 'Android Vulkan' if other=='android' else 'Mac Vulkan (host only)'][i]
+        draw.text((x+12,6),label,fill='#e1f2fb',font_size=16)
+        info = test['id'] if i==0 else f"RGB MAE {metrics['whole']['mae']:.3f} / 255"
+        draw.text((x+12,26),info,fill='#57e3d6',font_size=14)
+    sheet.save(folder/(other+'-pair.png'))
+    print(json.dumps(metrics),flush=True)
+    return metrics,sheet
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sim')
+    parser.add_argument('--android')
+    parser.add_argument('--host',type=Path)
+    parser.add_argument('--only',action='append',default=[])
+    parser.add_argument('--out',type=Path,default=MEDIA)
+    parser.add_argument('--read',action='store_true')
+    args=parser.parse_args()
+    cases=[t for t in fixtures() if not args.only or t['group'] in args.only or t['id'] in args.only]
+    if not cases: parser.error('No matching study')
+    args.out=args.out.resolve()
+    args.out.mkdir(parents=True,exist_ok=True)
+    other = 'host' if args.host else 'android'
+    if args.host and not args.read:
+        (args.out/'host.json').write_text(json.dumps(cases,indent=2))
+        sp.check_call([args.host,args.out/'host.json',args.out],cwd=ROOT)
+    groups={}
+    for test in cases:
+        key=test['id']
+        folder=args.out/test['group']/key
+        folder.mkdir(parents=True,exist_ok=True)
+        print(folder,flush=True)
+        (folder/'spec.json').write_text(json.dumps(test,indent=2))
+        if args.sim and not args.read: ios(args.sim,test,folder)
+        if args.android and not args.read: android(args.android,test,folder)
+        if args.host and not args.read:
+            data=(args.out/(key+'.rgba')).read_bytes()
+            im=Image.frombytes('RGBA',(1206,2622),data)
+            im.convert('RGB').save(folder/'host.png')
+        if args.sim and not args.android and not args.host and not args.read: continue
+        groups.setdefault(test['group'],[]).append(compare(folder,test,other))
+    for group,results in groups.items():
+        path=args.out/group
+        pair=results[0][1]
+        columns=min(3,len(results))
+        rows=(len(results)+columns-1)//columns
+        sheet=Image.new('RGB',(columns*pair.width,rows*pair.height),'#10151b')
+        for j,(_,im) in enumerate(results): sheet.paste(im,((j%columns)*im.width,(j//columns)*im.height))
+        sheet.save(path/(other+'-sheet.png'))
+        (path/(other+'-metrics.json')).write_text(json.dumps([r for r,_ in results],indent=2))
+
+
+if __name__=='__main__':
+    main()

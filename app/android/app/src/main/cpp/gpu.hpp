@@ -1,0 +1,151 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include <vulkan/vulkan.h>
+
+namespace earth {
+using Bytes = std::vector<uint8_t>;
+using Data = std::span<const uint8_t>;
+
+void checkVk(VkResult code, const char* what);
+#define VK_CHECK(expr) ::earth::checkVk((expr), #expr)
+void require(bool ok, const char* what);
+
+struct Image {
+    VkDevice device{};
+    VkImage handle{};
+    VkDeviceMemory memory{};
+    VkImageView view{};
+    VkImageView attachment{};
+    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkFormat format{};
+    VkImageAspectFlags aspect{};
+    uint32_t width{}, height{}, mips{}, layers{}, depth{};
+    ~Image();
+};
+struct Buffer {
+    VkDevice device{};
+    VkBuffer handle{};
+    VkDeviceMemory memory{};
+    uint8_t* mapped{};
+    VkDeviceSize size{};
+    ~Buffer();
+};
+using Texture = std::shared_ptr<Image>;
+using Storage = std::shared_ptr<Buffer>;
+struct Slice {
+    Storage buffer;
+    VkDeviceSize offset{};
+    VkDeviceSize length{};
+};
+struct Bindings {
+    std::array<Texture, 28> textures;
+    std::array<Slice, 52> buffers;
+};
+enum class Blend { opaque, premultiplied, preserveEmission, glass };
+enum class Depth { none, planet, solid, test };
+struct Draw {
+    const char* fragment;
+    const char* vertex = "fullscreen";
+    Blend blend = Blend::opaque;
+    Depth depth = Depth::none;
+    bool strip = false;
+};
+struct Targets {
+    Texture color;
+    Texture depth;
+    Texture second, third, fourth;
+};
+
+/// All commands on one queue. A frame slot retains every resource referenced
+/// by its command buffer until its own fence has signaled, including old maps.
+class Gpu {
+  public:
+    Gpu();
+    ~Gpu();
+    Gpu(const Gpu&) = delete;
+    Gpu& operator=(const Gpu&) = delete;
+    VkInstance instance{};
+    VkDevice device{};
+    VkPhysicalDevice physical{};
+    VkQueue queue{};
+    uint32_t family{};
+    VkCommandBuffer cmd{};
+    bool astc{};
+    std::string name;
+    Texture image(uint32_t width, uint32_t height, VkFormat format, uint32_t levels = 1, uint32_t layers = 1,
+                  uint32_t depth = 1, VkImageUsageFlags extra = 0);
+    Texture target(uint32_t w, uint32_t h, VkFormat format, uint32_t levels = 1);
+    Storage buffer(size_t size, VkBufferUsageFlags usage, const void* data = nullptr);
+    Slice upload(const void* data, size_t size);
+    template <class T> Slice uniform(const T& value) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        return upload(&value, sizeof(value));
+    }
+    template <class T> Slice array(const std::vector<T>& value) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        return upload(value.data(), value.size() * sizeof(T));
+    }
+    void begin();
+    void submit(bool wait = false, VkSemaphore acquire = VK_NULL_HANDLE, VkSemaphore ready = VK_NULL_HANDLE);
+    void idle();
+    void layout(const Texture& image, VkImageLayout next);
+    void write(const Texture& image, Data bytes, uint32_t layer = 0, std::span<const size_t> offsets = {});
+    void mipmaps(const Texture& image, uint32_t layer = 0);
+    Storage read(const Texture& source);
+    void copy(const Texture& source, const Texture& destination);
+    void pass(const Targets& targets);
+    void endPass();
+    void draw(Draw draw, const Bindings& bindings, uint32_t count = 3, uint32_t instances = 1,
+              uint32_t first = 0, uint32_t base = 0, const Storage& indices = {});
+    void bakeCloud(const Texture& image);
+    void warm(Draw draw, VkFormat format, unsigned colors = 1);
+    uint32_t frameIndex() const { return current; }
+
+  private:
+    VkPhysicalDeviceProperties properties{};
+    VkPhysicalDeviceMemoryProperties memory{};
+    VkPhysicalDeviceFeatures features{};
+    VkPipelineCache cache{};
+    VkDeviceSize align{};
+    struct Slot {
+        VkCommandPool pool{};
+        VkCommandBuffer commands{};
+        VkFence fence{};
+        VkDescriptorPool descriptors{};
+        Storage dynamic;
+        size_t used{};
+        std::vector<Texture> images;
+        std::vector<Storage> buffers;
+        std::vector<VkFramebuffer> framebuffers;
+        void release(VkDevice device);
+    };
+    std::array<Slot, 2> frames;
+    std::array<VkSampler, 6> samplers{};
+    uint32_t current{};
+    struct Pipeline {
+        VkPipeline handle{};
+        VkPipelineLayout layout{};
+        VkDescriptorSetLayout descriptors{};
+        uint64_t mask{};
+    };
+    std::unordered_map<std::string, Pipeline> pipelines;
+    std::unordered_map<uint64_t, VkRenderPass> passes;
+    VkRenderPass active{};
+    Targets attachments;
+    uint32_t colorCount{};
+    VkFormat format{};
+    uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags flags) const;
+    void init();
+    void shutdown();
+    VkRenderPass renderPass(VkFormat format, bool depth, uint32_t colors);
+    Pipeline& pipeline(Draw draw, VkFormat format, uint32_t colors);
+    void bind(const Pipeline& pipeline, const Bindings& bindings, VkPipelineBindPoint point);
+};
+} // namespace earth

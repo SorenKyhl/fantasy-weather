@@ -1,0 +1,65 @@
+cmake_minimum_required(VERSION 3.22)
+project(snowfall LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+include(FetchContent)
+
+# Only pinned public source archives. Asset files stay in the Flutter bundle.
+function(fetch_dep name archive sha)
+    FetchContent_Declare(${name} URL "https://codeload.github.com/${archive}"
+        URL_HASH SHA256=${sha})
+    FetchContent_GetProperties(${name})
+    if(NOT ${name}_POPULATED)
+        FetchContent_Populate(${name})
+    endif()
+    set(${name}_SOURCE_DIR "${${name}_SOURCE_DIR}" PARENT_SCOPE)
+endfunction()
+fetch_dep(lzfse lzfse/lzfse/tar.gz/refs/tags/lzfse-1.0
+    cf85f373f09e9177c0b21dbfbb427efaedc02d035d2aade65eb58a3cbf9ad267)
+fetch_dep(json nlohmann/json/tar.gz/refs/tags/v3.12.0
+    4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187)
+fetch_dep(stb nothings/stb/tar.gz/013ac3beddff3dbffafd5177e7972067cd2b5083
+    b01aa93e1a968aed55f43e072c98ee401d2f20e897aabdb1a166c7166886ed11)
+fetch_dep(astc ARM-software/astc-encoder/tar.gz/refs/tags/5.3.0
+    6bd248f460b90576f90a5499c0f6b8d785b3af3837bcab82607d9a3b5bba77e2)
+
+set(LZ "${lzfse_SOURCE_DIR}/src")
+add_library(unpack STATIC ${LZ}/lzfse_decode.c ${LZ}/lzfse_decode_base.c
+    ${LZ}/lzfse_fse.c ${LZ}/lzvn_decode_base.c)
+target_include_directories(unpack PUBLIC ${LZ})
+set(ASTCENC_CLI OFF CACHE BOOL "" FORCE)
+set(ASTCENC_ISA_NONE ON CACHE BOOL "" FORCE)
+set(ASTCENC_UNIVERSAL_BUILD OFF CACHE BOOL "" FORCE)
+set(ASTCENC_DECOMPRESSOR ON CACHE BOOL "" FORCE)
+set(ASTCENC_WERROR OFF CACHE BOOL "" FORCE)
+add_subdirectory(${astc_SOURCE_DIR} astc EXCLUDE_FROM_ALL)
+
+get_filename_component(APP "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
+set(LAB "${APP}/../labs/android")
+set(TRANSLATE "${APP}/android/shaders/compile.py")
+set(MSL "${APP}/assets/shaders")
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+find_program(GLSLC glslc HINTS "${CMAKE_ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}"
+    "${CMAKE_ANDROID_NDK}/shader-tools/darwin-x86_64"
+    "${CMAKE_ANDROID_NDK}/shader-tools/linux-x86_64" REQUIRED)
+add_custom_command(OUTPUT shaders.inc
+    COMMAND ${Python3_EXECUTABLE} ${TRANSLATE} --glslc ${GLSLC} --out ${CMAKE_CURRENT_BINARY_DIR}
+    DEPENDS ${TRANSLATE} ${MSL}/Earth.metal ${MSL}/CityBars.metal ${MSL}/CityWeather.metal ${MSL}/Cast.metal
+    VERBATIM)
+
+add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp)
+target_include_directories(earth PUBLIC . "${json_SOURCE_DIR}/single_include"
+    PRIVATE ${stb_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(earth PRIVATE unpack astcdec-none-static)
+target_compile_options(earth PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+if(ANDROID)
+    target_compile_definitions(earth PUBLIC VK_USE_PLATFORM_ANDROID_KHR)
+    add_library(snowfall SHARED android.cpp)
+    target_link_libraries(snowfall PRIVATE earth android vulkan log)
+else()
+    find_package(Vulkan REQUIRED)
+    target_link_libraries(earth PUBLIC Vulkan::Vulkan)
+    add_executable(plates "${LAB}/plates.cpp")
+    target_link_libraries(plates PRIVATE earth)
+endif()

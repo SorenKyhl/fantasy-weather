@@ -19,3 +19,7 @@ sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' \
 ```
 
 Generated products, local.properties, caches, the AVD and captures stay off the feature branch. No Homebrew upgrades, Flutter configuration changes, Xcode changes or account setup. Emulator and simulator evidence covers pictures and logic. Only a physical Android device can establish frame rate.
+
+For the development pass, `~/Library/Android/fantasy/deps/MoltenVK` contains the new macOS-only 1.4.2 runtime from Khronos. The archive SHA-256 is `f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e`. The existing Vulkan loader finds it through a process-local `VK_DRIVER_FILES`. The private venv also has clang-format 20.1.8. CMake pins the public source archives of lzfse, astcenc, stb_image and nlohmann/json by digest. The same archives are cached in the private deps folder for host builds. Gradle 9.5.0 downloaded to the new Gradle user cache via the Flutter template wrapper.
+
+`labs/android/build-study.sh` uses a separate project copy under `~/Library/Android/fantasy/study-ios` or `study-android`. The test main and fixture files do not ship in the ordinary build. The iOS reference device for this lane is the existing iPhone 17 simulator. Do not use the other lanes' simulators.

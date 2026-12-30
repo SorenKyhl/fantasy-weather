@@ -1,0 +1,47 @@
+#pragma once
+#include "assets.hpp"
+#include <set>
+#include <string>
+
+namespace earth {
+using Flags = std::set<std::string, std::less<>>;
+inline const Flags defaults{"terrain",  "water",    "night",     "atmosphere", "clouds",     "shadows",
+                            "drift",    "radar",    "lightning", "bloom",      "stars",      "vignette",
+                            "tilt",     "rotation", "cities",    "detail",     "network",    "tone",
+                            "haptics",  "fresnel",  "parallax",  "crests",     "fineClouds", "goes",
+                            "rayleigh", "mie",      "limb",      "aerial",     "twilight",   "sunset",
+                            "inertia",  "flight",   "elastic",   "cityWeather"};
+
+struct Frame {
+    V4 screen, eye, forward, right, up, sun, surface, clouds, weather, post;
+    V4 flash{}, geometry, quality{}, comparison{}, optics, layers;
+};
+static_assert(sizeof(Frame) == 256);
+
+struct SceneFrame {
+    Pose pose;
+    Projection view;
+    double utc{}, time{};
+    float seconds{};
+    Flags flags = defaults;
+    bool clean = false;
+    float comparison = 0;
+    bool on(std::string_view key) const { return flags.contains(key); }
+    Frame uniforms(uint32_t width, uint32_t height) const;
+};
+
+class Renderer {
+  public:
+    Renderer(Gpu& gpu, Reader assets);
+    Texture draw(const SceneFrame& scene, uint32_t width, uint32_t height,
+                 VkFormat format = VK_FORMAT_R8G8B8A8_SRGB);
+    std::vector<V3> recent;
+
+  private:
+    Gpu& gpu;
+    Reader read;
+    Bindings planet;
+    Texture hdr, depth, glow, scratch, output;
+    void resize(uint32_t w, uint32_t h, VkFormat format);
+};
+} // namespace earth
