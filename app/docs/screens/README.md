@@ -71,7 +71,20 @@ The screens use [`GlobeLink`](../../lib/game/globe_link.dart) only. `NativeGlobe
 
 The iPhone tables below are from the first two screens (Home and City card), before the three tabs. The city card's sheet and the fly-to are the same code now. The rows sheet, the glass and the tab change are new: their first iPhone numbers are in the next table.
 
-### iPhone 15 Pro, 29 December 2026, joint build e44fbe3 (current: detent sheet, haptics, rolling scores)
+### iPhone 15 Pro, 29 December 2026, joint build e2ca95b (current: the wave behind a win)
+
+Release build, scripted routes, thermal state nominal in each run, Low Power Mode off. Reports are in `media/screens/iphone-e2ca95b/` (not in git). The `win` route opens the result page as not seen (the wave plays), then opens it again as seen (nothing may move).
+
+| Route | Flutter frames | Intervals over 17 ms | Worst interval | Worst build | Worst raster |
+| --- | --- | --- | --- | --- | --- |
+| Win, the first start after the install | 150 | 1 (82.4 ms, the frame that opens the result page) | 82.4 ms | 13.0 ms | 9.9 ms |
+| Win, the second start | 149 | 1 (24.9 ms, the same frame) | 24.9 ms | 12.6 ms | 8.4 ms |
+| City fly-to | 482 | 1 (21.7 ms, the first frame of the recording) | 21.7 ms | 9.4 ms | 13.5 ms |
+| Rows sheet | 613 | 0 | 16.7 ms | 3.8 ms | 10.4 ms |
+
+The wave itself ran with no interval over 17 ms in the two runs. The frame that opens the result page was late once by 82 ms on the first start after the install, and by 25 ms on the second start. The cause of the 82 ms is not isolated: it can be the first use of the wave's shader on the phone, or the first build of the page. No run measured the page without the wave.
+
+### iPhone 15 Pro, 29 December 2026, joint build e44fbe3 (detent sheet, haptics, rolling scores)
 
 Release build, scripted routes, one run each, thermal state nominal. Reports are in `media/screens/iphone-e44fbe3/` (not in git).
 
