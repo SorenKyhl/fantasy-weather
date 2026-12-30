@@ -203,6 +203,21 @@ GLOBE_CAST_ACTION=nudge GLOBE_CAST_FILL=.73 \
 
 Replace `simulator` and the target ID only during an authorized phone session holding the shared lock. Both commands collect 16 s off and 16 s on. Omit `GLOBE_CAST_ACTION` for the mixed tour. The harness checks the model identifier, draw count, triangle budget and cue sequence on the frame trace. A mascot and gauge draw 51,054 triangles and a yeti and gauge draw 51,562. Every model has one material.
 
+### iPhone 15 Pro · Slip and catch
+
+On December 29, 2026 (Eastern time) the signed release `6706d6d` ran one off/on pair on an iPhone 15 Pro with iOS 27.2.1. The full globe with city bars and the two active models held **119.98 fps**. The device requested 120 Hz and stayed nominal throughout both runs. Automatic quality kept the sky and ground at the full 1,179-pixel width. No frame reused the scenery.
+
+Each 16 s sample followed 1.5 s of warm-up. The instrumented route used an identical orbit camera, a fixed sun, bundled weather, 11 visible bars and a 1179 × 2556 drawable. The control had no cast. Every active frame drew the mascot and gauge, 51,054 triangles in total. The reading was 0.73. The three numbers in each timing column are median, p95 and maximum in milliseconds, calculated from the microsecond frame CSV.
+
+| Cast | Presentations | fps | Presentation interval | CPU to commit | GPU |
+|---|---:|---:|---:|---:|---:|
+| Off | 1,919 | 119.98 | 8.335 / 8.336 / 8.336 | 0.494 / 0.700 / 1.066 | 6.537 / 6.897 / 7.107 |
+| Slip and catch | 1,919 | 119.98 | 8.335 / 8.336 / 8.336 | 0.724 / 0.900 / 1.280 | 6.465 / 6.874 / 7.134 |
+
+Neither run skipped a submission, committed late, exceeded the GPU budget or used fallback art. CPU p95 increased by 0.200 ms. The small GPU p95 decrease falls within run-to-run variation. The slowest active GPU frame left about 1.20 ms of an 8.33 ms GPU budget. This test measures the short, warmed orbit route only. It does not establish sustained thermal behavior, loading time or frame rate during simultaneous sheet gestures.
+
+The raw `frames.csv` and `metrics.json` pairs, plus `summary.json`, are under `media/cast/polish/phone/`. The CSV rounds individual timestamps to microseconds. That accounts for small differences from the aggregate percentiles in the app's JSON. The normal game was relaunched on **This week** after the pair.
+
 ### Simulator measurements
 
 The debug iPhone 18 Pro simulator D351 requested 60 Hz at 1206 × 2622. Each pair below is **off / on** at nominal thermal state. Times are milliseconds. Draw intervals use the start of each callback because the simulator exposes no presentation timestamp. CPU runs from draw start to commit. GPU is command buffer time for the entire globe. Local raw data lives under `media/cast/polish/simulator/<gesture>/`, including `nudge2` for the repeat and `tour-before` for the first rejected tour. The ten individual interactions ran on `97228a4` and the mixed tour on `7ac30b5`.
