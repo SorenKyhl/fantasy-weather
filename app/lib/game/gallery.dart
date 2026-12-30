@@ -967,4 +967,9 @@ final galleryEntries = <GalleryEntry>[
     'a toy, and a keycap for a city without one',
     (_) => _row(const [CityToy('Buffalo'), CityToy('Anchorage')]),
   ),
+  GalleryEntry(
+    'LiveMascot',
+    'its picture, where no globe is',
+    (_) => _row(const [LiveMascot(cast: null, size: Sizes.mascotSmall)]),
+  ),
 ];

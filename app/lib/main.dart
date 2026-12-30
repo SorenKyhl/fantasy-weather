@@ -11,6 +11,7 @@ import 'game/backend/firebase_source.dart';
 import 'game/backend/session.dart';
 import 'game/backend/tracker.dart';
 import 'game/design/design.dart';
+import 'game/format.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
 import 'game/onboarding.dart';
@@ -134,9 +135,15 @@ class _GameScreenState extends State<GameScreen> {
       _league = league;
       _game = league == null
           ? null
-          : GameController(repository: league, globe: globe);
+          : (GameController(repository: league, globe: globe)
+              ..addListener(_leagueCame));
     }
     return _game;
+  }
+
+  // The celebration after a draft waits for the league's first arrival.
+  void _leagueCame() {
+    if (mounted && (widget.session?.drafted ?? false)) setState(() {});
   }
 
   @override
@@ -187,6 +194,23 @@ class _GameScreenState extends State<GameScreen> {
                         session: session,
                         cast: controller.ready ? controller.cast : null,
                       ),
+                  ],
+                )
+              : session != null && session.drafted && game.league != null
+              // One time, when the draft ends.
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    earth!,
+                    DraftDonePage(
+                      cities: game.league!.next.keys.toList(),
+                      deadline: deadlineLabel(game.league!.deadline),
+                      cast: controller.ready ? controller.cast : null,
+                      onChoose: () {
+                        game.show(GameTab.cities);
+                        session.celebrated();
+                      },
+                    ),
                   ],
                 )
               : GameShell(

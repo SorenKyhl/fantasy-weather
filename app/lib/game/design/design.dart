@@ -37,6 +37,7 @@ export 'components/info_card.dart';
 export 'components/input_field.dart';
 export 'components/league_title.dart';
 export 'components/link_row.dart';
+export 'components/live_mascot.dart';
 export 'components/metric_switch.dart';
 export 'components/notice_line.dart';
 export 'components/pick_chip.dart';

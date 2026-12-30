@@ -21,6 +21,9 @@ class ApiFailure implements Exception {
   /// 0 when no answer came.
   final int status;
 
+  /// The sign-in is gone and a new token did not help.
+  bool get signedOut => code == 'auth/invalid_token';
+
   /// The person must sign in with Google first.
   bool get needsGoogle => code == 'auth/google_required';
 
@@ -70,9 +73,23 @@ class ApiClient {
     bool again = false,
   }) async {
     final http.Response answer;
+    final String? id;
+    try {
+      id = await token(fresh: again);
+    } on Exception {
+      // The account is gone or its sign-in cannot be renewed.
+      throw _failed(
+        ApiFailure(
+          code: 'auth/invalid_token',
+          userMessage: 'Sign in again to continue.',
+          ref: clientRef(),
+          status: 401,
+          route: '$method $route',
+        ),
+      );
+    }
     try {
       final request = http.Request(method, base.resolve(route));
-      final id = await token(fresh: again);
       if (id != null) request.headers['Authorization'] = 'Bearer $id';
       if (body != null) {
         request.headers['Content-Type'] = 'application/json';

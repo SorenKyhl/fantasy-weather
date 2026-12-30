@@ -286,10 +286,15 @@ class SettingsPage extends StatelessWidget {
     required this.game,
     required this.padding,
     this.tools = const [],
+    this.account = const [],
   });
 
   final GameController game;
   final EdgeInsets padding;
+
+  /// What the person can do with their account: sign out, or leave a look
+  /// around the sample league.
+  final List<(String, VoidCallback)> account;
 
   /// The shell's review tools: look development and the measurements.
   final List<(String, VoidCallback)> tools;
@@ -315,6 +320,10 @@ class SettingsPage extends StatelessWidget {
       onBack: game.back,
       padding: padding,
       children: [
+        if (account.isNotEmpty) ...[
+          title('Account'),
+          for (final (text, action) in account) row(text, action),
+        ],
         if (game.repository is SampleLeagueRepository) ...[
           title('Sample league'),
           for (final entry in SampleLeagueRepository.states.entries)

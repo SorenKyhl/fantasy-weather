@@ -199,7 +199,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
 
   /// The review tools, in Settings.
   List<(String, VoidCallback)> get _tools => [
-    ...widget.exits,
     ('Components', () => game.open(GamePage.gallery)),
     if (widget.lookDevelopment != null)
       (
@@ -474,6 +473,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       game: game,
       padding: padding,
       tools: _tools,
+      account: widget.exits,
     ),
     GamePage.result => ResultPage(game: game, padding: padding),
     GamePage.draft => PickPage(

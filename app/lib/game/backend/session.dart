@@ -135,6 +135,15 @@ class Session extends ChangeNotifier {
   /// person's league, or the welcome when they have none.
   Future<void> begin() async {
     account = await source.account().first;
+    // An account that the phone kept and the backend no longer has.
+    if (account != null) {
+      try {
+        await source.token(fresh: true);
+      } on Exception {
+        await source.signOut();
+        account = null;
+      }
+    }
     final isNew = account == null;
     if (account == null) {
       await source.signInAnonymously();
@@ -236,10 +245,20 @@ class Session extends ChangeNotifier {
     teams = const [];
   }
 
+  /// True from the moment the draft ends on this phone until the person
+  /// goes on from the celebration. One time: not after a new start.
+  bool drafted = false;
+
+  void celebrated() {
+    drafted = false;
+    notifyListeners();
+  }
+
   /// The league's own status decides the screen.
   void _place() {
     final status = league?['status'];
     if (status == null) return;
+    if (stage == Stage.draft && status == 'active') drafted = true;
     stage = switch (status) {
       'forming' => Stage.lobby,
       'drafting' => Stage.draft,
@@ -331,6 +350,11 @@ class Session extends ChangeNotifier {
       await action();
     } on ApiFailure catch (error) {
       failure = error;
+      // A sign-in that is gone: the app starts again, at the welcome.
+      if (error.signedOut) {
+        busy = false;
+        await signOut();
+      }
     } finally {
       busy = false;
       notifyListeners();

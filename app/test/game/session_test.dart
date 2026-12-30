@@ -293,6 +293,25 @@ void main() {
     expect(session.busy, isFalse);
   });
 
+  test('a sign-in that is gone leads back to the welcome', () async {
+    final session = open();
+    await session.begin();
+    session.want(Goal.start);
+    await session.google();
+    answer = (_) => http.Response(
+      '{"code":"auth/invalid_token","userMessage":"Sign in again.",'
+      '"ref":"R-22222222"}',
+      401,
+    );
+    await session.saveYou('Sam', 'Lake Effect Mob');
+    // One more try with a new token, then the app starts again.
+    expect(calls, hasLength(2));
+    expect(session.stage, Stage.welcome);
+    expect(session.account!.anonymous, isTrue);
+    expect(session.failure!.signedOut, isTrue);
+    expect(session.busy, isFalse);
+  });
+
   test('an event goes to /events in the shape that the rules take', () async {
     final source = FakeSource();
     final tracker = BackendTracker(source: source, appVersion: '0.1.0+1');
