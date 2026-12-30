@@ -84,7 +84,7 @@ void Gpu::init() {
 #endif
     ci.ppEnabledExtensionNames = instanceExt.data();
     ci.enabledExtensionCount = instanceExt.size();
-    VK_CHECK(vkCreateInstance(&ci, nullptr, &instance));
+    VK_CHECK(createHandle(instance, vkCreateInstance, &ci, nullptr));
     uint32_t count = 0;
     VK_CHECK(vkEnumeratePhysicalDevices(instance, &count, nullptr));
     std::vector<VkPhysicalDevice> devices(count);
@@ -129,22 +129,22 @@ void Gpu::init() {
     dc.pEnabledFeatures = &enable;
     dc.enabledExtensionCount = deviceExt.size();
     dc.ppEnabledExtensionNames = deviceExt.data();
-    VK_CHECK(vkCreateDevice(physical, &dc, nullptr, &device));
+    VK_CHECK(createHandle(device, vkCreateDevice, physical, &dc, nullptr));
     vkGetDeviceQueue(device, family, 0, &queue);
     VkPipelineCacheCreateInfo cacheInfo{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
-    VK_CHECK(vkCreatePipelineCache(device, &cacheInfo, nullptr, &cache));
+    VK_CHECK(createHandle(cache, vkCreatePipelineCache, device, &cacheInfo, nullptr));
     for (auto& slot : frames) {
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pool.queueFamilyIndex = family;
-        VK_CHECK(vkCreateCommandPool(device, &pool, nullptr, &slot.pool));
+        VK_CHECK(createHandle(slot.pool, vkCreateCommandPool, device, &pool, nullptr));
         VkCommandBufferAllocateInfo alloc{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
         alloc.commandPool = slot.pool;
         alloc.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         alloc.commandBufferCount = 1;
-        VK_CHECK(vkAllocateCommandBuffers(device, &alloc, &slot.commands));
+        VK_CHECK(createHandle(slot.commands, vkAllocateCommandBuffers, device, &alloc));
         VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-        VK_CHECK(vkCreateFence(device, &fence, nullptr, &slot.fence));
+        VK_CHECK(createHandle(slot.fence, vkCreateFence, device, &fence, nullptr));
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1024},
                                               {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1024},
                                               {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1024},
@@ -154,7 +154,7 @@ void Gpu::init() {
         dp.maxSets = 512;
         dp.poolSizeCount = std::size(sizes);
         dp.pPoolSizes = sizes;
-        VK_CHECK(vkCreateDescriptorPool(device, &dp, nullptr, &slot.descriptors));
+        VK_CHECK(createHandle(slot.descriptors, vkCreateDescriptorPool, device, &dp, nullptr));
         slot.dynamic =
             buffer(1024 * 1024, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     }
@@ -173,7 +173,7 @@ void Gpu::init() {
             s.anisotropyEnable = VK_TRUE;
             s.maxAnisotropy = std::min(limits.maxSamplerAnisotropy, 4.f);
         }
-        VK_CHECK(vkCreateSampler(device, &s, nullptr, &samplers[i]));
+        VK_CHECK(createHandle(samplers[i], vkCreateSampler, device, &s, nullptr));
     }
 }
 
@@ -217,16 +217,18 @@ Storage Gpu::buffer(size_t size, VkBufferUsageFlags usage, const void* data) {
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = size;
     bi.usage = usage;
-    VK_CHECK(vkCreateBuffer(device, &bi, nullptr, &b->handle));
+    VK_CHECK(createHandle(b->handle, vkCreateBuffer, device, &bi, nullptr));
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(device, b->handle, &req);
     VkMemoryAllocateInfo mem{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     mem.allocationSize = req.size;
     mem.memoryTypeIndex = memoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                                                              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VK_CHECK(vkAllocateMemory(device, &mem, nullptr, &b->memory));
+    VK_CHECK(createHandle(b->memory, vkAllocateMemory, device, &mem, nullptr));
     VK_CHECK(vkBindBufferMemory(device, b->handle, b->memory, 0));
-    VK_CHECK(vkMapMemory(device, b->memory, 0, size, 0, reinterpret_cast<void**>(&b->mapped)));
+    void* address{};
+    VK_CHECK(vkMapMemory(device, b->memory, 0, size, 0, &address));
+    b->mapped = static_cast<uint8_t*>(address);
     if (data) std::memcpy(b->mapped, data, size);
     return b;
 }
@@ -254,13 +256,13 @@ Texture Gpu::image(uint32_t width, uint32_t height, VkFormat fmt, uint32_t level
     ii.usage = z ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
                  : (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                     VK_IMAGE_USAGE_SAMPLED_BIT | extra);
-    VK_CHECK(vkCreateImage(device, &ii, nullptr, &image->handle));
+    VK_CHECK(createHandle(image->handle, vkCreateImage, device, &ii, nullptr));
     VkMemoryRequirements req;
     vkGetImageMemoryRequirements(device, image->handle, &req);
     VkMemoryAllocateInfo ma{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ma.allocationSize = req.size;
     ma.memoryTypeIndex = memoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    VK_CHECK(vkAllocateMemory(device, &ma, nullptr, &image->memory));
+    VK_CHECK(createHandle(image->memory, vkAllocateMemory, device, &ma, nullptr));
     VK_CHECK(vkBindImageMemory(device, image->handle, image->memory, 0));
     VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     vi.image = image->handle;
@@ -269,11 +271,11 @@ Texture Gpu::image(uint32_t width, uint32_t height, VkFormat fmt, uint32_t level
                                : VK_IMAGE_VIEW_TYPE_2D;
     vi.format = fmt;
     vi.subresourceRange = {image->aspect, 0, levels, 0, layers};
-    VK_CHECK(vkCreateImageView(device, &vi, nullptr, &image->view));
+    VK_CHECK(createHandle(image->view, vkCreateImageView, device, &vi, nullptr));
     image->attachment = image->view;
     if (levels > 1 && (extra & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) {
         vi.subresourceRange.levelCount = 1;
-        VK_CHECK(vkCreateImageView(device, &vi, nullptr, &image->attachment));
+        VK_CHECK(createHandle(image->attachment, vkCreateImageView, device, &vi, nullptr));
     }
     return image;
 }
@@ -314,11 +316,7 @@ void Gpu::startTimer() {
         VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         q.queryType = VK_QUERY_TYPE_TIMESTAMP;
         q.queryCount = 2;
-        VkQueryPool handle{};
-        if (vkCreateQueryPool(device, &q, nullptr, &handle) == VK_SUCCESS)
-            slot.timer = handle;
-        else
-            timerFailed = true;
+        timerFailed = createHandle(slot.timer, vkCreateQueryPool, device, &q, nullptr) != VK_SUCCESS;
     }
     if (!slot.timer) return;
     vkCmdResetQueryPool(cmd, slot.timer, 0, 2);
@@ -507,7 +505,7 @@ VkRenderPass Gpu::renderPass(VkFormat fmt, bool z, uint32_t colors) {
     info.pAttachments = desc;
     info.subpassCount = 1;
     info.pSubpasses = &sub;
-    VK_CHECK(vkCreateRenderPass(device, &info, nullptr, &rp));
+    VK_CHECK(createHandle(rp, vkCreateRenderPass, device, &info, nullptr));
     return rp;
 }
 
@@ -543,7 +541,7 @@ void Gpu::pass(const Targets& targets, VkExtent2D size, uint32_t firstRow, uint3
     // Restrict the render area as well as the scissor. Pixels outside
     // this interval retain their previous contents across a band refresh.
     begin.renderArea = {{0, int32_t(firstRow)}, {size.width, rows}};
-    VK_CHECK(vkCreateFramebuffer(device, &fb, nullptr, &begin.framebuffer));
+    VK_CHECK(createHandle(begin.framebuffer, vkCreateFramebuffer, device, &fb, nullptr));
     frames[current].framebuffers.push_back(begin.framebuffer);
     vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
     // Metal clip Y points up. Both fragment coordinates start at top-left.
@@ -603,7 +601,7 @@ struct Code {
         VkShaderModuleCreateInfo ci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         ci.codeSize = m.size;
         ci.pCode = m.code;
-        VK_CHECK(vkCreateShaderModule(device, &ci, nullptr, &module));
+        VK_CHECK(createHandle(module, vkCreateShaderModule, device, &ci, nullptr));
     }
     ~Code() { vkDestroyShaderModule(device, module, nullptr); }
     VkPipelineShaderStageCreateInfo stage(VkShaderStageFlagBits flag) {
@@ -639,17 +637,17 @@ Gpu::Pipeline& Gpu::pipeline(Draw draw, VkFormat fmt, uint32_t colors) {
     VkDescriptorSetLayoutCreateInfo set{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     set.bindingCount = layout.size();
     set.pBindings = layout.data();
-    VK_CHECK(vkCreateDescriptorSetLayout(device, &set, nullptr, &p.descriptors));
+    VK_CHECK(createHandle(p.descriptors, vkCreateDescriptorSetLayout, device, &set, nullptr));
     VkPipelineLayoutCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     ci.setLayoutCount = 1;
     ci.pSetLayouts = &p.descriptors;
-    VK_CHECK(vkCreatePipelineLayout(device, &ci, nullptr, &p.layout));
+    VK_CHECK(createHandle(p.layout, vkCreatePipelineLayout, device, &ci, nullptr));
     Code frag(device, fragment);
     if (compute) {
         VkComputePipelineCreateInfo cp{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         cp.layout = p.layout;
         cp.stage = frag.stage(VK_SHADER_STAGE_COMPUTE_BIT);
-        VK_CHECK(vkCreateComputePipelines(device, cache, 1, &cp, nullptr, &p.handle));
+        VK_CHECK(createHandle(p.handle, vkCreateComputePipelines, device, cache, 1, &cp, nullptr));
         return p;
     }
     Code vert(device, vertex);
@@ -702,7 +700,7 @@ Gpu::Pipeline& Gpu::pipeline(Draw draw, VkFormat fmt, uint32_t colors) {
     pipe.pDynamicState = &dyn;
     pipe.layout = p.layout;
     pipe.renderPass = renderPass(fmt, draw.depth != Depth::none, colors);
-    checkVk(vkCreateGraphicsPipelines(device, cache, 1, &pipe, nullptr, &p.handle), key.c_str());
+    checkVk(createHandle(p.handle, vkCreateGraphicsPipelines, device, cache, 1, &pipe, nullptr), key.c_str());
     return p;
 }
 void Gpu::warm(Draw draw, VkFormat fmt, unsigned colors) {
@@ -718,7 +716,7 @@ void Gpu::bind(const Pipeline& pipeline, const Bindings& b, VkPipelineBindPoint 
     alloc.descriptorSetCount = 1;
     alloc.pSetLayouts = &pipeline.descriptors;
     VkDescriptorSet set;
-    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &set));
+    VK_CHECK(createHandle(set, vkAllocateDescriptorSets, device, &alloc));
     VkWriteDescriptorSet writes[52]{};
     VkDescriptorBufferInfo buffers[52]{};
     VkDescriptorImageInfo images[28]{};

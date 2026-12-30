@@ -15,6 +15,20 @@ const std::array<V2, 5> sizes{V2{320, 568}, V2{375, 667}, V2{393, 852}, phone, V
 
 Json input;
 Catalog catalog;
+void failedAllocation() {
+    auto allocate = [](VkResult status, unsigned* value) {
+        *value = status == VK_SUCCESS ? 7 : 0xffffffff;
+        return status;
+    };
+    unsigned handle = 0;
+    EXPECT(createHandle(handle, allocate, VK_ERROR_OUT_OF_DEVICE_MEMORY) == VK_ERROR_OUT_OF_DEVICE_MEMORY);
+    EXPECT(handle == 0);
+    EXPECT(createHandle(handle, allocate, VK_SUCCESS) == VK_SUCCESS);
+    EXPECT(handle == 7);
+    EXPECT(createHandle(handle, allocate, VK_ERROR_DEVICE_LOST) == VK_ERROR_DEVICE_LOST);
+    EXPECT(handle == 7);
+}
+
 Scene makeScene(Json pose = Json::array({25, -73, 1})) {
     auto& list = input.at("cities");
     Json spec = {{"mode", "offline"}, {"pose", pose}, {"disable", Json::array({"rotation", "network"})}};
@@ -317,6 +331,7 @@ int main(int argc, char** argv) {
         EXPECT(argc == 2);
         input = Json::parse(std::ifstream(argv[1]));
         catalog = append({}, input.at("cities"));
+        failedAllocation();
         bars();
         geometry();
         duelMotion();

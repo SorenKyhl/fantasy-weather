@@ -17,6 +17,17 @@ void checkVk(VkResult code, const char* what);
 #define VK_CHECK(expr) ::earth::checkVk((expr), #expr)
 void require(bool ok, const char* what);
 
+// Vulkan output parameters may contain undefined data on an error. A
+// partially constructed owner must never pass those values to vkDestroy*.
+// Use only for calls returning a single handle.
+template <class Handle, class Create, class... Args>
+VkResult createHandle(Handle& owner, Create create, Args... args) {
+    Handle next{};
+    auto result = create(args..., &next);
+    if (result == VK_SUCCESS) owner = next;
+    return result;
+}
+
 struct Image {
     VkDevice device{};
     VkImage handle{};

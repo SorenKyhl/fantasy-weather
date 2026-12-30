@@ -29,7 +29,7 @@ class Display {
         if (!window) return;
         VkAndroidSurfaceCreateInfoKHR info{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
         info.window = window.get();
-        VK_CHECK(vkCreateAndroidSurfaceKHR(g.instance, &info, nullptr, &surface));
+        VK_CHECK(createHandle(surface, vkCreateAndroidSurfaceKHR, g.instance, &info, nullptr));
         VkBool32 supported = 0;
         VK_CHECK(vkGetPhysicalDeviceSurfaceSupportKHR(g.physical, g.family, surface, &supported));
         require(supported, "Vulkan queue cannot present to this SurfaceView");
@@ -175,16 +175,16 @@ class Display {
                                 : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
         ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
         ci.clipped = VK_TRUE;
-        VK_CHECK(vkCreateSwapchainKHR(g.device, &ci, nullptr, &chain));
+        VK_CHECK(createHandle(chain, vkCreateSwapchainKHR, g.device, &ci, nullptr));
         VK_CHECK(vkGetSwapchainImagesKHR(g.device, chain, &count, nullptr));
         images.resize(count);
         VK_CHECK(vkGetSwapchainImagesKHR(g.device, chain, &count, images.data()));
         ready.resize(count);
         VkSemaphoreCreateInfo s{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         for (auto& v : ready)
-            VK_CHECK(vkCreateSemaphore(g.device, &s, nullptr, &v));
+            VK_CHECK(createHandle(v, vkCreateSemaphore, g.device, &s, nullptr));
         for (auto& v : acquire)
-            VK_CHECK(vkCreateSemaphore(g.device, &s, nullptr, &v));
+            VK_CHECK(createHandle(v, vkCreateSemaphore, g.device, &s, nullptr));
         __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Vulkan %s, %ux%u, ASTC %d", g.name.c_str(),
                             size.width, size.height, g.astc);
         return true;
