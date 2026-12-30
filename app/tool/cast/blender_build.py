@@ -74,11 +74,12 @@ def visibility(m, obj, v, points, remap):
     # Cosine-weighted, low-frequency cavity bake. Exclude accessories that
     # may be hidden or moving, so there is no permanent elbow or rain mark.
     active = {index for name,(index,_,_) in m.bones.items()
-              if name in ('body','band','base','face','head')}
+              if name in ('body','band','base','face','head','portrait')}
     mesh = obj.data
     faces = np.array([p.vertices[:] for p in mesh.polygons])
     mask = np.isin(v['JOINTS_0'][points,0],sorted(active))
     mask &= v['_SURFACE'][points,2] != 27  # clear tube, no shadow baked into its contents
+    mask &= v['_SURFACE'][points,2] != 39  # blush is flushed into the vinyl
     if not mask.any():
         return
     vert = np.array([p.co[:] for p in mesh.vertices])
@@ -104,6 +105,26 @@ def visibility(m, obj, v, points, remap):
             hit = tree.ray_cast(Vector(start[idx]),Vector(direction[idx]),.23)[3]
             if hit is not None:
                 visibility[idx] -= .81*(1-hit/.23)/len(az)
+    if 'portrait' in m.bones:
+        # Wide overhead light for permanent contacts under the brow, neck
+        # and scarf. Keep eye blinks out of the occluder set. The sun,
+        # highlights and colored rim are still evaluated at display time.
+        rigid = np.array([index for name,(index,_,_) in m.bones.items()
+                          if not name.startswith('blink')])
+        fixed = np.isin(v['JOINTS_0'][points,0],rigid)
+        fixed &= v['_SURFACE'][points,2] != 39
+        context = BVHTree.FromPolygons(vert.tolist(),faces[fixed[faces].all(axis=1)].tolist(),
+                                       all_triangles=True)
+        start = vert+n*.007
+        for i in range(22):
+            theta = 2.39996323*i
+            radius = np.sqrt((i+.5)/22)
+            d = Vector((radius*np.cos(theta)-.21,-.69+radius*np.sin(theta),1)).normalized()
+            falloff = np.maximum(0,np.minimum(1,(np.dot(n,d)+.25)*2.2))
+            for idx in np.nonzero(fixed & (falloff>.01))[0]:
+                dist = context.ray_cast(Vector(start[idx]),d,.475)[3]
+                if dist is not None:
+                    visibility[idx] -= .37*falloff[idx]*(1-dist/.475)/22
     # Filter across connected edges, with no bleed into adjacent shells.
     a,b = np.array([e.vertices[:] for e in mesh.edges]).T
     a,b = np.r_[a,b],np.r_[b,a]
@@ -191,8 +212,11 @@ def build(name, source, target):
         m = cloud.model(guide)
         size = 1024
     else:
-        import meters
-        m = meters.model(guide)
+        if name.endswith("Avatar"):
+            import avatars as builder
+        else:
+            import meters as builder
+        m = builder.model(guide)
         size = 512
     images = bake.unwrap_and_bake(m,size,target)
     obj,base,points,remap = retopology(m)

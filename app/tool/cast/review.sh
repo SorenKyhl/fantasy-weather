@@ -58,9 +58,9 @@ for name in $names; do
     movie shuffle CLIP=shuffle FRAMES=120 SCALE=.325 CENTER=.5 FOOT=.834
   else
     camera=$("$python" tool/cast/catalog.py camera "$name" "$root/guide")
-    read -r source cx foot size pitch fill yaw <<< "$camera"
+    read -r source cx foot size pitch fill yaw ground <<< "$camera"
     export PITCH=$pitch FILL=$fill
-    pair wave 0 "$size" "$cx" "$foot" "$yaw" "$source" pair
+    GROUND=$ground pair wave 0 "$size" "$cx" "$foot" "$yaw" "$source" pair
     angles=(0 90 180 36)
     for i in 0 1 2 3; do
       view wave 0 .397 .50 .90 "${angles[i]}" "angle$i"
@@ -68,6 +68,8 @@ for name in $names; do
     movie turntable SPIN=1 FRAMES=180 SCALE=.396 CENTER=.5 FOOT=.90
     if [[ $source == w_* ]]; then
       movie fill CYCLE=1 FRAMES=120 SCALE=.404 CENTER=.5 FOOT=.90
+    else
+      movie glimmer GLIMMER=1 FRAMES=120 SCALE=.404 CENTER=.5 FOOT=.90
     fi
     unset FILL PITCH
   fi

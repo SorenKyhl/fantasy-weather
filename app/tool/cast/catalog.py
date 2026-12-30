@@ -4,9 +4,11 @@ from pathlib import Path
 import sys
 
 import meter_guides
+import avatar_guides
 
 GROUPS = {
     "gauges": meter_guides,
+    "avatars": avatar_guides,
 }
 
 
@@ -30,6 +32,8 @@ def build_guide(name, art, target):
         if name in module.SOURCES:
             card = module.make(Path(art), name)
             card.save(Path(target))
+            if hasattr(card,"fallback"):
+                card.fallback(Path(target)/(name+"-still.png"))
             print(f"{name} · {card.art} · {len(card.layers)} measurements")
             return
     raise ValueError("The mascot has its own multi-pose guide")
@@ -51,7 +55,7 @@ if __name__ == "__main__":
             guide = json.loads((Path(args[0]) / (model+".json")).read_text())
             notes = guide["notes"]
             print(chosen[model], *guide["camera"], notes.get("pitch", 0),
-                  notes.get("fill", 1), notes.get("yaw", 0))
+                  notes.get("fill", 1), notes.get("yaw", 0), notes.get("ground",""))
         else:
             raise ValueError("Unknown catalog operation")
     except ValueError as error:

@@ -27,7 +27,7 @@ def dimensions(m, i):
     name, tag = m.regions[i]
     if i in getattr(m, 'stamps',{}):
         return (448,792)
-    if tag == 2:
+    if tag in (2,43):
         return (1008,194)
     if tag == 4:
         return (208,208)
@@ -96,7 +96,7 @@ def sample(tag, joint, base, rough, x, y, rng):
     rgb = np.broadcast_to(base,u.shape+(3,)).astype(float)
     rg = np.zeros_like(rgb[...,:2])
     gloss = np.full_like(x,rough)
-    if tag == 2:
+    if tag in (2,43):
         z = yarn(x,y,rng)
         fiber = smooth(.055+.46*z+.10*rng.standard_normal(z.shape))
         # Pale loops catch the key light. The lower edge turns under
@@ -105,6 +105,9 @@ def sample(tag, joint, base, rough, x, y, rng):
         rgb *= (.774+.226*smooth((.673-v)/.224))[...,None]
         rg = bump(z,.72)
         gloss = .86-.22*fiber
+        if tag == 43:
+            rgb = mix([5,81,104],[37,215,224],fiber)
+            rg *= .52
     elif tag == 4:
         # Iris with a cobalt ring and the deep ink pupil. The softbox
         # reflection is computed separately on the convex lens at runtime.
@@ -189,6 +192,9 @@ def unwrap_and_bake(m, size, destination):
             # Chart span supports pupil motion without pulling on the lid.
             part['COLOR_0'][:,2:4] = np.rint(np.array([w-9,h-9])*255/size)
         uv = part['TEXCOORD_0']
+        if tag in (38,39,42):
+            # Portrait lens coordinates survive UV chart packing.
+            part['COLOR_0'][:,:2] = np.rint(255*uv)
         uv[:] = (uv*[w-9,h-9]+[x+4.5,y+4.5])/size
     albedo.tofile(destination/'color.rgba')
     detail.tofile(destination/'surface.rgba')

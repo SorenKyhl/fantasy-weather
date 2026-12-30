@@ -15,6 +15,10 @@ const captures = [
     'cast/turnaround/' + name + '.png',
     ...['pair.png', 'turntable.mp4', 'fill.mp4'].map(file => 'cast/' + name + '/' + file),
   ]),
+  ...['bearAvatar', 'boltAvatar', 'cactusAvatar', 'dropAvatar', 'penguinAvatar', 'snowmanAvatar', 'sunAvatar', 'yetiAvatar'].flatMap(name => [
+    'cast/turnaround/' + name + '.png',
+    ...['pair.png', 'turntable.mp4', 'glimmer.mp4'].map(file => 'cast/' + name + '/' + file),
+  ]),
   ...['A.mp4','B.mp4','gestures.mp4','B-friday-replay.jpg',
     'A-buffalo-cleveland.jpg','B-buffalo-cleveland.jpg','A-chicago-kansas-city.jpg',
     'B-chicago-kansas-city.jpg','buffalo-cleveland-labels.jpg','chicago-kansas-city-labels.jpg']

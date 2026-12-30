@@ -124,6 +124,10 @@ extension CastPose {
             pose["splash"].size = V3(fold,ripple*fold,fold)
         }
         guard !still else { return pose }
+        if bones.contains(where: { $0.name == "portrait" }) {
+            pose.nod(at: time)
+            return pose
+        }
         for joint in bones {
             let key = joint.name
             if key.hasPrefix("flake") {
@@ -139,5 +143,24 @@ extension CastPose {
             }
         }
         return pose
+    }
+
+    /// Four seconds of breathing and a glance, with a small delayed
+    /// response in the hair. The neck pivot leaves the base planted.
+    private mutating func nod(at t: Float) {
+        let a = t * (.pi / 2)
+        let lean = sin(a), tip = sin(2*a)
+        self["portrait"].turn = V3(0.018*tip,0.103*lean,0.029*tip)
+        self["portrait"].shift.y = 0.009*(1-cos(a))
+        self["crest"].turn.z = 0.041*sin(2*a-0.42)
+        self["crest"].turn.x = 0.026*sin(a-0.53)
+        self["umbrella"].turn.z = 0.024*sin(a-0.33)
+        let time = t.truncatingRemainder(dividingBy: 4)
+        // A smooth half-cosine closes the pupil for one brief instant.
+        let blink = 0.5+0.5*cos(.pi*min(1,abs(time-1.4)/0.106))
+        expression.x = blink
+        let size = V3(1,1-0.91*blink,1-0.45*blink)
+        self["blink0"].size = size
+        self["blink1"].size = size
     }
 }

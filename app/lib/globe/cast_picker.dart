@@ -45,27 +45,79 @@ List<CastExample> gaugeExamples(BarSample? sample) {
   return result;
 }
 
+enum CastShelf {
+  gauges('Preview a gauge', 'Weather gauges', CupertinoIcons.thermometer),
+  avatars('Preview an avatar', 'Avatars', CupertinoIcons.person_2);
+
+  const CastShelf(this.button, this.title, this.icon);
+  final String button, title;
+  final IconData icon;
+
+  List<CastExample> examples(BarSample? week) => switch (this) {
+    gauges => gaugeExamples(week),
+    avatars => _entries(const {
+      CastModel.bearAvatar: 'Polar bear',
+      CastModel.boltAvatar: 'Storm cloud',
+      CastModel.cactusAvatar: 'Cactus',
+      CastModel.dropAvatar: 'Raindrop',
+      CastModel.penguinAvatar: 'Penguin',
+      CastModel.snowmanAvatar: 'Snowman',
+      CastModel.sunAvatar: 'Sun',
+      CastModel.yetiAvatar: 'Yeti',
+    }),
+  };
+
+  static List<CastExample> _entries(Map<CastModel, String> entries) => [
+    for (final entry in entries.entries)
+      (model: entry.key, caption: entry.value, fill: 1.0),
+  ];
+}
+
 class CastPicker extends StatelessWidget {
-  const CastPicker(this.globe, {super.key});
+  const CastPicker(this.globe, this.shelf, {super.key});
   final GlobeController globe;
+  final CastShelf shelf;
 
   Future<void> _choose(BuildContext context) async {
-    final samples = gaugeExamples(globe.bars);
+    final samples = shelf.examples(globe.bars);
     final sample = await showCupertinoModalPopup<CastExample>(
       context: context,
       builder: (context) => CupertinoTheme(
         data: const CupertinoThemeData(brightness: Brightness.dark),
         child: CupertinoActionSheet(
-          title: Text('Weather gauges', style: label(17)),
-          message: Text(
-            'Sample week · Dec 21–27\nTemperature shows the difference from normal.',
-            style: label(13, color: secondary, weight: 600),
-          ),
+          title: Text(shelf.title, style: label(17)),
+          message: shelf == CastShelf.gauges
+              ? Text(
+                  'Sample week · Dec 21–27\nTemperature shows the difference from normal.',
+                  style: label(13, color: secondary, weight: 600),
+                )
+              : null,
           actions: [
             for (final row in samples)
               CupertinoActionSheetAction(
                 onPressed: () => Navigator.of(context).pop(row),
-                child: Text(row.caption, style: label(16, color: mint)),
+                child: shelf == CastShelf.gauges
+                    ? Text(row.caption, style: label(16, color: mint))
+                    : Row(
+                        children: [
+                          const SizedBox(width: 13),
+                          Image.asset(
+                            'assets/cast/${row.model.name}.webp',
+                            width: 34,
+                            height: 34,
+                            cacheWidth: 102,
+                            excludeFromSemantics: true,
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              row.caption,
+                              textAlign: TextAlign.start,
+                              style: label(16, color: mint),
+                            ),
+                          ),
+                        ],
+                      ),
               ),
           ],
           cancelButton: CupertinoActionSheetAction(
@@ -87,10 +139,10 @@ class CastPicker extends StatelessWidget {
     minimumSize: const Size(0, 48),
     child: Row(
       children: [
-        const Icon(CupertinoIcons.thermometer, size: 22, color: mint),
+        Icon(shelf.icon, size: 22, color: mint),
         const SizedBox(width: 8),
         Expanded(
-          child: Text('Preview a gauge', style: label(15, color: mint)),
+          child: Text(shelf.button, style: label(15, color: mint)),
         ),
         const Icon(CupertinoIcons.chevron_right, size: 17, color: secondary),
       ],

@@ -317,7 +317,8 @@ class _Effects extends StatelessWidget {
                 ],
               ),
             ),
-          if (globe.ready && globe.mode.isEmpty) CastPicker(globe),
+          if (globe.ready && globe.mode.isEmpty)
+            for (final shelf in CastShelf.values) CastPicker(globe, shelf),
           const SizedBox(height: 5),
           Text('Rendering quality', style: label(15)),
           const SizedBox(height: 10),

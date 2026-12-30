@@ -2,13 +2,17 @@
 # Paired 16 s captures on an already installed build. Supply one explicit
 # target. On physical hardware the caller owns and releases the phone lock.
 set -euo pipefail
-if [[ $# != 3 || ! $1 =~ ^(simulator|device)$ ]]; then
-  echo "Usage: $0 simulator|device TARGET_ID NEW_RESULTS_FOLDER" >&2
+if [[ $# -lt 3 || $# -gt 4 || ! $1 =~ ^(simulator|device)$ ]]; then
+  echo "Usage: $0 simulator|device TARGET_ID NEW_RESULTS_FOLDER [model]" >&2
   exit 2
 fi
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
 cd "$(dirname "$0")/../.."
+model=${4:-mascot}
+[[ $model =~ ^[a-zA-Z]+$ && -f "assets/cast/$model.cast" ]] ||
+  { echo "Expected one bundled cast model" >&2; exit 2; }
+export GLOBE_CAST_MODEL="$model" SIMCTL_CHILD_GLOBE_CAST_MODEL="$model"
 if [[ $1 == device ]]; then
   owner="$HOME/orchestrate/fantasy-weather/locks/iphone/owner"
   [[ ! -d "$HOME/orchestrate/fantasy-weather/locks" || $(cat "$owner") == globe ]] ||
@@ -24,4 +28,4 @@ for mode in off on; do
   cp "$p" "$(dirname "$p")/frames.csv" "$out/$mode/"
   echo "$mode saved to $out/$mode"
 done
-python3 tool/cast/timing.py "$out"
+python3 tool/cast/timing.py "$out" "$model"

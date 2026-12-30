@@ -1,6 +1,21 @@
 /// Names in the signed native model catalog. Asset paths never cross the
 /// platform channel.
-enum CastModel { mascot, snowGauge, rainGauge, heatGauge, coldGauge, lightning }
+enum CastModel {
+  mascot,
+  snowGauge,
+  rainGauge,
+  heatGauge,
+  coldGauge,
+  lightning,
+  bearAvatar,
+  boltAvatar,
+  cactusAvatar,
+  dropAvatar,
+  penguinAvatar,
+  snowmanAvatar,
+  sunAvatar,
+  yetiAvatar,
+}
 
 enum CastClip {
   wave,

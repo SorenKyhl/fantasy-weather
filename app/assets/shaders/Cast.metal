@@ -477,6 +477,98 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
         }
     }
     float score = c.mesh.w;
+    if (kind >= 36 && kind <= 45) {
+        // A soft ceiling and two long cards, with a much smaller eye light.
+        // Keep the fill cool at the bottom of each portrait and let the
+        // atmosphere, night side and lightning adjust the key.
+        float key = saturate(dot(n,normalize(float3(-.47f,.74f,.75f)))*.76f+.24f);
+        float tape = castBox(r,normalize(float3(-.53f+.17f*sweep,.79f,.18f)),
+                             float2(.29f,.125f),rough);
+        float side = castBox(r,normalize(float3(.86f,.38f,-.28f)),float2(.12f,.35f),rough);
+        float edge = powr(1.f-nv,3.f);
+        float scatter = saturate(.44f+.56f*n.y);
+        float3 softbox = float3(.108f,.093f,.146f)+key*key*float3(.636f,.565f,.54f)+.163f*light;
+        softbox *= (.16f+.84f*ao)*(.61f+.39f*scatter);
+        body = base*softbox;
+        float gleam = .286f*tape+.224f*side+.064f*box+.131f*strip;
+        gleam += .048f*powr(saturate(.7f*r.x+.59f*r.y+.355f),5.f);
+        float rim = edge*saturate(n.y+.59f);
+        gloss = coat*(gleam+float3(.12f,.17f,.25f)*rim);
+        if (kind == 36 || kind == 45) {
+            float snow = smoothstep(.60f,.88f,min(base.r,min(base.g,base.b)));
+            body *= mix(float3(.74f,.93f,.98f),float3(1.21f,1.27f,1.41f),snow);
+            body += snow*float3(.042f,.035f,.068f)*ao;
+            body *= mix(float3(1.f),float3(1.064f,1.003f,.985f)*(.78f+.33f*scatter),snow);
+            float pearl = exp(-16.f*max(0.f,1.f-dot(r,normalize(float3(-.80f,.55f,-.12f)))));
+            float bright = exp(-75.f*max(0.f,1.f-dot(r,normalize(float3(.49f,.91f,.34f)))));
+            float dark = 1.f-smoothstep(.13f,.36f,max(max(base.r,base.g),base.b));
+            float pigment = (1.f-dark)*(1.f-snow);
+            body = body*(1.f+.32f*dark)+dark*base*.097f;
+            body = mix(body,base*(.147f+.907f*softbox)*float3(.87f,.91f,.85f),pigment);
+            body *= (1.f+.23f*key)*powr(ao,1.16f);
+            float overhead = powr(saturate(dot(r,normalize(float3(-.38f,.834f,.47f)))),28.f);
+            float wall = powr(saturate(dot(r,normalize(float3(.773f,.557f,-.21f)))),34.f);
+            gloss = gloss*mix(.56f,.129f,dark)+coat*(.174f*pearl+.19f*bright+.097f*wall+.122f*overhead);
+            gloss += .26f*coat*snow*powr(saturate(-.89f*r.x+.49f*r.y),71.f);
+            gloss += float3(.33f,.48f,.72f)*edge*saturate(n.y+.55f);
+            gloss += dark*float3(.19f,.094f,.024f)*edge*saturate(-n.y+.2f);
+            gloss += coat*(.19f+.81f*snow)*.427f*edge*float3(.79f,.89f,1.f);
+            gloss += coat*.06f*powr(saturate(r.y),4.f)*float3(.98f,.98f,1.f);
+            gloss *= powr(ao,2.f);
+            if (kind == 45) {
+                float shut = smoothstep(.45f,.92f,c.expression.x);
+                body = mix(body,float3(.006f,.004f,.009f),shut);
+                gloss *= 1.f-shut;
+            }
+        } else if (kind == 37 || kind == 41) {
+            body *= float3(.60f,.55f,.58f);
+            gloss *= kind == 41 ? .64f : .06f;
+            if (kind == 41) {
+                body += float3(.008f,.005f,.005f);
+                gloss += .21f*powr(saturate(.27f*r.x+.83f*r.y+.53f*r.z),19.f);
+            }
+        } else if (kind == 38) {
+            float2 xy = float2(v.color.rg);
+            float2 d = xy-float2(.641f+.038f*sweep,.26f);
+            float pupil = length((xy-.5f)*2.f);
+            float fleck = 1.f-smoothstep(.117f,.168f,length(d));
+            fleck += .51f*(1.f-smoothstep(.021f,.073f,length(xy-float2(.293f,.66f))));
+            float flare = exp(-19.f*dot(d,d));
+            body = base*(.22f+.49f*xy.y+.06f*light)*(1.f-.53f*smoothstep(.67f,.969f,pupil));
+            gloss = (1.f-c.expression.x)*float3(1.7f*fleck+.041f*flare+.003f*gleam);
+        } else if (kind == 39) {
+            float t = smoothstep(.47f,1.07f,2.f*length(float2(v.color.rg)-.5f));
+            body = mix(base*float3(1.28f,.57f,.57f),float3(.64f,.591f,.69f),t*.86f)*(.78f+.23f*light);
+            gloss *= .32f;
+            float spec = length(float2(v.color.rg)-float2(.685f,.287f));
+            gloss += .207f*(1.f-smoothstep(.027f,.114f,spec));
+            if (base.b < .132f) {
+                body = base*float3(1.23f,.67f,.58f)*(.67f+.28f*light);
+                gloss *= .37f;
+            }
+        } else if (kind == 40) {
+            float warmth = .72f+.28f*ao;
+            body = base*(.188f+1.033f*softbox)*float3(3.32f,1.075f,.53f)*warmth*ao;
+            gloss = coat*(.833f*gleam*float3(1.f,1.f,.74f)+.29f*rim);
+            gloss += coat*1.21f*castBox(r,normalize(float3(-.62f+.12f*sweep,.614f,-.52f)),float2(.36f,.091f),rough);
+            gloss += coat*float3(.34f,.31f,.24f)*powr(saturate(dot(r,normalize(float3(-.65f,.81f,.2f)))),88.f);
+        } else if (kind == 42) {
+            // A broad reflection on the top of each rounded sunglass.
+            float2 xy = float2(v.color.rg);
+            float horizon = .51f-.13f*xy.x-.07f*n.y+.03f*sweep;
+            float upper = 1.f-smoothstep(horizon-.07f,horizon+.05f,xy.y);
+            float sky = upper*(.016f+.041f*saturate(n.x+.63f));
+            body = base*float3(.49f,.38f,.48f)+float3(.82f,.79f,1.06f)*sky;
+            gloss = .031f*tape+.049f*side+.022f*strip;
+        } else if (kind == 44) {
+            body = base*(.356f+.61f*softbox)*float3(.744f,.905f,1.77f);
+            body *= .18f+.82f*ao;
+            gloss = gleam*.331f+rim*float3(.028f,.079f,.24f);
+        } else if (kind == 43) {
+            body = base*(.263f+.47f*light)*ao;
+            gloss *= .173f;
+        }
+    }
     // A sharp moving cross on the curved highlight. Keep its core
     // resolved and send only the short score impulse through bloom.
     float2 point = abs(r.xy-float2(-.48f+.52f*cos(2.7f*c.mesh.z),.42f));

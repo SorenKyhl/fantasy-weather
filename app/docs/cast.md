@@ -63,6 +63,25 @@ Metal renders the gauges with the same light and depth as the cloud. The flat fa
 
 The local gallery at `/#gauges` includes the reference pairs, four views, six-second turntables and four-second full-range studies. Those studies sweep through every value. The simulator captures in `media/cast/gauges/simulator2/` use the reference-camera values. The actual menu and touch run is in `media/cast/gauges/picker/`. Two Reduce Motion frames 980 ms apart matched pixel for pixel in the meter region. A simulated missing asset produced the same cold gauge as forcing the still. No device timing claim is made for this group.
 
+### Avatar busts
+
+Open **Layers → Camera → Preview an avatar** in the look controls. Tap any portrait to put the corresponding bust on the planet with a score glint. **Hide model** or **Back to the game** removes it.
+
+Use `CastModel.bearAvatar`, `boltAvatar`, `cactusAvatar`, `dropAvatar`, `penguinAvatar`, `snowmanAvatar`, `sunAvatar` or `yetiAvatar`. The base of the shoulders is the anchor. A placement starts its own four-second idle cycle. No `play`, timer or per-frame position updates are needed. For instance, after a player selects a portrait and the layout is known, use the following commands at the corresponding events.
+
+```dart
+await controller.cast.prepare(CastModel.penguinAvatar);
+await controller.cast.place(
+  slot: 'captain',
+  model: CastModel.penguinAvatar,
+  anchor: const CastAnchor.globe(x: .5, y: .43, height: 126),
+);
+await controller.cast.score(slot: 'captain'); // When this player scores.
+await controller.cast.clear(slot: 'captain'); // On leaving the screen.
+```
+
+The local gallery at `/#avatars` has each original beside the rendered model, the finished four views, a six-second turn and a four-second score study. The local archive uses `media/cast/<model>/` and `media/cast/turnaround/`. The simulator images are in `media/cast/avatars/simulator/`. Both the Reduce Motion pair and forced still versus failed load matched pixel for pixel. The regular game test in `media/cast/avatars/picker/` shows a UIKit pan through the yeti, a tap on Buffalo and the return to the game. At the closer angle the front bar passes in front of the bust.
+
 ### Anchors
 
 Heights are nominal standing heights in logical points, measured from the feet to the head. Arms, props, confetti and jumps can extend past the nominal bounds. Positions use the native globe viewport as their frame of reference.
@@ -99,7 +118,20 @@ tool/cast/measure.sh simulator "$SIMULATOR_UDID" "$MEDIA/simulator"
 tool/cast/measure.sh device "$DEVICE_ID" "$MEDIA/phone"
 ```
 
-The 16-second test visits every clip and both dances. It fixes UTC, weather, camera and bars, and requests the same cadence in the off control. `timing.py` checks the model count, triangle budget, slot fallback and cue order in the frame CSV. It uses real presentation timestamps on hardware and draw starts on the simulator. The separate five-minute quality route is outside this study.
+The default 16-second test visits every clip and both dances. Append a model name such as `yetiAvatar` to the measurement command to run a pair with a single idle object. The analysis checks the actual actor identifier and rendered triangle count. It fixes UTC, weather, camera and bars, and requests the same cadence in the off control. `timing.py` checks the model count, triangle budget, slot fallback and cue order in the frame CSV. It uses real presentation timestamps on hardware and draw starts on the simulator. The separate five-minute quality route is outside this study.
+
+## Gauge and avatar cost on the simulator
+
+The iPhone 18 Pro simulator D351 ran the paired 16 s route at nominal thermal state and a requested 60 Hz. This is a debug simulator measurement of draw starts and GPU command buffer timing. It cannot establish iPhone presentation cadence or sustained thermal performance. The targets cover the only transparent gauge and the highest triangle count among the busts. Raw traces are under `media/cast/<model>/sim-bust/`.
+
+| Model | State | Triangles | Draws | fps | Interval p50 / p95 / max (ms) | GPU p50 / p95 / max (ms) |
+|---|---|---:|---:|---:|---|---|
+| yetiAvatar | Off | 0 | 956 | 59.75 | 16.666 / 18.189 / 85.350 | 0.260 / 0.361 / 0.526 |
+| yetiAvatar | On | 28,478 | 960 | 60.00 | 16.666 / 18.158 / 18.823 | 0.257 / 0.368 / 1.472 |
+| rainGauge | Off | 0 | 960 | 60.00 | 16.666 / 18.162 / 18.670 | 0.253 / 0.368 / 0.469 |
+| rainGauge | On | 18,784 | 960 | 60.00 | 16.666 / 18.214 / 18.651 | 0.305 / 0.415 / 1.162 |
+
+The 85.350 ms outlier occurred with the stage empty. All four runs had zero reported skipped submissions, zero GPU overruns and no fallbacks. The GPU p95 changes were +0.007 ms for the yeti and +0.047 ms for the rain gauge. These are single pairs. The traces do not isolate the cause of callback jitter.
 
 ## Production mascot on the simulator
 

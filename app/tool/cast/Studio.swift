@@ -5,10 +5,25 @@ import simd
 import MetalKit
 
 @main enum Studio {
+    /// Match the color sampled at the corners of an opaque portrait.
+    /// Undo the final Earth exposure, ACES curve and sRGB encoding here.
+    static func backplate(_ hex: String?) -> MTLClearColor {
+        guard let text = hex, text.count == 6, let color = UInt32(text,radix: 16)
+        else { return MTLClearColorMake(0.002,0.004,0.012,0) }
+        func channel(_ offset: Int) -> Double {
+            let value = Double((color >> offset) & 255)/255
+            let y = value <= 0.04045 ? value/12.92 : pow((value+0.055)/1.055,2.4)
+            let a = 2.51-2.43*y, b = 0.03-0.59*y
+            return (sqrt(b*b+4*a*0.14*y)-b)/(2*a*1.35)
+        }
+        return MTLClearColorMake(channel(16),channel(8),channel(0),0)
+    }
+
     static func main() throws {
         let cli = CommandLine.arguments
         let env = ProcessInfo.processInfo.environment
         precondition(cli.count == 3)
+        let background = backplate(env["GROUND"])
         let side = Int(env["SIZE"] ?? "1024")!
         let count = Int(env["FRAMES"] ?? "1")!
         let frameRate = Float(env["FPS"] ?? "30")!
@@ -17,6 +32,7 @@ import MetalKit
         let pitch = Float(env["PITCH"] ?? "0")!*radians
         let reading = Float(env["FILL"] ?? "0.7")!
         let cycle = env["CYCLE"] == "1"
+        let celebrate = cycle || env["GLIMMER"] == "1"
         let heading = Float(env["ANGLE"] ?? "0")!*radians
         let diameter = Float(env["SCALE"] ?? "0.396")!
         let position = Float(env["CENTER"] ?? "0.463")!
@@ -91,7 +107,7 @@ import MetalKit
                 var params = CastFrame(model: castTranslation(V3(0,0,1))*turn)
                 params.expression = pose.expression
                 params.mesh.z = t
-                if cycle { params.mesh.w = exp(-powf((t-2.12)/0.13,2)) }
+                if celebrate { params.mesh.w = exp(-powf((t-2.12)/0.13,2)) }
                 params.detail = pose.detail
                 params.accent = pose.accent
                 let command = queue.makeCommandBuffer()!
@@ -99,7 +115,7 @@ import MetalKit
                     let pass = MTLRenderPassDescriptor()
                     pass.colorAttachments[0].texture = tex
                     pass.colorAttachments[0].loadAction = geometry ? .clear : .dontCare
-                    pass.colorAttachments[0].clearColor = MTLClearColorMake(0.002,0.004,0.012,0)
+                    pass.colorAttachments[0].clearColor = background
                     pass.colorAttachments[0].storeAction = .store
                     if geometry {
                         pass.depthAttachment.texture = depth

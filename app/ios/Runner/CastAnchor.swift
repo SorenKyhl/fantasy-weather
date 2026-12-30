@@ -48,6 +48,8 @@ struct CastAnchor {
 enum CastModel: String, CaseIterable {
     case mascot
     case snowGauge, rainGauge, heatGauge, coldGauge, lightning
+    case bearAvatar, boltAvatar, cactusAvatar, dropAvatar
+    case penguinAvatar, snowmanAvatar, sunAvatar, yetiAvatar
 
     // Calibrated from the square Paper plates. Keep this small table
     // independent of the optional geometry, even if it fails to load.
@@ -76,6 +78,14 @@ enum CastModel: String, CaseIterable {
         case .heatGauge: return Fit(0.49805,0.95020,0.45801,0,0.225)
         case .coldGauge: return Fit(0.49609,0.94727,0.45947,3,0.378,0.3018)
         case .lightning: return Fit(0.5,0.90039,0.41895,0,0.412)
+        case .bearAvatar:       return Fit(0.5,1,0.46094,0,0.486)
+        case .boltAvatar:       return Fit(0.5,1,0.49121,0,0.461)
+        case .cactusAvatar:     return Fit(0.5,1,0.48291,0,0.435)
+        case .dropAvatar:       return Fit(0.5,1,0.46143,0,0.307)
+        case .penguinAvatar:    return Fit(0.5,1,0.48926,0,0.483)
+        case .snowmanAvatar:    return Fit(0.5,1,0.46924,0,0.483)
+        case .sunAvatar:        return Fit(0.5,1,0.48730,0,0.423)
+        case .yetiAvatar:       return Fit(0.5,1,0.48828,0,0.491)
         }
     }
 }

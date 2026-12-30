@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/cast.dart';
+import 'package:fantasy_weather/globe/cast_picker.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
 import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/controller.dart';
@@ -185,6 +186,52 @@ void main() {
     expect(globe.previewModel, CastModel.snowGauge);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    expect(globe.previewModel, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('the review catalog covers each shipped model exactly once', () async {
+    final week = await BarSample.load();
+    final items = [
+      CastModel.mascot,
+      for (final shelf in CastShelf.values)
+        ...shelf.examples(week).map((row) => row.model),
+    ];
+    expect(items, unorderedEquals(CastModel.values));
+  });
+
+  testWidgets('the avatar chooser replaces only the review slot', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.ready = true;
+    final before = {...globe.effects};
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camera'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Preview an avatar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preview an avatar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Polar bear'), findsOneWidget);
+    await tester.ensureVisible(find.text('Yeti'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yeti'));
+    await tester.pumpAndSettle();
+    expect(globe.previewModel, CastModel.yetiAvatar);
+    expect(globe.effects, before);
+    expect(globe.panel, ControlPanel.hidden);
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camera'));
+    await tester.pumpAndSettle();
+    // PageStorage may restore the scrolled camera list. Pull it to
+    // the top before using its first button.
+    await tester.drag(find.text('Rendering quality'), const Offset(0, 165));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hide model'));
+    await tester.pumpAndSettle();
     expect(globe.previewModel, isNull);
     expect(tester.takeException(), isNull);
   });

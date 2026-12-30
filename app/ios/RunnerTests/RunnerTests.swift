@@ -2552,3 +2552,40 @@ struct GaugeTests {
         #expect(stills.map(\.slot) == ["hero"])
     }
 }
+
+struct PortraitTests {
+    @Test func theNeckMovesTheBaseStaysPutAndReducedMotionIsExact() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let avatars = CastModel.allCases.filter { $0.rawValue.hasSuffix("Avatar") }
+        #expect(avatars.count == 8)
+        for model in avatars {
+            let raw = try Assets.bundled.load("cast/\(model.rawValue).cast")
+            let rig = try CastAsset(device: gpu,package: raw).mesh.joints
+            let neck = try #require(rig.firstIndex { $0.name == "portrait" })
+            #expect(rig.first?.name == "base" && rig[neck].parent == 0)
+            func pose(_ t: Float, _ quiet: Bool = false) -> CastPose {
+                CastPose.object(rig,fill: 0,at: t,still: quiet)
+            }
+            let first = pose(0).matrices(rig)
+            let left = pose(1).matrices(rig), right = pose(3).matrices(rig)
+            #expect(first[0] == matrix_identity_float4x4)
+            #expect(left[0] == first[0] && right[0] == first[0])
+            #expect(left[neck] != right[neck])
+            #expect(pose(1.4,true).matrices(rig) == pose(3.5,true).matrices(rig))
+            let movingEyes = rig.filter { $0.name.hasPrefix("blink") }
+            #expect(movingEyes.count == ([CastModel.sunAvatar,.snowmanAvatar].contains(model) ? 0 : 2))
+            for eye in movingEyes {
+                #expect(eye.parent == neck)
+                #expect(pose(1.4)[eye.name].size.y < 0.1)
+                #expect(pose(1.4,true)[eye.name].size.y == 1)
+                #expect(pose(1.6)[eye.name].size.y == 1)
+            }
+            let loop = pose(4).matrices(rig)
+            for i in rig.indices {
+                for column in 0..<4 {
+                    #expect(simd_length(first[i][column]-loop[i][column]) < 0.00001)
+                }
+            }
+        }
+    }
+}
