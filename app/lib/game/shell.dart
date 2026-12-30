@@ -324,10 +324,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
               sheet: sheet,
               shownWhenOpen: false,
               // The veil of the other tabs is not opaque: This week goes
-              // out under it.
+              // out from under it.
               child: Shown(
                 shown: week,
-                time: quick,
+                // At once: its glass cannot fade in a layer of its own
+                // without the cost of one late frame.
+                time: Duration.zero,
                 child: WeekLayer(
                   game: game,
                   league: league,

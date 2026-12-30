@@ -246,3 +246,15 @@ Simulator numbers say nothing about the phone and are not listed.
 - **A held day:** a finger that stays 250 ms on the day bars of a city card shows that day's value above it ("Tue  47.3°F", and for temperature "6.1°F warmer"), ticks, follows the finger from day to day with a tick for each, and goes when the finger lifts (`Hold` in [tap.dart](../../lib/game/design/components/tap.dart)). Rain and snow show the day's amount; they have no daily normal to compare with.
 - **No dash:** a number that does not exist is not drawn, and the words beside it say why ("No reports yet", "No report", "Sits out this week"). The city card has no "— pts"; a cell without a value is left out, and with none the cells are gone; the week in play shows its seven days as outlines from Monday morning. A label and a callout on the globe show no number that does not exist. A row of This week and of My cities leaves the number's place empty.
 - **Measurement route `lists`:** My cities and League over the live globe, each list up and down under a finger twice.
+
+iPhone 15 Pro, release, thermal state fair, Low Power off, one build with these changes (the pushed commit after `2e4a4cf`). Reports: `media/screens/task-h/iphone-2e4a4cf/`.
+
+| Route | Frames | Intervals over 17 ms | Worst build | Worst raster |
+| --- | --- | --- | --- | --- |
+| `tabs` (two runs) | 42, 43 | 0, 0 | 8.9 ms | 18.1 ms |
+| `lists` | 1133 | 7, see below | 8.5 ms | 18.4 ms |
+| `rows` (on `2e4a4cf`) | 580 | 4, see below | 5.6 ms | 12.1 ms |
+
+- The first build (`2e4a4cf`) faded This week out under the veil, and the tab change had one interval of 26.4 ms. The glass of the rows cannot fade in a layer of its own without that cost, so This week now goes at once and the veil fades. After that: 0 in two runs.
+- Each interval over 17 ms in `lists` and `rows` is 91.7 ms long, and the frames on both sides of it cost 1 to 3 ms. It is the pause between the end of one settle and the next scripted finger: the scripted moves are equal, so the pauses are equal, and they fall just under the 100 ms that the recorder counts as a pause. No frame was late there. This is my reading of the numbers; no run proves it.
+- In `lists`, the frame that opens League costs 23.5 ms in total. It comes after a pause, so no interval is late, but it is the one heavy frame.
