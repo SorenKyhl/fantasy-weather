@@ -133,7 +133,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `draft/league_not_full` | 409 | |
 | `draft/not_open` | 409 | Not started, or over. |
 | `draft/not_your_turn` | 409 | |
-| `request/busy` | 503 | Several people changed the same league at the same instant and Firestore gave up. Nothing was written. Send the same request again. |
+| `request/busy` | 409 | Several people changed the same league at the same instant and Firestore gave up. Nothing was written. Send the same request again. |
 | `draft/city_unavailable` | 409 | Taken, or not in this league's pool. |
 | `lineup/league_not_active` | 409 | The draft is not finished, or the season is over. |
 | `lineup/season_over` | 409 | The current week is the last. |

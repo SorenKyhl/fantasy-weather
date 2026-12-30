@@ -89,6 +89,14 @@ Week-close runs at :00, ingest at :05 and score at :20, each hour. All three are
 
 **Week-close runs every hour, and the week still turns only on Monday at 12:00 America/Chicago.** The run works from the clock: at every other hour it finds nothing to do and writes nothing. The 12:00 run uses the 11:05 ingest. If a run fails, the next hour's run catches up, so one failed call costs an hour and not a week. (Ruling of December 29.)
 
+## Rules the script keeps
+
+- A dry run calls nothing: it passes with gcloud absent from the PATH.
+- A real run refuses to start when `backend/` has changes that are not committed, because the image is named after the commit.
+- Mixpanel is on exactly when the secret `mixpanel-token` exists. The script looks it up with a list call and stops if the lookup fails; it never guesses "missing". To change the token later, add a secret version by hand.
+- The reference seed refuses to run against the cloud without the token of `ACCOUNT`, so it cannot fall back to this Mac's default credentials.
+- Each release leaves one more Firestore ruleset. Old ones are free and are not removed.
+
 ## What the first run taught
 
 - A permission on a new project can take a minute to work. The budget step failed once with `USER_PROJECT_DENIED` and passed on the next run.

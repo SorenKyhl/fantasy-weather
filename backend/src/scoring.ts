@@ -49,7 +49,7 @@ export interface PositionScore {
 export type SlotScore = Omit<PositionScore, 'position'> & {position: SlotPosition; winner: Position | null}
 
 // `points` for every `per` units, the same for every city (config.fixed in the prototype).
-const RATES: Record<Position, {points: number; per: number}> = {
+export const RATES: Record<Position, {points: number; per: number}> = {
   rain: {points: 1, per: 0.1},
   snow: {points: 0.5, per: 0.1},
   temperature: {points: 0.2, per: 0.1},

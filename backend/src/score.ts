@@ -39,10 +39,11 @@ function scoreTeam(lineup: LineupDoc, weekStart: string, readings: ReadingsByCit
     const city_id = lineup.slots[slot]
     const city = CITY_BY_ID.get(city_id)
     if (!city) throw Error(`Lineup of ${lineup.team_id} week ${lineup.week} holds unknown city "${city_id}"`)
-    const cityReadings = readings.get(city_id) ?? []
+    // A game that has not begun has no reports, whatever another league's run loaded.
+    const cityReadings = status === 'upcoming' ? [] : readings.get(city_id) ?? []
     const score = scoreSlot(city, position, weekStart, cityReadings, phase)
     const projected_points = projectedPoints(city, position, weekStart)
-    const expected_points = status === 'final' ? score.points : status === 'live' ? expectedPoints(city, position, weekStart, cityReadings, phase) : projected_points
+    const expected_points = status === 'final' ? score.points : status === 'live' ? expectedPoints(city, position, weekStart, cityReadings, phase) ?? score.points : projected_points
     return {slot, city_id, ...score, projected_points, expected_points}
   })
 }

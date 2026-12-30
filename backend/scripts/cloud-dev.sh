@@ -53,8 +53,15 @@ gq() { gcloud --account "$ACCOUNT" --project "$PROJECT_ID" "$@"; }
 # Runs a Node step with the access token of ACCOUNT, which is never printed.
 with_token() {
   printf '+ GOOGLE_OAUTH_ACCESS_TOKEN=<token of %s>' "$ACCOUNT"; printf ' %q' "$@"; printf '\n'
-  [[ $DRY ]] || GOOGLE_OAUTH_ACCESS_TOKEN=$(gq auth print-access-token) "$@"
+  [[ -z $DRY ]] || return 0
+  # Fetched first, so that a failure stops here and the step never runs without a token.
+  local token; token=$(gq auth print-access-token)
+  [[ -n $token ]] || { echo "gcloud gave no access token for $ACCOUNT." >&2; exit 1; }
+  GOOGLE_OAUTH_ACCESS_TOKEN=$token "$@"
 }
+# The names a list command gives. Unlike exists(), a failed lookup stops the script: these
+# answers decide something that must not be guessed.
+names() { gq "$@" --format 'value(name)'; }
 fingerprint() { { cat "$GCLOUD_DIR/active_config" "$GCLOUD_DIR"/configurations/* "$GCLOUD_DIR/application_default_credentials.json" 2> /dev/null || true; } | shasum | cut -d' ' -f1; }
 
 # ---- Guards -----------------------------------------------------------------------------
@@ -66,6 +73,8 @@ trap '[[ $(fingerprint) == "$BEFORE" ]] || { echo "STOP: the gcloud configuratio
 if [[ $DRY ]]; then
   echo "DRY RUN: nothing below is run. No gcloud or network call is made."
 else
+  # The image is named after the commit, so it must hold exactly that commit.
+  [[ -z $(git -C "$BACKEND" status --porcelain -- .) ]] || { echo "backend/ has changes that are not committed. Commit first: the image is named $VERSION." >&2; exit 2; }
   [[ -n $(gq auth list --filter "account:$ACCOUNT" --format 'value(account)') ]] || { echo "gcloud has no credentials for $ACCOUNT. Only Michael can add them. Stop and tell him." >&2; exit 2; }
 fi
 echo "project=$PROJECT_ID region=$REGION account=$ACCOUNT billing=$BILLING_ACCOUNT version=$VERSION budget_usd=$BUDGET_USD"
@@ -79,7 +88,9 @@ project_and_apis() {
     firestore.googleapis.com firebase.googleapis.com firebaserules.googleapis.com identitytoolkit.googleapis.com \
     cloudscheduler.googleapis.com secretmanager.googleapis.com logging.googleapis.com \
     iam.googleapis.com iamcredentials.googleapis.com billingbudgets.googleapis.com
-  if [[ $BUDGET_USD != 0 ]] && ! exists test -n "$(gq billing budgets list --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_ID" --filter 'displayName="Fantasy Snowfall dev"' --format 'value(name)' 2> /dev/null)"; then
+  local budgets=
+  [[ $DRY || $BUDGET_USD == 0 ]] || budgets=$(names billing budgets list --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_ID" --filter 'displayName="Fantasy Snowfall dev"')
+  if [[ $BUDGET_USD != 0 && -z $budgets ]]; then
     g billing budgets create --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_ID" --display-name "Fantasy Snowfall dev" \
       --budget-amount "${BUDGET_USD}USD" --filter-projects "projects/$PROJECT_ID" \
       --threshold-rule percent=0.5 --threshold-rule percent=0.9 --threshold-rule percent=1.0
@@ -123,8 +134,11 @@ release() {
   # The service checks that a scheduler token was made for its own URL, and the URL exists
   # only after the first deploy. So the first deploy has a placeholder, corrected just below.
   local url
+  # Mixpanel is on when the secret exists. A dry run cannot look, so it goes by the token file.
   local -a mixpanel=(--clear-secrets)
-  if [[ -n ${MIXPANEL_TOKEN_FILE:-} ]] || exists gq secrets describe mixpanel-token; then mixpanel=(--set-secrets MIXPANEL_TOKEN=mixpanel-token:latest); fi
+  local secret=${MIXPANEL_TOKEN_FILE:-}
+  [[ $DRY ]] || secret=$(names secrets list --filter 'name~/secrets/mixpanel-token$')
+  [[ -z $secret ]] || mixpanel=(--set-secrets MIXPANEL_TOKEN=mixpanel-token:latest)
   url=$([[ $DRY ]] || gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2> /dev/null || true)
   g run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --service-account "$API_SA" --allow-unauthenticated \
     --min-instances 0 --max-instances 2 --memory 512Mi --cpu 1 --timeout 300 \

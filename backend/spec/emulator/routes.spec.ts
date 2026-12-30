@@ -124,7 +124,7 @@ test('two people racing for the last seat: one gets it', async () => {
   // request/busy, it wrote nothing, and the same request then goes through or finds the
   // league full. What must never happen: four racers in three seats.
   for (const [i, r] of results.entries()) {
-    if (r.status !== 503) continue
+    if (r.body.code !== 'request/busy') continue
     assert.equal(r.body.code, 'request/busy')
     results[i] = await join(i)
   }

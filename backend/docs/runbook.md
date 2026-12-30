@@ -54,7 +54,7 @@ Sign in on the Auth emulator with any of these, password `fisher-hall`:
 
 Soren owns Lake Effect Mob (`team-1`). Jack owns Dew Point Dynasty (`team-5`). Team names, rosters and seats are those of the app's bundled sample (`app/assets/ui/sample-league.json`).
 
-The standings are those of that sample too.
+The records and the order of the standings are those of that sample too. Some point totals differ, for two reasons in the prototype's data: it takes weeks 1 and 2 from NOAA's weekly archive (a tenth here and there), and it has no daily report for Fairbanks and Juneau, which score here (Polar Vortex and Heat Dome have more points).
 
 ```
 TOKEN=$(curl -s -X POST 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator' \

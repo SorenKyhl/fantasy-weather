@@ -72,7 +72,10 @@ test('the seed plays Fisher Hall to day 6 of week 4, with the numbers the app sh
   const lineups = await deps.db.collection(`leagues/${SAMPLE_LEAGUE_ID}/weeks/5/lineups`).get()
   assert.equal(new Set(lineups.docs.flatMap(l => Object.values(l.data().slots))).size, 64)
   assert.equal((await deps.db.collection('cities').count().get()).data().count, 72)
-  assert.equal((await doc('app_config/mobile')).kill_switch, false)
+  const config = await doc('app_config/mobile')
+  assert.equal(config.kill_switch, false)
+  // The app builds "1 point for each 0.1 in" from these, not from its own copy.
+  assert.deepEqual(config.scoring_rates.rain, {points: 1, per: 0.1})
   assert.deepEqual(logs.filter(l => l.severity === 'ERROR'), [])
 })
 

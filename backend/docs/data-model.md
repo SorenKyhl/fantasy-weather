@@ -31,6 +31,7 @@ Readable before sign-in. Written by the seed, and by hand in the console later.
 | --- | --- | --- |
 | `minimum_build` | number | The app asks for an update below this build. |
 | `kill_switch` | bool | The app shows a maintenance screen when true. |
+| `scoring_rates` | map | `{rain: {points: 1, per: 0.1}, snow: {points: 0.5, per: 0.1}, temperature: {points: 0.2, per: 0.1}}`: `points` for every `per` inches, or °F away from normal. The same for every league. Written by the reference seed from `src/scoring.ts`, so the app's rate text cannot go stale. |
 | `updated_at` | Timestamp | |
 
 ## cities/{city_id}
@@ -139,7 +140,7 @@ Week 1's lineup is the draft order. When week *n* begins, each team's lineup for
 
 ### weeks/{week}/matchups/{matchup_id}
 
-`m1` … `m4`. Created with the season, filled by the score run: the weeks so far, and next week (`upcoming`) with its projection from the lineups as they stand.
+`m1` … `m4`. A game that became final before December 30, 2026 has no projection fields (absent, not null): a final game is never rewritten. Created with the season, filled by the score run: the weeks so far, and next week (`upcoming`) with its projection from the lineups as they stand.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -168,7 +169,7 @@ A slot entry:
 | `signed_deviation_f` | number \| null | Temperature only: observed − normal. |
 | `days_reported` | number | |
 | `projected_points` | number \| null | The mean of the city's points at this position in the same week of the three years before. It never changes. null when no such year has points. |
-| `expected_points` | number \| null | Live: the expected final points, from the reports so far plus each prior year's weather for the days not yet reported. Upcoming: the projection. Final: the points. Not a weather forecast. |
+| `expected_points` | number \| null | Live: the expected final points, from the reports so far plus each prior year's weather for the days not yet reported (the points so far when the city has no prior year). Upcoming: the projection. Final: the points. Not a weather forecast. |
 | `reason` | string \| null | Why there are no points, as a sentence. |
 
 ### standings/current
