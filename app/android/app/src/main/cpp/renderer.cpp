@@ -111,9 +111,40 @@ void Renderer::drawWeather(const SceneFrame& scene, Bindings b) {
     }
 }
 
+void Renderer::ink(int key, V4 widths, Data pixels) {
+    require(pixels.size() == 576 * 312 * 4, "Invalid text atlas");
+    auto image = gpu.image(576, 312, VK_FORMAT_R8G8B8A8_SRGB);
+    gpu.begin();
+    gpu.write(image, pixels);
+    gpu.submit();
+    stamps.push_front({key, widths, image});
+    if (stamps.size() > 2) stamps.pop_back();
+}
+
+void Renderer::drawLabels(const Labels& labels, V2 pixels) {
+    auto stamp = std::find_if(stamps.begin(), stamps.end(), [&](auto& s) { return s.key == labels.key; });
+    if (stamp == stamps.end() || labels.alpha <= 0) return;
+    auto boxes = labels.boxes(stamp->widths);
+    if (boxes.size() != 4) return;
+    auto scale = pixels / labels.view.size;
+    std::array<V4, 8> quads{};
+    for (int i = 0; i < 4; ++i) {
+        V4 box = boxes[i];
+        quads[2 * i] = V4{roundf(box.x * scale.x) / pixels.x, roundf(box.y * scale.y) / pixels.y,
+                          box.z * scale.x / pixels.x, box.w * scale.y / pixels.y};
+        quads[2 * i + 1] = V4{0, i * .25f, stamp->widths[i] / 192, .25f};
+    }
+    Bindings ink;
+    ink.buffers[42] = gpu.uniform(quads);
+    ink.buffers[43] = gpu.uniform(labels.alpha);
+    ink.textures[0] = stamp->image;
+    gpu.draw({"duelTextFragment", "duelTextVertex", Blend::preserveEmission, Depth::none, true}, ink, 4, 4);
+}
+
 void Renderer::resize(uint32_t w, uint32_t h, VkFormat fmt) {
     if (output && output->width == w && output->height == h && output->format == fmt) return;
     require(w > 0 && h > 0 && w <= 8192 && h <= 8192, "Unexpected viewport");
+    prior.reset();
     hdr = gpu.target(w, h, hdrFormat);
     depth = gpu.target(w, h, VK_FORMAT_D32_SFLOAT);
     glow = gpu.target((w + 3) / 4, (h + 3) / 4, hdrFormat);
@@ -166,6 +197,12 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
             gpu.draw({"frostFragment", "frostVertex", Blend::preserveEmission, Depth::solid}, b, 32 * 4 * 6,
                      count);
         gpu.draw({"barReference", "barVertex", Blend::preserveEmission, Depth::test}, b, 36, count, 72);
+        if (scene.arc && scene.arc->style.x > 0) {
+            b.buffers[40] = gpu.uniform(*scene.arc);
+            bool ghost = scene.arc->summit.w > scene.arc->extensionBase.w;
+            gpu.draw({"levelFragment", "levelVertex", Blend::preserveEmission, Depth::test, true}, b, 194,
+                     ghost ? 2 : 1);
+        }
         if (scene.air.rendered) drawWeather(scene, b);
     }
     gpu.endPass();
@@ -195,7 +232,19 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
         gpu.draw({"cityFragment", "cityVertex", Blend::premultiplied, Depth::none, true}, b, 4,
                  points.size());
     }
+    if (scene.labels) drawLabels(*scene.labels, V2{float(width), float(height)});
+    if (prior && scene.dissolve > 0) {
+        Bindings fade;
+        fade.buffers[44] = gpu.uniform(scene.dissolve);
+        fade.textures[0] = prior;
+        gpu.draw({"previousView", "fullscreen", Blend::preserveEmission}, fade);
+    }
     gpu.endPass();
+    if (scene.dissolve < 0) {
+        prior = gpu.image(width, height, fmt);
+        gpu.copy(output, prior);
+    } else if (scene.dissolve == 0)
+        prior.reset();
     return output;
 }
 } // namespace earth

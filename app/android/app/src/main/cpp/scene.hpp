@@ -20,12 +20,14 @@ class Scene {
     Navigation navigation;
     Cities cities;
     Weather weather;
+    std::optional<Duel> duel;
     Flags flags = defaults;
     std::string quality = "automatic", mode;
     bool on(std::string_view flag) const { return flags.contains(flag); }
     Renderer* engine = nullptr;
     bool moving() const {
-        return camera.labelsMoving() || !cities.settled(cities.lastFrame.value_or(start), reduced);
+        return (duel && duel->animating) || camera.labelsMoving() ||
+               !cities.settled(cities.lastFrame.value_or(start), reduced);
     }
 
   private:
@@ -36,6 +38,11 @@ class Scene {
     bool nearRadar = false, focused = false, clean = false, dirty = true, anchorMotion = false,
          ignoring = false;
     std::optional<Touch> previous, tap, lastTap;
+    int nextKey = 0;
+    Velocity velocity;
+    std::optional<DuelFrame> previousView;
+    void focusPair(const Pair& pair, double time);
+    void clearFocus(double time);
     Bars visible;
     std::vector<Marker> dots;
     Json events = Json::array();

@@ -209,7 +209,8 @@ struct View {
     Display display;
     Scene scene;
     bool study = false;
-    int settled = 0;
+    int settled = 0, drops = -1, clouds = -1;
+    bool sheet = false;
     double pressureUntil = 0;
     View(AAssetManager* a, const Json& draft, const Json& spec)
         : renderer(gpu, assets(a)), display(gpu), scene(draft, spec, timeNow()) {
@@ -303,6 +304,15 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
             events.push_back(Json::array({"_mapTile", Json::array({t.layer, t.z, t.x, t.y})}));
         tiles.requests.clear();
         if (v.study) {
+            if (v.sheet != v.scene.sheetActive || v.drops != frame.air.drops ||
+                v.clouds != frame.air.clouds) {
+                v.sheet = v.scene.sheetActive;
+                v.drops = frame.air.drops;
+                v.clouds = frame.air.clouds;
+                __android_log_print(ANDROID_LOG_INFO, "Snowfall",
+                                    "Air at %.6f, sheet %d, %d clouds, %d particles", time, int(v.sheet),
+                                    v.clouds, v.drops);
+            }
             if (!shown || !tiles.settled() || v.scene.moving())
                 v.settled = 0;
             else if (v.settled < 2 && ++v.settled == 2) {
@@ -359,4 +369,13 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(decodeMap)(JNIEnv* env, jobject, jst
     } catch (const std::exception&) {
         return nullptr;
     }
+}
+extern "C" JNIEXPORT void JNICALL JNI(ink)(JNIEnv* env, jobject, jlong ptr, jint key, jfloatArray widths,
+                                           jbyteArray pixels) {
+    protect(env, [&] {
+        require(env->GetArrayLength(widths) == 4, "Incomplete labels");
+        V4 spans{};
+        env->GetFloatArrayRegion(widths, 0, 4, reinterpret_cast<float*>(&spans));
+        reinterpret_cast<View*>(ptr)->renderer.ink(key, spans, readBytes(env, pixels));
+    });
 }

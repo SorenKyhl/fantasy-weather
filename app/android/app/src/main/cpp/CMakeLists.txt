@@ -57,7 +57,7 @@ add_custom_command(OUTPUT shaders.inc
     DEPENDS ${TRANSLATE} ${MSL}/Earth.metal ${MSL}/CityBars.metal ${MSL}/CityWeather.metal ${MSL}/Cast.metal
     VERBATIM)
 
-add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp tiles.cpp weather.cpp)
+add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp tiles.cpp weather.cpp layout.cpp duel.cpp)
 target_include_directories(earth PUBLIC . "${json_SOURCE_DIR}/single_include"
     PRIVATE ${stb_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(earth PRIVATE unpack astcdec-none-static)
@@ -73,4 +73,14 @@ else()
     target_link_libraries(plates PRIVATE earth)
     add_executable(plan "${LAB}/plan.cpp")
     target_link_libraries(plan PRIVATE earth)
+endif()
+
+option(GLOBE_TESTS "Build the standalone renderer tests" OFF)
+if(GLOBE_TESTS)
+    add_executable(earth-tests "${LAB}/native-tests.cpp")
+    target_link_libraries(earth-tests PRIVATE earth)
+    target_compile_options(earth-tests PRIVATE -ffp-contract=off -Wall -Wextra)
+    if(ANDROID)
+        target_link_libraries(earth-tests PRIVATE android vulkan log)
+    endif()
 endif()

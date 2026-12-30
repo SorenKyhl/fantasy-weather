@@ -134,6 +134,51 @@ def fixtures():
     yield case('bars','pool',commands=[home,week(*all_rows,animate=False),['rosters']],**defaults)
 
 
+    def side(id,points,metric='snow',**kw):
+        return dict(id=id,points=points,metric=metric,**kw)
+    def duel(left,right,**kw):
+        return dict(left=left,right=right,insets=[0,210,0,190],labels=True,animate=False)|kw
+    small=duel(side('buffalo',36.5),side('cleveland',.5))
+    wide=duel(side('honolulu',0,'temperature',ring='none'),side('bangor',12,'rain'))
+    close=duel(side('chicago',12.4,'rain'),side('kansas-city',11.9,'temperature'))
+    def compare(name,pair,*,group='duel',before=(),after=(),wait=1420,events=('pair','moving'),**kw):
+        return case(group,name,mode='offline',disable=scoring+kw.pop('off',[]),
+                    commands=[lineup,*before,['focusPair',pair],*after],settleMs=wait,
+                    expect=events,roi=[0,570,1206,2070],**kw)
+    yield compare('lake',small,after=[
+        ['focusPair',dict(small,right=small['left']),'pair'],
+        ['focusPair',dict(small,elevation=-1),'pair'],
+        ['focusPair',dict(small,segment=dict(mode='team',left=0,right=7)),'pair'],
+        ['focusPair',dict(small,segment=dict(mode='day',left=2,right=2)),'pair']])
+    yield compare('plate',dict(small,labels=False))
+    yield compare('pacific',dict(wide,animate=True),wait=2200)
+    yield compare('tie',duel(side('seattle',5,'rain'),side('portland',5,'rain'),aid='plain'))
+    yield compare('rain-aid',dict(close,aid='weather'),before=[
+        week(weekly(6,'rain',dict(rain=1)),weekly(12,'snow',dict(snow=1)),animate=False)])
+    yield compare('redirect',dict(wide,animate=True),after=[
+        ['wait',170],['focusPair',dict(close,animate=True)]],wait=2450)
+    yield compare('dissolve',dict(close,animate=True),off=['flight'])
+    yield compare('dismiss',dict(small,animate=True),before=[home,['wait',1400]],
+                  after=[['wait',1660],['clearFocus'],['clearFocus']],
+                  events=['pair','anchors','moving'])
+    yield compare('team',dict(close,segment=dict(mode='team',left=106.9,right=104.6)),group='segments')
+    yield compare('day-gain',dict(close,segment=dict(mode='day',left=1.4,right=.4)),group='segments')
+    yield compare('no-gain',dict(close,segment=dict(mode='day',left=-1.4,right=0)),group='segments')
+
+
+    # Fixed-frame capture forces the focal cell on in Metal. Exercise the
+    # actual drag path on both platforms and pin only the light and camera.
+    wet=week(weekly(0,'snow',dict(snow=1)),animate=False)
+    show=['sheetActive',True]
+    hide=['sheetActive',False]
+    for key,drag in [('waiting',[]),('under-sheet',[show,show]),
+                     ('after-drag',[show,['wait',750],hide,hide])]:
+        yield case('sheet',key,pose=(43.56,-78.7367,16),mode='offline',realTime=True,
+                   disable=scoring+['cities','drift'],commands=[wet,['wait',1850],*drag],
+                   settleMs=2200 if key=='after-drag' else 750,expect=['anchors'],
+                   roi=[80,350,1126,1960])
+
+
 def run(*cmd, **options):
     return sp.check_output([str(x) for x in cmd], **options)
 
@@ -180,6 +225,7 @@ def ios(sim, spec, folder):
                    FRAME=spec['seconds'], POSE=','.join(map(str,spec['pose'])),
                    UTC=dt.datetime.fromtimestamp(spec['utc'],dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
                    ENABLE=','.join(spec.get('enable',[])), DISABLE=','.join(spec['disable']))
+    if spec.get('realTime'): options['FRAME']=''
     options.update(spec.get('env',{}))
     env.update({'SIMCTL_CHILD_GLOBE_'+k:str(v) for k,v in options.items()})
     env.update(SIMCTL_CHILD_NSUnbufferedIO='YES',SIMCTL_CHILD_MTL_DEBUG_LAYER='1')

@@ -14,7 +14,7 @@ Scene::Scene(const Json& draft, const Json& spec, double now) : start(now) {
             initial = Pose(p.at(0), p.at(1), p.at(2));
         }
         if (spec.contains("utc")) fixedUTC = spec.at("utc").get<double>();
-        if (spec.contains("seconds")) frame = number(spec.at("seconds"));
+        if (spec.contains("seconds") && !spec.value("realTime", false)) frame = number(spec.at("seconds"));
         flags.erase("network");
         for (auto& key : spec.value("enable", Flags{}))
             if (allowed(key)) flags.insert(key);
@@ -40,7 +40,7 @@ void Scene::configure() {
     camera.inertia = on("inertia");
     camera.flights = on("flight");
     camera.elasticity = on("elastic");
-    camera.rotation = on("rotation") && cities.selected < 0 && mode != "capture" && !frame &&
+    camera.rotation = !duel && on("rotation") && cities.selected < 0 && mode != "capture" && !frame &&
                       length2(camera.targetOffset) == 0;
 }
 
@@ -113,6 +113,11 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
                 if (cities.enabled && cities.selected < 0 && camera.pose().zoom < 1.4f)
                     camera.fly(Cities::orbit, now, 1);
             }
+        } else if (name == "focusPair") {
+            validate(attached);
+            focusPair(Pair(args, cities.catalog), now);
+        } else if (name == "clearFocus") {
+            clearFocus(now);
         } else if (name == "stations") {
             weather.stations(args);
         } else if (name == "weatherReplay") {
@@ -190,11 +195,32 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
     } catch (const Error&) {
         throw;
     } catch (const std::exception&) {
+        if (name == "focusPair") throw Error("pair", "Invalid pair or viewport");
         if (name == "setBarValues") throw Error("bar_values", "Invalid city or weekly reading");
         if (name == "attach") throw Error("catalog", "Invalid city catalog");
         throw Error(name, "Malformed earth argument");
     }
     return nullptr;
+}
+
+void Scene::focusPair(const Pair& pair, double time) {
+    auto from = previousView.value_or(DuelFrame{Viewpoint(camera.projection()), visible});
+    if (!duel) camera.park(time);
+    cancelTouch();
+    duel.emplace(pair, ++nextKey, cities.catalog, camera.size, from, velocity, reduced || !on("flight"));
+    if (pair.labels) emit("_ink", Json::array({nextKey, pair.words(cities.catalog)}));
+    dirty = true;
+    if (pair.animate) feedback(.52f);
+}
+void Scene::clearFocus(double time) {
+    if (!duel || duel->returning) return;
+    auto pair = duel->pair;
+    auto base = camera.projection();
+    DuelFrame saved{Viewpoint(base), cities.draw(base, camera.pose().zoom, time, true)};
+    cancelTouch();
+    duel.emplace(pair, ++nextKey, cities.catalog, camera.size, previousView.value_or(saved), velocity,
+                 reduced || !on("flight"), saved);
+    dirty = true;
 }
 
 void Scene::cancelTouch() {
@@ -205,6 +231,8 @@ void Scene::cancelTouch() {
 }
 void Scene::pause(double now) {
     sheetActive = false;
+    if (duel) duel->touch(Touch{.time = now, .cancel = true}, previous);
+    velocity = {};
     camera.end(now, true);
     cancelTouch();
 }
@@ -215,6 +243,18 @@ void Scene::touch(const Touch& sample) {
         ignoring = true;
     if (ignoring) {
         if (sample.cancel || sample.count == 0) ignoring = false;
+        return;
+    }
+    if (duel) {
+        bool dismiss = duel->touch(sample, previous);
+        if (sample.count > 0 && !sample.cancel)
+            previous = sample;
+        else
+            previous.reset();
+        if (dismiss) {
+            feedback(.48f);
+            clearFocus(sample.time);
+        }
         return;
     }
     if (sample.cancel) {
@@ -293,20 +333,50 @@ SceneFrame Scene::step(double now, double utc) {
         for (auto key : {"drift", "lightning", "wind"})
             out.flags.erase(key);
     out.clean = clean || mode == "capture";
-    visible = cities.draw(out.view, p.zoom, now, reduced);
+    auto list = (!duel || duel->returning) ? cities.draw(out.view, p.zoom, now, reduced) : Bars{};
+    DuelFrame current;
+    if (duel) {
+        duel->reduced = reduced || !on("flight");
+        current = duel->step(now, cities.catalog, out.view, list);
+        out.pose = current.pose.ground();
+        out.view = current.pose.projection(camera.size);
+        out.comparison = 1 - current.dots;
+        out.arc = current.arc;
+        out.labels = current.labels;
+        out.segment = current.segment;
+        out.dissolve = current.dissolve;
+        if (auto message = duel->event(cities.catalog)) {
+            emit("pair", *message);
+            if (duel->returning) {
+                duel.reset();
+                previous.reset();
+                camera.delayRotation(now);
+            }
+        }
+    } else {
+        current.pose = Viewpoint(out.view);
+        current.bars = std::move(list);
+    }
+    if (previousView && cities.lastFrame && (duel || camera.labelsMoving()))
+        velocity = Velocity(previousView->pose, current.pose, now - *cities.lastFrame);
+    else
+        velocity = {};
     cities.lastFrame = now;
+    visible = current.bars;
     bool markers = on("cities") && !out.clean;
-    dots = markers ? cities.markers(out.view, visible, now, reduced) : std::vector<Marker>{};
+    dots = markers ? cities.markers(out.view, visible, now, reduced, current.dots) : std::vector<Marker>{};
     out.markers = dots;
     for (auto& bar : visible)
         out.towers.push_back(bar.model);
-    bool ready = cities.settled(now, reduced) && !camera.moving() && !sheetActive;
-    out.air = weather.update(cities, visible, out.view, p.zoom, ready, now, out.seconds, utc,
-                             frame.has_value(), on("cityWeather"), reduced, on("wind"));
+    bool ready = (duel ? duel->settled : cities.settled(now, reduced)) && !camera.moving() && !sheetActive;
+    out.air = weather.update(cities, visible, out.view, out.pose.zoom, ready, now, out.seconds, utc,
+                             frame.has_value(), on("cityWeather") && (!duel || current.weather), reduced,
+                             on("wind"), current.weather);
+    previousView = std::move(current);
     if (out.air.feedback) feedback(.62f);
     if (attached && mode != "capture") {
         bool settled = cities.settled(now, reduced);
-        if (camera.labelsMoving() || (cities.week && !settled)) {
+        if (duel || camera.labelsMoving() || (cities.week && !settled)) {
             if (!anchorMotion) emit("moving");
             dirty = anchorMotion = true;
         } else if (dirty && settled) {

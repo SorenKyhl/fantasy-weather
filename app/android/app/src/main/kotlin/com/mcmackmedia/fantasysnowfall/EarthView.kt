@@ -41,6 +41,7 @@ internal object Vulkan {
     external fun decodeMap(key: String, bytes: ByteArray): ByteArray?
     external fun decodeTile(layer: Int, z: Int, x: Int, y: Int, bytes: ByteArray): ByteArray?
     external fun tile(handle: Long, layer: Int, z: Int, x: Int, y: Int, pixels: ByteArray?)
+    external fun ink(handle: Long, key: Int, widths: FloatArray, pixels: ByteArray)
     external fun pressure(handle: Long)
     external fun pause(handle: Long)
 }
@@ -72,6 +73,7 @@ class EarthView(
     private var lastThermalCheck = 0L
     private var thermal = 0
     private val images = Executors.newSingleThreadExecutor()
+    private val lettering by lazy { DuelInk(context.assets) }
     private val tiles = TileLoader(File(context.cacheDir, "surface-v1"), study != null)
     private var native = 0L
     private var failure: String? = null
@@ -186,6 +188,15 @@ class EarthView(
                 val name = event.getString(0)
                 if (name == "_haptic") {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                } else if (name == "_ink") {
+                    val item = event.getJSONArray(1)
+                    val key = item.getInt(0)
+                    images.execute {
+                        val stamp = lettering.make(item.getJSONArray(1))
+                        if (!disposed) render.post {
+                            safely { Vulkan.ink(native, key, stamp.widths, stamp.rgba) }
+                        }
+                    }
                 } else if (name == "_mapTile") {
                     val item = event.getJSONArray(1)
                     val key = MapKey(item.getInt(0), item.getInt(1), item.getInt(2), item.getInt(3))

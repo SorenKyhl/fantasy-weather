@@ -1,6 +1,7 @@
 #pragma once
 #include "assets.hpp"
 #include "cities.hpp"
+#include "duel.hpp"
 #include "tiles.hpp"
 #include "weather.hpp"
 #include <set>
@@ -33,6 +34,9 @@ struct SceneFrame {
     std::vector<Marker> markers;
     V4 segment{};
     Air air;
+    std::optional<Level> arc;
+    std::optional<Labels> labels;
+    float dissolve = 0;
     bool on(std::string_view key) const { return flags.contains(key); }
     Frame uniforms(uint32_t width, uint32_t height) const;
 };
@@ -45,13 +49,21 @@ class Renderer {
     std::vector<V3> recent;
     Tiles tiles;
     void map(std::string_view layer, Data pixels);
+    void ink(int key, V4 widths, Data pixels);
 
   private:
     Gpu& gpu;
     Reader read;
     Bindings planet;
     Texture hdr, depth, glow, scratch, output;
-    Texture storm, radiance, wind;
+    Texture storm, radiance, wind, prior;
+    struct Stamp {
+        int key;
+        V4 widths;
+        Texture image;
+    };
+    std::deque<Stamp> stamps;
+    void drawLabels(const Labels& labels, V2 pixels);
     void drawWeather(const SceneFrame& scene, Bindings b);
     void resize(uint32_t w, uint32_t h, VkFormat format);
 };
