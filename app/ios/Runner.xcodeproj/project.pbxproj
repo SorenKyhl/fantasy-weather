@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA1700AB0000B00000000092 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000092 /* PrivacyInfo.xcprivacy */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
@@ -25,6 +26,7 @@
 		AA1700AB0000B00000000041 /* MapPyramid.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000041 /* MapPyramid.swift */; };
 		AA1700AB0000B00000000042 /* MapPixels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000042 /* MapPixels.swift */; };
 		AA1700AB0000B00000000043 /* MapLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000043 /* MapLoader.swift */; };
+		AA1700AB0000B00000000091 /* WeatherTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000091 /* WeatherTransport.swift */; };
 		AA1700AB0000B00000000044 /* SurfaceStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000044 /* SurfaceStream.swift */; };
 		AA1700AB0000B00000000045 /* QualityCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000045 /* QualityCapture.swift */; };
 		AA1700AB0000B00000000046 /* GlobeNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000046 /* GlobeNavigation.swift */; };
@@ -85,6 +87,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AA1700AB0000F00000000092 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -111,6 +114,7 @@
 		AA1700AB0000F00000000041 /* MapPyramid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapPyramid.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000042 /* MapPixels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapPixels.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000043 /* MapLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLoader.swift; sourceTree = "<group>"; };
+		AA1700AB0000F00000000091 /* WeatherTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherTransport.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000044 /* SurfaceStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceStream.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000045 /* QualityCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QualityCapture.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000046 /* GlobeNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeNavigation.swift; sourceTree = "<group>"; };
@@ -223,6 +227,8 @@
 				AA1700AB0000F00000000041 /* MapPyramid.swift */,
 				AA1700AB0000F00000000042 /* MapPixels.swift */,
 				AA1700AB0000F00000000043 /* MapLoader.swift */,
+				AA1700AB0000F00000000091 /* WeatherTransport.swift */,
+				AA1700AB0000F00000000092 /* PrivacyInfo.xcprivacy */,
 				AA1700AB0000F00000000044 /* SurfaceStream.swift */,
 				AA1700AB0000F00000000045 /* QualityCapture.swift */,
 				AA1700AB0000F00000000046 /* GlobeNavigation.swift */,
@@ -359,6 +365,7 @@
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
+				AA1700AB0000B00000000092 /* PrivacyInfo.xcprivacy in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -427,6 +434,7 @@
 				AA1700AB0000B00000000041 /* MapPyramid.swift in Sources */,
 				AA1700AB0000B00000000042 /* MapPixels.swift in Sources */,
 				AA1700AB0000B00000000043 /* MapLoader.swift in Sources */,
+				AA1700AB0000B00000000091 /* WeatherTransport.swift in Sources */,
 				AA1700AB0000B00000000044 /* SurfaceStream.swift in Sources */,
 				AA1700AB0000B00000000045 /* QualityCapture.swift in Sources */,
 				AA1700AB0000B00000000046 /* GlobeNavigation.swift in Sources */,

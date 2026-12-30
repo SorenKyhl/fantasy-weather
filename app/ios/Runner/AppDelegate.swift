@@ -15,6 +15,7 @@ import UIKit
     let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Earth")!
     registrar.register(EarthFactory(registrar.messenger()), withId: "earth")
     registrar.register(PullDownFactory(registrar.messenger()), withId: "pull-down-menu")
+    WeatherRequest.register(with: registrar)
     ResultShare.register(with: registrar)
   }
 }

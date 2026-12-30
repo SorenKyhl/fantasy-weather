@@ -2900,3 +2900,44 @@ struct CastInteractionTests {
         #expect(yaws.count == 8)
     }
 }
+
+struct WeatherTransportTests {
+    private func request(_ url: String, limit: Int = 4194304, empty: Bool = false) -> WeatherRequest? {
+        WeatherRequest(["url":url,"cap":limit,"allowEmpty":empty] as [String:Any])
+    }
+
+    @Test func onlyFixedHTTPSWeatherServicesCanBeReached() throws {
+        for route in ["nowcoast.noaa.gov/geoserver/observations/satellite/ows",
+                      "nowcoast.noaa.gov/geoserver/observations/lightning_detection/ows",
+                      "opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows",
+                      "nomads.ncep.noaa.gov/cgi-bin/filter_gfs_1p00.pl"] {
+            let endpoint = "https://"+route+"?service=WMS"
+            let check = try #require(request(endpoint))
+            #expect(check.url.absoluteString == endpoint)
+            #expect(check.get.value(forHTTPHeaderField: "User-Agent") == "ImageClient/1.0")
+            #expect(check.get.httpMethod == "GET")
+            #expect(check.get.httpBody == nil)
+            #expect(request(endpoint,limit: 4194305) == nil)
+            #expect(request(endpoint,empty: true) == nil)
+            #expect(request("http://"+route) == nil)
+            #expect(request("https://name@"+route) == nil)
+            #expect(request("https://"+route+"/other") == nil)
+        }
+        #expect(request("https://unknown.example/api/data/metar",limit: 1) == nil)
+        #expect(request("https://aviationweather.gov:8443/api/data/metar",limit: 1) == nil)
+    }
+
+    @Test func enforcesBothDeclaredLengthAndStreamedBytes() throws {
+        let endpoint = "https://aviationweather.gov/api/data/metar?format=json"
+        let report = try #require(request(endpoint,limit: 131072,empty: true))
+        #expect(request(endpoint,limit: 131073) == nil)
+        #expect(request(endpoint,limit: 0) == nil)
+        #expect(report.accepts(status: 204,length: 0))
+        #expect(report.accepts(status: 200,length: -1))
+        #expect(!report.accepts(status: 200,length: 131073))
+        #expect(!report.accepts(status: 302,length: 0))
+        #expect(!report.accepts(status: 503,length: 42))
+        #expect(report.permits(received: 131071,next: 1))
+        #expect(!report.permits(received: 131071,next: 2))
+    }
+}

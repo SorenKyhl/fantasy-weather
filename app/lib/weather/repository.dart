@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel;
+
 import 'source.dart';
 import 'wind.dart';
 
@@ -20,6 +22,20 @@ Future<Uint8List> publicWeatherRequest(
   int cap = 4 * 1024 * 1024,
   bool allowEmpty = false,
 }) async {
+  if (Platform.isIOS) {
+    // iOS uses URLSession for weather and terrain. A failed request
+    // must keep the cached map, never retry with a different TLS stack.
+    const channel = MethodChannel('fantasy_weather/weather');
+    final bytes = await channel.invokeMethod<Uint8List>('get', {
+      'url': url.toString(),
+      'cap': cap,
+      'allowEmpty': allowEmpty,
+    });
+    if (bytes == null || bytes.length > cap) {
+      throw const FormatException('Invalid weather response');
+    }
+    return bytes;
+  }
   final client = HttpClient()
     ..userAgent = 'ImageClient/1.0'
     ..connectionTimeout = const Duration(seconds: 8);
