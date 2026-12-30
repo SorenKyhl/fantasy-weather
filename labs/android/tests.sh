@@ -30,7 +30,7 @@ else
            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake")
 fi
 cmake "${args[@]}"
-cmake --build "$out" --target earth-tests --parallel 8
+cmake --build "$out" --target earth-tests rig-trace --parallel 8
 if [[ "$serial" == host ]]; then
     "$out/earth-tests" "$out/test-data.json"
 else

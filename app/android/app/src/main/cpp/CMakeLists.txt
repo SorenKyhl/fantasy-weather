@@ -57,7 +57,8 @@ add_custom_command(OUTPUT shaders.inc
     DEPENDS ${TRANSLATE} ${MSL}/Earth.metal ${MSL}/CityBars.metal ${MSL}/CityWeather.metal ${MSL}/Cast.metal
     VERBATIM)
 
-add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp tiles.cpp weather.cpp layout.cpp duel.cpp)
+add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp tiles.cpp weather.cpp layout.cpp duel.cpp
+    cast/asset.cpp cast/motion.cpp cast/choreography.cpp cast/grip.cpp cast/object.cpp cast/interaction.cpp)
 target_include_directories(earth PUBLIC . "${json_SOURCE_DIR}/single_include"
     PRIVATE ${stb_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(earth PRIVATE unpack astcdec-none-static)
@@ -77,10 +78,14 @@ endif()
 
 option(GLOBE_TESTS "Build the standalone renderer tests" OFF)
 if(GLOBE_TESTS)
+    add_executable(rig-trace "${LAB}/rig_trace.cpp")
+    target_link_libraries(rig-trace PRIVATE earth)
+    target_compile_options(rig-trace PRIVATE -ffp-contract=off -Wall -Wextra)
     add_executable(earth-tests "${LAB}/native-tests.cpp")
     target_link_libraries(earth-tests PRIVATE earth)
     target_compile_options(earth-tests PRIVATE -ffp-contract=off -Wall -Wextra)
     if(ANDROID)
+        target_link_libraries(rig-trace PRIVATE android vulkan log)
         target_link_libraries(earth-tests PRIVATE android vulkan log)
     endif()
 endif()
