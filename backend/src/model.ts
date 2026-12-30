@@ -16,6 +16,8 @@ export function refs(db: Firestore) {
     readings: db.collectionGroup('readings'),
     user: (uid: string) => db.collection('users').doc(uid),
     events: db.collection('events'),
+    inviteCode: (code: string) => db.collection('invite_codes').doc(code),
+    joinAttempts: (uid: string) => db.collection('join_attempts').doc(uid),
     leagues,
     league(id: string) {
       const league = leagues.doc(id)

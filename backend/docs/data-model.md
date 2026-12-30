@@ -84,7 +84,7 @@ Written by api and run. Read by members, and by any signed-in account when `is_s
 | `size` | number | 2, 4, 6 or 8 teams. |
 | `status` | string | `forming` → `drafting` → `active` → `complete` |
 | `is_sample` | bool | True only for Fisher Hall. |
-| `invite_code` | string | 32 hex characters. Anyone signed in with Google who has it can take an open seat. |
+| `invite_code` | string | 6 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no 0/O, no 1/I/L), unique. Anyone signed in with Google who has it can take an open seat. Show it as it is; the join route accepts any case, spaces and hyphens. |
 | `season_start_date` | string | A Monday. It moves to the next Monday if the draft ends after its noon. |
 | `weeks_count` | number | 7 |
 | `current_week` | number | 0 before the season. **The source for the state of every week:** a week below it is final, the week equal to it is live and its lineups are locked, the week after it is the one a person can still change (until its `locks_at`), and later weeks are upcoming. |
@@ -183,6 +183,23 @@ Rebuilt by the score run from closed weeks only.
 | `rows` | array | `{team_id, wins, losses, ties, points_for, points_against}`, best first: wins, then ties, then points for. |
 | `updated_at` | Timestamp | |
 
+## invite_codes/{code}
+
+One document for each invite code, so that a code is unique and a join finds its league with one read. Written by api when a league is made. No client read.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `league_id` | string | |
+| `created_at` | Timestamp | |
+
+## join_attempts/{uid}
+
+The wrong invite codes an account sent in the last ten minutes. Five, and the next join is refused with `league/too_many_attempts` until the oldest is ten minutes old. Written by api. No client read.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `failed_at` | Timestamp[] | |
+
 ## events/{event_id}
 
 Append-only. UUIDv7. Nobody reads it through the client SDK.
@@ -203,7 +220,7 @@ Append-only. UUIDv7. Nobody reads it through the client SDK.
 
 `firestore.indexes.json` has one entry. The score run reads every city's readings for a date range in one collection-group query (`collectionGroup('readings').where('date', …)`), and Firestore needs a collection-group index on `readings.date` for that. JSON has no comments, so the reason is written here.
 
-Every other query is a single-field equality (`leagues.invite_code`, `leagues.status`) and uses the automatic indexes.
+Every other query is a single-field equality (`leagues.status`) and uses the automatic indexes.
 
 ## Rules
 

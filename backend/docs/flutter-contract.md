@@ -78,7 +78,7 @@ JSON in, JSON out. A body must match exactly: an unknown field or a wrong type i
 | Call | Body | Answer |
 | --- | --- | --- |
 | `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, size, season_start_date, invite_code}` |
-| `POST /leagues/join` | `{invite_code, team_name}` | 200 `{league_id, team_id}` |
+| `POST /leagues/join` | `{invite_code, team_name}` · the code is 6 characters (`leagues/{id}.invite_code`, also in the answer of `POST /leagues`); send what the person typed: any case, spaces and hyphens are accepted | 200 `{league_id, team_id}` |
 | `POST /leagues/{league_id}/draft/start` | none | 200 `{league_id, status: "drafting"}` · owner only, when every seat is taken |
 | `POST /leagues/{league_id}/draft/picks` | `{city_id}` | 200 `{league_id, team_id, city_id, pick_number, complete, season_start_date}` |
 | `PUT /leagues/{league_id}/lineup` | `{slots: {rain_1, rain_2, snow_1, snow_2, temperature_1, temperature_2, flex, bench}}` · each value a `city_id`, together exactly the team's eight cities | 200 `{league_id, week, team_id}` · `week` is the week that was edited |
@@ -124,7 +124,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `league/exists` | 409 | Seed only. |
 | `league/not_found` | 404 | |
 | `league/not_member` | 403 | The person is not in this league. |
-| `league/invite_not_found` | 404 | |
+| `league/invite_not_found` | 404 | No league has that code. Each one counts toward `league/too_many_attempts`. |
 | `league/already_member` | 409 | |
 | `league/full` | 409 | No open seat, or the draft has started. |
 | `league/team_name_taken` | 409 | Another team in the league has the name (any letter case). |
@@ -133,6 +133,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `draft/league_not_full` | 409 | |
 | `draft/not_open` | 409 | Not started, or over. |
 | `draft/not_your_turn` | 409 | |
+| `league/too_many_attempts` | 429 | Five wrong invite codes from this account in ten minutes. The next join works when the oldest is ten minutes old. |
 | `request/busy` | 409 | Several people changed the same league at the same instant and Firestore gave up, also after the server's own three tries. Nothing was written. Send the same request again. |
 | `draft/city_unavailable` | 409 | Taken, or not in this league's pool. |
 | `lineup/league_not_active` | 409 | The draft is not finished, or the season is over. |

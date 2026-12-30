@@ -136,7 +136,7 @@ test('two people racing for the last seat: one gets it', async () => {
   const full = await assertRefused(await api.call('POST', '/leagues/join', outsider.token, {invite_code: l.invite_code, team_name: 'Three'}), 409, 'league/full')
   // The join route has no league in its path: the line still names the league.
   assert.equal(labelsOf(full).league_id, l.id)
-  await assertRefused(await api.call('POST', '/leagues/join', outsider.token, {invite_code: 'no-such-code', team_name: 'Three'}), 404, 'league/invite_not_found')
+  await assertRefused(await api.call('POST', '/leagues/join', outsider.token, {invite_code: 'NOSUCH', team_name: 'Three'}), 404, 'league/invite_not_found')
 })
 
 test('the draft refuses a pick out of turn, a taken city and an early start', async () => {
@@ -420,4 +420,26 @@ test('a final week never changes: a report corrected after week-close moves no s
   } finally {
     await reading.set(original)
   }
+})
+
+test('an invite code is short, forgiving to type, and cannot be guessed at speed', async () => {
+  // People read the code aloud and type it on a phone. Six characters would be easy to
+  // guess by machine, so wrong codes are counted for each account.
+  const created = (await api.call('POST', '/leagues', owner.token, {name: 'Codes', team_name: 'One', size: 4})).body
+  assert.match(created.invite_code, /^[2-9A-HJKMNP-Z]{6}$/)
+  const guesser = await emailUser('guesser@example.test'), typist = await emailUser('typist@example.test')
+  const join = (user: TestUser, invite_code: string) => api.call('POST', '/leagues/join', user.token, {invite_code, team_name: `Team ${user.uid.slice(0, 6)}`})
+
+  // Lower case, a space and a hyphen are what a person types or a message app adds.
+  const typed = ` ${created.invite_code.slice(0, 3).toLowerCase()}-${created.invite_code.slice(3).toLowerCase()} `
+  assert.equal((await join(typist, typed)).status, 200)
+
+  api.setNow('2026-12-01T15:00:00Z')
+  for (let i = 0; i < 5; i++) await assertRefused(await join(guesser, `WRONG${i + 2}`), 404, 'league/invite_not_found')
+  // The sixth try is refused even with the right code, and says how long to wait.
+  const limited = await assertRefused(await join(guesser, created.invite_code), 429, 'league/too_many_attempts')
+  assert.equal(limited.retry_after_s, 600)
+  api.setNow('2026-12-01T15:10:01Z')
+  assert.equal((await join(guesser, created.invite_code)).status, 200)
+  api.setNow('2026-12-01T15:00:00Z')
 })

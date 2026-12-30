@@ -2,11 +2,10 @@
 // once cannot both take a seat, a pick or a free city. Each goes through act(), which
 // records it: no action exists without its event and its log line.
 
-import {randomBytes} from 'node:crypto'
-import type {DocumentReference, QueryDocumentSnapshot, Transaction} from 'firebase-admin/firestore'
+import type {DocumentReference, QueryDocumentSnapshot, Timestamp, Transaction} from 'firebase-admin/firestore'
 import type {Actor, Deps} from './deps.ts'
 import {AppError} from './errors.ts'
-import {LEAGUE_SIZES, ROSTER_SIZE, SLOT_KEYS, WEEKS_COUNT, cleanName, draftTurn, pairings, poolCityIds, slotsFromRoster, teamId} from './game.ts'
+import {LEAGUE_SIZES, ROSTER_SIZE, SLOT_KEYS, WEEKS_COUNT, cleanName, draftTurn, newInviteCode, pairings, poolCityIds, readInviteCode, slotsFromRoster, teamId} from './game.ts'
 import type {Slots} from './game.ts'
 import {newLineup, refs} from './model.ts'
 import type {LeagueDoc, LeagueRefs, LineupDoc, MemberDoc, TeamDoc} from './model.ts'
@@ -115,10 +114,14 @@ export async function createLeague(deps: Deps, actor: Actor, input: CreateLeague
     throw new AppError(400, 'league/invalid_start', 'A season starts on a Monday that is still ahead.', {season_start_date})
   const all = refs(deps.db)
   const r = all.league(input.league_id ?? all.leagues.doc().id)
-  const invite_code = randomBytes(16).toString('hex')
+  let invite_code = ''
   const answer = await act(deps, actor, 'server.league.created', {league_id: r.league.id}, async (tx, now) => {
     if ((await tx.get(r.league)).exists) throw new AppError(409, 'league/exists', 'That league already exists.')
+    // The code's own document makes it unique: a code in use is drawn again.
+    do invite_code = newInviteCode()
+    while ((await tx.get(all.inviteCode(invite_code))).exists)
     const writeUser = await userWriter(tx, deps, actor, now)
+    tx.create(all.inviteCode(invite_code), {league_id: r.league.id, created_at: now})
     tx.create(r.league, {
       name, size: input.size, status: 'forming', is_sample: false, invite_code, season_start_date, weeks_count: WEEKS_COUNT,
       current_week: 0, city_ids: poolCityIds(input.size), draft_picks: [], created_by_uid: actor.uid, created_at: now, updated_at: now,
@@ -129,11 +132,27 @@ export async function createLeague(deps: Deps, actor: Actor, input: CreateLeague
   return {...answer, invite_code}
 }
 
+// Wrong invite codes one account may send in ten minutes.
+const JOIN_WRONG_CODES = 5
+const JOIN_WINDOW_MS = 10 * 60 * 1000
+
 export async function joinLeague(deps: Deps, actor: Actor, input: {invite_code: string; team_name: string}) {
   const name = cleanName(input.team_name, 'team')
   const all = refs(deps.db)
-  const leagueId = (await all.leagues.where('invite_code', '==', input.invite_code).limit(1).get()).docs[0]?.id
-  if (!leagueId) throw new AppError(404, 'league/invite_not_found', 'That invite link is not valid.')
+  // A code is short, so guessing is limited: a few wrong codes, then a wait.
+  const now = deps.now(), attempts = all.joinAttempts(actor.uid)
+  const failed: Timestamp[] = (await attempts.get()).data()?.failed_at ?? []
+  const recent = failed.map(t => t.toDate()).filter(at => now.getTime() - at.getTime() < JOIN_WINDOW_MS)
+  if (recent.length >= JOIN_WRONG_CODES) {
+    const retry_after_s = Math.ceil((recent[0]!.getTime() + JOIN_WINDOW_MS - now.getTime()) / 1000)
+    throw new AppError(429, 'league/too_many_attempts', 'Too many wrong codes. Wait a few minutes, then try again.', {retry_after_s})
+  }
+  const code = readInviteCode(input.invite_code)
+  const leagueId: string | undefined = code ? (await all.inviteCode(code).get()).data()?.league_id : undefined
+  if (!leagueId) {
+    await attempts.set({failed_at: [...recent, now]})
+    throw new AppError(404, 'league/invite_not_found', 'That invite code is not valid.', {wrong_codes: recent.length + 1})
+  }
   const r = all.league(leagueId)
   return act(deps, actor, 'server.league.joined', {league_id: leagueId}, async (tx, now) => {
     const league = await mustGet<LeagueDoc>(tx, r.league)

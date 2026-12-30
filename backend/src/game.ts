@@ -4,6 +4,7 @@
 import {AppError} from './errors.ts'
 import {CITIES} from './cities.ts'
 import type {SlotPosition} from './scoring.ts'
+import {randomInt} from 'node:crypto'
 
 export const LEAGUE_SIZES = [2, 4, 6, 8]
 export const WEEKS_COUNT = 7
@@ -53,4 +54,17 @@ export function pairings(size: number, week: number): [number, number][] {
 
 export function slotsFromRoster(cityIds: string[]): Slots {
   return Object.fromEntries(SLOT_KEYS.map((key, i) => [key, cityIds[i]!])) as Slots
+}
+
+// An invite code is read aloud and typed on a phone: six characters, with no 0/O, 1/I/L.
+// 31^6 is about 890 million codes.
+const INVITE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+export const INVITE_CODE_LENGTH = 6
+export const newInviteCode = () => Array.from({length: INVITE_CODE_LENGTH}, () => INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)]).join('')
+
+// What a person typed or pasted, as the code it means: any case, with or without spaces
+// or a hyphen. null when it cannot be a code.
+export function readInviteCode(typed: string): string | null {
+  const code = typed.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return code.length === INVITE_CODE_LENGTH && [...code].every(c => INVITE_ALPHABET.includes(c)) ? code : null
 }
