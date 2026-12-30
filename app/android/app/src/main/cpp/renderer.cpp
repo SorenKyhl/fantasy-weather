@@ -25,7 +25,7 @@ Frame SceneFrame::uniforms(uint32_t width, uint32_t height) const {
     return f;
 }
 
-Renderer::Renderer(Gpu& gpu, Reader assets) : gpu(gpu), read(std::move(assets)) {
+Renderer::Renderer(Gpu& gpu, Reader assets) : tiles(assets), gpu(gpu), read(std::move(assets)) {
     auto& t = planet.textures;
     auto jpg = [&](const char* file) { return grayTexture(gpu, Pixels::decode(read(file), 1)); };
     gpu.begin();
@@ -71,11 +71,9 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
     f.flash = flash(recent, scene.seconds);
     Bindings b = planet;
     b.buffers[32] = gpu.uniform(f);
-    std::array<V4, 12> tiles{};
-    b.buffers[33] = gpu.uniform(tiles);
-    static const std::array<uint32_t, 3 * 6 * 256> empty{};
-    b.buffers[34] = gpu.uniform(empty);
-    b.buffers[35] = gpu.uniform(std::array<V4, 2>{V4{1, 1, 1, 1}, V4{}});
+    Pyramid footprint{scene.view.scaled(V2{float(width), float(height)}), f.sun.xyz, scene.on("night"),
+                      scene.pose.zoom};
+    tiles.encode(gpu, b, scene.pose, footprint, scene.on("detail"), scene.on("network"), scene.time);
     gpu.pass({hdr, depth});
     gpu.draw({"planet", "fullscreen", Blend::opaque, Depth::planet}, b);
     if (!scene.towers.empty()) {

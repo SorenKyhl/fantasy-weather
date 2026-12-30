@@ -26,7 +26,7 @@ import kotlin.math.hypot
 
 // UTF-8 JSON stays internal to JNI. Each earth/<id> still speaks the Flutter
 // standard codec. Map snapshots travel as bytes without a JSON expansion.
-private object Vulkan {
+internal object Vulkan {
     init { System.loadLibrary("snowfall") }
     external fun create(assets: AssetManager, draft: ByteArray, spec: ByteArray): Long
     external fun destroy(handle: Long)
@@ -35,6 +35,9 @@ private object Vulkan {
     external fun input(handle: Long, x: Float, y: Float, span: Float, angle: Float,
                        count: Int, seconds: Double, moved: Boolean, cancelled: Boolean)
     external fun frame(handle: Long, seconds: Double, reduced: Boolean): ByteArray?
+    external fun decodeTile(layer: Int, z: Int, x: Int, y: Int, bytes: ByteArray): ByteArray?
+    external fun tile(handle: Long, layer: Int, z: Int, x: Int, y: Int, pixels: ByteArray?)
+    external fun pressure(handle: Long)
     external fun pause(handle: Long)
 }
 
@@ -61,6 +64,7 @@ class EarthView(
     @Volatile private var disposed = false
 
     // All the following mutable state belongs to the render looper.
+    private val tiles = TileLoader(File(context.cacheDir, "surface-v1"), study != null)
     private var native = 0L
     private var failure: String? = null
     private var active = false
@@ -151,6 +155,14 @@ class EarthView(
                 val name = event.getString(0)
                 if (name == "_haptic") {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                } else if (name == "_mapTile") {
+                    val item = event.getJSONArray(1)
+                    val key = MapKey(item.getInt(0), item.getInt(1), item.getInt(2), item.getInt(3))
+                    tiles.load(key) { bytes ->
+                        if (!disposed) render.post {
+                            safely { Vulkan.tile(native, key.layer, key.z, key.x, key.y, bytes) }
+                        }
+                    }
                 } else {
                     channel.invokeMethod(name, decode(event[1]))
                 }
@@ -172,6 +184,10 @@ class EarthView(
             if (batch != null) events(JSONArray(batch.toString(Charsets.UTF_8)))
             schedule()
         }
+    }
+
+    fun releaseMemory() {
+        render.post { safely { Vulkan.pressure(native) } }
     }
 
     fun resume(running: Boolean) {
@@ -246,6 +262,7 @@ class EarthView(
         if (disposed) return
         disposed = true
         removed(this)
+        tiles.close()
         channel.setMethodCallHandler(null)
         view.setOnTouchListener(null)
         view.holder.removeCallback(this)

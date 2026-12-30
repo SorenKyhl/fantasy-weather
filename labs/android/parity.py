@@ -10,6 +10,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess as sp
 import time
@@ -29,12 +30,49 @@ def case(group, name, pose=(25,-73,1), utc='2026-12-27T19:15:00Z', seconds=2.375
         commands=commands, quality='full', **options)
 
 
+def catalog():
+    code = (ROOT/'app/lib/globe/city.dart').read_text()
+    data = []
+    for kind,name,state,lat,lon in re.findall(
+            r"City(\.opponent|\.neutral)?\('([^']+)', '([A-Z]+)', ([-.0-9]+), ([-.0-9]+)\)", code):
+        data.append(dict(name=name, id=re.sub('[^a-z0-9]+','-',name.lower()), state=state,
+                         latitude=float(lat), longitude=float(lon),
+                         roster={'':'mine','.opponent':'opponent','.neutral':'none'}[kind]))
+    if len(data) != 72: raise ValueError('Catalog parser is out of sync with Dart')
+    return data
+
+
 def fixtures():
     night = '2026-12-27T06:15:00Z'
     yield case('earth','day',disable=BASE+['clouds'])
     yield case('earth','night',utc=night,disable=BASE+['clouds'])
     yield case('clouds','clouds')
     yield case('clouds','clouds-night',utc=night)
+    # Isolate camera from tile selection and use the non-capture path for events.
+    camera = dict(mode='offline', disable=['network','rotation','detail','radar','lightning'],
+                  settleMs=1750, expect=['anchors'])
+    yield case('camera','matchup',commands=[['pose','not-a-pose','pose'],['pose','home'],
+        ['rosters']], **camera)
+    yield case('camera','focus',commands=[['pose','home'],['wait',1400],['focus',0]],
+               **{**camera,'expect':['anchors','moving','city']})
+    yield case('camera','return',commands=[['pose','home'],['wait',1400],['focus',14],
+        ['wait',1200],['offset',[0,.13]],['wait',550],['offset',[0,0]],['back'],['back']],**camera)
+    yield case('camera','offset',commands=[['offset',[.05,-.085]]],**camera)
+    yield case('camera','center',commands=[['focus',3],['clear'],['home']],**camera)
+    yield case('camera','tilt',pose=(44.8,-68.82,5.8),commands=[['clean']],**camera)
+    yield case('camera','dusk',commands=[['light','dusk']],**camera)
+    yield case('camera','skyline',commands=[['skyline']],**{**camera,'settleMs':2250})
+
+
+    tiles=BASE+['clouds']
+    yield case('tiles','tile-gulf',pose=(29,-92.6,4.97),disable=tiles,settleMs=2100)
+    yield case('tiles','tile-metro',pose=(37.77,-122.42,100),disable=tiles,settleMs=2100)
+    yield case('tiles','tile-lights',pose=(41.96,-87.93,19),utc=night,disable=tiles,settleMs=2100)
+    yield case('tiles','dateline',pose=(51.55,179.98,7),disable=tiles,settleMs=2100)
+    yield case('atlas','sentinel',pose=(37.77,-122.42,100),disable=tiles[1:],
+               enable=['network'],env={'TILE_MODE':'cache'},settleMs=3500)
+    yield case('atlas','viirs',pose=(37.77,-122.42,100),utc=night,disable=tiles[1:],
+               enable=['network'],env={'TILE_MODE':'cache'},settleMs=3500)
 
 
 def run(*cmd, **options):
@@ -130,6 +168,14 @@ def android(serial, spec, folder):
         log = until(lambda:json.loads(local('cat','code_cache/earth-result.json')),str(folder))
         (folder/'android.json').write_text(json.dumps(log,indent=2))
         verify(log,spec)
+        if spec['group'] in ('tiles','atlas'):
+            def pages():
+                lines = adb('logcat','-d','--pid='+str(pid)).decode(errors='replace')
+                matches = re.findall(r'Earth frame settled, (\d+) detail, (\d+) remote',lines)
+                return matches[-1] if matches else None
+            local_count,remote_count=until(pages,'Waiting for last requested map fade')
+            if not int(local_count) or (spec['group']=='atlas' and not int(remote_count)):
+                raise ValueError(f'Incomplete detail cache {local_count}, {remote_count}')
         time.sleep(.30)
         png = adb('exec-out','screencap','-p')
         Image.open(io.BytesIO(png)).verify()
@@ -200,7 +246,7 @@ def main():
     args.out.mkdir(parents=True,exist_ok=True)
     other = 'host' if args.host else 'android'
     if args.host and not args.read:
-        (args.out/'host.json').write_text(json.dumps(cases,indent=2))
+        (args.out/'host.json').write_text(json.dumps(dict(cities=catalog(),cases=cases),indent=2))
         sp.check_call([args.host,args.out/'host.json',args.out],cwd=ROOT)
     groups={}
     for test in cases:
@@ -215,6 +261,7 @@ def main():
             data=(args.out/(key+'.rgba')).read_bytes()
             im=Image.frombytes('RGBA',(1206,2622),data)
             im.convert('RGB').save(folder/'host.png')
+            (args.out/(key+'.rgba')).unlink()
         if args.sim and not args.android and not args.host and not args.read: continue
         groups.setdefault(test['group'],[]).append(compare(folder,test,other))
     for group,results in groups.items():

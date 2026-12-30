@@ -208,9 +208,12 @@ struct View {
     Renderer renderer;
     Display display;
     Scene scene;
+    bool study = false;
+    int settled = 0;
     View(AAssetManager* a, const Json& draft, const Json& spec)
         : renderer(gpu, assets(a)), display(gpu), scene(draft, spec, timeNow()) {
         scene.engine = &renderer;
+        study = !spec.empty();
     }
 };
 Bytes readBytes(JNIEnv* env, jbyteArray data) {
@@ -264,6 +267,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong
         v.scene.reduced = reduced;
         auto call = Json::parse(readBytes(env, packet));
         try {
+            v.settled = 0;
             auto result = v.scene.command(call.at(0), call.at(1), timeNow(), utcNow(), readBytes(env, data));
             return reply(env, {{"value", result}, {"events", v.scene.takeEvents()}});
         } catch (const Error& e) {
@@ -288,8 +292,43 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         auto& v = *reinterpret_cast<View*>(ptr);
         v.scene.reduced = reduced;
         auto frame = v.scene.step(time, utcNow());
-        v.display.draw(v.renderer, frame);
+        bool shown = v.display.draw(v.renderer, frame);
         auto events = v.scene.takeEvents();
+        auto& tiles = v.renderer.tiles;
+        for (auto& t : tiles.requests)
+            events.push_back(Json::array({"_mapTile", Json::array({t.layer, t.z, t.x, t.y})}));
+        tiles.requests.clear();
+        if (v.study) {
+            if (!shown || !tiles.settled() || v.scene.moving())
+                v.settled = 0;
+            else if (v.settled < 2 && ++v.settled == 2)
+                __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Earth frame settled, %d detail, %d remote",
+                                    tiles.detailCount(), tiles.pageCount());
+        }
         return events.empty() ? nullptr : reply(env, events);
     });
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(decodeTile)(JNIEnv* env, jobject, jint layer, jint z, jint x,
+                                                        jint y, jbyteArray bytes) {
+    if (z < 6 || z > 11 || layer < 0 || layer > 2) return nullptr;
+    try {
+        auto decoded = MapTile(layer, z, x, y).decode(readBytes(env, bytes));
+        auto result = env->NewByteArray(decoded.size());
+        if (result)
+            env->SetByteArrayRegion(result, 0, decoded.size(), reinterpret_cast<jbyte*>(decoded.data()));
+        return result;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
+extern "C" JNIEXPORT void JNICALL JNI(tile)(JNIEnv* env, jobject, jlong ptr, jint layer, jint z, jint x,
+                                            jint y, jbyteArray pixels) {
+    protect(env, [&] {
+        reinterpret_cast<View*>(ptr)->renderer.tiles.receive(MapTile(layer, z, x, y), readBytes(env, pixels),
+                                                             timeNow());
+    });
+}
+extern "C" JNIEXPORT void JNICALL JNI(pressure)(JNIEnv* env, jobject, jlong ptr) {
+    protect(env, [&] { reinterpret_cast<View*>(ptr)->renderer.tiles.pressure(timeNow()); });
 }

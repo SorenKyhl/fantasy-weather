@@ -32,6 +32,11 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= 10) views.forEach { it.releaseMemory() }
+    }
+
     override fun onResume() {
         super.onResume()
         active = true

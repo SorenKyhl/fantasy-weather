@@ -1,6 +1,7 @@
 #pragma once
 #include "assets.hpp"
 #include "cities.hpp"
+#include "tiles.hpp"
 #include <set>
 #include <string>
 
@@ -40,6 +41,7 @@ class Renderer {
     Texture draw(const SceneFrame& scene, uint32_t width, uint32_t height,
                  VkFormat format = VK_FORMAT_R8G8B8A8_SRGB);
     std::vector<V3> recent;
+    Tiles tiles;
 
   private:
     Gpu& gpu;
