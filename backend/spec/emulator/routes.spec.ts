@@ -118,7 +118,16 @@ test('two people racing for the last seat: one gets it', async () => {
   // The league is full with owner and friend. Make room by using a four-team league instead.
   const four = (await api.call('POST', '/leagues', owner.token, {name: 'Four', team_name: 'One', size: 4})).body
   const racers = await Promise.all(['a', 'b', 'c', 'd'].map(x => emailUser(`racer-${x}@example.test`)))
-  const results = await Promise.all(racers.map((r, i) => api.call('POST', '/leagues/join', r.token, {invite_code: four.invite_code, team_name: `Racer ${i}`})))
+  const join = (i: number) => api.call('POST', '/leagues/join', racers[i]!.token, {invite_code: four.invite_code, team_name: `Racer ${i}`})
+  const results = await Promise.all(racers.map((_, i) => join(i)))
+  // Under load Firestore can give up on a racer after its retries. That answer is
+  // request/busy, it wrote nothing, and the same request then goes through or finds the
+  // league full. What must never happen: four racers in three seats.
+  for (const [i, r] of results.entries()) {
+    if (r.status !== 503) continue
+    assert.equal(r.body.code, 'request/busy')
+    results[i] = await join(i)
+  }
   assert.deepEqual(results.map(r => r.status).sort(), [200, 200, 200, 409])
   assert.equal(results.find(r => r.status === 409)!.body.code, 'league/full')
   const teams = await api.deps.db.collection(`leagues/${four.league_id}/teams`).get()

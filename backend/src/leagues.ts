@@ -21,6 +21,9 @@ async function act<C extends {league_id?: string}, A extends Answer>(deps: Deps,
   const answer = await deps.db.runTransaction(tx => fn(tx, now)).catch((error: unknown) => {
     // A refusal names its league on the log line, also where the route does not (join).
     if (error instanceof AppError) Object.assign(error.details, context)
+    // Firestore gave up after its retries (gRPC ABORTED): too many people changed the same
+    // league at the same instant. Nothing was written, so the person can simply try again.
+    if ((error as {code?: unknown}).code === 10) throw new AppError(503, 'request/busy', 'That did not go through. Try again.', {...context})
     throw error
   })
   const {week, ...properties} = answer
