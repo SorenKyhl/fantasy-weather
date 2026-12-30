@@ -18,7 +18,7 @@ export INGEST_SOURCE ?= fixtures
 export EVENT_SINK_PATH := $(LOCAL)/mixpanel.jsonl
 export PORT := $(API_PORT)
 
-.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week lint typecheck build deploy-dev seed-reference-dev
+.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week lint typecheck build setup-dev deploy-dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -74,21 +74,12 @@ test: lint typecheck test-unit test-emulator ## Everything that must pass before
 build: node_modules ## Compile to dist/ (what the container runs)
 	npm run -s build
 
-# ---- Deploy. Not usable yet: the cloud project does not exist. See docs/deploy.md. ----
+# ---- The cloud project (dev). Both targets print their commands and run nothing unless
+# RUN=1 CONFIRM=<project id> are added. Read docs/deploy.md first. ----
+CLOUD := PROJECT_ID=$(PROJECT_ID) BILLING_ACCOUNT=$(BILLING_ACCOUNT) ACCOUNT=$(ACCOUNT) REGION=$(REGION) scripts/cloud-dev.sh
 
-deploy-dev: ## Deploy fs-api to the dev project (needs Michael's approval; see docs/deploy.md)
-	@test -n "$(PROJECT_DEV)" || { echo "PROJECT_DEV is not set. No cloud project exists yet: read docs/deploy.md."; exit 1; }
-	@test -n "$(SERVICE_URL)" || { echo "SERVICE_URL is not set: read docs/deploy.md, step 6."; exit 1; }
-	@test "$(CONFIRM)" = "$(PROJECT_DEV)" || { echo "Add CONFIRM=$(PROJECT_DEV) to deploy. This changes a cloud project."; exit 1; }
-	gcloud builds submit --project $(PROJECT_DEV) --tag $(REGION)-docker.pkg.dev/$(PROJECT_DEV)/fs/fs-api:$$(git rev-parse --short HEAD) .
-	gcloud run deploy fs-api --project $(PROJECT_DEV) --region $(REGION) \
-		--image $(REGION)-docker.pkg.dev/$(PROJECT_DEV)/fs/fs-api:$$(git rev-parse --short HEAD) \
-		--service-account fs-api@$(PROJECT_DEV).iam.gserviceaccount.com --allow-unauthenticated \
-		--set-env-vars RUNTIME_ENV=dev,GCLOUD_PROJECT=$(PROJECT_DEV),INGEST_SOURCE=live,ALLOW_PASSWORD_SIGN_IN=true,SCHEDULER_AUDIENCE=$(SERVICE_URL),SCHEDULER_SERVICE_ACCOUNT=fs-scheduler@$(PROJECT_DEV).iam.gserviceaccount.com \
-		--set-secrets MIXPANEL_TOKEN=mixpanel-token:latest
-	npx firebase deploy --project $(PROJECT_DEV) --only firestore:rules,firestore:indexes
+setup-dev: ## Create the dev project and everything in it, once (dry run unless RUN=1 CONFIRM=<project id>)
+	@$(CLOUD) setup
 
-seed-reference-dev: ## Write the 72 cities and app_config/mobile to the dev project (see docs/deploy.md)
-	@test -n "$(PROJECT_DEV)" || { echo "PROJECT_DEV is not set. No cloud project exists yet: read docs/deploy.md."; exit 1; }
-	@test "$(CONFIRM)" = "$(PROJECT_DEV)" || { echo "Add CONFIRM=$(PROJECT_DEV). This writes to a cloud project."; exit 1; }
-	env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST GCLOUD_PROJECT=$(PROJECT_DEV) npm run -s seed:reference
+deploy-dev: ## Release fs-api and the Firestore rules to the dev project (dry run unless RUN=1 CONFIRM=<project id>)
+	@$(CLOUD) release

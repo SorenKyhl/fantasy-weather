@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Creates and deploys the one cloud project of Fantasy Snowfall (used as dev).
+# Called by `make setup-dev` and `make deploy-dev`; read docs/deploy.md first.
+#
+#   scripts/cloud-dev.sh setup     everything, once: project, APIs, data, service, schedulers
+#   scripts/cloud-dev.sh release   a new version of fs-api and of the Firestore rules
+#
+# Inputs (environment): PROJECT_ID, BILLING_ACCOUNT (its id), ACCOUNT, REGION.
+# Optional: BUDGET_USD (default 25; 0 = no budget alert), MIXPANEL_TOKEN_FILE (needed once, by setup).
+#
+# It PRINTS the commands and runs nothing, unless RUN=1 and CONFIRM=<PROJECT_ID> are set.
+#
+# It does not change this Mac's gcloud setup, which other work depends on. Every gcloud
+# call carries --account and --project. It never runs `gcloud config`, `gcloud auth login`
+# or the firebase CLI, and never reads the application-default credentials. It refuses the
+# account that is active on this Mac, and it stops if the gcloud configuration changed.
+set -euo pipefail
+
+MODE=${1:-}
+[[ $MODE == setup || $MODE == release ]] || { echo "Usage: $0 <setup|release>   (see the header of this file)" >&2; exit 2; }
+for name in PROJECT_ID BILLING_ACCOUNT ACCOUNT REGION; do
+  [[ -n ${!name:-} ]] || { echo "$name is not set." >&2; exit 2; }
+done
+BUDGET_USD=${BUDGET_USD:-25}
+SERVICE=fs-api
+REPO=fs
+API_SA=fs-api@$PROJECT_ID.iam.gserviceaccount.com
+BUILD_SA=fs-build@$PROJECT_ID.iam.gserviceaccount.com
+SCHEDULER_SA=fs-scheduler@$PROJECT_ID.iam.gserviceaccount.com
+BACKEND=$(cd "$(dirname "$0")/.." && pwd)
+VERSION=$(git -C "$BACKEND" rev-parse --short HEAD)
+IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/$REPO/$SERVICE:$VERSION
+
+GCLOUD_DIR=${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1
+# Nothing here may fall back to the credentials this Mac keeps for other work.
+unset GOOGLE_APPLICATION_CREDENTIALS
+
+DRY=1
+if [[ ${RUN:-} == 1 ]]; then
+  [[ ${CONFIRM:-} == "$PROJECT_ID" ]] || { echo "RUN=1 changes a cloud project. Add CONFIRM=$PROJECT_ID." >&2; exit 2; }
+  DRY=
+fi
+
+say() { printf '\n# %s\n' "$*"; }
+# Prints a command, and runs it unless this is a dry run.
+run() { printf '+'; printf ' %q' "$@"; printf '\n'; [[ $DRY ]] || "$@"; }
+# True when a read-only lookup succeeds. A dry run looks nothing up, so everything is "missing".
+exists() { [[ -z $DRY ]] && "$@" > /dev/null 2>&1; }
+g() { run gcloud --account "$ACCOUNT" --project "$PROJECT_ID" "$@"; }
+gq() { gcloud --account "$ACCOUNT" --project "$PROJECT_ID" "$@"; }
+# Runs a Node step with the access token of ACCOUNT, which is never printed.
+with_token() {
+  printf '+ GOOGLE_OAUTH_ACCESS_TOKEN=<token of %s>' "$ACCOUNT"; printf ' %q' "$@"; printf '\n'
+  [[ $DRY ]] || GOOGLE_OAUTH_ACCESS_TOKEN=$(gq auth print-access-token) "$@"
+}
+fingerprint() { { cat "$GCLOUD_DIR/active_config" "$GCLOUD_DIR"/configurations/* "$GCLOUD_DIR/application_default_credentials.json" 2> /dev/null || true; } | shasum | cut -d' ' -f1; }
+
+# ---- Guards -----------------------------------------------------------------------------
+ACTIVE=$(sed -n 's/^account *= *//p' "$GCLOUD_DIR/configurations/config_$(cat "$GCLOUD_DIR/active_config" 2> /dev/null)" 2> /dev/null || true)
+[[ $ACCOUNT != "$ACTIVE" ]] || { echo "ACCOUNT is the account that is active in gcloud on this Mac (the work account). This project must use another one." >&2; exit 2; }
+BEFORE=$(fingerprint)
+trap '[[ $(fingerprint) == "$BEFORE" ]] || { echo "STOP: the gcloud configuration in $GCLOUD_DIR changed while this script ran. Tell Michael." >&2; exit 3; }' EXIT
+
+if [[ $DRY ]]; then
+  echo "DRY RUN: nothing below is run. No gcloud or network call is made."
+else
+  [[ -n $(gq auth list --filter "account:$ACCOUNT" --format 'value(account)') ]] || { echo "gcloud has no credentials for $ACCOUNT. Only Michael can add them. Stop and tell him." >&2; exit 2; }
+fi
+echo "project=$PROJECT_ID region=$REGION account=$ACCOUNT billing=$BILLING_ACCOUNT version=$VERSION budget_usd=$BUDGET_USD"
+
+# ---- Steps ------------------------------------------------------------------------------
+project_and_apis() {
+  say "1. The project, its billing account and its APIs"
+  exists gq projects describe "$PROJECT_ID" || g projects create "$PROJECT_ID" --name "Fantasy Snowfall dev"
+  g billing projects link "$PROJECT_ID" --billing-account "$BILLING_ACCOUNT"
+  g services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
+    firestore.googleapis.com firebase.googleapis.com firebaserules.googleapis.com identitytoolkit.googleapis.com \
+    cloudscheduler.googleapis.com secretmanager.googleapis.com logging.googleapis.com \
+    iam.googleapis.com iamcredentials.googleapis.com billingbudgets.googleapis.com
+  if [[ $BUDGET_USD != 0 ]] && ! exists test -n "$(gq billing budgets list --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_ID" --filter 'displayName="Fantasy Snowfall dev"' --format 'value(name)' 2> /dev/null)"; then
+    g billing budgets create --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_ID" --display-name "Fantasy Snowfall dev" \
+      --budget-amount "${BUDGET_USD}USD" --filter-projects "projects/$PROJECT_ID" \
+      --threshold-rule percent=0.5 --threshold-rule percent=0.9 --threshold-rule percent=1.0
+  fi
+}
+
+firebase_and_firestore() {
+  say "2. Firebase, the default Firestore database, and sign-in (anonymous, email and password)"
+  with_token node "$BACKEND/scripts/cloud-rest.mjs" add-firebase "$PROJECT_ID"
+  exists gq firestore databases describe --database '(default)' || g firestore databases create --database '(default)' --location "$REGION" --type firestore-native
+  # Google sign-in is the one console step: docs/deploy.md, "After setup".
+  with_token node "$BACKEND/scripts/cloud-rest.mjs" sign-in "$PROJECT_ID"
+}
+
+grant() { g projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$1" --role "$2" --condition None --format none; }
+
+accounts_secret_registry() {
+  say "3. Three service accounts, the Mixpanel secret, the image registry"
+  exists gq iam service-accounts describe "$API_SA" || g iam service-accounts create fs-api --display-name "fs-api runtime"
+  exists gq iam service-accounts describe "$BUILD_SA" || g iam service-accounts create fs-build --display-name "Builds the fs-api image"
+  exists gq iam service-accounts describe "$SCHEDULER_SA" || g iam service-accounts create fs-scheduler --display-name "Cloud Scheduler caller of fs-api"
+  for role in roles/datastore.user roles/logging.logWriter; do grant "$API_SA" "$role"; done
+  for role in roles/cloudbuild.builds.builder roles/logging.logWriter; do grant "$BUILD_SA" "$role"; done
+  # fs-scheduler gets no role: fs-api is public and checks the scheduler's OIDC token itself.
+
+  if ! exists gq secrets describe mixpanel-token; then
+    [[ $DRY || -s ${MIXPANEL_TOKEN_FILE:-} ]] || { echo "MIXPANEL_TOKEN_FILE must name a file that holds the Mixpanel project token (docs/deploy.md, "Before setup")." >&2; exit 2; }
+    g secrets create mixpanel-token --replication-policy automatic --data-file "${MIXPANEL_TOKEN_FILE:-<MIXPANEL_TOKEN_FILE>}"
+  fi
+  g secrets add-iam-policy-binding mixpanel-token --member "serviceAccount:$API_SA" --role roles/secretmanager.secretAccessor --format none
+
+  if ! exists gq artifacts repositories describe "$REPO" --location "$REGION"; then
+    g artifacts repositories create "$REPO" --location "$REGION" --repository-format docker --description "fs-api images"
+  fi
+}
+
+release() {
+  say "Build $IMAGE and deploy it to Cloud Run"
+  g builds submit "$BACKEND" --region "$REGION" --config "$BACKEND/cloudbuild.yaml" --substitutions "_IMAGE=$IMAGE"
+  # The service checks that a scheduler token was made for its own URL, and the URL exists
+  # only after the first deploy. So the first deploy has a placeholder, corrected just below.
+  local url
+  url=$([[ $DRY ]] || gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2> /dev/null || true)
+  g run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --service-account "$API_SA" --allow-unauthenticated \
+    --min-instances 0 --max-instances 2 --memory 512Mi --cpu 1 --timeout 300 \
+    --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,ALLOW_PASSWORD_SIGN_IN=true,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA" \
+    --set-secrets MIXPANEL_TOKEN=mixpanel-token:latest
+  if [[ $DRY ]]; then
+    SERVICE_URL="<SERVICE_URL>"
+    echo "+ SERVICE_URL=\$(gcloud run services describe $SERVICE --region $REGION --format 'value(status.url)')"
+    echo "+ gcloud run services update $SERVICE --region $REGION --update-env-vars SCHEDULER_AUDIENCE=\$SERVICE_URL   (first deploy only)"
+  else
+    SERVICE_URL=$(gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+    [[ $url == "$SERVICE_URL" ]] || g run services update "$SERVICE" --region "$REGION" --update-env-vars "SCHEDULER_AUDIENCE=$SERVICE_URL"
+  fi
+
+  say "Firestore rules and indexes"
+  with_token node "$BACKEND/scripts/cloud-rest.mjs" rules "$PROJECT_ID"
+
+  say "Check: the service answers, and the scheduler routes are closed to the public"
+  if [[ $DRY ]]; then
+    echo "+ curl $SERVICE_URL/healthz                     expect 200"
+    echo "+ curl -X POST $SERVICE_URL/internal/score      expect 401"
+  else
+    [[ $(curl -s -o /dev/null -w '%{http_code}' "$SERVICE_URL/healthz") == 200 ]] || { echo "healthz did not answer 200" >&2; exit 1; }
+    [[ $(curl -s -o /dev/null -w '%{http_code}' -X POST "$SERVICE_URL/internal/score") == 401 ]] || { echo "/internal/score is not closed (expected 401)" >&2; exit 1; }
+    echo "ok: $SERVICE_URL"
+  fi
+}
+
+reference_data() {
+  say "5. The 72 cities and app_config/mobile (an existing app_config/mobile is left alone)"
+  (cd "$BACKEND" && with_token env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST "GCLOUD_PROJECT=$PROJECT_ID" npm run -s seed:reference)
+}
+
+schedulers() {
+  say "6. Three hourly Cloud Scheduler jobs (week-close :00, ingest :05, score :20)"
+  local job minute verb
+  for job in week-close:0 ingest:5 score:20; do
+    minute=${job#*:} job=${job%:*} verb=create
+    exists gq scheduler jobs describe "fs-$job-dev" --location "$REGION" && verb=update
+    g scheduler jobs "$verb" http "fs-$job-dev" --location "$REGION" --schedule "$minute * * * *" --time-zone America/Chicago \
+      --attempt-deadline 300s --uri "$SERVICE_URL/internal/$job" --http-method POST \
+      --oidc-service-account-email "$SCHEDULER_SA" --oidc-token-audience "$SERVICE_URL"
+  done
+  say "Check: one ingest run, started by hand"
+  g scheduler jobs run fs-ingest-dev --location "$REGION"
+  echo "Then: docs/deploy.md, \"After setup\" (the log line to look for, and the Google sign-in step)."
+}
+
+if [[ $MODE == setup ]]; then
+  project_and_apis
+  firebase_and_firestore
+  accounts_secret_registry
+  say "4. First release"
+  release
+  reference_data
+  schedulers
+else
+  release
+fi

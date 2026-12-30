@@ -1,0 +1,9 @@
+# Builds the fs-api image. Run only by scripts/cloud-dev.sh, as the service account
+# fs-build (not the project's default one), with its log in Cloud Logging.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --tag, $_IMAGE, .]
+images: [$_IMAGE]
+serviceAccount: projects/$PROJECT_ID/serviceAccounts/fs-build@$PROJECT_ID.iam.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY

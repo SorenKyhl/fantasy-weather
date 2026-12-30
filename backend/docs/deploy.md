@@ -1,154 +1,102 @@
-# Deploy to dev: the steps Michael must approve
+# Deploy to dev
 
-**Nothing on this page has been run.** No Firebase, GCP or Mixpanel project exists. No one has run `firebase login`, a `gcloud` write or `firebase deploy`. The commands are written from the documentation and have not been tried, so expect to adjust a flag or two the first time.
+**Nothing on this page has been run against the cloud.** The script has been run only as a dry run, which prints its commands. The commands are written from Google's documentation and have not been tried, so expect to adjust a flag or two the first time. The script is safe to repeat: it creates only what is missing.
 
 There is one environment: one project, used as dev, with the default Firestore database.
 
-## What only Michael can decide or do
-
-| # | Decision | Recommendation |
-| --- | --- | --- |
-| 1 | The project id and its billing account. | `fantasy-snowfall-dev` |
-| 2 | The region. | `us-central1` (Iowa: closest to the Chicago clock and the weather source) |
-| 3 | A Mixpanel project and its token. | One project, "Fantasy Snowfall dev" |
-| 4 | The support email shown on the Google sign-in screen. | |
-| 5 | Whether email and password sign-in stays on in dev, for agents and debugging. | Yes in dev. Never offered in the release UI. |
-| 6 | Who is told when a scheduler run fails. | Not built yet. See "Not covered". |
-
-Set these in your shell for the commands below:
-
-```
-export PROJECT_DEV=fantasy-snowfall-dev
-export REGION=us-central1
-```
-
-## 1. Project and APIs
-
-```
-gcloud projects create $PROJECT_DEV --name "Fantasy Snowfall dev"
-gcloud billing projects link $PROJECT_DEV --billing-account <BILLING_ACCOUNT_ID>
-gcloud services enable --project $PROJECT_DEV \
-  run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  firestore.googleapis.com identitytoolkit.googleapis.com cloudscheduler.googleapis.com \
-  secretmanager.googleapis.com logging.googleapis.com
-firebase projects:addfirebase $PROJECT_DEV
-```
-
-## 2. Firestore
-
-```
-gcloud firestore databases create --project $PROJECT_DEV --location nam5
-```
-
-The default database, Native mode. The location cannot be changed later.
-
-## 3. Firebase Auth
-
-In the Firebase console, Authentication → Sign-in method, enable:
-
-- **Anonymous**
-- **Google** (needs the support email)
-- **Email/Password**, only if decision 5 is yes
-
-Also turn on "Link accounts that use the same email" (the default). The app links the anonymous account to Google.
-
-## 4. Service accounts
-
-```
-gcloud iam service-accounts create fs-api --project $PROJECT_DEV --display-name "fs-api runtime"
-gcloud iam service-accounts create fs-scheduler --project $PROJECT_DEV --display-name "Cloud Scheduler caller of fs-api"
-
-for role in roles/datastore.user roles/logging.logWriter roles/secretmanager.secretAccessor; do
-  gcloud projects add-iam-policy-binding $PROJECT_DEV \
-    --member serviceAccount:fs-api@$PROJECT_DEV.iam.gserviceaccount.com --role $role
-done
-```
-
-`fs-scheduler` needs no role. The service is public, and `fs-api` itself checks the OIDC token on the three `/internal/*` routes: signed by Google, audience = the service URL, email = `fs-scheduler@…`.
-
-## 5. Mixpanel token and the image registry
-
-Create the Mixpanel project in the Mixpanel UI, then:
-
-```
-printf '%s' '<MIXPANEL_PROJECT_TOKEN>' | gcloud secrets create mixpanel-token --project $PROJECT_DEV --data-file=-
-gcloud artifacts repositories create fs --project $PROJECT_DEV --location $REGION --repository-format docker
-```
-
-The token is never in the repo or in a command history file: paste it at the prompt, or read it from a password manager.
-
-## 6. First deploy
-
-The service needs its own URL as the OIDC audience, and the URL exists only after the first deploy. So the first deploy uses a placeholder, and the second sets the real value.
+## The one interface
 
 ```
 cd backend
-make deploy-dev PROJECT_DEV=$PROJECT_DEV REGION=$REGION SERVICE_URL=https://placeholder.invalid CONFIRM=$PROJECT_DEV
-export SERVICE_URL=$(gcloud run services describe fs-api --project $PROJECT_DEV --region $REGION --format 'value(status.url)')
-make deploy-dev PROJECT_DEV=$PROJECT_DEV REGION=$REGION SERVICE_URL=$SERVICE_URL CONFIRM=$PROJECT_DEV
+make setup-dev  PROJECT_ID=fantasy-snowfall-dev BILLING_ACCOUNT=<id> ACCOUNT=<google account> REGION=us-central1
+make deploy-dev PROJECT_ID=fantasy-snowfall-dev BILLING_ACCOUNT=<id> ACCOUNT=<google account> REGION=us-central1
 ```
 
-`make deploy-dev` builds the image with Cloud Build, deploys `fs-api` to Cloud Run with `RUNTIME_ENV=dev`, and deploys `firestore.rules` and `firestore.indexes.json`. It refuses to run without `PROJECT_DEV`, `SERVICE_URL` and `CONFIRM`.
+- `setup-dev` creates the project and everything in it, once, including the first release.
+- `deploy-dev` releases a new version of `fs-api`, the Firestore rules and the indexes.
+- **Both print their commands and run nothing.** To run them, add `RUN=1 CONFIRM=<project id>`.
+- Both call `scripts/cloud-dev.sh`. Optional inputs: `BUDGET_USD` (default 25, 0 = none) and `MIXPANEL_TOKEN_FILE`.
 
-Check it:
+## What protects the rest of this Mac
 
-```
-curl -s $SERVICE_URL/healthz                       # {"ok":true}
-curl -s -X POST $SERVICE_URL/internal/score        # 401 auth/missing_token: the scheduler routes are closed
-```
+Other work on this Mac depends on the active gcloud account and on the application-default credentials. The script:
 
-## 7. Reference data
+- puts `--account` and `--project` on every gcloud command;
+- never runs `gcloud config`, `gcloud auth login`, `gcloud auth application-default` or the firebase CLI (the firebase CLI on this Mac is logged in as the work account);
+- does the Firebase steps with REST calls (`scripts/cloud-rest.mjs`) and the access token of `ACCOUNT`, which it never prints;
+- refuses to start if `ACCOUNT` is the account that is active in gcloud;
+- fingerprints the gcloud configuration and the application-default credentials at the start, and stops with an error if they differ at the end.
 
-```
-make seed-reference-dev PROJECT_DEV=$PROJECT_DEV CONFIRM=$PROJECT_DEV
-```
+## Before setup: what only Michael can give
 
-Writes the 72 `cities` documents and `app_config/mobile` (it leaves an existing `app_config/mobile` alone). It uses your own gcloud application-default credentials.
+| # | Needed | Status |
+| --- | --- | --- |
+| 1 | `ACCOUNT` with credentials in gcloud, and the billing account id | Given on December 30. |
+| 2 | A Mixpanel project token, in a file outside the repo (`MIXPANEL_TOKEN_FILE=/path`). `fs-api` does not start in dev without it. | Open. |
+| 3 | The support email for the Google sign-in screen | Needed for the console step after setup. |
 
-Fisher Hall is not seeded in the cloud. The seed runs on the emulator only. See the open question in the done report.
+## What setup creates
 
-## 8. Schedulers
+| # | Resource | Name | Can it be undone? |
+| --- | --- | --- | --- |
+| 1 | GCP project, linked to the billing account | `fantasy-snowfall-dev` | Delete the project (30 days to restore). The id can never be used again. |
+| 2 | Budget alert on the billing account, for this project only | "Fantasy Snowfall dev", 25 USD a month, mail at 50, 90 and 100 % | Yes. It warns; it does not stop spending. |
+| 3 | 13 APIs enabled | Cloud Run, Cloud Build, Artifact Registry, Firestore, Firebase Management, Firebase Rules, Identity Toolkit, Cloud Scheduler, Secret Manager, Cloud Logging, IAM, IAM Credentials, Billing Budgets | Yes |
+| 4 | Firebase added to the project | | No |
+| 5 | Firestore database, Native mode | `(default)` in `us-central1` | The location is fixed for good. |
+| 6 | Sign-in turned on: anonymous, email and password | | **No.** This moves the project to "Firebase Authentication with Identity Platform". |
+| 7 | 3 service accounts | `fs-api` (runs the service: Firestore user, log writer, reads one secret), `fs-build` (builds the image), `fs-scheduler` (no role; the scheduler signs its calls as it) | Yes |
+| 8 | Secret | `mixpanel-token` | Yes |
+| 9 | Docker repository | `fs` in Artifact Registry | Yes |
+| 10 | Cloud Run service, public, 0 to 2 instances, 512 MiB | `fs-api` | Yes |
+| 11 | Storage bucket for build sources (Cloud Build makes it) | `fantasy-snowfall-dev_cloudbuild` | Yes |
+| 12 | Firestore rules, one field index, 72 `cities` documents, `app_config/mobile` | | Yes |
+| 13 | 3 Cloud Scheduler jobs, hourly | `fs-week-close-dev` (:00), `fs-ingest-dev` (:05), `fs-score-dev` (:20) | Yes |
 
-```
-SA=fs-scheduler@$PROJECT_DEV.iam.gserviceaccount.com
+`fs-api` is public because the app calls it. It checks a Firebase ID token on every player route, and on the three `/internal/*` routes it checks the scheduler's OIDC token itself: signed by Google, audience = the service URL, email = `fs-scheduler@…`.
 
-gcloud scheduler jobs create http fs-ingest-dev --project $PROJECT_DEV --location $REGION \
-  --schedule "5 * * * *" --time-zone "America/Chicago" --attempt-deadline 300s \
-  --uri "$SERVICE_URL/internal/ingest" --http-method POST \
-  --oidc-service-account-email $SA --oidc-token-audience "$SERVICE_URL"
+Nothing is created in Mixpanel. No custom domain, no VPC, no load balancer, no always-on instance.
 
-gcloud scheduler jobs create http fs-score-dev --project $PROJECT_DEV --location $REGION \
-  --schedule "20 * * * *" --time-zone "America/Chicago" --attempt-deadline 300s \
-  --uri "$SERVICE_URL/internal/score" --http-method POST \
-  --oidc-service-account-email $SA --oidc-token-audience "$SERVICE_URL"
+## Monthly cost estimate
 
-gcloud scheduler jobs create http fs-week-close-dev --project $PROJECT_DEV --location $REGION \
-  --schedule "0 * * * *" --time-zone "America/Chicago" --attempt-deadline 300s \
-  --uri "$SERVICE_URL/internal/week-close" --http-method POST \
-  --oidc-service-account-email $SA --oidc-token-audience "$SERVICE_URL"
-```
+For a dev project with a handful of leagues. Free allowances are Google's published ones on December 30, 2026.
 
-Week-close runs at :00, ingest at :05 and score at :20. All three are safe to run twice.
+| Service | Use each month | Free allowance | Estimate |
+| --- | --- | --- | --- |
+| Cloud Run | About 2,200 scheduler calls of a few seconds, plus players. Scales to zero. | 2 million requests, 180,000 vCPU-seconds (per billing account) | $0 |
+| Firestore | Ingest compares 568 readings an hour: about 14,000 reads a day. Writes only on change. | 50,000 reads and 20,000 writes a day, 1 GiB | $0 |
+| Cloud Scheduler | 3 jobs | 3 jobs **per billing account** | $0, or $0.30 if the billing account has other jobs |
+| Artifact Registry | About 0.1 GiB for each release kept | 0.5 GiB | $0 at first, then $0.10 per GiB. Old images are not removed. |
+| Cloud Build | 2 to 3 minutes a release | 2,500 minutes | $0 |
+| Secret Manager | 1 secret version | 6 versions | $0 |
+| Cloud Logging | A few MiB a day | 50 GiB | $0 |
+| Sign-in (Identity Platform) | A few people | 50,000 monthly users | $0 |
+| **Total** | | | **Under $1. The budget alert is at $25.** |
 
-**Week-close runs every hour, and the week still turns only on Monday at 12:00 America/Chicago.** The run works from the clock: at every other hour it finds nothing to do and writes nothing. The 12:00 run uses the 11:05 ingest. If a run fails, the next hour's run catches up, so one failed call costs an hour and not a week. (Ruling of December 29, after the first report.)
+What would raise it: a traffic spike on the public service (capped at 2 instances), or many leagues (Firestore reads grow with leagues times hours).
 
-Check each once:
+## After setup
 
-```
-gcloud scheduler jobs run fs-ingest-dev --project $PROJECT_DEV --location $REGION
-```
+1. **Google sign-in, in the Firebase console** (the one step with no API here, because the console creates the OAuth client): Authentication → Sign-in method → Google → enable, with the support email.
+2. Look for the first ingest in Logs Explorer: `jsonPayload.message="server.ingest.completed"`. `stations_read` should be 71 (every city but Jackson).
+3. The Flutter app needs the project's `GoogleService-Info.plist` (Firebase console → Project settings → add an iOS app) and the service URL. That is lane screens' work, in `app/`.
 
-Then in Logs Explorer: `jsonPayload.message="server.ingest.completed"`. `stations_read` should be 71 (every city but Jackson).
+Fisher Hall is not seeded in the cloud yet. It comes as a read-only sample league (ruling of December 30).
 
-## 9. The app
+## The schedule
 
-The Flutter app needs the project's `GoogleService-Info.plist` (Firebase console → Project settings → iOS app) and the service URL. That is lane screens' work, in `app/`.
+Week-close runs at :00, ingest at :05 and score at :20, each hour. All three are safe to run twice.
 
-## Later deploys
+**Week-close runs every hour, and the week still turns only on Monday at 12:00 America/Chicago.** The run works from the clock: at every other hour it finds nothing to do and writes nothing. The 12:00 run uses the 11:05 ingest. If a run fails, the next hour's run catches up, so one failed call costs an hour and not a week. (Ruling of December 29.)
 
-```
-make deploy-dev PROJECT_DEV=$PROJECT_DEV REGION=$REGION SERVICE_URL=$SERVICE_URL CONFIRM=$PROJECT_DEV
-```
+## Known weak points of the script
+
+Places where the first real run is most likely to need a fix. Each fails with the full error and the script can be run again.
+
+- The build runs as `fs-build` with `cloudbuild.yaml`. A new project may need a minute before a fresh service account can be used.
+- The REST calls for Firebase, sign-in, rules and the field index (`scripts/cloud-rest.mjs`).
+- The reference seed signs in with an access token (`src/reference.ts`). On the emulator this path runs, but the emulator does not check the token.
+- The budget needs the Billing Account Administrator or Costs Manager role for `ACCOUNT`.
 
 ## Not covered
 
