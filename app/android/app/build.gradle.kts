@@ -1,7 +1,17 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Match BackendConfig.fromBuild. Only retain a flag, never a backend value
+// or any of the other Dart defines in the generated BuildConfig.
+val backendEnabled = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(',').filter { it.isNotEmpty() }.map {
+        String(Base64.getDecoder().decode(it), Charsets.UTF_8)
+    }.lastOrNull { it.startsWith("BACKEND_EMULATOR=") }
+    ?.substringAfter('=')?.isNotEmpty() == true
 
 android {
     namespace = "com.mcmackmedia.fantasysnowfall"
@@ -17,6 +27,7 @@ android {
 
     defaultConfig {
         applicationId = "com.mcmackmedia.fantasysnowfall"
+        buildConfigField("boolean", "BACKEND_ENABLED", backendEnabled.toString())
         minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

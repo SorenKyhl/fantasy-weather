@@ -16,6 +16,7 @@ The Android SDK packages are requested explicitly, so this does not update exist
 | --- | --- |
 | Platform tools 37.0.3 including adb | `platform-tools` |
 | Android API 36 rev 2 and build tools 36.0.0 | `platforms/android-36`, `build-tools/36.0.0` |
+| Android API 34 rev 3, added by Gradle for the shared plugins | `platforms/android-34` |
 | NDK r28c, including glslc | `ndk/28.2.13676358` |
 | Android CMake 3.22.1 | `cmake/3.22.1` |
 | Emulator 37.3.10 | `emulator` |
@@ -23,7 +24,7 @@ The Android SDK packages are requested explicitly, so this does not update exist
 
 ```sh
 source labs/android/env.sh
-sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' \
+sdkmanager 'platform-tools' 'platforms;android-36' 'platforms;android-34' 'build-tools;36.0.0' \
   'ndk;28.2.13676358' 'cmake;3.22.1' 'emulator' 'system-images;android-36;default;arm64-v8a'
 ```
 

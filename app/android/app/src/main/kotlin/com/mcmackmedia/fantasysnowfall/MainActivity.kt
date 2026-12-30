@@ -14,7 +14,10 @@ class MainActivity : FlutterActivity() {
     private var share: ResultShare? = null
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
-        super.configureFlutterEngine(engine)
+        // The generated Android plugins are currently all backend plugins.
+        // Even Firestore registration touches its SDK. In sample builds
+        // install only the app's own channels. See labs/android/sample.py.
+        if (BuildConfig.BACKEND_ENABLED) super.configureFlutterEngine(engine)
         val messenger = engine.dartExecutor.binaryMessenger
         share = ResultShare(this, messenger)
         engine.platformViewsController.registry.registerViewFactory(
