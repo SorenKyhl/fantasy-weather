@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -66,7 +67,9 @@ class _SystemMenuState extends State<SystemMenu> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.system) return widget.child;
+    if (!widget.system || defaultTargetPlatform == TargetPlatform.android) {
+      return widget.child;
+    }
     // The system button takes the touch, so the control under it cannot see
     // a tap. The finger's own events still pass here: the control gets a
     // little smaller under the finger, and the system button stays as it is.

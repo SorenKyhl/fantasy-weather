@@ -1,0 +1,304 @@
+#include "scene.hpp"
+
+namespace earth {
+static bool allowed(const std::string& name) {
+    return defaults.contains(name) || name == "cityBars" || name == "wind";
+}
+Scene::Scene(const Json& draft, const Json& spec, double now) : start(now) {
+    cities.catalog = append({}, draft);
+    if (!spec.empty()) {
+        mode = spec.value("mode", "capture");
+        quality = spec.value("quality", "full");
+        if (spec.contains("pose")) {
+            auto& p = spec.at("pose");
+            initial = Pose(p.at(0), p.at(1), p.at(2));
+        }
+        if (spec.contains("utc")) fixedUTC = spec.at("utc").get<double>();
+        if (spec.contains("seconds")) frame = number(spec.at("seconds"));
+        flags.erase("network");
+        for (auto& key : spec.value("enable", Flags{}))
+            if (allowed(key)) flags.insert(key);
+        for (auto& key : spec.value("disable", Flags{}))
+            flags.erase(key);
+    }
+    camera = Camera(initial, now);
+    nearRadar = initial.nearRadar(false);
+    configure();
+}
+
+void Scene::resize(V2 size, double time) {
+    if (length2(camera.size - size) == 0) return;
+    camera.size = size;
+    navigation.layout(camera);
+    camera.delayRotation(time);
+    dirty = true;
+}
+
+void Scene::configure() {
+    camera.tilt = on("tilt");
+    camera.reduced = reduced;
+    camera.inertia = on("inertia");
+    camera.flights = on("flight");
+    camera.elasticity = on("elastic");
+    camera.rotation = on("rotation") && cities.selected < 0 && mode != "capture" && !frame &&
+                      length2(camera.targetOffset) == 0;
+}
+
+void Scene::select(int id) {
+    if (cities.selected == id) return;
+    cities.selected = id;
+    focused = false;
+    if (id >= 0) feedback(.65f);
+    emit("city", cities.selection());
+}
+void Scene::choose(V2 point) {
+    int id = pick(point, visible, camera.projection());
+    if (cities.active(id)) {
+        select(id);
+        return;
+    }
+    float best = 23;
+    id = -1;
+    for (auto& mark : dots)
+        if (cities.active(mark.id)) {
+            float distance = length(point - mark.center);
+            if (distance < best) {
+                best = distance;
+                id = mark.id;
+            }
+        }
+    select(id);
+}
+void Scene::setBars(Metric metric, const std::string& period, double now, bool animate) {
+    dirty = true;
+    if (!cities.week) camera.delayRotation(now);
+    cities.update(on("cityBars"), metric, period, now, !animate || reduced || frame || mode == "capture");
+}
+Json Scene::attach(const Json& args, double now) {
+    if (!attached && args.contains("extraCities"))
+        cities.catalog = append(cities.catalog, args.at("extraCities"));
+    cities.sample = args.contains("sample") ? args.at("sample") : args;
+    attached = true;
+    setBars(rain, "week", now);
+    return {{"mode", mode},
+            {"nearRadar", nearRadar},
+            {"weatherFixture", false},
+            {"quality", quality},
+            {"rosters", cities.rosters()},
+            {"metric", metrics[cities.metric]},
+            {"period", cities.period},
+            {"name", "Fantasy Snowfall"},
+            {"effects", flags}};
+}
+
+Json Scene::command(const std::string& name, const Json& args, double now, double utc, Data) {
+    configure();
+    try {
+        if (name == "attach") return attach(args, now);
+        if (name == "quality") {
+            if (args == "automatic" || args == "full" || args == "efficient") quality = args;
+        } else if (name == "effects" && args.is_array()) {
+            Flags next;
+            for (auto& key : args)
+                if (key.is_string() && allowed(key)) next.insert(key);
+            if (on("cities") != next.contains("cities") || on("tilt") != next.contains("tilt")) {
+                camera.delayRotation(now);
+                dirty = true;
+            }
+            flags = std::move(next);
+            if (!on("cities") && !on("cityBars")) select(-1);
+            configure();
+            if (cities.enabled != on("cityBars")) {
+                setBars(cities.metric, cities.period, now);
+                if (cities.enabled && cities.selected < 0 && camera.pose().zoom < 1.4f)
+                    camera.fly(Cities::orbit, now, 1);
+            }
+        } else if (name == "setBarValues") {
+            validate(attached);
+            Week week(cities.catalog, args);
+            cities.week = std::move(week);
+            if (cities.week->rows.empty())
+                flags.erase("cityBars");
+            else
+                flags.insert("cityBars");
+            if (cities.selected >= 0 && !cities.week->rows.contains(cities.selected)) select(-1);
+            setBars(cities.metric, "week", now, cities.week->animate);
+        } else if (name == "bars") {
+            if (args.contains("metric") && args.contains("period") &&
+                (args.at("period") == "week" || args.at("period") == "season")) {
+                for (int i = 0; i < 3; ++i)
+                    if (args.at("metric") == metrics[i]) setBars(Metric(i), args.at("period"), now);
+            }
+        } else if (name == "rosters")
+            return cities.rosters();
+        else if (name == "sheetActive")
+            sheetActive = args == true;
+        else if (name == "offset") {
+            if (args.is_array() && args.size() == 2) {
+                navigation.sheet = V2{number(args[0]), number(args[1])};
+                navigation.layout(camera);
+                dirty = true;
+            }
+        } else if (name == "clean" || name == "clear") {
+            if (name == "clean") {
+                clean = true;
+                dirty = true;
+            }
+            select(-1);
+        } else if (name == "focus") {
+            if (args.is_number_integer() && args >= 0 && args < int(cities.catalog.size()) &&
+                cities.active(args.get<int>())) {
+                int id = args;
+                select(id);
+                focused = true;
+                Pose target = cities.catalog[id].target;
+                if (cities.enabled) target.zoom = 5.8f;
+                navigation.focus(camera, target, now);
+                dirty = true;
+            }
+        } else if (name == "pose" || name == "back" || name == "home" || name == "skyline" ||
+                   name == "light") {
+            if (name == "pose" && args != "home") throw Error("pose", "Unknown pose");
+            select(-1);
+            if (name == "back")
+                navigation.back(camera, now);
+            else if (name == "pose")
+                navigation.home(camera, now);
+            else if (name == "home")
+                navigation.home(camera, now, cities.enabled ? Cities::orbit : initial);
+            else if (name == "skyline")
+                navigation.home(camera, now, Cities::skyline, 1.7f);
+            else {
+                auto sun = sunDirection(fixedUTC.value_or(utc));
+                float angle = args == "night" ? pi : args == "dusk" ? 1.30f : 0;
+                navigation.home(camera, now, Pose(23, wrapped(atan2f(sun.x, sun.z) + angle) / rad));
+            }
+            dirty = true;
+        } else
+            throw Error("unimplemented", "Unknown earth method");
+    } catch (const Error&) {
+        throw;
+    } catch (const std::exception&) {
+        if (name == "setBarValues") throw Error("bar_values", "Invalid city or weekly reading");
+        if (name == "attach") throw Error("catalog", "Invalid city catalog");
+        throw Error(name, "Malformed earth argument");
+    }
+    return nullptr;
+}
+
+void Scene::cancelTouch() {
+    previous.reset();
+    tap.reset();
+    lastTap.reset();
+    ignoring = false;
+}
+void Scene::pause(double now) {
+    sheetActive = false;
+    camera.end(now, true);
+    cancelTouch();
+}
+void Scene::touch(const Touch& sample) {
+    configure();
+    if (!previous && sample.count > 0 && cities.week &&
+        sample.point.y >= camera.size.y - cities.week->bottomInset)
+        ignoring = true;
+    if (ignoring) {
+        if (sample.cancel || sample.count == 0) ignoring = false;
+        return;
+    }
+    if (sample.cancel) {
+        camera.end(sample.time, true);
+        cancelTouch();
+        return;
+    }
+    if (!previous) {
+        if (sample.count > 0) {
+            camera.begin(sample.time);
+            if (sample.count == 2) camera.beginPinch(sample.time);
+            previous = sample;
+            if (sample.count == 1) tap = sample;
+        }
+        return;
+    }
+    auto old = *previous;
+    if (old.count == 2 && sample.count != 2)
+        camera.endPinch(sample.time);
+    else if (old.count != 2 && sample.count == 2)
+        camera.beginPinch(sample.time);
+    if (sample.count == 0) {
+        camera.end(sample.time);
+        if (tap && sample.time - tap->time < .36) {
+            if (lastTap && sample.time - lastTap->time < .34 && length(old.point - lastTap->point) < 28) {
+                camera.doubleTap(old.point, sample.time);
+                dirty = true;
+                lastTap.reset();
+            } else {
+                if (clean) {
+                    clean = false;
+                    dirty = true;
+                    emit("showControls");
+                } else
+                    choose(old.point);
+                lastTap = old;
+            }
+        }
+        previous.reset();
+        tap.reset();
+        return;
+    }
+    if (sample.count != 1 || (tap && length(sample.point - tap->point) > 7)) {
+        tap.reset();
+        lastTap.reset();
+    }
+    if (old.count == sample.count && sample.moved) {
+        if (focused) {
+            focused = false;
+            emit("explore");
+        }
+        camera.pan(old.point, sample.point, sample.time);
+        if (sample.count == 2 && old.span > 3 && sample.span > 3)
+            camera.pinch(sample.span / old.span, sample.point, sample.time);
+    }
+    previous = sample;
+}
+
+SceneFrame Scene::step(double now, double utc) {
+    configure();
+    camera.step(now);
+    if (camera.takeFeedback()) feedback(.5f);
+    auto p = camera.pose();
+    if (p.nearRadar(nearRadar) != nearRadar) {
+        nearRadar = !nearRadar;
+        emit("nearRadar", nearRadar);
+    }
+    SceneFrame out;
+    out.pose = p;
+    out.view = camera.projection();
+    out.time = now;
+    out.utc = fixedUTC.value_or(utc);
+    out.seconds = frame.value_or(float(now - start));
+    out.flags = flags;
+    if (reduced)
+        for (auto key : {"drift", "lightning", "wind"})
+            out.flags.erase(key);
+    out.clean = clean || mode == "capture";
+    visible = cities.draw(out.view, p.zoom, now, reduced);
+    cities.lastFrame = now;
+    bool markers = on("cities") && !out.clean;
+    dots = markers ? cities.markers(out.view, visible, now, reduced) : std::vector<Marker>{};
+    out.markers = dots;
+    for (auto& bar : visible)
+        out.towers.push_back(bar.model);
+    if (attached && mode != "capture") {
+        bool settled = cities.settled(now, reduced);
+        if (camera.labelsMoving() || (cities.week && !settled)) {
+            if (!anchorMotion) emit("moving");
+            dirty = anchorMotion = true;
+        } else if (dirty && settled) {
+            emit("anchors", cities.anchors(out.view, visible, markers));
+            dirty = anchorMotion = false;
+        }
+    }
+    return out;
+}
+} // namespace earth

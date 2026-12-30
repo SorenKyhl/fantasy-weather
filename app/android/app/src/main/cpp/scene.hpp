@@ -1,0 +1,52 @@
+#pragma once
+#include "camera.hpp"
+#include "cities.hpp"
+#include "renderer.hpp"
+
+namespace earth {
+/// One instance per platform view. Input, display ticks and method calls
+/// share an ordered queue. Positions stay in logical points until draw().
+class Scene {
+  public:
+    Scene(const Json& draft, const Json& spec, double now);
+    void resize(V2 size, double time);
+    Json command(const std::string& name, const Json& args, double now, double utc, Data data = {});
+    void touch(const Touch& point);
+    void pause(double now);
+    SceneFrame step(double now, double utc);
+    Json takeEvents() { return std::exchange(events, Json::array()); }
+    bool attached = false, sheetActive = false, reduced = false;
+    Camera camera;
+    Navigation navigation;
+    Cities cities;
+    Flags flags = defaults;
+    std::string quality = "automatic", mode;
+    bool on(std::string_view flag) const { return flags.contains(flag); }
+    Renderer* engine = nullptr;
+    bool moving() const {
+        return camera.labelsMoving() || !cities.settled(cities.lastFrame.value_or(start), reduced);
+    }
+
+  private:
+    double start;
+    std::optional<double> fixedUTC;
+    std::optional<float> frame;
+    Pose initial;
+    bool nearRadar = false, focused = false, clean = false, dirty = true, anchorMotion = false,
+         ignoring = false;
+    std::optional<Touch> previous, tap, lastTap;
+    Bars visible;
+    std::vector<Marker> dots;
+    Json events = Json::array();
+    void emit(const char* name, const Json& value = nullptr) { events.push_back(Json::array({name, value})); }
+    void feedback(float strength) {
+        if (on("haptics")) emit("_haptic", strength);
+    }
+    void configure();
+    void select(int id);
+    void setBars(Metric metric, const std::string& period, double now, bool animate = true);
+    void choose(V2 point);
+    void cancelTouch();
+    Json attach(const Json& args, double now);
+};
+} // namespace earth

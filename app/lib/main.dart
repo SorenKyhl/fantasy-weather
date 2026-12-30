@@ -214,6 +214,10 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cities = sampleDraft.map((city) => city.toMap()).toList();
+    final gestures = {
+      Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+    };
     // The globe's capture and benchmark modes own the whole screen.
     return ListenableBuilder(
       listenable: Listenable.merge([controller, widget.session]),
@@ -305,16 +309,23 @@ class _GameScreenState extends State<GameScreen> {
                 ),
         );
       },
-      child: UiKitView(
-        key: _earth,
-        viewType: 'earth',
-        onPlatformViewCreated: controller.attach,
-        creationParamsCodec: const StandardMessageCodec(),
-        creationParams: sampleDraft.map((city) => city.toMap()).toList(),
-        gestureRecognizers: {
-          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-        },
-      ),
+      child: defaultTargetPlatform == TargetPlatform.android
+          ? AndroidView(
+              key: _earth,
+              viewType: 'earth',
+              onPlatformViewCreated: controller.attach,
+              creationParamsCodec: const StandardMessageCodec(),
+              creationParams: cities,
+              gestureRecognizers: gestures,
+            )
+          : UiKitView(
+              key: _earth,
+              viewType: 'earth',
+              onPlatformViewCreated: controller.attach,
+              creationParamsCodec: const StandardMessageCodec(),
+              creationParams: cities,
+              gestureRecognizers: gestures,
+            ),
     );
   }
 }

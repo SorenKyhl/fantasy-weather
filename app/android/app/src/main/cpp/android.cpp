@@ -1,0 +1,295 @@
+#include "scene.hpp"
+#include <android/asset_manager_jni.h>
+#include <android/log.h>
+#include <android/native_window_jni.h>
+#include <chrono>
+#include <jni.h>
+
+namespace earth {
+using Window = std::unique_ptr<ANativeWindow, decltype(&ANativeWindow_release)>;
+double timeNow() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+double utcNow() {
+    return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+// A SurfaceView can lose its native window on pause or while Flutter
+// reparents it. Only presentation objects follow that lifetime. The scene,
+// device and asset cache belong to the platform view.
+class Display {
+  public:
+    explicit Display(Gpu& gpu) : g(gpu) {}
+    ~Display() { reset(); }
+    void set(ANativeWindow* next) {
+        Window incoming(next, ANativeWindow_release);
+        reset();
+        window = std::move(incoming);
+        if (!window) return;
+        VkAndroidSurfaceCreateInfoKHR info{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
+        info.window = window.get();
+        VK_CHECK(vkCreateAndroidSurfaceKHR(g.instance, &info, nullptr, &surface));
+        VkBool32 supported = 0;
+        VK_CHECK(vkGetPhysicalDeviceSurfaceSupportKHR(g.physical, g.family, surface, &supported));
+        require(supported, "Vulkan queue cannot present to this SurfaceView");
+        create();
+    }
+    bool draw(Renderer& renderer, const SceneFrame& frame) {
+        if (!surface) return false;
+        if (!chain && !create()) return false;
+        g.begin();
+        uint32_t id = 0;
+        auto wait = acquire[g.frameIndex()];
+        auto result = vkAcquireNextImageKHR(g.device, chain, 16000000, wait, VK_NULL_HANDLE, &id);
+        if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
+            g.submit();
+            if (result == VK_TIMEOUT || result == VK_NOT_READY) return false;
+            if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+                discard();
+                return false;
+            }
+            if (result == VK_ERROR_SURFACE_LOST_KHR) {
+                reset();
+                return false;
+            }
+            VK_CHECK(result);
+        }
+        auto image = renderer.draw(frame, size.width, size.height, output);
+        // The finish pass encodes to sRGB exactly once. A bitwise copy also
+        // handles Android drivers which only advertise UNORM swap images.
+        g.layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        b.image = images[id];
+        b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        vkCmdPipelineBarrier(g.cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                             nullptr, 0, nullptr, 1, &b);
+        VkImageCopy copy{};
+        copy.srcSubresource = copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.extent = {size.width, size.height, 1};
+        vkCmdCopyImage(g.cmd, image->handle, image->layout, images[id], b.newLayout, 1, &copy);
+        b.oldLayout = b.newLayout;
+        b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.dstAccessMask = 0;
+        vkCmdPipelineBarrier(g.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0,
+                             0, nullptr, 0, nullptr, 1, &b);
+        g.submit(false, wait, ready[id]);
+        VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+        p.waitSemaphoreCount = 1;
+        p.pWaitSemaphores = &ready[id];
+        p.swapchainCount = 1;
+        p.pSwapchains = &chain;
+        p.pImageIndices = &id;
+        auto presented = vkQueuePresentKHR(g.queue, &p);
+        if (presented == VK_ERROR_SURFACE_LOST_KHR) {
+            reset();
+            return false;
+        }
+        if (presented == VK_SUBOPTIMAL_KHR || presented == VK_ERROR_OUT_OF_DATE_KHR)
+            discard();
+        else
+            VK_CHECK(presented);
+        return presented != VK_ERROR_OUT_OF_DATE_KHR;
+    }
+
+  private:
+    Gpu& g;
+    Window window{nullptr, ANativeWindow_release};
+    VkSurfaceKHR surface{};
+    VkSwapchainKHR chain{};
+    VkExtent2D size{};
+    VkFormat output{};
+    std::vector<VkImage> images;
+    // CPU-slot fences guard acquisition. Presentation owns a separate
+    // semaphore for each swap image until that particular image returns.
+    std::array<VkSemaphore, 2> acquire{};
+    std::vector<VkSemaphore> ready;
+    void discard() {
+        if (!chain) return;
+        vkDeviceWaitIdle(g.device);
+        for (auto& s : acquire) {
+            vkDestroySemaphore(g.device, s, nullptr);
+            s = VK_NULL_HANDLE;
+        }
+        for (auto s : ready)
+            vkDestroySemaphore(g.device, s, nullptr);
+        ready.clear();
+        vkDestroySwapchainKHR(g.device, chain, nullptr);
+        chain = VK_NULL_HANDLE;
+    }
+    void reset() {
+        discard();
+        if (surface) vkDestroySurfaceKHR(g.instance, surface, nullptr);
+        surface = VK_NULL_HANDLE;
+        window.reset();
+    }
+    bool create() {
+        VkSurfaceCapabilitiesKHR caps{};
+        VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g.physical, surface, &caps));
+        size = caps.currentExtent;
+        if (size.width == UINT32_MAX) {
+            size = {uint32_t(ANativeWindow_getWidth(window.get())),
+                    uint32_t(ANativeWindow_getHeight(window.get()))};
+        }
+        if (!size.width || !size.height) return false;
+        uint32_t count = 0;
+        VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(g.physical, surface, &count, nullptr));
+        std::vector<VkSurfaceFormatKHR> formats(count);
+        VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(g.physical, surface, &count, formats.data()));
+        VkFormat chosen = VK_FORMAT_UNDEFINED;
+        for (auto& f : formats) {
+            if (f.colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) continue;
+            if (f.format == VK_FORMAT_R8G8B8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_SRGB) {
+                output = VK_FORMAT_R8G8B8A8_SRGB;
+                chosen = f.format;
+                break;
+            }
+            if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_B8G8R8A8_SRGB) {
+                output = VK_FORMAT_B8G8R8A8_SRGB;
+                chosen = f.format;
+            }
+        }
+        require(chosen != VK_FORMAT_UNDEFINED && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT),
+                "Vulkan surface needs a standard 8-bit color destination");
+        VkSwapchainCreateInfoKHR ci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
+        ci.surface = surface;
+        ci.minImageCount = std::max(3u, caps.minImageCount);
+        if (caps.maxImageCount) ci.minImageCount = std::min(ci.minImageCount, caps.maxImageCount);
+        ci.imageFormat = chosen;
+        ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        ci.imageExtent = size;
+        ci.imageArrayLayers = 1;
+        ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        ci.preTransform = caps.currentTransform;
+        ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
+                                ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+                                : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+        ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+        ci.clipped = VK_TRUE;
+        VK_CHECK(vkCreateSwapchainKHR(g.device, &ci, nullptr, &chain));
+        VK_CHECK(vkGetSwapchainImagesKHR(g.device, chain, &count, nullptr));
+        images.resize(count);
+        VK_CHECK(vkGetSwapchainImagesKHR(g.device, chain, &count, images.data()));
+        ready.resize(count);
+        VkSemaphoreCreateInfo s{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        for (auto& v : ready)
+            VK_CHECK(vkCreateSemaphore(g.device, &s, nullptr, &v));
+        for (auto& v : acquire)
+            VK_CHECK(vkCreateSemaphore(g.device, &s, nullptr, &v));
+        __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Vulkan %s, %ux%u, ASTC %d", g.name.c_str(),
+                            size.width, size.height, g.astc);
+        return true;
+    }
+};
+
+Reader assets(AAssetManager* manager) {
+    return [manager](const std::string& name) {
+        auto path = "flutter_assets/assets/" + name;
+        std::unique_ptr<AAsset, decltype(&AAsset_close)> file(
+            AAssetManager_open(manager, path.c_str(), AASSET_MODE_STREAMING), AAsset_close);
+        if (!file) throw std::runtime_error("Missing asset " + name);
+        Bytes bytes(AAsset_getLength64(file.get()));
+        for (size_t i = 0; i < bytes.size();) {
+            int n = AAsset_read(file.get(), bytes.data() + i, bytes.size() - i);
+            require(n > 0, "Incomplete Flutter asset");
+            i += n;
+        }
+        return bytes;
+    };
+}
+
+struct View {
+    Gpu gpu;
+    Renderer renderer;
+    Display display;
+    Scene scene;
+    View(AAssetManager* a, const Json& draft, const Json& spec)
+        : renderer(gpu, assets(a)), display(gpu), scene(draft, spec, timeNow()) {
+        scene.engine = &renderer;
+    }
+};
+Bytes readBytes(JNIEnv* env, jbyteArray data) {
+    if (!data) return {};
+    Bytes bytes(env->GetArrayLength(data));
+    env->GetByteArrayRegion(data, 0, bytes.size(), reinterpret_cast<jbyte*>(bytes.data()));
+    return bytes;
+}
+jbyteArray reply(JNIEnv* env, const Json& json) {
+    auto result = json.dump();
+    auto buffer = env->NewByteArray(result.size());
+    if (buffer)
+        env->SetByteArrayRegion(buffer, 0, result.size(), reinterpret_cast<const jbyte*>(result.data()));
+    return buffer;
+}
+template <class F> auto protect(JNIEnv* env, F f) -> decltype(f()) {
+    try {
+        return f();
+    } catch (const std::exception& e) {
+        __android_log_print(ANDROID_LOG_ERROR, "Snowfall", "%s", e.what());
+        env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.what());
+        return decltype(f())();
+    }
+}
+} // namespace earth
+using namespace earth;
+#define JNI(name) Java_com_mcmackmedia_fantasysnowfall_Vulkan_##name
+extern "C" JNIEXPORT jlong JNICALL JNI(create)(JNIEnv* env, jobject, jobject manager, jbyteArray draft,
+                                               jbyteArray spec) {
+    return protect(env, [&] {
+        return reinterpret_cast<jlong>(new View(AAssetManager_fromJava(env, manager),
+                                                Json::parse(readBytes(env, draft)),
+                                                Json::parse(readBytes(env, spec))));
+    });
+}
+extern "C" JNIEXPORT void JNICALL JNI(destroy)(JNIEnv*, jobject, jlong ptr) {
+    delete reinterpret_cast<View*>(ptr);
+}
+extern "C" JNIEXPORT void JNICALL JNI(surface)(JNIEnv* env, jobject, jlong ptr, jobject surface, jfloat w,
+                                               jfloat h) {
+    protect(env, [&] {
+        auto& v = *reinterpret_cast<View*>(ptr);
+        v.display.set(surface ? ANativeWindow_fromSurface(env, surface) : nullptr);
+        if (surface) v.scene.resize(V2{w, h}, timeNow());
+    });
+}
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong ptr, jbyteArray packet,
+                                                     jbyteArray data, jboolean reduced) {
+    return protect(env, [&] {
+        auto& v = *reinterpret_cast<View*>(ptr);
+        v.scene.reduced = reduced;
+        auto call = Json::parse(readBytes(env, packet));
+        try {
+            auto result = v.scene.command(call.at(0), call.at(1), timeNow(), utcNow(), readBytes(env, data));
+            return reply(env, {{"value", result}, {"events", v.scene.takeEvents()}});
+        } catch (const Error& e) {
+            return reply(env, {{"code", e.code}, {"message", e.what()}});
+        }
+    });
+}
+extern "C" JNIEXPORT void JNICALL JNI(input)(JNIEnv* env, jobject, jlong ptr, jfloat x, jfloat y, jfloat span,
+                                             jfloat angle, jint count, jdouble time, jboolean moved,
+                                             jboolean cancelled) {
+    protect(env, [&] {
+        reinterpret_cast<View*>(ptr)->scene.touch(
+            {V2{x, y}, span, time, count, angle, bool(cancelled), bool(moved)});
+    });
+}
+extern "C" JNIEXPORT void JNICALL JNI(pause)(JNIEnv* env, jobject, jlong ptr) {
+    protect(env, [&] { reinterpret_cast<View*>(ptr)->scene.pause(timeNow()); });
+}
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong ptr, jdouble time,
+                                                   jboolean reduced) {
+    return protect(env, [&]() -> jbyteArray {
+        auto& v = *reinterpret_cast<View*>(ptr);
+        v.scene.reduced = reduced;
+        auto frame = v.scene.step(time, utcNow());
+        v.display.draw(v.renderer, frame);
+        auto events = v.scene.takeEvents();
+        return events.empty() ? nullptr : reply(env, events);
+    });
+}

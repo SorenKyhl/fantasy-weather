@@ -1,0 +1,259 @@
+package com.mcmackmedia.fantasysnowfall
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.content.res.AssetManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Log
+import android.view.Choreographer
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.platform.PlatformView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.math.atan2
+import kotlin.math.hypot
+
+// UTF-8 JSON stays internal to JNI. Each earth/<id> still speaks the Flutter
+// standard codec. Map snapshots travel as bytes without a JSON expansion.
+private object Vulkan {
+    init { System.loadLibrary("snowfall") }
+    external fun create(assets: AssetManager, draft: ByteArray, spec: ByteArray): Long
+    external fun destroy(handle: Long)
+    external fun surface(handle: Long, surface: Surface?, width: Float, height: Float)
+    external fun command(handle: Long, packet: ByteArray, data: ByteArray?, reduced: Boolean): ByteArray
+    external fun input(handle: Long, x: Float, y: Float, span: Float, angle: Float,
+                       count: Int, seconds: Double, moved: Boolean, cancelled: Boolean)
+    external fun frame(handle: Long, seconds: Double, reduced: Boolean): ByteArray?
+    external fun pause(handle: Long)
+}
+
+private fun decode(value: Any?): Any? = when (value) {
+    null, JSONObject.NULL -> null
+    is JSONObject -> value.keys().asSequence().associateWith { decode(value.get(it)) }
+    is JSONArray -> List(value.length()) { decode(value[it]) }
+    else -> value
+}
+
+class EarthView(
+    context: Context,
+    id: Int,
+    args: Any?,
+    messenger: BinaryMessenger,
+    study: File?,
+    private val removed: (EarthView) -> Unit
+) : PlatformView, SurfaceHolder.Callback, Choreographer.FrameCallback {
+    private val view = SurfaceView(context)
+    private val channel = MethodChannel(messenger, "earth/$id")
+    private val main = Handler(Looper.getMainLooper())
+    private val thread = HandlerThread("Earth-$id").apply { start() }
+    private val render = Handler(thread.looper)
+    @Volatile private var disposed = false
+
+    // All the following mutable state belongs to the render looper.
+    private var native = 0L
+    private var failure: String? = null
+    private var active = false
+    private var surfaceReady = false
+    private var posted = false
+    private var attached = false
+
+    init {
+        val assets = context.assets
+        render.post {
+            safely {
+                native = Vulkan.create(
+                    assets,
+                    JSONArray(args as List<*>).toString().toByteArray(),
+                    study?.readBytes() ?: "{}".toByteArray()
+                )
+            }
+        }
+        view.holder.addCallback(this)
+        view.setOnTouchListener { _, event -> touch(event) }
+        channel.setMethodCallHandler(::command)
+    }
+
+    override fun getView(): View = view
+
+    private inline fun safely(action: () -> Unit) {
+        if (disposed || failure != null) return
+        try {
+            action()
+        } catch (e: Exception) {
+            failure = e.message ?: "Vulkan initialization failed"
+            Log.e("Snowfall", "Earth display", e)
+        } catch (e: LinkageError) {
+            failure = e.message ?: "Vulkan unavailable"
+            Log.e("Snowfall", "Native library", e)
+        }
+    }
+
+    private fun command(call: MethodCall, result: MethodChannel.Result) {
+        if (disposed) {
+            result.error("renderer", "Earth disposed", null)
+            return
+        }
+        render.post {
+            if (disposed || failure != null) {
+                result.error("renderer", failure ?: "Earth disposed", null)
+                return@post
+            }
+            try {
+                val map = if (call.method == "map") call.arguments as? Map<*, *> else null
+                val args = map?.filterKeys { it != "bytes" } ?: call.arguments
+                val packet = JSONArray().put(call.method).put(JSONObject.wrap(args))
+                val response = Vulkan.command(
+                    native, packet.toString().toByteArray(), map?.get("bytes") as? ByteArray,
+                    !ValueAnimator.areAnimatorsEnabled()
+                )
+                val reply = JSONObject(response.toString(Charsets.UTF_8))
+                when (val code = reply.optString("code")) {
+                    "" -> {
+                        if (call.method == "attach") {
+                            attached = true
+                            schedule()
+                        }
+                        events(reply.getJSONArray("events"))
+                        result.success(decode(reply.get("value")))
+                    }
+                    "unimplemented" -> result.notImplemented()
+                    else -> result.error(code, reply.optString("message"), null)
+                }
+            } catch (e: Exception) {
+                val code = when (call.method) {
+                    "setBarValues" -> "bar_values"
+                    "focusPair" -> "pair"
+                    "map", "cast" -> call.method
+                    else -> "renderer"
+                }
+                result.error(code, e.message, null)
+            }
+        }
+    }
+
+    private fun events(events: JSONArray) {
+        if (events.length() == 0) return
+        main.post {
+            if (disposed) return@post
+            for (i in 0 until events.length()) {
+                val event = events.getJSONArray(i)
+                val name = event.getString(0)
+                if (name == "_haptic") {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                } else {
+                    channel.invokeMethod(name, decode(event[1]))
+                }
+            }
+        }
+    }
+
+    private fun schedule() {
+        if (!active || !attached || !surfaceReady || posted || disposed || failure != null) return
+        posted = true
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        posted = false
+        if (!active || !surfaceReady) return
+        safely {
+            val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled())
+            if (batch != null) events(JSONArray(batch.toString(Charsets.UTF_8)))
+            schedule()
+        }
+    }
+
+    fun resume(running: Boolean) {
+        render.post {
+            safely {
+                active = running
+                if (!running) Vulkan.pause(native) else schedule()
+            }
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        val surface = holder.surface
+        val density = view.resources.displayMetrics.density
+        val w = view.width.coerceAtLeast(1) / density
+        val h = view.height.coerceAtLeast(1) / density
+        render.post {
+            safely {
+                if (!surface.isValid) return@safely
+                Vulkan.surface(native, surface, w, h)
+                surfaceReady = true
+                schedule()
+            }
+        }
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        render.post {
+            surfaceReady = false
+            safely { Vulkan.surface(native, null, 0f, 0f) }
+        }
+    }
+
+    private fun touch(e: MotionEvent): Boolean {
+        if (disposed) return false
+        val d = view.resources.displayMetrics.density
+        val action = e.actionMasked
+        val cancel = action == MotionEvent.ACTION_CANCEL
+        val moved = action == MotionEvent.ACTION_MOVE
+        val up = action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP
+        val skip = if (up) e.actionIndex else -1
+        val count = if (cancel) 0 else e.pointerCount - if (up) 1 else 0
+        var x = 0f
+        var y = 0f
+        var dx = 0f
+        var dy = 0f
+        if (count > 0) {
+            for (i in 0 until e.pointerCount) {
+                if (i == skip) continue
+                val px = e.getX(i) / d
+                val py = e.getY(i) / d
+                dx = px - x
+                dy = py - y
+                x += px
+                y += py
+            }
+            x /= count
+            y /= count
+        }
+        val span = if (count == 2) hypot(dx, dy) else 0f
+        val angle = if (count == 2) atan2(dy, dx) else 0f
+        val seconds = e.eventTime / 1000.0
+        render.post {
+            safely { Vulkan.input(native, x, y, span, angle, count, seconds, moved, cancel) }
+        }
+        return true
+    }
+
+    override fun dispose() {
+        if (disposed) return
+        disposed = true
+        removed(this)
+        channel.setMethodCallHandler(null)
+        view.setOnTouchListener(null)
+        view.holder.removeCallback(this)
+        render.post {
+            Choreographer.getInstance().removeFrameCallback(this)
+            if (native != 0L) Vulkan.destroy(native)
+            native = 0
+            thread.quitSafely()
+        }
+    }
+}

@@ -78,6 +78,14 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
     b.buffers[35] = gpu.uniform(std::array<V4, 2>{V4{1, 1, 1, 1}, V4{}});
     gpu.pass({hdr, depth});
     gpu.draw({"planet", "fullscreen", Blend::opaque, Depth::planet}, b);
+    if (!scene.towers.empty()) {
+        uint32_t count = scene.towers.size();
+        b.buffers[36] = gpu.array(scene.towers);
+        b.buffers[37] = gpu.array(std::vector<std::array<V4, 4>>(count));
+        b.buffers[39] = gpu.uniform(scene.segment);
+        gpu.draw({"barSolid", "barVertex", Blend::opaque, Depth::solid}, b, 72, count);
+        gpu.draw({"barReference", "barVertex", Blend::preserveEmission, Depth::test}, b, 36, count, 72);
+    }
     gpu.endPass();
     auto post = [&](const char* name, const Texture& target, const Texture& input) {
         b.textures[0] = input;
@@ -94,6 +102,17 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
     b.textures[1] = f.post.x > 0 ? glow : hdr;
     gpu.pass({output});
     gpu.draw({"finish"}, b);
+    if (!scene.markers.empty()) {
+        auto scale = V2{float(width), float(height)} / scene.view.size;
+        std::vector<V4> points;
+        for (auto& m : scene.markers) {
+            points.push_back(V4{m.center.x * scale.x, m.center.y * scale.y, m.scale * scale.x,
+                                float(2 * m.team + m.selected)});
+        }
+        b.buffers[41] = gpu.array(points);
+        gpu.draw({"cityFragment", "cityVertex", Blend::premultiplied, Depth::none, true}, b, 4,
+                 points.size());
+    }
     gpu.endPass();
     return output;
 }

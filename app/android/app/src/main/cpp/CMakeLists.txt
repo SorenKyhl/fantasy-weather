@@ -7,6 +7,11 @@ include(FetchContent)
 
 # Only pinned public source archives. Asset files stay in the Flutter bundle.
 function(fetch_dep name archive sha)
+    # An optional offline cache can supply the same unpacked dependencies.
+    if(DEFINED ENV{GLOBE_DEPS} AND IS_DIRECTORY "$ENV{GLOBE_DEPS}/${${name}_folder}")
+        string(TOUPPER "${name}" upper)
+        set(FETCHCONTENT_SOURCE_DIR_${upper} "$ENV{GLOBE_DEPS}/${${name}_folder}" CACHE PATH "")
+    endif()
     FetchContent_Declare(${name} URL "https://codeload.github.com/${archive}"
         URL_HASH SHA256=${sha})
     FetchContent_GetProperties(${name})
@@ -15,6 +20,10 @@ function(fetch_dep name archive sha)
     endif()
     set(${name}_SOURCE_DIR "${${name}_SOURCE_DIR}" PARENT_SCOPE)
 endfunction()
+set(lzfse_folder lzfse-lzfse-1.0)
+set(json_folder json-3.12.0)
+set(stb_folder stb-013ac3beddff3dbffafd5177e7972067cd2b5083)
+set(astc_folder astc-encoder-5.3.0)
 fetch_dep(lzfse lzfse/lzfse/tar.gz/refs/tags/lzfse-1.0
     cf85f373f09e9177c0b21dbfbb427efaedc02d035d2aade65eb58a3cbf9ad267)
 fetch_dep(json nlohmann/json/tar.gz/refs/tags/v3.12.0
@@ -48,7 +57,7 @@ add_custom_command(OUTPUT shaders.inc
     DEPENDS ${TRANSLATE} ${MSL}/Earth.metal ${MSL}/CityBars.metal ${MSL}/CityWeather.metal ${MSL}/Cast.metal
     VERBATIM)
 
-add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp)
+add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp)
 target_include_directories(earth PUBLIC . "${json_SOURCE_DIR}/single_include"
     PRIVATE ${stb_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(earth PRIVATE unpack astcdec-none-static)

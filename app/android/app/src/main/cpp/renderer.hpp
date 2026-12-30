@@ -1,5 +1,6 @@
 #pragma once
 #include "assets.hpp"
+#include "cities.hpp"
 #include <set>
 #include <string>
 
@@ -26,6 +27,9 @@ struct SceneFrame {
     Flags flags = defaults;
     bool clean = false;
     float comparison = 0;
+    std::vector<Tower> towers;
+    std::vector<Marker> markers;
+    V4 segment{};
     bool on(std::string_view key) const { return flags.contains(key); }
     Frame uniforms(uint32_t width, uint32_t height) const;
 };

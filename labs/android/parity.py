@@ -119,14 +119,15 @@ def android(serial, spec, folder):
         raise RuntimeError('Choose the dedicated Android emulator')
     if sp.run(['adb','-s',serial,'shell','pidof',APP],capture_output=True).returncode == 0:
         raise RuntimeError('An existing app process is running on this emulator')
-    local('mkdir','-p','cache')
-    local('rm','-f','cache/earth-result.json','cache/earth-events.jsonl')
+    local('mkdir','-p','cache','code_cache')
+    local('rm','-f','code_cache/earth-result.json','code_cache/earth-events.jsonl')
     adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
+    local('cp','cache/earth-spec.json','code_cache/earth-spec.json')
     adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')
     pid = int(until(lambda:adb('shell','pidof',APP).strip(),'No Android app PID'))
     (folder/'android.pid').write_text(str(pid))
     try:
-        log = until(lambda:json.loads(local('cat','cache/earth-result.json')),str(folder))
+        log = until(lambda:json.loads(local('cat','code_cache/earth-result.json')),str(folder))
         (folder/'android.json').write_text(json.dumps(log,indent=2))
         verify(log,spec)
         time.sleep(.30)
@@ -137,6 +138,7 @@ def android(serial, spec, folder):
         (folder/'android.log').write_bytes(adb('logcat','-d','--pid='+str(pid)))
         if local('cat',f'/proc/{pid}/cmdline').split(b'\0')[0] == APP.encode():
             local('kill','-TERM',str(pid))
+            until(lambda:sp.run(['adb','-s',serial,'shell','pidof',APP],capture_output=True).returncode, 'Android exit',6)
 
 
 def srgb(path):
