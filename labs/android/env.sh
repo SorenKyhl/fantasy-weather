@@ -1,0 +1,8 @@
+# Source from bash or zsh. Everything is local to this shell.
+export HOMEBREW_NO_AUTO_UPDATE=1 FLUTTER_SUPPRESS_ANALYTICS=true
+export JAVA_HOME="$(/usr/libexec/java_home -v17)"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export GLOBE_TOOLS="${GLOBE_TOOLS:-$HOME/Library/Android/fantasy}"
+export GLOBE_MEDIA="${GLOBE_MEDIA:-$HOME/orchestrate/fantasy-weather/media/android}"
+export PATH="$GLOBE_TOOLS/flutter/bin:$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
