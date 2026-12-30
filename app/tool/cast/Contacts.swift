@@ -127,7 +127,7 @@ private struct Clearance {
             var bust = Clearance(gauge,actor,portrait: true)
             for i in 0...360 {
                 let t = Float(i)/120
-                var pose = CastPose.object(actor.joints,fill: 0.73,at: t,still: false)
+                var pose = CastPose.object(actor.joints,fill: 0.73,at: t,still: false,model: name+"Avatar")
                 pose.look(at: bust.rig,time: t,fill: 0.73,still: false)
                 bust.check(pose,at: t)
             }

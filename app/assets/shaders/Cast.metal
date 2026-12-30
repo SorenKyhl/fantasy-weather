@@ -308,7 +308,7 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
     } else if (kind == 12 || kind == 19) {
         float2 cell = uv*3400.f;
         float3 id = randomCell(floor(cell));
-        float bright = smoothstep(.89f,.99f,id.z)*powr(saturate(cos(c.mesh.z*3.4f+id.x*6.28f)),9.f);
+        float bright = c.mesh.w*smoothstep(.89f,.99f,id.z)*powr(saturate(cos(c.mesh.z*3.4f+id.x*6.28f)),9.f);
         bright *= saturate(1.32f-length(fwidth(cell))*.39f);
         emission = bright*.52f;
         body = base*(.25f+light*.66f) + bright*1.86f;
@@ -316,7 +316,7 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
             float2 small = castIceDust(v.local,c.mesh.z,98.f);
             float2 large = castIceDust(v.local,c.mesh.z,56.f);
             float sugar = .33f*large.x+.59f*small.x;
-            float fleck = .76f*large.y+small.y;
+            float fleck = (.21f+.79f*c.mesh.w)*(.76f*large.y+small.y);
             float blue = smoothstep(-.92f,.58f,n.y)*(.3f+.7f*ao);
             body = base*(.24f+.48f*light);
             body *= mix(float3(.446f,.563f,1.04f),float3(1.f,1.03f,1.29f),blue);
@@ -393,6 +393,14 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
             gloss *= .273f;
             body *= float3(.82f,.94f,.74f);
             gloss += float3(.028f,.032f,.047f)*saturate(n.y+.179f);
+            // Move a slim card across the raised marks at the contact
+            // beat. The dark graduations stay legible on either side.
+            float dash = v.local.x+.337f*v.local.y;
+            float center = mix(-.49f,.96f,c.accent.z);
+            float width = max(.064f,1.2f*fwidth(dash));
+            float streak = c.mesh.w*(1.f-smoothstep(.013f,width,abs(dash-center)));
+            gloss += streak*float3(1.91f,1.45f,.75f);
+            emission += .63f*streak;
         } else if (kind == 27) {
             // The back wall is the first clear primitive. Opaque drops,
             // liquid and ticks have already written the common depth.
@@ -659,7 +667,8 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
     float2 width = max(fwidth(r.xy),float2(.023f));
     float2 lines = 1.f-smoothstep(float2(0.f),width,point);
     float sparks = dot(lines,1.f-smoothstep(float2(.043f),float2(.29f),point.yx))*saturate(r.z);
-    float shine = score*(box+strip*.36f+sparks);
+    float strength = kind >= 46 ? 1.f : kind == 26 ? .11f : kind >= 25 ? .39f : .54f;
+    float shine = score*strength*(box+strip*.36f+sparks);
     float3 result = body+gloss+shine*2.1f;
     return half4(half3(result),half(saturate(emission+shine)));
 }

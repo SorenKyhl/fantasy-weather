@@ -36,7 +36,7 @@ struct GaugeSockets {
 struct CastProp {
     var model: CastTransform
     var joints: [String:CastTransform]
-    var value, glint, shadow: Float
+    var value, glint, reflection, shadow: Float
     var floor: V3
     var size: Float
     var matrix: CastMatrix { model.matrix(at: .zero) }
@@ -46,6 +46,7 @@ struct CastProp {
         result.detail.x = value
         result.accent.w = 1
         result.light = glint
+        result.accent.z = reflection
         return result
     }
 
@@ -58,6 +59,7 @@ struct CastProp {
         x.joints = CastTransform.blend(x.joints,y.joints,u)
         x.value = clamp(x.value+u*(y.value-x.value))
         x.glint = clamp(x.glint+u*(y.glint-x.glint))
+        x.reflection = clamp(x.reflection+u*(y.reflection-x.reflection))
         x.shadow = clamp(x.shadow+u*(y.shadow-x.shadow))
         x.size += u*(y.size-x.size)
         x.floor += u*(y.floor-x.floor)
@@ -165,7 +167,7 @@ extension CastPose {
         // front, and the far grip threads behind the ruler.
         let path, pole: V3
         if grip == .flat {
-            path = V3(-0.326,0.558,0.08)
+            path = V3(-0.028,0.493,0.386)
             pole = V3(-0.174,0.227+elbow,0.109)
         } else if grip == .tap {
             path = V3(-0.052,-0.04,0.139)
@@ -181,18 +183,20 @@ extension CastPose {
             pole = normal*0.042+V3(0,elbow-0.107,0.051)
         }
         let palm = bind+original.shift+weight*(end-bind-original.shift)+local.vector(path*lift)
-        let middle = (shoulder+palm)*0.5+local.vector(pole)
-        let saved = self
+        // Blend the elbow target before constructing the curve, never
+        // the seven solved joint rotations. Switching the shorter arc at
+        // 180° would twist a sleeve and leave a gap behind the wrist.
+        let oldMid = self["arm"+name+"3"].shift + (shoulder+bind)*0.5
+        let oldPole = oldMid-(shoulder+bind+original.shift)*0.5
+        let middle = (shoulder+palm)*0.5 + oldPole*(1-weight)+local.vector(pole)*weight
+        let parts = ["fingers"+name,"index"+name,"thumb"+name]
+        let saved = parts.map { self[$0] }
         arm(side,middle: middle,hand: palm,turn: .zero,grip: grip.bend,index: grip.pointing)
         self[joint].axis = simd_slerp(original.rotation,orientation,weight)
         self[joint].size = original.size+(V3(repeating: scale)-original.size)*weight
         if weight < 1 {
-            for part in ["fingers","index","thumb"] {
-                self[part+name] = saved[part+name].blended(to: self[part+name],weight)
-            }
-            for k in 0...6 {
-                let part = "arm"+name+String(k)
-                self[part] = saved[part].blended(to: self[part],weight)
+            for (key,before) in zip(parts,saved) {
+                self[key] = before.blended(to: self[key],weight)
             }
         }
     }

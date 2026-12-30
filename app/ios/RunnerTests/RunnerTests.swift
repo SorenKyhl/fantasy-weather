@@ -2763,4 +2763,119 @@ struct CastInteractionTests {
             }
         }
     }
+
+    @Test func repeatingPerformancesMatchAcrossTheSeamAndPreserveVolume() throws {
+        let actor = try mesh("mascot")
+        let dt: Float = 1/2400
+        for clip in CastClip.allCases where clip != .gauge {
+            // The initial drop and the jump are one-shots. Test the
+            // breathing hold after those events as well as the dances.
+            let start: Float = [.cheer,.landing,.welcome].contains(clip) ? 3.1 : 0
+            func pose(_ t: Float) -> CastPose { CastPose.sample(clip,at: t) }
+            let a = pose(start), b = pose(start+clip.period)
+            let x = a.matrices(actor.joints), y = b.matrices(actor.joints)
+            let prev = pose(start+clip.period-dt).matrices(actor.joints)
+            let next = pose(start+dt).matrices(actor.joints)
+            var error: Float = 0, slope: Float = 0
+            for i in actor.joints.indices {
+                for k in 0...3 {
+                    error = max(error,simd_length(x[i][k]-y[i][k]))
+                    slope = max(slope,simd_length((next[i][k]-x[i][k])-(y[i][k]-prev[i][k]))/dt)
+                }
+            }
+            #expect(error < 0.0001 && slope < 0.44, "Seam in \(clip) position \(error) velocity \(slope)")
+            #expect(simd_distance(a.expression,b.expression) < 0.0001)
+            #expect(abs((a.studio ?? 0)-(b.studio ?? 0)) < 0.0001)
+            #expect(abs(a.light-b.light) < 0.0001 && abs(a.shadowWidth-b.shadowWidth) < 0.0001)
+            var maxError: Float = 0
+            for frame in 0...60 {
+                let body = pose(Float(frame)*clip.period/60)["body"].size
+                maxError = max(maxError,abs(body.x*body.y*body.z-1))
+            }
+            #expect(maxError < 0.0001)
+        }
+    }
+
+    @Test func aMovingWristDoesNotSwitchToTheOppositeArcDuringABlend() throws {
+        let actor = try mesh("mascot")
+        let rig = try #require(GaugeSockets(try mesh("snowGauge").joints))
+        let hands = try #require(CastHands(actor))
+        let joints = actor.joints.indices.filter { id in
+            let key = actor.joints[id].name
+            return ["arm","hand","index","thumb","fingers"].contains(where: key.hasPrefix)
+        }
+        let cuts: [(CastClip,CastClip?,Double)] = [
+            (.dance,.wait,0.89),(.wait,.cheer,1.2),(.wave,.wait,0.89),
+            (.dance,.gauge,0.37),(.cheer,.gauge,0.37),(.wait,nil,1.2)
+        ]
+        for (clip,next,when) in cuts {
+            var p = CastAnimator(clip,at: 0)
+            p.hands = hands
+            p.sockets = rig
+            var last = [V3](), previous = [V3]()
+            var worst: Float = 0
+            for i in -2...33 {
+                if i == 0 {
+                    if let next { p.play(next,at: when,reduced: false) }
+                    else { p.interact(.spin,at: when,reduced: false) }
+                }
+                let frame = p.pose(at: when+Double(i)/120,reduced: false).matrices(actor.joints)
+                let markers = joints.map { frame[$0].point(actor.joints[$0].pivot+V3(0,0.125,0.061)) }
+                if i >= 0 {
+                    for j in markers.indices {
+                        worst = max(worst,simd_length(markers[j]-2*last[j]+previous[j]))
+                    }
+                }
+                previous = last
+                last = markers
+            }
+            #expect(worst < 0.055, "Abrupt turn leaving \(clip) at \(when) s")
+        }
+    }
+
+    @Test func fillProfilesHaveDistinctArrivalsAndNoChangeToTheFinalReading() throws {
+        var times = Set<Int>()
+        for name in ["snowGauge","rainGauge","heatGauge","coldGauge","lightning"] {
+            let rig = try mesh(name).joints
+            var level = CastLevel(0.73,model: name)
+            level.rise(at: 1)
+            var arrival: Int?
+            var flex: Float = 0
+            for frame in 0...240 {
+                let now = 1+Double(frame)/120
+                let amount = level.read(now,reduced: false)
+                let hit = level.response(now,reduced: false)
+                if hit.elapsed >= 0 && arrival == nil { arrival = frame }
+                flex = max(flex,hit.glint)
+                if frame >= 144 && amount != 0.73 { Issue.record("Unsettled \(name)"); return }
+                if name == "rainGauge" {
+                    let pose = CastPose.object(rig,fill: amount,at: Float(now),still: false,model: name,response: hit)
+                    let span = rig.first { $0.name == "level" }!.pivot.y - rig.first { $0.name == "fill" }!.pivot.y
+                    if span*(amount-1)+pose["splash"].size.y*0.455 > 0.067 {
+                        Issue.record("Splash escaped the rim"); return
+                    }
+                }
+            }
+            times.insert(try #require(arrival))
+            #expect(flex > 0.94)
+            #expect(level.response(1.8,reduced: true).glint == 0)
+            #expect(level.response(3,reduced: false).glint == 0)
+        }
+        #expect(times.count == 5)
+    }
+
+    @Test func eachPortraitReturnsToItsStartingPoseAndGaze() throws {
+        var yaws = Set<Float>()
+        for id in CastModel.allCases where id.rawValue.hasSuffix("Avatar") {
+            let rig = try mesh(id.rawValue).joints
+            func sample(_ t: Float) -> CastPose {
+                CastPose.object(rig,fill: 0,at: t,still: false,model: id.rawValue)
+            }
+            yaws.insert(sample(1.28)["portrait"].turn.y)
+            #expect(sample(0).matrices(rig) == sample(4).matrices(rig))
+            #expect(sample(0).studio == sample(4).studio)
+            #expect(sample(0).expression == sample(4).expression)
+        }
+        #expect(yaws.count == 8)
+    }
 }

@@ -50,7 +50,12 @@ import MetalKit
         let study = env["STUDY"] == "1"
         let meter = env["RISE"] == "1"
         var player = CastAnimator(clip,at: 0)
+        #if ORIGINAL
         var level = CastLevel(reading)
+        #else
+        player.model = actor
+        var level = CastLevel(reading,model: actor)
+        #endif
         if meter { level.rise(at: 0.24) }
         #if !ORIGINAL
         let action = env["ACTION"].flatMap(CastInteraction.init(rawValue:))
@@ -139,8 +144,17 @@ import MetalKit
                 let paired = staff != nil
                 player.value = h
                 #endif
-                let pose = actor == "mascot" || paired ? player.pose(at: Double(time),reduced: false)
-                    : CastPose.object(figure.joints,fill: h,at: time,still: spin)
+                let pose: CastPose
+                if actor == "mascot" || paired {
+                    pose = player.pose(at: Double(time),reduced: false)
+                } else {
+                    #if ORIGINAL
+                    pose = CastPose.object(figure.joints,fill: h,at: time,still: spin)
+                    #else
+                    pose = CastPose.object(figure.joints,fill: h,at: time,still: spin,model: actor,
+                                           response: level.response(Double(time),reduced: spin))
+                    #endif
+                }
                 let turn = CastMatrix(simd_quatf(angle: pitch,axis: V3(1,0,0)))
                     * CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
                     * CastMatrix(diagonal: V4(0.1,0.1,0.1,1))
@@ -150,9 +164,12 @@ import MetalKit
                 if celebrate { params.mesh.w = exp(-powf((t-2.12)/0.13,2)) }
                 if study {
                     params.model.columns.3.y += pose.rise * 0.2 / 164
+                    #if ORIGINAL
                     if meter { params.mesh.w = ramp(1.44,1.53,t)*(1-ramp(1.54,1.98,t)) }
+                    #endif
                 }
                 #if !ORIGINAL
+                params.mesh.z = pose.studio ?? t
                 params.mesh.w = max(params.mesh.w,pose.light)
                 #endif
                 params.detail = pose.detail
@@ -201,7 +218,7 @@ import MetalKit
                 if let staff, let prop = pose.prop {
                     let parts = prop.pose
                     var frame = CastFrame(model: params.model*prop.matrix)
-                    frame.mesh.z = time
+                    frame.mesh.z = params.mesh.z
                     frame.mesh.w = prop.glint
                     frame.detail = parts.detail
                     frame.accent = parts.accent

@@ -40,6 +40,7 @@ struct CastPose {
     var shadow: Float = 1
     var shadowWidth: Float = 1
     var light: Float = 0
+    var studio: Float?
     var prop: CastProp?
     subscript(_ name: String) -> CastTransform {
         get { joints[name] ?? CastTransform() }
@@ -109,11 +110,15 @@ struct CastPlacement {
 extension CastPose {
     /// Each gauge stores the span in its bind pivots. Stretch the liquid
     /// around its foot. Translate the separate meniscus without scaling it.
-    static func object(_ bones: [CastMesh.Joint], fill: Float, at time: Float, still: Bool) -> Self {
+    static func object(_ bones: [CastMesh.Joint], fill: Float, at time: Float, still: Bool,
+                       model: String = "", response: CastPulse = .rest) -> Self {
         var pose = Self()
         let h = min(max(fill,0),1)
         pose.detail.x = h
         pose.accent.w = 1
+        if bones.contains(where: { $0.name == "cap" }) {
+            for node in bones where node.name.hasPrefix("powder") { pose.show(node.name,0) }
+        }
         if let bottom = bones.first(where: { $0.name == "fill" }),
            let cap = bones.first(where: { $0.name == "level" }) {
             let length = cap.pivot.y-bottom.pivot.y
@@ -123,12 +128,16 @@ extension CastPose {
             // Splash follows the meniscus and folds away at the rim.
             let room = min(1,min((1-h)*2.31,h*9))
             let fold = room*room*(3-2*room)
-            let ripple: Float = still ? 1 : 0.936+0.064*cos(4.25*time)
+            let ripple: Float = still ? 1 : min(1,0.876+0.091*cos(CastBeat.tau*time/1.25)+0.223*response.flex)
             pose["splash"].size = V3(fold,ripple*fold,fold)
         }
         guard !still else { return pose }
         if bones.contains(where: { $0.name == "portrait" }) {
-            pose.nod(at: time)
+            pose.glance(model,at: time)
+            return pose
+        }
+        if model.hasSuffix("Gauge") || model == "lightning" {
+            pose.instrument(bones,model: model,at: time,hit: response)
             return pose
         }
         for joint in bones {
@@ -166,22 +175,104 @@ extension CastPose {
         return pose
     }
 
-    /// Four seconds of breathing and a glance, with a small delayed
-    /// response in the hair. The neck pivot leaves the base planted.
-    private mutating func nod(at t: Float) {
-        let a = t * (.pi / 2)
-        let lean = sin(a), tip = sin(2*a)
-        self["portrait"].turn = V3(0.018*tip,0.103*lean,0.029*tip)
-        self["portrait"].shift.y = 0.009*(1-cos(a))
-        self["crest"].turn.z = 0.041*sin(2*a-0.42)
-        self["crest"].turn.x = 0.026*sin(a-0.53)
-        self["umbrella"].turn.z = 0.024*sin(a-0.33)
-        let time = t.truncatingRemainder(dividingBy: 4)
-        // A smooth half-cosine closes the pupil for one brief instant.
-        let blink = 0.5+0.5*cos(.pi*min(1,abs(time-1.4)/0.106))
-        expression.x = blink
-        let size = V3(1,1-0.91*blink,1-0.45*blink)
-        self["blink0"].size = size
-        self["blink1"].size = size
+    private mutating func instrument(_ rig: [CastMesh.Joint], model: String,
+                                     at t: Float, hit: CastPulse) {
+        let loop: Float
+        switch model {
+        case "rainGauge": loop = 2.5
+        case "heatGauge": loop = 3.75
+        case "coldGauge": loop = 5
+        case "lightning": loop = 3
+        default: loop = 4
+        }
+        let phase = CastBeat.tau*t.truncatingRemainder(dividingBy: loop)/loop
+        let kick = hit.flex
+        studio = 0.82*sin(phase)+0.54*kick
+        light = hit.glint
+        accent.z = hit.reflection
+        if model == "lightning" {
+            // One broad pulse. Delay the response of the heavy drops.
+            let pulse = CastBeat.hold(-0.129,0.028,0.064,0.42,hit.elapsed)*hit.amount
+            self["base"].size = CastBeat.volume(1-0.027*kick)
+            light = pulse
+        }
+        if model == "snowGauge" {
+            self["cap"].shift.y = 0.038*kick
+            self["cap"].turn.z = -0.077*kick
+            self["cap"].size = CastBeat.volume(1+0.108*kick)
+        }
+        if model == "heatGauge" || model == "coldGauge" {
+            // Radial flex leaves the liquid's top exactly on its graduation.
+            let breadth = 1+0.069*kick
+            self["level"].size *= V3(breadth,1,breadth)
+        }
+        for joint in rig {
+            let key = joint.name
+            let age = hit.elapsed-0.049*joint.pivot.x
+            let lag = hit.amount*CastBeat.ring(age,0.841)
+            if key.hasPrefix("flake") {
+                let a = phase+5*joint.pivot.y
+                self[key].turn.z = 0.151*sin(a)+0.31*lag
+                self[key].shift = V3(0.021*sin(2*a),0.034*cos(a)+0.094*lag,0)
+            } else if key.hasPrefix("drip") {
+                let a = phase+7.7*joint.pivot.x
+                self[key].shift.y = 0.024*sin(a)+0.009*cos(2*a)-0.101*lag
+                self[key].size = CastBeat.volume(1+0.056*cos(a)+0.218*lag)
+                self[key].turn.z = 0.069*sin(a-0.412)
+            } else if key == "sun" {
+                self[key].turn.z = 0.13*sin(phase)+0.18*lag
+                self[key].size = V3(repeating: 1+0.024*sin(2*phase)+0.075*lag)
+            }
+        }
+    }
+
+    // All eight faces return to their original pose and tangent at 4 s.
+    // Head accents are in seconds. The eye dart lands before the turn.
+    private mutating func glance(_ model: String, at seconds: Float) {
+        let t = seconds.truncatingRemainder(dividingBy: 4)
+        let a = CastBeat.tau*t/4
+        let start, turn, tilt, dip, duration, blink, weight: Float
+        switch model {
+        case "bearAvatar":    (start,turn,tilt,dip,duration,blink,weight) = (0.19,-0.24,0.118,0.076,0.85,1.36,0.69)
+        case "boltAvatar":    (start,turn,tilt,dip,duration,blink,weight) = (0.33,0.29,-0.127,0.121,0.55,0.32,0.49)
+        case "cactusAvatar":  (start,turn,tilt,dip,duration,blink,weight) = (0.53,-0.18,0.137,0.061,0.71,1.75,0.89)
+        case "dropAvatar":    (start,turn,tilt,dip,duration,blink,weight) = (0.44,0.142,0.096,-0.113,0.63,1.59,0.63)
+        case "penguinAvatar": (start,turn,tilt,dip,duration,blink,weight) = (0.21,0.24,0.083,0.143,0.52,1.21,0.53)
+        case "snowmanAvatar": (start,turn,tilt,dip,duration,blink,weight) = (0.66,-0.24,0.091,0.083,0.92,1.88,0.74)
+        case "sunAvatar":     (start,turn,tilt,dip,duration,blink,weight) = (0.49,0.21,-0.154,-0.086,0.78,2.29,0.62)
+        case "yetiAvatar":    (start,turn,tilt,dip,duration,blink,weight) = (0.28,-0.227,-0.083,0.14,0.97,2.54,1.02)
+        default:              (start,turn,tilt,dip,duration,blink,weight) = (0.44,0.196,0.091,0.072,0.85,1.40,0.81)
+        }
+        let eye = CastBeat.hold(start-0.165,start+0.021,1.88+start,2.127+start,t)
+        let rise = CastBeat.spring(t-start,duration,waves: 1.259,drag: 6.54)
+        let look = rise*(1-CastBeat.ease(start+1.947,start+2.91,t))
+        let change = CastBeat.hold(2.43,2.86,2.97,3.93,t)
+        let beat = start+0.813
+        var nod = CastBeat.hold(beat-0.383*weight,beat,beat+0.082,beat+0.65*weight,t)
+        if model == "penguinAvatar" || model == "boltAvatar" {
+            nod += 0.71*CastBeat.hold(beat+0.347,beat+0.615,beat+0.668,beat+1.112,t)
+        }
+        let breath = sin(a-0.38)+0.251*sin(2*a)
+        let settle = CastBeat.ring(t-beat-0.022,1.19*weight)
+        let follow = CastBeat.ring(t-start-duration*0.23,weight*1.19)
+        let late = CastBeat.ring(t-start-2.523,0.739)
+        self["portrait"].turn = V3(0.025*sin(2*a)+dip*nod-0.036*settle,
+                                   turn*(look-0.323*change)+0.027*sin(a),
+                                   tilt*look+0.028*sin(2*a)-0.049*change)
+        self["portrait"].shift.y = 0.017*(breath+0.54)-0.031*nod+0.019*settle
+        self["portrait"].size = CastBeat.volume(1+0.011*breath-0.016*nod+0.009*settle)
+        self["crest"].turn.z = 0.044*sin(2*a-0.47)-0.181*follow+0.104*late
+        self["crest"].turn.x = 0.036*sin(a-0.51)+0.139*settle
+        self["crest"].shift.y = -0.018*settle
+        self["umbrella"].turn.z = 0.027*sin(a-0.37)-0.052*follow+0.047*settle
+        self["umbrella"].turn.x = 0.031*sin(2*a-0.52)+0.049*late
+        let lid = CastBeat.blink(t,at: blink,width: 0.124+0.079*weight)
+        expression.x = lid
+        for name in ["blink0","blink1"] {
+            self[name].size = V3(1,1-0.917*lid,1-0.45*lid)
+            self[name].shift = V3(0.076*turn*(eye-0.29*change),-0.034*dip*eye,0)
+        }
+        studio = 0.68*sin(a)+0.391*look
+        light = (model == "sunAvatar" ? 0.354 : 0.064)*CastBeat.hold(start,start+0.241,start+0.312,start+0.65,t)
     }
 }

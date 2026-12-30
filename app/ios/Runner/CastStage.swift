@@ -71,6 +71,7 @@ private final class CastActor {
     var level: CastLevel
     var currentClip: CastClip { motion.clip }
     var pending: CastInteraction?
+    var waitedForGauge = false
     var paired: Bool {
         pending != nil || motion.action != nil || (model == .mascot && currentClip == .gauge)
     }
@@ -78,6 +79,16 @@ private final class CastActor {
     func bind(_ figure: CastFigure, gauge: CastFigure?, at now: Double, reduced: Bool) {
         if model.rawValue.hasSuffix("Avatar") { motion.portrait = figure.joints }
         motion.hands = figure.hands
+        if gauge == nil && paired {
+            waitedForGauge = true
+        } else if waitedForGauge {
+            // A placement can win the race with prewarming. Snapshot the
+            // currently visible pose before binding the newly arrived rig.
+            if currentClip == .gauge && motion.action == nil && pending == nil {
+                motion.play(.gauge,at: now,reduced: reduced)
+            }
+            waitedForGauge = false
+        }
         motion.sockets = gauge?.sockets
         motion.value = level.read(now,reduced: reduced)
         if motion.sockets != nil, let pending {
@@ -92,14 +103,14 @@ private final class CastActor {
         model = name
         self.anchor = anchor
         motion = CastAnimator(clip,at: now)
-        level = CastLevel(fill)
+        motion.model = name.rawValue
+        level = CastLevel(fill,model: name.rawValue)
     }
 
     func beginPlayback(at now: Double) {
         motion.beginPlayback(at: now)
         if preview?.moves.isEmpty == true && model != .mascot {
             level.rise(at: now+0.2)
-            motion.score(at: now+0.2+CastLevel.duration)
         }
     }
 }
@@ -325,24 +336,28 @@ final class CastStage {
             let clock = quiet ? 0 : Float(elapsed.truncatingRemainder(dividingBy: 600))
             let pose = a.model == .mascot || a.motion.action != nil
                 ? a.motion.pose(at: time,reduced: quiet)
-                : CastPose.object(figure.joints,fill: reading,at: clock,still: quiet)
+                : CastPose.object(figure.joints,fill: reading,at: clock,still: quiet,model: a.model.rawValue,
+                                  response: a.level.response(time,reduced: quiet))
             let angle = !quiet ? reel?.angle ?? 0 : 0
             let fit = a.model.fit
             var frame = CastFrame(model: anchor.model(view,foot: p,rise: pose.rise,angle: angle,pitch: fit.pitch))
             frame.expression = pose.expression
-            frame.mesh.z = clock
-            frame.mesh.w = quiet ? 0 : max(pose.light,a.motion.shine(at: time,reduced: false))
+            frame.mesh.z = quiet ? 0 : pose.studio ?? clock
+            let event = quiet ? 0 : a.motion.shine(at: time,reduced: false)
+            frame.mesh.w = quiet ? 0 : max(pose.light,event)
             frame.detail = pose.detail
             frame.detail.x = reading
             frame.accent = pose.accent
+            if event > pose.light { frame.accent.z = a.motion.reflection(at: time) }
             let plane: Float = anchor.plane == .card ? 0 : 1
             if let prop = pose.prop, let gauge {
                 let paired = prop.pose
                 var tool = CastFrame(model: frame.model*prop.matrix)
-                tool.mesh.z = clock
-                tool.mesh.w = quiet ? 0 : prop.glint
+                tool.mesh.z = frame.mesh.z
+                tool.mesh.w = quiet ? 0 : max(event,prop.glint)
                 tool.detail = paired.detail
                 tool.accent = paired.accent
+                if event > prop.glint { tool.accent.z = a.motion.reflection(at: time) }
                 let foot = p+V2(prop.floor.x,-prop.floor.y)*h*0.5
                 let radius = CastModel.snowGauge.fit.shadow*prop.size*h
                 let contact = V4(foot.x/view.size.x,foot.y/view.size.y,radius/view.size.x,0.074*h*prop.size/view.size.y)

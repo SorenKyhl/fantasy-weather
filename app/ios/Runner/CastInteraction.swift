@@ -84,7 +84,7 @@ struct CastRelease {
         (from,speed) = Self.travel(old,origin)
         to = origin < commit ? 0 : Self.travel(old,old.duration).0
         start = now
-        let pace: Float = old == .spin ? 2.66 : 3.75
+        let pace: Float = old == .lean ? 3.09 : old == .spin ? 3.42 : 3.75
         end = now+Double(0.092+abs(to-from)/pace)
         action = old
         self.held = held
@@ -119,6 +119,7 @@ private struct Ruler {
     var amount: Float
     var cap: Float = 0
     var glint: Float = 0
+    var reflection: Float = 0
     var pour: Float?
     var press: Float = 0
     var bank: Float = 1
@@ -137,7 +138,11 @@ private struct Ruler {
     mutating func hit(_ elapsed: Float, force: Float = 1) {
         angle.z += force*0.103*CastBeat.ring(elapsed,0.79)
         cap += force*CastBeat.ring(elapsed-0.039,0.96,waves: 2.25)
-        glint = max(glint,CastBeat.hold(0.008,0.092,0.104,0.44,elapsed))
+        let flash = CastBeat.hold(0.008,0.092,0.104,0.44,elapsed)
+        if flash > glint {
+            glint = flash
+            reflection = CastBeat.ease(0.01,0.4,elapsed)
+        }
     }
 
     func companion(_ t: Float) -> CastProp {
@@ -156,6 +161,8 @@ private struct Ruler {
             let u = CastBeat.ease(0,0.31,time)*(1-CastBeat.ease(0.78,1.38,time))
             pose["cap"].size *= V3(1-0.13*u,1-0.65*u,1-0.16*u)
             pose["cap"].shift.y -= 0.025*u
+            let deform = pose["cap"]
+            let inverse = deform.matrix(at: rig.cap).inverse*local
             for (i,pivot) in rig.grains.enumerated() {
                 let k = Float(i)
                 let phase = (time-0.011*k)/(0.425+0.041*cos(k*3.8))
@@ -168,11 +175,12 @@ private struct Ruler {
                 let position = origin+(land-origin)*V3(phase,phase*phase,phase)
                              + V3(-0.06,0.57+0.26*sin(k),0.13)*phase*(1-phase)
                 let radius = 1.87*CastBeat.hold(0,0.18,0.78,1,phase)
-                pose[r] = CastTransform(shift: local.point(position)-pivot,turn: V3(k,4*phase,0),
-                                        size: V3(repeating: radius))
+                pose[r] = CastTransform(shift: inverse.point(position)-pivot,
+                                        size: V3(repeating: radius)/deform.size,
+                                        axis: deform.rotation.inverse)
             }
         }
-        return CastProp(model: anchor,joints: pose.joints,value: amount,glint: glint,
+        return CastProp(model: anchor,joints: pose.joints,value: amount,glint: glint,reflection: reflection,
                         shadow: min(1,bank),floor: floor,size: floorScale)
     }
 }
@@ -211,6 +219,7 @@ extension CastPose {
         var p = Self()
         for key in attachments { p.show(key,0) }
         p.expression = V4(still ? 0 : blink,0,0.90,0.54+0.042*breath)
+        p.studio = 0.91*breath
         p["base"].shift.x = -0.414
         p["body"].shift = V3(0.014*sin(a*2),0.014*breath,0)
         p["body"].turn = V3(-0.041+0.013*breath,0.131+0.036*breath,0.035*cos(a))
@@ -253,14 +262,14 @@ extension CastPose {
             slide.y = 0.059*lift
             squash = 0.106*collect+0.148*down-0.051*lift
             tilt = -0.147*collect+0.082*rock-0.176*down
-            step = rock
+            step = 0.31*rock
             arc = 0.8*walk
             cheer = hold(2.08,2.39,2.68,3.14)
             react = ring(1.97,0.79)
         case .lean:
             let settle = CastBeat.spring(t-0.19,0.94)*(1-ease(2.01,2.65))
             let grip = hold(0.08,0.71,2.01,2.61)
-            g.press = grip
+            g.press = hold(0.659,0.767,2.01,2.207)
             g.hit(t-0.71,force: 0.59)
             tilt = -0.181*settle
             turn -= 0.208*settle
@@ -316,7 +325,7 @@ extension CastPose {
             squash = 0.073*squeeze-0.018*liftArc
             tilt = -0.179*squeeze
             turn *= 1-bring
-            step = 0.76*(hold(0.28,0.51,0.54,0.91)-hold(2.1,2.4,2.43,2.78))
+            slide.y = 0.048*liftArc
         case .snow:
             let reach = hold(0.11,0.418,1.598,2.08)
             let lift = hold(0.424,1.038,1.265,1.794)
@@ -378,7 +387,10 @@ extension CastPose {
             g.angle.z = 0.314*wind-CastBeat.tau*turnAmount*2-0.114*ring(2.119,0.43)
             g.hold(sockets.hub,at: hub)
             g.hit(t-2.623,force: 1.07)
-            g.glint = max(g.glint,hold(1.281,1.382,1.426,1.65))
+            if t >= 1.281 && t < 1.65 {
+                g.glint = hold(1.281,1.382,1.426,1.65)
+                g.reflection = ease(1.281,1.65)
+            }
             right = Mitt(point: sockets.hub,normal: V3(0,0,-1),up: g.rotation.inverse.act(V3(0,1,0)),
                          weight: grasp,bow: 0.122,scale: 1.03)
             step = sin(2*CastBeat.tau*turnAmount)*fly
@@ -405,7 +417,7 @@ extension CastPose {
             tilt = 0.215*glance-0.046*ring(1.45,0.84)
             p.accent.x = -0.941*hold(0.831,1.219,1.55,1.856)
             p.expression.y = (1-p.expression.x)*hold(1.416,1.567,1.718,1.882)
-            step = 0.735*sin(CastBeat.tau*slideIn)
+            slide.y += 0.043*sin(.pi*slideIn)
         case .slip:
             let skid = hold(0.294,0.692,0.931,1.59)
             let catchIt = hold(0.493,0.809,1.579,2.099)
@@ -448,6 +460,12 @@ extension CastPose {
             p.arm(d,middle: elbow,hand: hand,turn: V3(0.37,-0.42*d,-d*(1.05-0.59*liftArm)),
                   grip: 0.718+0.172*thumbs,thumb: d < 0 ? 0.718*(1-thumbs) : nil)
         }
+        switch action {
+        case .welcome: p.plant(stride: -0.213)
+        case .hug: p.plant(stride: 0.296)
+        case .peek: p.plant(stride: 0.624)
+        default: break
+        }
         p["thumbL"].turn.z -= 0.93*thumbs
         p["thumbL"].size.y += 0.34*thumbs
         if let right { right.apply(1,hands,g,&p) }
@@ -455,6 +473,26 @@ extension CastPose {
         if still { g.glint = 0 }
         p.prop = g.companion(clock)
         return p
+    }
+
+    // Stagger the steps across the hip's travel. The supporting shoe
+    // stays in world space until the other one has accepted the weight.
+    private mutating func plant(stride: Float) {
+        let u = clamp((self["base"].shift.x+0.414)/stride)
+        for (d,name) in [(Float(-1),"L"),(1,"R")] {
+            let ahead = d*stride > 0
+            let portion = ahead ? CastBeat.ease(0,0.5,u) : CastBeat.ease(0.5,1,u)
+            let lift = 4*portion*(1-portion)
+            let offset = stride*(portion-u)
+            let thigh = "thigh"+name, shoe = "foot"+name
+            let pivot = V3(0.23*d,0.491,0.023)
+            let ankle = V3(0.334*d,0.146,0.04)
+            self[thigh].shift = V3(0.47*offset,0.072*lift,0.079*lift)
+            self[thigh].turn.z = 1.39*offset
+            self[shoe].shift = self[thigh].matrix(at: pivot).inverse
+                .point(ankle+V3(offset,0.119*lift,0.092*lift))-ankle
+            self[shoe].turn = V3(-0.266*lift,0.189*d,0.127*lift*d-1.39*offset)
+        }
     }
 }
 
