@@ -400,6 +400,7 @@ class EarthView(
             finishMeasurement(null)
             if (native != 0L) Vulkan.destroy(native)
             native = 0
+            if (logging) Log.i("Snowfall", "View disposed")
             thread.quitSafely()
         }
     }

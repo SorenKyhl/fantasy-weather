@@ -134,12 +134,6 @@ void Gpu::init() {
     VkPipelineCacheCreateInfo cacheInfo{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     VK_CHECK(vkCreatePipelineCache(device, &cacheInfo, nullptr, &cache));
     for (auto& slot : frames) {
-        if (timestampBits) {
-            VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
-            q.queryType = VK_QUERY_TYPE_TIMESTAMP;
-            q.queryCount = 2;
-            VK_CHECK(vkCreateQueryPool(device, &q, nullptr, &slot.timer));
-        }
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pool.queueFamilyIndex = family;
         VK_CHECK(vkCreateCommandPool(device, &pool, nullptr, &slot.pool));
@@ -314,6 +308,18 @@ void Gpu::begin() {
 
 void Gpu::startTimer() {
     auto& slot = frames[current];
+    // Query slots are a separate, finite resource on some drivers. Frame
+    // delivery and deterministic scene playback don't require timestamps.
+    if (!slot.timer && timestampBits && !timerFailed) {
+        VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        q.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        q.queryCount = 2;
+        VkQueryPool handle{};
+        if (vkCreateQueryPool(device, &q, nullptr, &handle) == VK_SUCCESS)
+            slot.timer = handle;
+        else
+            timerFailed = true;
+    }
     if (!slot.timer) return;
     vkCmdResetQueryPool(cmd, slot.timer, 0, 2);
     vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, slot.timer, 0);

@@ -117,6 +117,7 @@ class Gpu {
     VkPhysicalDeviceFeatures features{};
     VkPipelineCache cache{};
     uint32_t timestampBits{};
+    bool timerFailed = false;
     VkDeviceSize align{};
     struct Slot {
         VkCommandPool pool{};

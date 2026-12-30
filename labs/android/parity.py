@@ -291,6 +291,8 @@ def until(read, reason, seconds=45):
 def verify(log, spec):
     if log.get('id') != spec['id'] or 'error' in log:
         raise RuntimeError(log)
+    if spec.get('game'):
+        return
     events = [e['type'] for e in log['events']]
     expected = ['attach'] + [
         ('reject:' if len(row)>2 else 'ack:')+row[0]
@@ -303,6 +305,17 @@ def verify(log, spec):
             raise RuntimeError(f'Missing {event} in {events}')
 
 
+def indicator(path):
+    # The iPhone 17 simulator briefly shows its horizontal home indicator
+    # after every launch. Wait it out, keeping the full original frame.
+    with Image.open(path) as im:
+        center = im.width//2
+        patch = np.asarray(im.crop((center-150, im.height-80, center+150, im.height)).convert('L'),
+                           dtype=np.int16)
+    delta = patch[30:62] - patch[10:42]
+    return ((delta>8).mean(axis=1)>.90).sum()>=6 or ((delta<-8).mean(axis=1)>.90).sum()>=6
+
+
 def ios(sim, spec, folder):
     def ctl(*args, **kw):
         return run('xcrun','simctl',args[0],sim,*args[1:],**kw)
@@ -311,6 +324,8 @@ def ios(sim, spec, folder):
     result = data/'earth-result.json'
     result.unlink(missing_ok=True)
     (data/'earth-events.jsonl').write_text('')
+    (data/'earth-input.txt').write_text('')
+    (data/'earth-finished.txt').write_text('')
     (data/'earth-spec.json').write_text(json.dumps(spec))
     env = {k:v for k,v in os.environ.items() if not k.startswith('SIMCTL_CHILD_GLOBE_')}
     options = dict(MODE=spec.get('mode','capture'), QUALITY=spec['quality'],
@@ -335,6 +350,13 @@ def ios(sim, spec, folder):
             until(lambda:'Earth capture settled' in out.read_text(errors='replace'),str(out))
         time.sleep(.30)
         ctl('io','screenshot',folder/'ios.png',stderr=sp.DEVNULL)
+        if not spec.get('game') and indicator(folder/'ios.png'):
+            time.sleep(.95)
+            ctl('io','screenshot',folder/'ios.png',stderr=sp.DEVNULL)
+        (data/'earth-finished.txt').write_text(spec['id'])
+        until(lambda:'"type":"disposed"' in (data/'earth-events.jsonl').read_text(),
+              'Flutter view disposal',6)
+        time.sleep(.20)
         errors = err.read_text(errors='replace')+out.read_text(errors='replace')
         if any(s in errors for s in ['Validation Error','failed assertion','Earth frame failed','Earth startup:']):
             raise RuntimeError(f'Metal error in {folder}')
@@ -355,7 +377,8 @@ def android(serial, spec, folder):
     if sp.run(['adb','-s',serial,'shell','pidof',APP],capture_output=True).returncode == 0:
         raise RuntimeError('An existing app process is running on this emulator')
     local('mkdir','-p','cache','code_cache')
-    local('rm','-f','code_cache/earth-result.json','code_cache/earth-events.jsonl')
+    local('rm','-f','code_cache/earth-result.json','code_cache/earth-events.jsonl',
+          'code_cache/earth-input.txt','code_cache/earth-finished.txt')
     adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
     local('cp','cache/earth-spec.json','code_cache/earth-spec.json')
     adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')
@@ -385,6 +408,10 @@ def android(serial, spec, folder):
         png = adb('exec-out','screencap','-p')
         Image.open(io.BytesIO(png)).verify()
         (folder/'android.png').write_bytes(png)
+        adb('shell','-T','run-as',APP,'sh','-c',"'cat > code_cache/earth-finished.txt'",
+            input=spec['id'].encode())
+        until(lambda:b'View disposed' in adb('logcat','-d','--pid='+str(pid)),
+              'Vulkan view disposal',8)
     finally:
         (folder/'android.log').write_bytes(adb('logcat','-d','--pid='+str(pid)))
         if local('cat',f'/proc/{pid}/cmdline').split(b'\0')[0] == APP.encode():

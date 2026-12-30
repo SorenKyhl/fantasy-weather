@@ -66,7 +66,7 @@ Future<void> main() async {
   final log = <Object>[];
   final reply = File('${root.path}/earth-result.json');
   final events = File('${root.path}/earth-events.jsonl');
-  void done() {
+  Future<void> done() async {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     final size = view.physicalSize;
     reply.writeAsStringSync(
@@ -77,6 +77,16 @@ Future<void> main() async {
         'events': log,
       }),
     );
+    // Let the platform view tear down all driver resources before the
+    // runner exits. The harness signals only after both log and image exist.
+    final finish = File('${root.path}/earth-finished.txt');
+    while (!finish.existsSync() ||
+        finish.readAsStringSync().trim() != spec['id']) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    runApp(const SizedBox.shrink());
+    await WidgetsBinding.instance.endOfFrame;
+    events.writeAsStringSync('{"type":"disposed"}\n', mode: FileMode.append);
   }
 
   if (spec['game'] == true) {
@@ -84,7 +94,7 @@ Future<void> main() async {
     await Future<void>.delayed(
       Duration(milliseconds: spec['settleMs'] ?? 6000),
     );
-    done();
+    await done();
     return;
   }
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -193,7 +203,7 @@ Future<void> main() async {
       await Future<void>.delayed(
         Duration(milliseconds: spec['settleMs'] ?? 900),
       );
-      done();
+      await done();
     } catch (e, stack) {
       reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));
     }

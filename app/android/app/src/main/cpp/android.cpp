@@ -35,7 +35,7 @@ class Display {
         require(supported, "Vulkan queue cannot present to this SurfaceView");
         create();
     }
-    bool draw(Renderer& renderer, const SceneFrame& frame) {
+    bool draw(Renderer& renderer, const SceneFrame& frame, bool timing) {
         submitted = 0;
         if (!surface) return false;
         if (!chain && !create()) return false;
@@ -56,7 +56,7 @@ class Display {
             }
             VK_CHECK(result);
         }
-        g.startTimer();
+        if (timing) g.startTimer();
         auto image = renderer.draw(frame, size.width, size.height, output);
         // The finish pass encodes to sRGB exactly once. A bitwise copy also
         // handles Android drivers which only advertise UNORM swap images.
@@ -326,7 +326,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         v.scene.weather.critical = thermal >= 3;
         v.scene.weather.pressure = time < v.pressureUntil || clock.pressure();
         auto frame = v.scene.step(time, utcNow());
-        bool shown = v.display.draw(v.renderer, frame);
+        bool shown = v.display.draw(v.renderer, frame, v.scene.probe.has_value() || clock.maximum >= 120);
         if (v.display.submitted) {
             clock.observe(v.gpu.elapsedMS, time);
             if (v.scene.probe) v.scene.probe->submit(time, v.display.submitted, v.gpu.elapsedMS, clock.rate);
