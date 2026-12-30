@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'backend/api.dart';
 import 'design/haptics.dart';
 import 'globe_link.dart';
 import 'model.dart';
@@ -356,16 +357,31 @@ class GameController extends ChangeNotifier {
       return;
     }
     picked = null;
-    if (await repository.exchange(first, name)) {
-      swapped = null;
-      _changed();
-      Haptics.play(Haptic.success);
-    } else {
+    await _change(() async {
+      if (await repository.exchange(first, name)) {
+        swapped = null;
+        _changed();
+        Haptics.play(Haptic.success);
+      } else {
+        saved = false;
+        notice = _refusal(first, name);
+        Haptics.play(Haptic.warning);
+      }
+    });
+    notifyListeners();
+  }
+
+  /// Runs one change of the lineup. When the server refuses it, the line
+  /// under the title says why in the server's own words, with the
+  /// reference that support asks for.
+  Future<void> _change(Future<void> Function() change) async {
+    try {
+      await change();
+    } on ApiFailure catch (failure) {
       saved = false;
-      notice = _refusal(first, name);
+      notice = '${failure.userMessage} ${failure.ref}';
       Haptics.play(Haptic.warning);
     }
-    notifyListeners();
   }
 
   /// Names the city and the place it cannot score in.
@@ -390,8 +406,10 @@ class GameController extends ChangeNotifier {
     if (lineup == null) return;
     picked = null;
     swapped = null;
-    await repository.setLineup(lineup);
-    _changed();
+    await _change(() async {
+      await repository.setLineup(lineup);
+      _changed();
+    });
     notifyListeners();
   }
 
@@ -401,20 +419,24 @@ class GameController extends ChangeNotifier {
   }
 
   Future<void> swapIn(String free, String out) async {
-    await repository.swapIn(free, out);
     adding = null;
     page = null;
     picked = null;
-    swapped = '$free in, $out out';
-    _changed();
+    await _change(() async {
+      await repository.swapIn(free, out);
+      swapped = '$free in, $out out';
+      _changed();
+    });
     notifyListeners();
   }
 
   Future<void> undo() async {
-    await repository.undo();
     swapped = null;
     picked = null;
-    _changed();
+    await _change(() async {
+      await repository.undo();
+      _changed();
+    });
     notifyListeners();
   }
 

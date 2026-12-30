@@ -584,6 +584,15 @@ class League {
 
   double get margin => home.score - away.score;
 
+  /// True when the league has an expected finish for the week in play. The
+  /// bundled sample has one. The backend does not compute one yet.
+  bool get projects =>
+      live &&
+      [
+        ...home.starters,
+        ...away.starters,
+      ].any((city) => city.scored?.expected != null);
+
   /// The web game's live odds (public/demo.js winChance): a logistic curve on
   /// the expected margin, narrower as the week runs out.
   int get winChance {

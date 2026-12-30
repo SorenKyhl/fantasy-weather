@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fantasy_weather/game/backend/source.dart';
 import 'package:fantasy_weather/game/design/design.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/model.dart';
@@ -181,4 +183,119 @@ List<String?> hearHaptics(WidgetTester tester) {
     () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
   );
   return felt;
+}
+
+Map<String, dynamic> backendFixture() =>
+    _json(File('test/game/fixtures/fisher-hall.json'));
+
+/// The backend's documents from the fixture, as plain maps, with no
+/// Firebase. A test changes [docs] and calls [changed].
+class FakeSource implements BackendSource {
+  FakeSource() {
+    final all = backendFixture();
+    docs['leagues/fisher-hall'] = all['league'] as Map<String, dynamic>;
+    docs['leagues/fisher-hall/standings/current'] =
+        all['standings'] as Map<String, dynamic>;
+    void put(String path, Object? list) {
+      for (final item in list! as List<dynamic>) {
+        docs['$path/${(item as Map<String, dynamic>)['id']}'] = item;
+      }
+    }
+
+    put('leagues/fisher-hall/teams', all['teams']);
+    put('cities', (all['cities'] as Map<String, dynamic>).values.toList());
+    for (final week in (all['weeks'] as Map<String, dynamic>).values) {
+      final n = (week as Map<String, dynamic>)['id'];
+      docs['leagues/fisher-hall/weeks/$n'] = week;
+      put('leagues/fisher-hall/weeks/$n/matchups', week['matchups']);
+      put('leagues/fisher-hall/weeks/$n/lineups', week['lineups']);
+    }
+    for (final reading in all['readings'] as List<dynamic>) {
+      final r = reading as Map<String, dynamic>;
+      docs['cities/${r['city_id']}/readings/${r['date']}'] = r;
+    }
+  }
+
+  final docs = <String, Map<String, dynamic>>{};
+  final _changes = StreamController<void>.broadcast();
+  final events = <Map<String, dynamic>>[];
+  Account? who = const Account(uid: 'seed-soren', anonymous: false);
+
+  void changed() => _changes.add(null);
+
+  Stream<T> _watch<T>(T Function() read) async* {
+    yield read();
+    await for (final _ in _changes.stream) {
+      yield read();
+    }
+  }
+
+  List<Doc> _in(String path) => [
+    for (final entry in docs.entries)
+      if (entry.key.startsWith('$path/') &&
+          !entry.key.substring(path.length + 1).contains('/'))
+        (id: entry.key.substring(path.length + 1), data: entry.value),
+  ];
+
+  @override
+  Stream<Account?> account() => _watch(() => who);
+
+  @override
+  Future<String?> token({bool fresh = false}) async =>
+      who == null ? null : 'token-of-${who!.uid}${fresh ? '-fresh' : ''}';
+
+  @override
+  Future<void> signInAnonymously() async {
+    who = const Account(uid: 'anonymous-1', anonymous: true);
+    changed();
+  }
+
+  @override
+  Future<bool> signInWithGoogle() async {
+    who = const Account(uid: 'anonymous-1', anonymous: false, name: 'Sam');
+    changed();
+    return true;
+  }
+
+  @override
+  Future<void> signInWithEmail(String email, String password) async {
+    who = Account(uid: 'seed-${email.split('@').first}', anonymous: false);
+    changed();
+  }
+
+  @override
+  Future<void> signOut() async {
+    who = null;
+    changed();
+  }
+
+  @override
+  Stream<Map<String, dynamic>?> document(String path) =>
+      _watch(() => docs[path]);
+
+  @override
+  Stream<List<Doc>> collection(String path) => _watch(() => _in(path));
+
+  @override
+  Future<Map<String, dynamic>?> getDocument(String path) async => docs[path];
+
+  @override
+  Future<List<Doc>> getCollection(String path) async => _in(path);
+
+  @override
+  Stream<List<Map<String, dynamic>>> readings(
+    String city,
+    String first,
+    String last,
+  ) => _watch(
+    () => [
+      for (final doc in _in('cities/$city/readings'))
+        if (doc.id.compareTo(first) >= 0 && doc.id.compareTo(last) <= 0)
+          doc.data,
+    ],
+  );
+
+  @override
+  Future<void> addEvent(String id, Map<String, dynamic> event) async =>
+      events.add({'id': id, ...event});
 }

@@ -1,0 +1,126 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:http/http.dart' as http;
+
+/// A call to the API that failed, in the API's own error contract
+/// (backend/docs/flutter-contract.md): [code] is stable, [userMessage] can
+/// be shown as it is, and [ref] is what support asks for.
+class ApiFailure implements Exception {
+  const ApiFailure({
+    required this.code,
+    required this.userMessage,
+    required this.ref,
+    required this.status,
+    required this.route,
+  });
+
+  final String code, userMessage, ref, route;
+
+  /// 0 when no answer came.
+  final int status;
+
+  /// The person must sign in with Google first.
+  bool get needsGoogle => code == 'auth/google_required';
+
+  @override
+  String toString() => 'ApiFailure($code, $status, $ref, $route)';
+}
+
+/// "C-" and 8 characters: the reference of a problem that the app found.
+String clientRef([math.Random? random]) {
+  const letters = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  final from = random ?? math.Random.secure();
+  return 'C-${[for (var i = 0; i < 8; i++) letters[from.nextInt(letters.length)]].join()}';
+}
+
+const _answerSeconds = 15;
+const _patience = Duration(seconds: _answerSeconds);
+
+/// fs-api: every change to a league goes through it. JSON in, JSON out.
+class ApiClient {
+  ApiClient({
+    required this.base,
+    required this.token,
+    http.Client? client,
+    this.onFailure,
+  }) : _client = client ?? http.Client();
+
+  /// "http://127.0.0.1:8090".
+  final Uri base;
+
+  /// The Firebase ID token. [fresh] asks for a new one.
+  final Future<String?> Function({bool fresh}) token;
+  final http.Client _client;
+
+  /// Every failure, for the tracker.
+  final void Function(ApiFailure failure)? onFailure;
+
+  Future<Map<String, dynamic>> post(String route, [Object? body]) =>
+      _send('POST', route, body);
+
+  Future<Map<String, dynamic>> put(String route, Object body) =>
+      _send('PUT', route, body);
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String route,
+    Object? body, {
+    bool again = false,
+  }) async {
+    final http.Response answer;
+    try {
+      final request = http.Request(method, base.resolve(route));
+      final id = await token(fresh: again);
+      if (id != null) request.headers['Authorization'] = 'Bearer $id';
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(body);
+      }
+      answer = await http.Response.fromStream(
+        await _client.send(request).timeout(_patience),
+      );
+    } on Exception {
+      throw _failed(
+        ApiFailure(
+          code: 'client/no_answer',
+          userMessage: 'Couldn’t reach the server. Check the connection.',
+          ref: clientRef(),
+          status: 0,
+          route: '$method $route',
+        ),
+      );
+    }
+    Map<String, dynamic> json = const {};
+    try {
+      if (jsonDecode(answer.body) case final Map<String, dynamic> map) {
+        json = map;
+      }
+    } on FormatException {
+      // Not JSON: the status alone decides.
+    }
+    if (answer.statusCode < 400) return json;
+    final code = json['code'] as String? ?? 'server/internal';
+    // An expired token: a new one, and one more try.
+    if (code == 'auth/invalid_token' && !again) {
+      return _send(method, route, body, again: true);
+    }
+    throw _failed(
+      ApiFailure(
+        code: code,
+        userMessage: json['userMessage'] as String? ?? 'Something went wrong.',
+        ref: json['ref'] as String? ?? clientRef(),
+        status: answer.statusCode,
+        route: '$method $route',
+      ),
+    );
+  }
+
+  ApiFailure _failed(ApiFailure failure) {
+    onFailure?.call(failure);
+    return failure;
+  }
+
+  void close() => _client.close();
+}

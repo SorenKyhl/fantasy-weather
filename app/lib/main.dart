@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
+import 'game/backend/firebase_source.dart';
+import 'game/backend/session.dart';
 import 'game/design/design.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
@@ -21,7 +23,12 @@ Future<void> main() async {
       yield LicenseEntryWithLineBreaks([face], text);
     });
   }
-  final repository = await SampleLeagueRepository.load();
+  // A build with a backend opens the person's league there. Without one
+  // the app runs on its bundled sample, with no network.
+  final repository = switch (BackendConfig.fromBuild) {
+    final config? => await openBackend(config),
+    null => await SampleLeagueRepository.load(),
+  };
   runApp(
     CupertinoApp(
       debugShowCheckedModeBanner: false,

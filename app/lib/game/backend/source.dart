@@ -1,0 +1,61 @@
+import 'dart:async';
+
+/// One document: its id and its fields. A Timestamp is a [DateTime] here.
+typedef Doc = ({String id, Map<String, dynamic> data});
+
+/// Who uses the app now.
+class Account {
+  const Account({
+    required this.uid,
+    required this.anonymous,
+    this.name,
+    this.photo,
+  });
+
+  final String uid;
+
+  /// A look around with no sign-in: it reads the sample league and can
+  /// neither start nor join a league.
+  final bool anonymous;
+  final String? name, photo;
+}
+
+/// What the app reads from the backend and how it signs in, with no word
+/// about Firebase. The game depends on this, so tests run on plain maps and
+/// one file holds the Firebase SDK (firebase_source.dart).
+abstract interface class BackendSource {
+  /// The account now, then each change. Null when nobody is signed in.
+  Stream<Account?> account();
+
+  /// The ID token for a call to the API. [fresh] asks for a new one.
+  Future<String?> token({bool fresh = false});
+
+  Future<void> signInAnonymously();
+
+  /// Links the anonymous account to Google, or signs in with Google. False
+  /// when the person closed the sheet.
+  Future<bool> signInWithGoogle();
+
+  /// Debug builds and the emulators only.
+  Future<void> signInWithEmail(String email, String password);
+  Future<void> signOut();
+
+  /// One document, then each change. Null while it does not exist.
+  Stream<Map<String, dynamic>?> document(String path);
+
+  /// Every document of a collection, then each change.
+  Stream<List<Doc>> collection(String path);
+  Future<Map<String, dynamic>?> getDocument(String path);
+  Future<List<Doc>> getCollection(String path);
+
+  /// One city's daily reports from [first] to [last] (ISO dates), then
+  /// each change.
+  Stream<List<Map<String, dynamic>>> readings(
+    String city,
+    String first,
+    String last,
+  );
+
+  /// Writes one of the app's own events. Nothing else is ever written.
+  Future<void> addEvent(String id, Map<String, dynamic> event);
+}

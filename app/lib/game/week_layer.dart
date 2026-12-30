@@ -323,7 +323,7 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
                 ? null
                 : league.margin > 0,
             // The app guesses only about a week that is still in play.
-            onTapScores: league.live
+            onTapScores: league.projects
                 ? (mine, number) {
                     _guessAt = number.center.dx - Space.screen;
                     game.showGuess(mine);
