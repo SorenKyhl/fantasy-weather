@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'game_controller.dart';
+import 'repository.dart';
 
 /// Frame times of the Flutter layer for one scripted route. The globe's own
 /// presented frames are measured natively and attached as [globe].
@@ -75,6 +76,28 @@ class FrameReport {
     return gaps;
   }
 
+  /// The first frames one by one: where a page that opens spends its time.
+  List<Map<String, num>> get firstFrames => [
+    for (final (i, f) in frames.take(16).indexed)
+      {
+        'atMS':
+            (f.timestampInMicroseconds(FramePhase.vsyncStart) -
+                frames.first.timestampInMicroseconds(FramePhase.vsyncStart)) /
+            1000,
+        'gapMS': i == 0
+            ? 0
+            : (f.timestampInMicroseconds(FramePhase.vsyncStart) -
+                      frames[i - 1].timestampInMicroseconds(
+                        FramePhase.vsyncStart,
+                      )) /
+                  1000,
+        'vsyncOverheadMS': _ms(f.vsyncOverhead),
+        'buildMS': _ms(f.buildDuration),
+        'rasterMS': _ms(f.rasterDuration),
+        'totalMS': _ms(f.totalSpan),
+      },
+  ];
+
   Map<String, dynamic> toJson() => {
     'route': route,
     'scripted': true,
@@ -85,6 +108,7 @@ class FrameReport {
       'rasterMS': _spread([for (final f in frames) _ms(f.rasterDuration)]),
       'totalMS': _spread([for (final f in frames) _ms(f.totalSpan)]),
       'longGaps': longGaps,
+      'firstFrames': firstFrames,
     },
     'globe': globe,
   };
@@ -213,9 +237,14 @@ Future<void> runRoute(
   final w = size.width, h = size.height;
   switch (route) {
     case 'win':
-      // Monday morning with the result not seen: the page opens and the
-      // wave runs once behind the headline. Then the same page again, where
-      // nothing may run.
+      // Monday morning first, with no page: the change of the week's
+      // moment redraws This week, and that is not what this route measures.
+      // Then the result opens as not seen, for the first time since the
+      // app started, and the wave runs once behind the headline (from 1.5 s
+      // in the report). Then the same page again, where nothing may run.
+      final sample = game.repository;
+      if (sample is SampleLeagueRepository) sample.show('monday');
+      await pause(1500);
       game.replayResult();
       await pause(1800);
       game.back();

@@ -314,6 +314,8 @@ One vocabulary, in [haptics.dart](../../lib/game/design/haptics.dart). One owner
 
 Each value and each size that changes has a move: scores and guesses roll (`CountText`), the lead and the share bar move with them, a banner and a notice grow into the list (`Appear`), a row of My cities slides to its new place (`Moves`), another city in an open card cross-fades, a sheet goes to a detent with a spring. [motion_test.dart](../../test/game/motion_test.dart) stops in the middle of each of these changes and reads the frame: the value must be between the old one and the new one.
 
+The shell also draws once what a first page open would pay for (`WarmUp` in [warm_up.dart](../../lib/game/design/layout/warm_up.dart)): the still globe, the wave and the result's glyphs, almost clear, for 100 ms, 1.5 s after the app is ready and only with This week at rest.
+
 ### What the rules cannot catch
 
 - A new part that changes with no move. The motion tests name the parts they stop: a part that somebody adds later is not in them. The review of the change must look for it.

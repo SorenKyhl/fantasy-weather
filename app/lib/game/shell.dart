@@ -64,6 +64,10 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   bool _reduced = false;
   String? _card;
   String? _measured;
+
+  // The warm-up draw: once, a moment after the app is ready.
+  Timer? _warmUp;
+  bool _warm = false;
   Size _size = Size.zero;
   double _tabHeight = 72;
 
@@ -75,6 +79,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     game.addListener(_sync);
     // Long before the result page can open.
     unawaited(WaveReveal.warm());
+    _armWarmUp();
     final route = widget.route;
     if (route != null && route.isNotEmpty) {
       unawaited(_whenReady().then((_) => measure(route)));
@@ -89,8 +94,34 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     await pause(4000);
   }
 
+  void _armWarmUp() {
+    if (_warmUp == null && game.globe.ready && game.league != null) {
+      _warmUp = Timer(Motion.warmAfter, _drawWarm);
+    }
+  }
+
+  /// Draws the parts that a first page open would pay for, almost clear,
+  /// for a few frames. Only with This week at rest: never during a change.
+  void _drawWarm() {
+    if (!mounted) return;
+    final rest =
+        game.tab == GameTab.week &&
+        game.page == null &&
+        game.city == null &&
+        game.duel == null;
+    if (!rest) {
+      _warmUp = Timer(Motion.warmAfter, _drawWarm);
+      return;
+    }
+    setState(() => _warm = true);
+    _warmUp = Timer(Motion.warmFor, () {
+      if (mounted) setState(() => _warm = false);
+    });
+  }
+
   void _sync() {
     if (!mounted) return;
+    _armWarmUp();
     final open = game.city;
     if (open != null) {
       if (!sheet.isOpen && !_opening) _rises++;
@@ -138,6 +169,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   @override
   void dispose() {
     game.removeListener(_sync);
+    _warmUp?.cancel();
     sheet.dispose();
     _fade.dispose();
     super.dispose();
@@ -382,6 +414,22 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                 ],
               ),
             ),
+            if (_warm)
+              const WarmUp(
+                children: [
+                  DimGlobe(),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      height: Sizes.waveHeight,
+                      child: WaveReveal(play: false, at: 0.5),
+                    ),
+                  ),
+                  // The glyphs of the result page.
+                  Text('You won lost. Tied', style: Txt.result),
+                  Text('0123456789. to', style: Txt.numResult),
+                ],
+              ),
             // My cities, League and the pages above them: opaque, with the
             // still globe behind.
             IgnorePointer(

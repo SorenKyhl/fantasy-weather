@@ -466,6 +466,49 @@ void main() {
     expect(find.text('Buffalo').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('one warm-up draw at rest, and none during a change', (
+    tester,
+  ) async {
+    await start(tester);
+    // A page is open when the time comes: the draw waits.
+    game.show(GameTab.league);
+    await tester.pump();
+    expect(find.byType(WarmUp), findsNothing);
+    await tester.pump(Motion.warmAfter * 1.2);
+    await tester.pump();
+    expect(find.byType(WarmUp), findsNothing);
+    game.show(GameTab.week);
+    // In small steps: the draw stays for a few frames only.
+    for (var i = 0; i < 80 && find.byType(WarmUp).evaluate().isEmpty; i++) {
+      await tester.pump(Motion.warmFor * 0.4);
+    }
+    // Almost clear, and it takes no touch.
+    expect(find.byType(WarmUp), findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(
+            find
+                .descendant(
+                  of: find.byType(WarmUp),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity,
+      lessThan(0.005),
+    );
+    await tester.tap(find.text('Buffalo'));
+    await tester.pump(Motion.warmFor);
+    await tester.pump();
+    expect(find.byType(WarmUp), findsNothing);
+    expect(game.city ?? game.duel, isNotNull);
+    // Once only.
+    await tester.pump(Motion.warmAfter * 2);
+    await tester.pump();
+    expect(find.byType(WarmUp), findsNothing);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Share sends the result card and one line', (tester) async {
     await start(tester);
     game.show(GameTab.league);

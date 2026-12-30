@@ -82,7 +82,27 @@ Release build, scripted routes, thermal state nominal in each run, Low Power Mod
 | City fly-to | 482 | 1 (21.7 ms, the first frame of the recording) | 21.7 ms | 9.4 ms | 13.5 ms |
 | Rows sheet | 613 | 0 | 16.7 ms | 3.8 ms | 10.4 ms |
 
-The wave itself ran with no interval over 17 ms in the two runs. The frame that opens the result page was late once by 82 ms on the first start after the install, and by 25 ms on the second start. The cause of the 82 ms is not isolated: it can be the first use of the wave's shader on the phone, or the first build of the page. No run measured the page without the wave.
+The wave itself ran with no interval over 17 ms in the two runs. The frame that opens the result page was late once by 82 ms on the first start after the install, and by 25 ms on the second start.
+
+#### The late frame, split (same evening, same phone, thermal state nominal)
+
+Eight more runs of `win`, two for each build. The 82 ms did not come back, also not on the first start after a new install. It came once, on the first start of the first build with the wave that this phone had. That fits the first use of the wave's shader on a phone, but no run proves it: to see it again the app must be removed from the phone first, and that was not done.
+
+| Build | Route | Intervals over 17 ms, first start | Second start |
+| --- | --- | --- | --- |
+| The wave on (e2ca95b) | Monday and the page in one step | 1 (19.8 ms at 0.03 s) | 0 |
+| The wave off | Monday and the page in one step | 0 | 1 (20.4 ms at 0.03 s) |
+| The wave on, no warm-up draw | Monday first, then the page | 0 | 1 (19.2 ms at 0.03 s) |
+| The wave on, with the warm-up draw (current) | Monday first, then the page | 1 (20.5 ms at 0.03 s) | 0 |
+
+What the runs say:
+
+- The wave is not the cause of the gap of about 20 ms: the build with the wave off has it too.
+- The gap is the sample league's change from Sunday to Monday, which redraws This week. In the old route that change and the page open were the same frames. The route now changes to Monday first (the gap at 0.03 s is that change, a review action), and opens the page 1.5 s later.
+- **The page open itself, first view with the wave: no interval over 17 ms in four of four runs** of the new route, with and without the warm-up draw.
+- The warm-up draw ([warm_up.dart](../../lib/game/design/layout/warm_up.dart)): 1.5 s after the app is ready, with This week at rest, the shell draws the still globe, the wave and the result's glyphs once, almost clear, for 100 ms. It is there for the first use of the shader on a phone. These runs do not prove that it helps, and they show that it does no harm. One run of the tab change on the same build: 42 frames, 0 intervals over 17 ms.
+
+The frame report has a new field, `firstFrames`: build, raster and total time of each of the first 16 frames. Reports: `media/screens/iphone-win-fix/` (not in git).
 
 ### iPhone 15 Pro, 29 December 2026, joint build e44fbe3 (detent sheet, haptics, rolling scores)
 

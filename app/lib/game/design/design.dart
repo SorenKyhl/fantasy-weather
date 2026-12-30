@@ -63,6 +63,7 @@ export 'layout/ends_and_centre.dart';
 export 'layout/globe_labels.dart';
 export 'layout/layer_fades.dart';
 export 'layout/moves.dart';
+export 'layout/warm_up.dart';
 export 'motion.dart';
 export 'shape.dart';
 export 'space.dart';

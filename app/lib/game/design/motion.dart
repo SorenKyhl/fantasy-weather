@@ -41,6 +41,11 @@ abstract final class Motion {
   /// to play. After that the reader is at the score, and nothing plays.
   static const waveWait = Duration(milliseconds: 160);
 
+  /// The warm-up draw: how long after the app is ready, and how long it
+  /// stays (a few frames).
+  static const warmAfter = Duration(milliseconds: 1500);
+  static const warmFor = Duration(milliseconds: 100);
+
   static const ease = Curves.easeOut;
 
   /// A firm stop for a part that moves across the screen or grows.
