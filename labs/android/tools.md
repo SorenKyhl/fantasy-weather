@@ -5,10 +5,14 @@ All commands run from the waves worktree. Use `source labs/android/env.sh` for t
 | Item | Local location | Installation |
 | --- | --- | --- |
 | arm64 Temurin JDK 17.0.15 | `/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home` | Already installed, selected with `/usr/libexec/java_home -v17` |
+| arm64 Temurin JDK 21.0.13.1+2 | `~/Library/Android/fantasy/jdk21/Contents/Home` | New, for Gradle only. Eclipse Adoptium archive `OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz` verified against SHA-256 `48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14` |
 | Flutter 3.50.4, Dart 3.14.4 | `~/Library/Android/fantasy/flutter` | APFS copy of the pinned SDK at revision fd84ba6db8. Only the copy received `flutter precache --android` |
 | Android command-line tools 19.0 | `~/Library/Android/sdk/cmdline-tools/latest` | New. Google archive `commandlinetools-mac-13114758_latest.zip`, SHA-256 `5673201e6f3869f418eeed3b5cb6c4be7401502bd0aae1b12a29d164d647a54e` |
 | Host CMake 3.31.6 and Ninja 1.11.1.4 | `~/Library/Android/fantasy/venv` | New private Python environment |
 | Host glslc 2026.4 and Vulkan headers/loader | `/opt/homebrew` | Already installed |
+| idb and idb_companion | `~/.local/bin` | Already installed, used with a private local socket to drive the assigned reference simulator |
+
+The Android target compiles for Java 17. With the new Firebase plugins and the Flutter template's Android Gradle plugin 9.3.1, release lint crashed in JavaDocParser on JDK 17 (`java.util.List.removeLast()`). Run Gradle on the isolated JDK 21 by sourcing the environment file. Set `GLOBE_GRADLE_JDK` to another local JDK 21 home if needed. Run one Android build at a time because Flutter's included Gradle build shares its Kotlin compilation cache across apps.
 
 The Android SDK packages are requested explicitly, so this does not update existing packages. Michael accepted the Android SDK license himself on December 30. All remaining installs ran with stdin closed.
 
