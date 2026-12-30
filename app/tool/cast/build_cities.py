@@ -23,6 +23,9 @@ MEDIA = Path(os.getenv("CAST_MEDIA", Path.home()/"orchestrate/fantasy-weather/me
 SIZES = (96, 44, 28)
 PLATE = 1152
 NAVY = "#0F1522"
+# Match the city fallback rectangle in CastAnchor.swift. The list plates
+# and the motion review must agree on how much room an object has.
+CAMERA = {"CENTER": ".5", "FOOT": ".934", "SCALE": ".433", "PITCH": "5", "ANGLE": "0"}
 
 
 def run(*cmd, **kwargs):
@@ -50,9 +53,8 @@ def path(name, pt):
 def render(name):
     dst = WORK/name/"plate.rgba"
     run(WORK/"studio", OUT/(name+".cast"), dst,
-        env={**os.environ, "SIZE": str(PLATE), "OPAQUE_CUTOUT": "1", "FRAMES": "1", "ANGLE": "0",
-             "CENTER": ".5", "FOOT": ".934", "SCALE": ".433", "SPIN": "1", "PITCH": "5",
-             "START": "0", "CLIP": "wave", "ACTION": ""})
+        env={**os.environ, **CAMERA, "SIZE": str(PLATE), "OPAQUE_CUTOUT": "1", "FRAMES": "1",
+             "SPIN": "1", "START": "0", "CLIP": "wave", "ACTION": ""})
     plate = Image.frombytes("RGBA", (PLATE, PLATE), dst.read_bytes())
     # The small plates use a little more of the square. Only the 96 pt
     # plate is used as the thermally reduced, exact-anchor fallback.

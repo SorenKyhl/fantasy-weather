@@ -2,7 +2,7 @@
 
 Each of the 72 cities has a toy with a distinct silhouette, at most three pigments and a small movement. The body and visible details are 3D. The 216 list pictures use transparent Metal renders of the bundled models. There is no island, stand, background or text on the object.
 
-**Try it on the globe.** In the game open **League → Settings → Look development controls → Layers → Camera → Preview a city**. The first 16 belong to the two sample teams. Scroll to the end to see Cincinnati’s flying pig. The review slot leaves the weather controls, camera and roster intact.
+**Try it on the globe.** In the game open **League → Settings → Look development controls → Layers → Camera → Preview a city**. The first 16 belong to the two sample teams. Scroll to the end to see Cincinnati’s flying pig. Pan and tap a bar while the toy is visible. The sample moves toward the upper left as the camera approaches, leaving the selected bar in view. This placement applies only to the preview. The game controls its own slots.
 
 ## Flutter
 
@@ -30,9 +30,13 @@ The `art` method chooses a plate for up to 28, up to 44 or over 44 logical point
 
 Run `tool/cast/build.sh league` for the first two teams, `tool/cast/build.sh cities` for the registry or `tool/cast/build.sh cityBuffalo` for one. The builder uses Blender, Swift, Metal, Python with NumPy and Pillow, and the same GLB and ASTC packer as the mascot. It reads no external art. Editable Blender files and the high-resolution render intermediates stay in `.cache/cast/city-objects/`.
 
-The [model registry](../tool/cast/city_catalog.py) is ordered like `globeCities`. After changing a subject, run `python3 tool/cast/city_catalog.py --sync` to refresh the Swift and Dart cases and the inventory below. The package contains one mesh, named joints, a vertex cavity bake and two 128² ASTC mip chains. Pigments come from the D1 palette. The Blender builder precomputes the exposure for the globe’s ACES curve. Moving studio reflections, sky fill, local city lights and the sun act on the surfaces in Metal.
+The [model registry](../tool/cast/city_catalog.py) is ordered like `globeCities`. After changing a subject, run `python3 tool/cast/city_catalog.py --sync` to refresh the Swift and Dart cases, the gallery index and the inventory below. The package contains one mesh, named joints, a vertex cavity bake and two 128² ASTC mip chains. Pigments come from the D1 palette. The Blender builder precomputes the exposure for the globe’s ACES curve. Moving studio reflections, sky fill, local city lights and the sun act on the surfaces in Metal.
 
 [The studio](../tool/cast/Studio.swift) reads depth to separate solids from clear pixels. A 1152 px render supplies coverage for the edges of each smaller silhouette. [The row builder](../tool/cast/build_cities.py) checks clipping and lossless alpha. It decodes the finished WebPs for `media/cast/city-objects/proof.png` and the transparent 1× PNGs under `28/`, `44/` and `96/`. The media root is described [here](captures/README.md#media-folder).
+
+After the full build, run [`python3 tool/cast/review_cities.py`](../tool/cast/review_cities.py) with FFmpeg available. It produces the 48-second `idles.mp4` in the same folder, eight groups of nine in roster order. The studio renders 360 frames per model at 60 fps and checks a separate endpoint against the first frame pixel for pixel. It also checks for motion, blank frames and cropped edges. The frame rate here describes the offline render. Device frame times require a separate run.
+
+Open `/#cities` in the local gallery to play the loop and expand the alphabetical size comparisons. The 18 strips in `rows/` each show four cities at 96, 44 and 28 points. The tables use the original 3× assets at 280 CSS pixels across. Only the models and transparent WebPs ship with the app.
 
 ## Motion and small sizes
 

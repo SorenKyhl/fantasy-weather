@@ -14,6 +14,9 @@ const captures = [
     .map(name => 'cast/mascot/' + name + '-pair.png'),
   ...['turntable', 'dance', 'shuffle'].map(name => 'cast/mascot/' + name + '.mp4'),
   'cast/gauges/proof.png', 'cast/avatars/proof.png', 'cast/city-objects/proof.png',
+  'cast/city-objects/idles.mp4', 'cast/city-objects/idles.png',
+  ...Array.from({length: 18}, (_, i) =>
+    'cast/city-objects/rows/' + String(i + 1).padStart(2, '0') + '.png'),
   ...['snowGauge', 'rainGauge', 'heatGauge', 'coldGauge', 'lightning'].flatMap(name => [
     'cast/turnaround/' + name + '.png',
     ...['pair.png', 'turntable.mp4', 'fill.mp4'].map(file => 'cast/' + name + '/' + file),
@@ -22,7 +25,7 @@ const captures = [
     'cast/turnaround/' + name + '.png',
     ...['pair.png', 'turntable.mp4', 'glimmer.mp4'].map(file => 'cast/' + name + '/' + file),
   ]),
-  ...['CIBison', 'CITrumpet', 'CIPick'].map(name => 'cast/city-objects/simulator/' + name + '.png'),
+  ...['CIBison', 'CIPig', 'CIPick'].map(name => 'cast/city-objects/simulator/' + name + '.png'),
   ...['A.mp4','B.mp4','gestures.mp4','B-friday-replay.jpg',
     'A-buffalo-cleveland.jpg','B-buffalo-cleveland.jpg','A-chicago-kansas-city.jpg',
     'B-chicago-kansas-city.jpg','buffalo-cleveland-labels.jpg','chicago-kansas-city-labels.jpg']

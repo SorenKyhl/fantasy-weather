@@ -36,15 +36,44 @@ def model(name):
     return toy.settle()
 
 
+def alphabetic():
+    """A to Z on a narrow phone. Keep the master sheet in roster order."""
+    return sorted(TABLE, key=lambda actor: TABLE[actor][0])
+
+
+def phone_index():
+    # Mirror the pairs of four rendered by review_cities.py.
+    from html import escape
+    ids = alphabetic()
+    entries = []
+    for first in range(0, len(ids), 8):
+        group = [escape(TABLE[actor][0]) for actor in ids[first:first+8]]
+        entries.extend([
+            '      <details>',
+            f'        <summary>{group[0]} <span>to</span> {group[-1]}</summary>',
+            '        <div class="city-rows">',
+        ])
+        for row in range(0, len(group), 4):
+            label = ", ".join(group[row:row+4])
+            slot = (first+row)//4+1
+            entries.append(f'          <img loading="lazy" src="/cast/city-objects/rows/{slot:02d}.png" '
+                           f'width="840" height="1836" alt="{label} at 96, 44 and 28 points">')
+        entries.extend(['        </div>', '      </details>'])
+    return '\n'.join(entries)
+
+
 def sync():
-    """Write the two typed catalogs and the human-readable motif inventory."""
+    """Sync the typed catalogs, motif inventory and phone review index."""
     from pathlib import Path
     app = Path(__file__).resolve().parents[2]
     def section(file, start, end, text):
         target = app/file
         s = target.read_text()
         assert s.count(start) == s.count(end) == 1
-        target.write_text(s[:s.index(start)+len(start)]+'\n'+text+'\n'+s[s.index(end):])
+        updated = s[:s.index(start)+len(start)]+'\n'+text+'\n'+s[s.index(end):]
+        if updated != s:
+            target.write_text(updated)
+    section("tool/preview.html", "      <!-- City sizes -->", "      <!-- End city sizes -->", phone_index())
     rows = [f"  {name}('{slug(city)}')," for name, (city, _, _) in TABLE.items()]
     rows[-1] = rows[-1][:-1]+';\n'
     section("lib/globe/cast.dart", "  // City models", "  // End city models", '\n'.join(rows))

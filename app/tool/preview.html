@@ -158,11 +158,30 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 .cast-shelf img { height:auto; margin-bottom:10px }
 .cast-shelf article > a { display:block; border-radius:14px }
 .cast-shelf .film-links { margin:0 }
-#cities .pair { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:630px; margin:20px auto 0 }
+#cities .city-review { display:grid; align-items:center; gap:18px 28px }
+/* Reserve a strip below the 9:10 frame so paused playback controls
+   don't cover the last three names on a narrow display. */
+#cities video { aspect-ratio:9 / 12; object-fit:contain; object-position:top; width:100%; border-radius:18px; background:#0f1522 }
+#cities .pair { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:540px; margin:auto }
 #cities .pair img { aspect-ratio:1206 / 2622; object-fit:contain }
 #cities .pair figure { margin:0 }
 #cities .pair figcaption { font-size:.86rem; color:#b9c7d8; text-align:center }
-#cities .object-proof { display:block; margin-top:18px }
+#cities .size-heading { display:flex; flex-wrap:wrap; align-items:center; gap:0 16px; justify-content:space-between; margin:22px 0 10px }
+#cities .size-heading h3 { font-size:1.26rem; margin:0 }
+#cities .size-heading a { display:inline-flex; align-items:center; min-height:44px; gap:8px; font-size:.94rem; font-weight:650 }
+#cities details { border-block-start:1px solid #26303f }
+#cities summary { cursor:pointer; padding:14px 0; color:#dce7f6; font-size:1rem; font-weight:650 }
+#cities summary:focus-visible { outline:2px solid #58e6d3; outline-offset:3px }
+#cities summary::marker,#cities details[open] summary { color:#58e6d3 }
+#cities summary span { color:#98abc5; font-weight:400 }
+#cities .city-rows { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); justify-items:center; gap:12px 20px; margin:0 0 16px; padding:7px 0; background:#0f1522; border-radius:16px }
+#cities .city-rows img { width:min(100%,280px); border:0; border-radius:0; margin:0; height:auto }
+@media (min-width:700px) {
+ #cities .city-review { grid-template-columns:1fr 1.03fr; align-items:start }
+ #cities .pair { grid-column:2; margin:0 }
+ #cities video { grid-column:1; grid-row:1 / span 2; align-self:center; aspect-ratio:9 / 11.55 }
+ #cities .city-label { grid-column:2; align-self:end }
+}
 #cast .showcase img { height:auto }
 #cast figure { text-align:center }
 #cast details { margin-top:18px }
@@ -370,14 +389,89 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
   </section>
 
   <section class="cast-shelf" id="cities">
-    <div class="eyebrow">City objects · Blender and Metal</div>
-    <h2>One toy for each city</h2>
-    <p>These are the models from the app. Compare the silhouettes at 96, 44 and 28 points, then see them above the globe.</p>
-    <a class="object-proof" href="/cast/city-objects/proof.png"><img loading="lazy" src="/cast/city-objects/proof.png" width="1258" height="2799" alt="City objects on navy, shown at three list sizes"></a>
-    <div class="pair">
-      <figure><a href="/cast/city-objects/simulator/CIBison.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CIBison.png" alt="Blue bison with yellow horns and snow on its back"></a><figcaption>Buffalo</figcaption></figure>
-      <figure><a href="/cast/city-objects/simulator/CITrumpet.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CITrumpet.png" alt="Brass trumpet above the globe"></a><figcaption>New Orleans</figcaption></figure>
-      <figure><a href="/cast/city-objects/simulator/CIPick.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CIPick.png" alt="City names and toys in the iOS chooser"></a><figcaption>City picker</figcaption></figure>
+    <div class="city-review">
+      <div class="city-label">
+        <div class="eyebrow">City objects · Blender and Metal</div>
+        <h2>72 cities in motion</h2>
+        <p>Watch the bison nod in Buffalo and the trumpet valves dance in New Orleans. Each group of nine plays for six seconds.</p>
+      </div>
+      <video controls loop muted playsinline preload="none" poster="/cast/city-objects/idles.png" src="/cast/city-objects/idles.mp4" aria-label="All 72 city toys in their idle poses, nine at a time"></video>
+      <div class="pair">
+        <figure><a href="/cast/city-objects/simulator/CIBison.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CIBison.png" alt="Blue bison with yellow horns and snow on its back"></a><figcaption>Buffalo</figcaption></figure>
+        <figure><a href="/cast/city-objects/simulator/CIPig.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CIPig.png" alt="A flying pig over the globe with white wings spread wide"></a><figcaption>Cincinnati</figcaption></figure>
+        <figure><a href="/cast/city-objects/simulator/CIPick.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CIPick.png" alt="City names and toys in the iOS chooser"></a><figcaption>City picker</figcaption></figure>
+      </div>
+    </div>
+    <div class="size-heading">
+      <h3>Compare list sizes</h3>
+      <a href="/cast/city-objects/proof.png">Full proof sheet <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="city-index">
+      <!-- City sizes -->
+      <details>
+        <summary>Albuquerque <span>to</span> Boise</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/01.png" width="840" height="1836" alt="Albuquerque, Anchorage, Atlanta, Austin at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/02.png" width="840" height="1836" alt="Bangor, Billings, Birmingham, Boise at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Boston <span>to</span> Cincinnati</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/03.png" width="840" height="1836" alt="Boston, Buffalo, Burlington, Caribou at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/04.png" width="840" height="1836" alt="Charleston, Charlotte, Chicago, Cincinnati at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Cleveland <span>to</span> El Paso</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/05.png" width="840" height="1836" alt="Cleveland, Columbus, Dallas, Denver at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/06.png" width="840" height="1836" alt="Des Moines, Detroit, Duluth, El Paso at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Erie <span>to</span> Jacksonville</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/07.png" width="840" height="1836" alt="Erie, Fairbanks, Fargo, Honolulu at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/08.png" width="840" height="1836" alt="Houston, Indianapolis, Jackson, Jacksonville at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Juneau <span>to</span> Miami</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/09.png" width="840" height="1836" alt="Juneau, Kansas City, Las Vegas, Los Angeles at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/10.png" width="840" height="1836" alt="Louisville, Madison, Memphis, Miami at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Milwaukee <span>to</span> Omaha</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/11.png" width="840" height="1836" alt="Milwaukee, Minneapolis, Mobile, Nashville at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/12.png" width="840" height="1836" alt="New Orleans, New York, Oklahoma City, Omaha at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Orlando <span>to</span> Richmond</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/13.png" width="840" height="1836" alt="Orlando, Philadelphia, Phoenix, Pittsburgh at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/14.png" width="840" height="1836" alt="Portland, Raleigh, Reno, Richmond at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Rochester <span>to</span> Seattle</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/15.png" width="840" height="1836" alt="Rochester, Sacramento, Salt Lake City, San Antonio at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/16.png" width="840" height="1836" alt="San Diego, San Francisco, Savannah, Seattle at 96, 44 and 28 points">
+        </div>
+      </details>
+      <details>
+        <summary>Sioux Falls <span>to</span> Washington</summary>
+        <div class="city-rows">
+          <img loading="lazy" src="/cast/city-objects/rows/17.png" width="840" height="1836" alt="Sioux Falls, Spokane, St. Louis, Syracuse at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/18.png" width="840" height="1836" alt="Tampa, Tucson, Tulsa, Washington at 96, 44 and 28 points">
+        </div>
+      </details>
+      <!-- End city sizes -->
     </div>
   </section>
 

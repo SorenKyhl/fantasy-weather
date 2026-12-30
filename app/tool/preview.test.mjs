@@ -72,7 +72,13 @@ test('only the review, stills and seekable video are available', async t => {
     assert.ok(links.has('/cast/' + shelf + '/proof.png'))
   }
   assert.ok(html.includes('id="cities"'))
-  for (const file of ['CIBison', 'CITrumpet', 'CIPick']) {
+  assert.ok(links.has('/cast/city-objects/idles.mp4'))
+  assert.ok(links.has('/cast/city-objects/idles.png'))
+  const strips = [...links].filter(url => url.startsWith('/cast/city-objects/rows/'))
+  assert.equal(strips.length, 18)
+  assert.equal((await get('/cast/city-objects/rows/19.png')).status, 404)
+  assert.equal((await get('/cast/city-objects/inventory.json')).status, 404)
+  for (const file of ['CIBison', 'CIPig', 'CIPick']) {
     assert.ok(links.has('/cast/city-objects/simulator/' + file + '.png'))
   }
   assert.equal((await get('/cast/city-objects/private.png')).status, 404)

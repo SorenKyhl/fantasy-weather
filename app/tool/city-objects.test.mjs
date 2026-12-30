@@ -7,8 +7,12 @@ const text = path => readFile(file(path), 'utf8')
 
 test('each city has one native model, a stable scorer ID and three row sizes', async () => {
   const source = await text('lib/globe/city.dart')
-  const ids = [...source.matchAll(/City(?:\.opponent|\.neutral)?\('([^']+)', '[A-Z]{2}', [\d.-]+, [\d.-]+\)/g)]
-    .map(m => m[1].toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+  const cities = [...source.matchAll(/City(?:\.opponent|\.neutral)?\('([^']+)', '[A-Z]{2}', [\d.-]+, [\d.-]+\)/g)]
+    .map(m => m[1])
+  const ids = cities.map(city => city.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+  const gallery = [...(await text('tool/preview.html')).matchAll(/alt="([^"]+) at 96, 44 and 28 points"/g)]
+    .flatMap(m => m[1].split(', '))
+  assert.deepEqual(gallery, [...cities].sort())
   const mobile = [...(await text('lib/globe/cast.dart')).matchAll(/^  (city\w+)\('([a-z-]+)'\)/gm)]
   const swift = (await text('ios/Runner/CastAnchor.swift')).split('// City models')[1].split('// End city models')[0]
   const names = mobile.map(m => m[1])
