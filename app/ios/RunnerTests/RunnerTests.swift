@@ -7,6 +7,12 @@ import Testing
 @testable import Runner
 
 struct RunnerTests {
+    @Test func profilePhotoPickerHasAPurposeInTheBuiltApp() {
+        let key = "NSPhotoLibraryUsageDescription"
+        let purpose = Bundle.main.object(forInfoDictionaryKey: key) as? String
+        #expect(purpose?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+    }
+
     private func sun(_ utc: String) -> V3 {
         sunDirection(at: ISO8601DateFormatter().date(from: utc)!)
     }

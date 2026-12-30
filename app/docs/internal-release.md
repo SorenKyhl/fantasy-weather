@@ -12,6 +12,10 @@ The app's use of system HTTPS supports setting [ITSAppUsesNonExemptEncryption](h
 
 The [app manifest](../ios/Runner/PrivacyInfo.xcprivacy) declares [C617.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) for timestamps in the app container. Weather refresh limits and the tile cache use those times locally. Flutter supplies its own manifest. The initial build has no tracking SDK or permission prompts. Sharing an app-generated image uses the system share sheet. If profile photos ship, check how the picker accesses photos and add purpose strings for the APIs actually requested.
 
+## Profile picker added after the dry run
+
+The player profile uses [image_picker](https://pub.dev/packages/image_picker#ios) with the system gallery. Keep `NSPhotoLibraryUsageDescription` in the built app even when [`requestFullMetadata`](https://pub.dev/documentation/image_picker/latest/image_picker/ImagePicker/pickImage.html) is false. Confirm that cancellation returns to the profile and that choosing a photo needs no broad library access. The profile does not use a camera, record audio or save images to Photos.
+
 ## Local checks
 
 A device build without signing is enough to inspect the compiled settings, architectures, icons and manifests.
