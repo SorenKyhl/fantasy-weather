@@ -18,7 +18,7 @@ export INGEST_SOURCE ?= fixtures
 export EVENT_SINK_PATH := $(LOCAL)/mixpanel.jsonl
 export PORT := $(API_PORT)
 
-.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week lint typecheck build setup-dev deploy-dev
+.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -66,6 +66,9 @@ test-emulator: node_modules ## Firestore rules, routes and the full-week run, on
 
 play-week: node_modules ## Only the scripted full week, with its log lines printed
 	$(TEST_EMULATORS) "PRINT_LOGS=1 node --disable-warning=ExperimentalWarning --test spec/emulator/full-week.spec.ts"
+
+stress-join: node_modules ## 50 rounds of people racing for the last seats of a league (not part of make test)
+	$(TEST_EMULATORS) "node --disable-warning=ExperimentalWarning spec/stress/join-race.ts"
 
 lint: node_modules ## ESLint
 	npm run -s lint

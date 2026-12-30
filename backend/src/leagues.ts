@@ -16,16 +16,34 @@ import type {EventProperties} from './track.ts'
 // What an action answers is what its event records. The week goes to the event's context.
 type Answer = EventProperties & {week?: number}
 
+// Several people changed the same league at the same instant, and Firestore gave up on
+// this transaction: ABORTED after its own retries, or (seen on the emulator after about
+// 11 s of waiting for a lock) a transaction that was closed under it, which the SDK does
+// not retry. Either way the transaction wrote nothing.
+const RACE_ATTEMPTS = 3
+const lostRace = (error: unknown) => {
+  const {code, message} = error as {code?: unknown; message?: string}
+  return code === 10 || (code === 3 && /Transaction is invalid or closed/.test(message ?? ''))
+}
+
 async function act<C extends {league_id?: string}, A extends Answer>(deps: Deps, actor: Actor, event: string, context: C, fn: (tx: Transaction, now: Date) => Promise<A>): Promise<C & A> {
   const now = deps.now()
-  const answer = await deps.db.runTransaction(tx => fn(tx, now)).catch((error: unknown) => {
-    // A refusal names its league on the log line, also where the route does not (join).
-    if (error instanceof AppError) Object.assign(error.details, context)
-    // Firestore gave up after its retries (gRPC ABORTED): too many people changed the same
-    // league at the same instant. Nothing was written, so the person can simply try again.
-    if ((error as {code?: unknown}).code === 10) throw new AppError(409, 'request/busy', 'That did not go through. Try again.', {...context})
-    throw error
-  })
+  let answer: A
+  for (let attempt = 1; ; attempt++) {
+    try {
+      answer = await deps.db.runTransaction(tx => fn(tx, now))
+      break
+    } catch (error) {
+      // A refusal names its league on the log line, also where the route does not (join).
+      if (error instanceof AppError) Object.assign(error.details, context)
+      if (!lostRace(error)) throw error
+      // Nothing was written. A new transaction, after a short random wait, usually goes
+      // through; if not, the person is told to try again.
+      if (attempt === RACE_ATTEMPTS) throw new AppError(409, 'request/busy', 'That did not go through. Try again.', {...context, attempts: attempt})
+      deps.log.warn('api.transaction.retried', {request_id: actor.request_id, user_id: actor.uid, ...context, event, attempt, error_message: (error as Error).message})
+      await new Promise(resolve => setTimeout(resolve, 100 + Math.random() * 400))
+    }
+  }
   const {week, ...properties} = answer
   await deps.track(event, {user_id: actor.uid, request_id: actor.request_id, week, ...context}, properties as EventProperties)
   return {...context, ...answer}

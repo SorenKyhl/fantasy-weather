@@ -128,6 +128,10 @@ What the line tells you:
 3. The ingest lines say whether the station reported: `grep ingest.day.read .local/api.log` shows `missing_station_ids` for each day.
 4. A reason that names the city ("… has too little snowfall history …") is eligibility, from `data/cities.json`. It is not a fault.
 
+## People acting at the same instant
+
+Two people cannot take the same seat, pick or free city: each action is one Firestore transaction, and a team's document id is its seat. When several act on one league at once, Firestore makes them take turns, and a transaction that loses can be closed. The server tries it again (`api.transaction.retried`), then answers `409 request/busy`. `make stress-join` proves the end state: 50 rounds of 24 people racing for 12 seats, about 10 minutes. On the emulator such a race is slow (a lost transaction waits about 11 s for a lock).
+
 ## Known gaps
 
 - **Jackson, WY never scores.** It is a co-op station with no NWS Daily Climate Report, so `nws_cli_id` is null, ingest never reads it and its slot stays `pending`. It is still in the city list, but it is in no league's pool, so nobody can draft it or add it (`draft/city_unavailable`, `swap/city_taken`). Michael decides its replacement.
