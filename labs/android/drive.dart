@@ -2,9 +2,12 @@
 // Both devices read exactly the same JSON. No fixture logic in the game.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/city.dart';
+import 'package:fantasy_weather/globe/share.dart';
+import 'package:fantasy_weather/main.dart' as game;
 import 'package:fantasy_weather/weather/source.dart';
 import 'package:fantasy_weather/weather/wind.dart';
 import 'package:flutter/foundation.dart';
@@ -12,17 +15,80 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+// Public sample scores, drawn in memory. The same Flutter bytes are used
+// for both share previews. No photo, account or shared directory is needed.
+Future<Uint8List> scoreCard() async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  const accent = Color(0xff3be6d2);
+  canvas.drawColor(const Color(0xff050910), BlendMode.src);
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(45, 145, 810, 610),
+      const Radius.circular(60),
+    ),
+    Paint()..color = const Color(0xff172031),
+  );
+  void write(String text, double y, double size, Color color) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'Nunito',
+          color: color,
+          fontSize: size,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(canvas, Offset((900 - painter.width) / 2, y));
+    painter.dispose();
+  }
+
+  write('Fantasy Snowfall', 243, 56, accent);
+  write('106.9  –  104.6', 360, 95, const Color(0xffffffff));
+  write('Week 4    ·    +2.3', 527, 45, accent);
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(900, 900);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  picture.dispose();
+  return Uint8List.sublistView(png!);
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   final root = Directory.systemTemp;
-  final sample = await BarSample.load();
   final spec = jsonDecode(
     await File('${root.path}/earth-spec.json').readAsString(),
   );
   final log = <Object>[];
   final reply = File('${root.path}/earth-result.json');
   final events = File('${root.path}/earth-events.jsonl');
+  void done() {
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final size = view.physicalSize;
+    reply.writeAsStringSync(
+      jsonEncode({
+        'id': spec['id'],
+        'pixels': [size.width, size.height],
+        'density': view.devicePixelRatio,
+        'events': log,
+      }),
+    );
+  }
+
+  if (spec['game'] == true) {
+    await game.main();
+    await Future<void>.delayed(
+      Duration(milliseconds: spec['settleMs'] ?? 6000),
+    );
+    done();
+    return;
+  }
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  final sample = await BarSample.load();
   void record(String type, dynamic args) {
     final row = {'type': type, 'args': args};
     log.add(row);
@@ -49,6 +115,59 @@ Future<void> main() async {
           continue;
         }
         final args = item.length > 1 ? item[1] : null;
+        if (method == 'touch') {
+          record('awaitInput', args);
+          final release = File('${root.path}/earth-input.txt');
+          final deadline = DateTime.now().add(const Duration(seconds: 40));
+          while (!release.existsSync() ||
+              release.readAsStringSync().trim() != args) {
+            if (DateTime.now().isAfter(deadline))
+              throw StateError('No input for $args');
+            await Future<void>.delayed(const Duration(milliseconds: 75));
+          }
+          record('ack:touch', args);
+          continue;
+        }
+        if (method == 'cancelMeasure') {
+          final pending = earth.invokeMethod('measure', 'touch');
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+          await earth.invokeMethod<void>(method);
+          if (await pending != null)
+            throw StateError('Expected a cancelled measurement');
+          record('ack:cancelMeasure', null);
+          continue;
+        }
+        if (method == 'shareResult') {
+          const channel = MethodChannel('fantasy_weather/share');
+          const text = 'I won 106.9 to 104.6 in Fantasy Snowfall.';
+          Future<void> reject(Map<String, Object> argument, String code) async {
+            try {
+              await channel.invokeMethod<void>(method, argument);
+              throw StateError('Expected $code from shareResult');
+            } on PlatformException catch (e) {
+              if (e.code != code) rethrow;
+              record('shareError', code);
+            }
+          }
+
+          await reject({'text': '   '}, 'share_arguments');
+          await reject({'text': text, 'png': Uint8List(20)}, 'share_arguments');
+          await reject({
+            'text': text,
+            'sourceRect': [2, 3, 4, true],
+          }, 'share_arguments');
+          final card = args == 'card' ? await scoreCard() : null;
+          final presentation = shareResult(
+            text: text,
+            png: card,
+            sourceRect: const Rect.fromLTWH(140, 72, 122, 44),
+          );
+          await reject({'text': text}, 'share_busy');
+          record('chooser', args);
+          await presentation;
+          record('ack:shareResult', null);
+          continue;
+        }
         if (method == 'map' && args['asset'] != null) {
           final bytes = Uint8List.sublistView(
             await rootBundle.load(args.remove('asset')),
@@ -74,15 +193,7 @@ Future<void> main() async {
       await Future<void>.delayed(
         Duration(milliseconds: spec['settleMs'] ?? 900),
       );
-      final view = WidgetsBinding.instance.platformDispatcher.views.first;
-      final size = view.physicalSize;
-      final data = {
-        'id': spec['id'],
-        'pixels': [size.width, size.height],
-        'density': view.devicePixelRatio,
-        'events': log,
-      };
-      reply.writeAsStringSync(jsonEncode(data));
+      done();
     } catch (e, stack) {
       reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));
     }
