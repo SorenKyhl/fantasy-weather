@@ -5,6 +5,7 @@ import '../repository.dart';
 import 'api.dart';
 import 'league_mapper.dart';
 import 'source.dart';
+import 'tracker.dart';
 
 /// A league on the backend: read from Firestore as it changes, changed
 /// through the API only. Every change is to the lineup of the week after
@@ -16,7 +17,30 @@ class BackendLeagueRepository implements LeagueRepository {
     required this.leagueId,
     required this.myTeam,
     SeenResults? seen,
-  }) : seen = seen ?? SeenResults();
+    Tracker? tracker,
+    this.sample = false,
+  }) : seen = seen ?? SeenResults(),
+       tracker = tracker ?? DebugTracker();
+
+  /// A look around the sample league: nothing in it can be changed, and
+  /// the app says so itself, with no call to the API.
+  final bool sample;
+
+  void _mayChange() {
+    if (!sample) return;
+    throw const ApiFailure(
+      code: 'client/sample',
+      userMessage: 'The sample league can’t be changed.',
+      ref: '',
+      status: 0,
+      route: '',
+    );
+  }
+
+  /// Each change is recorded after the API confirms it.
+  final Tracker tracker;
+
+  int get _next => (_week ?? 0) + 1;
 
   final BackendSource source;
   final ApiClient api;
@@ -34,7 +58,8 @@ class BackendLeagueRepository implements LeagueRepository {
   bool _started = false;
 
   // The newest of each document that a league is made from.
-  Map<String, dynamic>? _doc, _standings;
+  Map<String, dynamic>? _doc, _standings, _rates;
+  List<Doc>? _upcoming;
   List<Doc>? _teams, _matchups, _lineups, _rosters;
   List<Map<String, dynamic>>? _earlier;
 
@@ -85,6 +110,9 @@ class BackendLeagueRepository implements LeagueRepository {
     _started = true;
     unawaited(
       Future.wait([
+        source.getDocument('app_config/mobile').then((config) {
+          _rates = config?['scoring_rates'] as Map<String, dynamic>?;
+        }),
         source.getCollection('cities').then((cities) {
           _cities = {for (final city in cities) city.id: city.data};
         }),
@@ -138,6 +166,12 @@ class BackendLeagueRepository implements LeagueRepository {
       _weekSubs,
       source.collection('$_path/weeks/${week + 1}/lineups'),
       (v) => _rosters = v,
+    );
+    // Next week's games hold the server's projection for my lineup.
+    _listen(
+      _weekSubs,
+      source.collection('$_path/weeks/${week + 1}/matchups'),
+      (v) => _upcoming = v,
     );
     unawaited(
       Future.wait([
@@ -219,6 +253,8 @@ class BackendLeagueRepository implements LeagueRepository {
         cities: _cities!,
         readings: [for (final reports in _reports.values) ...reports!],
         earlier: _earlier!,
+        upcoming: _upcoming?.where((m) => _mine(m.data)).firstOrNull?.data,
+        rates: _rates,
       ),
     );
     _league = league;
@@ -258,6 +294,7 @@ class BackendLeagueRepository implements LeagueRepository {
         cities: _cities!,
         readings: [for (final reports in readings) ...reports],
         earlier: _earlier ?? const [],
+        rates: _rates,
       ),
     );
   }
@@ -307,13 +344,26 @@ class BackendLeagueRepository implements LeagueRepository {
 
   @override
   Future<void> setLineup(Map<String, Slot> lineup) async {
+    _mayChange();
     final before = _league?.next;
     await _save(lineup);
+    tracker.track(
+      'client.lineup.saved',
+      leagueId: leagueId,
+      week: _next,
+      properties: {
+        'changed_slots': [
+          for (final entry in lineup.entries)
+            if (before?[entry.key] != entry.value) entry.key,
+        ].length,
+      },
+    );
     _undo = before == null ? null : () => _save(before);
   }
 
   @override
   Future<void> swapIn(String free, String out) async {
+    _mayChange();
     Future<void> swap(String drop, String add, {bool undo = false}) =>
         api.post('/leagues/$leagueId/swaps', {
           'drop_city_id': _id(drop),
@@ -321,7 +371,25 @@ class BackendLeagueRepository implements LeagueRepository {
           if (undo) 'undo': true,
         });
     await swap(out, free);
-    _undo = () => swap(free, out, undo: true);
+    Map<String, Object> cities(String drop, String add) => {
+      'drop_city_id': _id(drop),
+      'add_city_id': _id(add),
+    };
+    tracker.track(
+      'client.swap.made',
+      leagueId: leagueId,
+      week: _next,
+      properties: cities(out, free),
+    );
+    _undo = () async {
+      await swap(free, out, undo: true);
+      tracker.track(
+        'client.swap.undone',
+        leagueId: leagueId,
+        week: _next,
+        properties: cities(free, out),
+      );
+    };
   }
 
   @override

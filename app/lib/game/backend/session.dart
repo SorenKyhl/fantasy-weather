@@ -9,6 +9,7 @@ import 'api.dart';
 import 'backend_repository.dart';
 import 'league_mapper.dart';
 import 'source.dart';
+import 'tracker.dart';
 
 /// The sample league on the backend, which anyone may read.
 const sampleLeagueId = 'fisher-hall';
@@ -49,11 +50,17 @@ enum Goal { start, join }
 /// join, the wait for the other teams, the draft, and then the game. It
 /// reads the backend through [source] and changes it through [api] only.
 class Session extends ChangeNotifier {
-  Session({required this.source, required this.api, this.seen});
+  Session({
+    required this.source,
+    required this.api,
+    this.seen,
+    Tracker? tracker,
+  }) : tracker = tracker ?? DebugTracker();
 
   final BackendSource source;
   final ApiClient api;
   final SeenResults? seen;
+  final Tracker tracker;
 
   Stage stage = Stage.loading;
   Goal? intent;
@@ -95,10 +102,20 @@ class Session extends ChangeNotifier {
   /// person's league, or the welcome when they have none.
   Future<void> begin() async {
     account = await source.account().first;
+    final isNew = account == null;
     if (account == null) {
       await source.signInAnonymously();
       account = await source.account().first;
     }
+    tracker
+      ..identify(account!.uid)
+      ..track(
+        'client.auth.signed_in',
+        properties: {
+          'provider': account!.anonymous ? 'anonymous' : 'account',
+          'is_new': isNew,
+        },
+      );
     _subs.add(
       source.account().listen((next) {
         account = next;
@@ -124,6 +141,23 @@ class Session extends ChangeNotifier {
         (user?['leagues'] as Map<String, dynamic>?)?.entries.firstOrNull;
     final team = (first?.value as Map<String, dynamic>?)?['team_id'];
     return first == null || team is! String ? null : (first.key, team);
+  }
+
+  Stage? _viewed;
+
+  /// One `client.page.viewed` for each stage on the way in. The tabs of
+  /// the game are viewed by the shell's own listener (see main.dart).
+  @override
+  void notifyListeners() {
+    if (stage != _viewed && stage != Stage.loading && stage != Stage.playing) {
+      tracker.track(
+        'client.page.viewed',
+        leagueId: leagueId,
+        properties: {'page': stage.name},
+      );
+    }
+    _viewed = stage;
+    super.notifyListeners();
   }
 
   void _open(String id, String team) {
@@ -185,6 +219,8 @@ class Session extends ChangeNotifier {
         leagueId: leagueId!,
         myTeam: teamId!,
         seen: seen,
+        tracker: tracker,
+        sample: looking,
       );
     }
     notifyListeners();
@@ -216,9 +252,13 @@ class Session extends ChangeNotifier {
     displayName = teamName = '';
     stage = Stage.loading;
     notifyListeners();
+    tracker
+      ..track('client.auth.signed_out')
+      ..reset();
     await source.signOut();
     await source.signInAnonymously();
     account = await source.account().first;
+    tracker.identify(account!.uid);
     stage = Stage.welcome;
     notifyListeners();
   }
@@ -267,6 +307,9 @@ class Session extends ChangeNotifier {
   Future<void> google() => _run(() async {
     if (!await source.signInWithGoogle()) return;
     account = await source.account().first;
+    tracker
+      ..identify(account!.uid)
+      ..track('client.auth.google_linked');
     if (displayName.isEmpty) displayName = account?.name ?? '';
     // A person who has a league already goes straight to it.
     final mine = await _myLeague();
@@ -289,6 +332,7 @@ class Session extends ChangeNotifier {
     displayName = name.trim();
     teamName = team.trim();
     await api.put('/me', {'display_name': displayName});
+    tracker.track('client.user.renamed');
     stage = intent == Goal.join ? Stage.join : Stage.start;
   });
 
@@ -298,6 +342,11 @@ class Session extends ChangeNotifier {
       'team_name': teamName,
       'size': size,
     });
+    tracker.track(
+      'client.league.created',
+      leagueId: made['league_id'] as String,
+      properties: {'size': size},
+    );
     _open(made['league_id'] as String, made['team_id'] as String);
   });
 
@@ -306,15 +355,31 @@ class Session extends ChangeNotifier {
       'invite_code': code.trim().toLowerCase(),
       'team_name': teamName,
     });
+    tracker.track(
+      'client.league.joined',
+      leagueId: joined['league_id'] as String,
+    );
     _open(joined['league_id'] as String, joined['team_id'] as String);
   });
 
-  Future<void> startDraft() =>
-      _run(() => api.post('/leagues/$leagueId/draft/start'));
+  Future<void> startDraft() => _run(() async {
+    await api.post('/leagues/$leagueId/draft/start');
+    tracker.track('client.draft.started', leagueId: leagueId);
+  });
 
-  Future<void> pick(String cityId) => _run(
-    () => api.post('/leagues/$leagueId/draft/picks', {'city_id': cityId}),
-  );
+  Future<void> pick(String cityId) => _run(() async {
+    final made = await api.post('/leagues/$leagueId/draft/picks', {
+      'city_id': cityId,
+    });
+    tracker.track(
+      'client.draft.picked',
+      leagueId: leagueId,
+      properties: {
+        'city_id': cityId,
+        'pick_number': ?(made['pick_number'] as int?),
+      },
+    );
+  });
 
   // ---- What the lobby and the draft show -----------------------------------
 

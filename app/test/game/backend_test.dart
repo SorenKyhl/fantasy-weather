@@ -50,6 +50,17 @@ LeagueDocs fisherHall({String team = 'team-1', int week = 4}) {
             (reading['date'] as String).compareTo(addDays(start, 6)) <= 0)
           reading,
     ],
+    rates:
+        (all['config'] as Map<String, dynamic>)['scoring_rates']
+            as Map<String, dynamic>,
+    upcoming: [
+      for (final matchup
+          in (weeks['${current + 1}'] as Map<String, dynamic>)['matchups']
+              as List<dynamic>)
+        if ((matchup as Map<String, dynamic>)['home_team_id'] == team ||
+            matchup['away_team_id'] == team)
+          matchup,
+    ].firstOrNull,
     earlier: [
       for (var n = 1; n < current; n++)
         for (final matchup
@@ -151,8 +162,21 @@ void main() {
     expect(free, isNot(contains('Jackson')));
     expect(free, containsAll(['St. Louis', 'Tulsa', 'San Diego']));
     expect(free.intersection(league.next.keys.toSet()), isEmpty);
-    // The backend projects nothing.
-    expect(league.home.starters.every((c) => c.scored?.expected == null), true);
+    // The projection is the server's own, and equals the sample's.
+    for (final city in league.home.starters) {
+      final same = sample.home.city(city.name)!;
+      expect(city.scored?.expected, same.scored?.expected, reason: city.name);
+      expect(city.scored?.projected, same.scored?.projected, reason: city.name);
+    }
+    expect(league.projects, isTrue);
+    expect(league.home.expected, closeTo(109.64, 0.01));
+    expect(league.away.expected, closeTo(111.34, 0.01));
+    // The server's odds, not the app's.
+    expect(league.winChance, 41);
+    expect(leagueFrom(fisherHall(team: 'team-5')).winChance, 59);
+    // Next week's projection for each city, in the place it holds.
+    expect(league.guess('New Orleans'), 7.67);
+    expect(league.guess('Miami'), isNull);
   });
 
   test('a week that ended shows as past', () {

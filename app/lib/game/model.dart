@@ -459,6 +459,7 @@ class League {
     this.lastWeek,
     this.cities = const {},
     this.next = const {},
+    this.chance,
   });
 
   /// [state] picks one of the bundled moments of the week: "monday",
@@ -593,9 +594,15 @@ class League {
         ...away.starters,
       ].any((city) => city.scored?.expected != null);
 
-  /// The web game's live odds (public/demo.js winChance): a logistic curve on
-  /// the expected margin, narrower as the week runs out.
+  /// The server's chance that the manager wins, in whole percent. Null in
+  /// the bundled sample, which works it out itself.
+  final int? chance;
+
+  /// The chance that the manager wins: the server's own number, or for the
+  /// bundled sample the web game's live odds (public/demo.js winChance), a
+  /// logistic curve on the expected margin, narrower as the week runs out.
   int get winChance {
+    if (this.chance case final served?) return served;
     final played = [
       ...home.starters,
       ...away.starters,

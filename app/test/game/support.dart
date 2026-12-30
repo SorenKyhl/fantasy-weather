@@ -194,6 +194,7 @@ class FakeSource implements BackendSource {
   FakeSource() {
     final all = backendFixture();
     docs['leagues/fisher-hall'] = all['league'] as Map<String, dynamic>;
+    docs['app_config/mobile'] = all['config'] as Map<String, dynamic>;
     docs['leagues/fisher-hall/standings/current'] =
         all['standings'] as Map<String, dynamic>;
     void put(String path, Object? list) {

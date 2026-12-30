@@ -21,6 +21,8 @@ class LeagueDocs {
     this.nextStart,
     this.standings,
     this.earlier = const [],
+    this.upcoming,
+    this.rates,
   });
 
   final String id;
@@ -54,10 +56,18 @@ class LeagueDocs {
 
   /// My team's games of the weeks before the week in play, oldest first.
   final List<Map<String, dynamic>> earlier;
+
+  /// My team's game of the week after the week in play: it holds the
+  /// server's projection for each place of next week's lineup.
+  final Map<String, dynamic>? upcoming;
+
+  /// `app_config/mobile.scoring_rates`. Without it, [backendRates].
+  final Map<String, dynamic>? rates;
 }
 
 /// The scorer's rates (backend/src/scoring.ts RATES): the inches, or the
-/// °F from normal, that make one point. The backend does not send them.
+/// °F from normal, that make one point. Used only while the backend's own
+/// (`app_config/mobile.scoring_rates`) have not arrived.
 const backendRates = {
   Metric.rain: 0.1,
   Metric.snow: 0.2,
@@ -234,6 +244,9 @@ League leagueFrom(LeagueDocs docs) {
                   actual: _number(entry['observed']) ?? own.actual,
                   normal: _number(entry['normal']) ?? own.normal,
                   points: _number(entry['points']),
+                  // The server's own projection: nothing is worked out here.
+                  projected: _number(entry['projected_points']),
+                  expected: _number(entry['expected_points']),
                   days: entry['days_reported'] as int? ?? own.days,
                   daily: own.daily,
                   winner: winner,
@@ -339,6 +352,24 @@ League leagueFrom(LeagueDocs docs) {
           for (final key in slotKeys)
             if (roster[key] case final String city) cityName(city): slotOf(key),
         };
+  // Next week's projection for each of my cities, in the place it holds.
+  final ahead = <String, Outlook>{};
+  final upcoming = docs.upcoming;
+  if (upcoming != null) {
+    final side = upcoming['home_team_id'] == docs.myTeam ? 'home' : 'away';
+    for (final entry in upcoming['${side}_slots'] as List<dynamic>? ?? []) {
+      final points = _number(
+        (entry as Map<String, dynamic>)['projected_points'],
+      );
+      if (points != null) {
+        ahead[entry['city_id'] as String] = Outlook(
+          points: points,
+          days: const [],
+        );
+      }
+    }
+  }
+  final chance = mine?['home_win_chance'] as int?;
   final start = docs.nextStart ?? addDays(docs.weekStart, 7);
   final name = league['name'] as String? ?? '';
   return League(
@@ -357,11 +388,22 @@ League leagueFrom(LeagueDocs docs) {
     // Monday 12:00 in the league's own time (America/Chicago).
     deadline: DateTime.parse('${start}T12:00:00'),
     you: docs.myTeam,
-    perPoint: backendRates,
+    perPoint: {
+      for (final metric in Metric.values)
+        metric: switch (docs.rates?[metric.name]) {
+          {'per': final num per, 'points': final num points} => per / points,
+          _ => backendRates[metric]!,
+        },
+    },
+    chance: chance == null
+        ? null
+        : mine!['home_team_id'] == docs.myTeam
+        ? chance
+        : 100 - chance,
     day: day,
     live: docs.week == current && mine?['status'] == 'live',
     daysLeft: 7 - day,
-    marginError: 0,
+    marginError: _number(docs.standings?['margin_error']) ?? 0,
     home: home,
     away: away,
     results: [for (final past in docs.earlier) result(past)],
@@ -396,7 +438,13 @@ League leagueFrom(LeagueDocs docs) {
           owner: names[holder[id]] as String?,
           usualKind: Metric.rain,
           usual: null,
-          next: const {},
+          // One entry: the weather of the place the city holds next week.
+          next: switch (ahead[id]) {
+            final outlook? => {
+              next[cityName(id)]?.metric ?? Metric.rain: outlook,
+            },
+            null => const {},
+          },
         ),
     },
     next: next,

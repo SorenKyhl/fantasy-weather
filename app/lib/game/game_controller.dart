@@ -379,7 +379,7 @@ class GameController extends ChangeNotifier {
       await change();
     } on ApiFailure catch (failure) {
       saved = false;
-      notice = '${failure.userMessage} ${failure.ref}';
+      notice = '${failure.userMessage} ${failure.ref}'.trim();
       Haptics.play(Haptic.warning);
     }
   }

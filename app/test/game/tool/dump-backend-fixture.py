@@ -71,6 +71,7 @@ readings = [
 with open("test/game/fixtures/fisher-hall.json", "w") as out:
     json.dump(
         {
+            "config": doc("app_config/mobile"),
             "league": doc(league),
             "teams": docs(f"{league}/teams"),
             "weeks": weeks,

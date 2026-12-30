@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:fantasy_weather/game/backend/api.dart';
 import 'package:fantasy_weather/game/backend/session.dart';
 import 'package:fantasy_weather/game/backend/source.dart';
+import 'package:fantasy_weather/game/backend/tracker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -14,8 +15,11 @@ void main() {
   late List<http.Request> calls;
   late http.Response Function(http.Request) answer;
 
+  late DebugTracker tracker;
+
   Session open({Account? who}) {
     source = FakeSource()..who = who;
+    tracker = DebugTracker();
     calls = [];
     answer = (_) => http.Response('{}', 200);
     final session = Session(
@@ -28,6 +32,7 @@ void main() {
           return answer(request);
         }),
       ),
+      tracker: tracker,
     );
     addTearDown(session.dispose);
     return session;
@@ -90,6 +95,21 @@ void main() {
     expect(session.looking, isTrue);
     expect(session.account!.anonymous, isTrue);
     expect(calls, isEmpty);
+    // The sample league cannot be changed, and the app says so itself.
+    final sub = session.repository!.watch().listen((_) {});
+    addTearDown(sub.cancel);
+    await pumpEventQueue();
+    await expectLater(
+      session.repository!.exchange('Miami', 'Phoenix'),
+      throwsA(
+        isA<ApiFailure>().having(
+          (f) => f.userMessage,
+          'sentence',
+          'The sample league can’t be changed.',
+        ),
+      ),
+    );
+    expect(calls, isEmpty);
     session.leave();
     expect(session.stage, Stage.welcome);
     expect(session.repository, isNull);
@@ -150,6 +170,31 @@ void main() {
     expect(session.full, isTrue);
     await session.startDraft();
     expect(calls.last.url.path, '/leagues/porch/draft/start');
+    // Each step left one event, after the API confirmed it.
+    expect(tracker.uid, 'anonymous-1');
+    expect(
+      [for (final e in tracker.events) e.event],
+      [
+        'client.auth.signed_in',
+        'client.page.viewed',
+        'client.page.viewed',
+        'client.page.viewed',
+        'client.auth.google_linked',
+        'client.page.viewed',
+        'client.user.renamed',
+        'client.page.viewed',
+        'client.league.created',
+        'client.page.viewed',
+        'client.draft.started',
+      ],
+    );
+    expect(
+      [
+        for (final e in tracker.events)
+          if (e.event == 'client.page.viewed') e.properties['page'],
+      ],
+      ['welcome', 'rules', 'signIn', 'you', 'start', 'lobby'],
+    );
   });
 
   test(
@@ -246,5 +291,53 @@ void main() {
     expect(session.failure!.userMessage, 'That code doesn’t match a league.');
     expect(session.stage, Stage.join);
     expect(session.busy, isFalse);
+  });
+
+  test('an event goes to /events in the shape that the rules take', () async {
+    final source = FakeSource();
+    final tracker = BackendTracker(source: source, appVersion: '0.1.0+1');
+    // Before an account exists there is nobody to write it for.
+    tracker.track('client.page.viewed', properties: {'page': 'welcome'});
+    expect(source.events, isEmpty);
+    tracker
+      ..identify('uid-1')
+      ..track(
+        'client.lineup.saved',
+        leagueId: 'porch',
+        week: 2,
+        properties: {'changed_slots': 2},
+      );
+    await pumpEventQueue();
+    final event = source.events.single;
+    expect(
+      event['id'],
+      matches(
+        RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ),
+      ),
+    );
+    expect(event['event'], 'client.lineup.saved');
+    expect(event['source'], 'client');
+    expect(event['user_id'], 'uid-1');
+    expect(event['league_id'], 'porch');
+    expect(event['week'], 2);
+    expect(event['platform'], 'ios');
+    expect(event['properties'], {'changed_slots': 2});
+    final session = event['session_id'];
+    tracker
+      ..reset()
+      ..identify('uid-1')
+      ..track('client.auth.signed_in');
+    await pumpEventQueue();
+    expect(source.events.last['session_id'], isNot(session));
+    // Ids sort by time.
+    expect(
+      uuidV7(
+        null,
+        DateTime.utc(2026),
+      ).compareTo(uuidV7(null, DateTime.utc(2027))),
+      lessThan(0),
+    );
   });
 }

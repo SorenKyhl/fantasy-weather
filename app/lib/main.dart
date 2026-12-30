@@ -8,6 +8,7 @@ import 'dart:async';
 import 'game/backend/api.dart';
 import 'game/backend/firebase_source.dart';
 import 'game/backend/session.dart';
+import 'game/backend/tracker.dart';
 import 'game/design/design.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
@@ -41,10 +42,26 @@ Future<void> main() async {
         const String.fromEnvironment('BACKEND_PASSWORD'),
       );
     }
+    final tracker = BackendTracker(source: source);
     session = Session(
       source: source,
-      api: ApiClient(base: config.api, token: source.token),
+      api: ApiClient(
+        base: config.api,
+        token: source.token,
+        // A failed call is one event, under the reference that the person
+        // sees.
+        onFailure: (failure) => tracker.track(
+          'client.api.failed',
+          properties: {
+            'ref': failure.ref,
+            'code': failure.code,
+            'status': failure.status,
+            'route': failure.route,
+          },
+        ),
+      ),
       seen: SeenResults.onDevice(),
+      tracker: tracker,
     );
     unawaited(session.begin());
   } else {
