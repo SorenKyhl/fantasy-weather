@@ -223,8 +223,10 @@ def fixtures():
     for kind in ['card','text']:
         yield case('share','share-'+kind,mode='offline',disable=scoring,
                    commands=[*base,['shareResult',kind]],settleMs=1150)
-    yield case('target','week',mode='',quality='automatic',game=True,
-               disable=['network','rotation','detail','radar','lightning','drift'],settleMs=6500)
+    for label,gesture in [('week',None),('week-tap','game-pick'),('week-pan','drag')]:
+        yield case('target',label,mode='',quality='automatic',game=True,
+                   disable=['network','rotation','detail','radar','lightning','drift','inertia'],
+                   commands=[['touch',gesture]] if gesture else [],settleMs=6500)
 
 
     # Fixed-frame capture forces the focal cell on in Metal. Exercise the

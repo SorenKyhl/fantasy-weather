@@ -19,7 +19,8 @@ LIMITS = {
 # or two independent HID sampling clocks. Their raw differences are retained.
 CONTEXT = {
     'share-text': 'native share sheets', 'share-card': 'native share sheets',
-    'week': 'platform safe areas and overlays',
+    'week': 'platform safe areas and overlays', 'week-tap': 'platform safe areas and overlays',
+    'week-pan': 'platform safe areas and independent gesture sampling',
     'pan': 'independent OS motion sampling', 'explore': 'independent OS motion sampling',
     'pinch': 'independent OS motion sampling', 'vertical': 'independent OS motion sampling',
 }
@@ -63,6 +64,14 @@ def compare_events(left, right, spec):
         if spec['group']=='share':
             need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
                  'Share arguments and busy checks did not complete')
+        if spec['group']=='target':
+            poses=values(records,'anchors')
+            need(poses and poses[0] and all(p['visible'] for p in poses[0]), 'Missing sample roofs')
+            if spec['id']=='week-tap':
+                need(values(records,'gameCity')==[None,'Seattle'],'Sample tap did not open Seattle')
+            if spec['id']=='week-pan':
+                need(len(poses)==2 and poses[0]!=poses[1] and values(records,'gameCity')==[None,None],
+                     'The sample overlay intercepted the pan')
         if spec['id']=='route':
             result, = values(records,'ack:measure')
             need(result and result['durationSeconds']==16 and result['warmupSeconds']==1.5 and

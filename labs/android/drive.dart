@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:fantasy_weather/game/globe_link.dart';
+import 'package:fantasy_weather/game/shell.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/share.dart';
@@ -89,21 +91,79 @@ Future<void> main() async {
     events.writeAsStringSync('{"type":"disposed"}\n', mode: FileMode.append);
   }
 
-  if (spec['game'] == true) {
-    await game.main();
-    await Future<void>.delayed(
-      Duration(milliseconds: spec['settleMs'] ?? 6000),
-    );
-    await done();
-    return;
-  }
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  final sample = await BarSample.load();
   void record(String type, dynamic args) {
     final row = {'type': type, 'args': args};
     log.add(row);
     events.writeAsStringSync('${jsonEncode(row)}\n', mode: FileMode.append);
   }
+
+  Future<void> input(String tag) async {
+    record('awaitInput', tag);
+    final release = File('${root.path}/earth-input.txt');
+    final deadline = DateTime.now().add(const Duration(seconds: 40));
+    while (!release.existsSync() || release.readAsStringSync().trim() != tag) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('No input for $tag');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 75));
+    }
+    record('ack:touch', tag);
+  }
+
+  if (spec['game'] == true) {
+    // Observe the public controller of the actual game shell. Touch reaches
+    // it only through the OS and the ordinary Flutter widget hierarchy.
+    try {
+      await game.main();
+      await Future<void>.delayed(
+        Duration(milliseconds: spec['settleMs'] ?? 6000),
+      );
+      GameShell? shell;
+      void visit(Element node) {
+        if (node.widget case final GameShell app) shell = app;
+        node.visitChildren(visit);
+      }
+
+      visit(WidgetsBinding.instance.rootElement!);
+      final state = shell!.game;
+      final globe = state.globe as NativeGlobe;
+      final controller = globe.controller;
+      void snapshot() {
+        if (!globe.ready ||
+            globe.error != null ||
+            controller.moving ||
+            state.shown == null) {
+          throw StateError('Sample has not settled');
+        }
+        record('anchors', [
+          for (final a in controller.anchors)
+            {
+              'id': a.id,
+              'index': a.index,
+              'visible': a.visible,
+              'x': a.x,
+              'y': a.y,
+            },
+        ]);
+        record('gameCity', state.city);
+      }
+
+      snapshot();
+      if (controller.anchors.isEmpty) throw StateError('Missing sample bars');
+      for (final item in spec['commands']) {
+        await input(item[1]);
+        await Future<void>.delayed(const Duration(milliseconds: 3400));
+        snapshot();
+      }
+      await done();
+    } catch (e, stack) {
+      reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));
+    }
+    return;
+  }
+
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  final sample = await BarSample.load();
 
   Future<void> drive(int id) async {
     final earth = MethodChannel('earth/$id');
@@ -126,16 +186,7 @@ Future<void> main() async {
         }
         final args = item.length > 1 ? item[1] : null;
         if (method == 'touch') {
-          record('awaitInput', args);
-          final release = File('${root.path}/earth-input.txt');
-          final deadline = DateTime.now().add(const Duration(seconds: 40));
-          while (!release.existsSync() ||
-              release.readAsStringSync().trim() != args) {
-            if (DateTime.now().isAfter(deadline))
-              throw StateError('No input for $args');
-            await Future<void>.delayed(const Duration(milliseconds: 75));
-          }
-          record('ack:touch', args);
+          await input(args);
           continue;
         }
         if (method == 'cancelMeasure') {

@@ -28,9 +28,10 @@ def checkpoint(read, reply, until, kind, tag):
 
 def gesture(tag, events):
     # Canonical points on the 402 x 874 layout, independent of the platform.
-    if tag == 'pick':
+    if tag in ('pick','game-pick'):
         items = next(r['args'] for r in reversed(events) if r['type'] == 'anchors')
-        c = next(c for c in items if c['id'] == 'bangor' and c['visible'])
+        key = 'seattle' if tag == 'game-pick' else 'bangor'
+        c = next(c for c in items if c['id'] == key and c['visible'])
         return 'tap', (round(c['x']), round(c['y'] + 5))
     if tag == 'controls':
         return 'tap', (201, 406)
