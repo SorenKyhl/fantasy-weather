@@ -4,7 +4,7 @@ from mesh import unit
 from surface import lattice, normal_grid, oval, paint, quadratic, strand
 
 SNOW = paint(235,248,255,.68,.21,12)
-WATER = paint(76,175,255,.12,.61,13)
+WATER = paint(62,141,213,.12,.42,13)
 HONEY = paint(255,184,32,.27,.42,14)
 SUN = paint(255,93,37,.21,.33,15)
 NAVY = paint(20,23,37,.4,.12,16)
@@ -12,7 +12,7 @@ MINT = paint(0,191,180,.31,.27,17)
 PUNCH = paint(255,91,78,.38,.29,18)
 ICE = paint(118,219,251,.16,.21,19)
 BLUE = paint(72,186,247,.24,.32,20)
-FROST = paint(213,230,251,.15,.41,21)
+FROST = paint(151,183,225,.15,.52,21)
 WOOD = paint(237,162,85,.42,.18,22)
 
 
@@ -54,13 +54,26 @@ def drop(m,joint,color,at,r,h,angle=0):
 
 def flake(m,bone,pos,r):
     for a in np.arange(3)*np.pi/3:
-        cube(m,bone,ICE,pos,(r,r*.132,r*.094),a)
+        cube(m,bone,ICE,pos,(r,r*.101,r*.094),a)
+    # Faceted branches on the six spines. Put all tips in one chart.
+    ends = []
+    for a in np.arange(6)*np.pi/3:
+        u = np.array([np.cos(a),np.sin(a),0.])
+        v = np.array([-u[1],u[0],0.])
+        for side in (-1,1):
+            for x,y in ((.37,0),(.608,0),(.844,.302),(.729,.39)):
+                ends.append(x*u+y*side*v+[0,0,.062])
+    tip = np.array(ends)
+    f = (4*np.arange(12)[:,None]+[0,1,2,0,2,3]).reshape(-1,3)
+    f[::4] = f[::4,::-1]
+    f[1::4] = f[1::4,::-1]
+    m.patch(pos+r*tip,f,bone,ICE,.5+.5*tip[:,:2])
 
 
 def rain(m,body):
     m.joint('wet',(0,1.07,0),'body')
     m.joint('pool',(0,.01,0),'base')
-    oval(m,'pool',WATER,(0,.01,0),(.921,.033,.46),22,6)
+    oval(m,'pool',WATER,(0,.01,0),(.921,.039,.517),22,6)
     for x,z in [(.764,.166),(-.592,.29),(-.865,.02),(.447,.395),(-.18,.461)]:
         oval(m,'pool',BLUE,(x,.007,z),(.162,.012,.078),10,4)
     for x,y,s in [(-.546,1.24,.026),(-.571,.838,.019),(-.486,.67,.023),(-.32,.867,.014),
@@ -74,7 +87,11 @@ def rain(m,body):
         if (.861<y<1.23 and abs(x)<.43):
             y -= .403
         p = body.face(np.array([x,y]))+[0,0,.013]
-        drop(m,'wet',WATER,p,.008+(i%3)*.002,.031+.011*(i%4),.092)
+        drop(m,'wet',FROST,p,.01+(i%3)*.002,.025+.009*(i%4),.092)
+    # Drops hanging under the cheeks cut the silhouette against the sky.
+    for x,z in ((-.43,.079),(-.126,.27),(.215,.25),(.46,.165)):
+        p = body.intersect(np.array([x,.812,z]),np.array([0.,-1.,0.]))
+        drop(m,'wet',FROST,p-[0,.022,0],.02,.054,.18)
     for k in range(2):
         for j in range(6):
             x = (-.695 if k==0 else .702)+(j-2.5)*.041
@@ -84,10 +101,25 @@ def rain(m,body):
     for i,group in enumerate([(-.93,-.35,.87),(-.75,.22,.99),(-.62,.46,1.18)]):
         j = m.joint('rain'+str(i),(0,1.36,0))
         for k,x in enumerate(group):
-            drop(m,j,WATER,(x,2.17-.20*k,-.13+.21*k),.022,.14,-.24)
+            drop(m,j,WATER,(x,2.17-.20*k,-.13+.21*k),.026,.112,-.24)
 
 
-def powder(m):
+def powder(m,body):
+    # A ledge of snow caught on the lowest roll of the cloud.
+    j = m.joint('drift',(0,.68,.554),'body')
+    for i in range(13):
+        x = (i-6)*.09
+        y = .684+.32*x*x-.045*np.sin(15*x)+.024*np.cos(7*i)
+        p = body.face(np.array([x,y]))+[0,0,-.006]
+        r = .079+.025*np.sin(8*i)
+        oval(m,j,SNOW,p,(.095,r,.063),8,5)
+    for i in range(19):
+        x = -.512+1.076*((i*.618034)%1)
+        y = .596+.447*x*x+.063*np.cos(9*i)
+        p = body.face(np.array([x,y]))+[0,0,.013]
+        s = .008+.009*(i%4)
+        oval(m,j,SNOW,p,(s,)*3,6,4)
+
     m.joint('powder',(0,1.58,0),'body')
     oval(m,'powder',SNOW,(.066,1.785,0),(.49,.269,.425),16,10)
     for i in range(11):
@@ -101,11 +133,11 @@ def powder(m):
         z = .472-.58*x*x
         oval(m,'powder',SNOW,(x,y,z),(.079,.075,.088),8,5)
     m.joint('mound',(0,0,0))
-    oval(m,'mound',SNOW,(0,.015,0),(.824,.093,.443),22,7)
+    oval(m,'mound',SNOW,(0,.015,0),(.824,.103,.38),22,7)
     for k in range(14):
         x = -.76+.116*k
-        oval(m,'mound',SNOW,(x,.059+.014*np.sin(8*k),.233-.19*x*x),
-            (.103,.058+.018*(k%3),.112),7,5)
+        oval(m,'mound',SNOW,(x,.051+.019*np.sin(8*k),.319-.27*x*x),
+            (.127,.057+.021*(k%3),.145),7,5)
     for d,s in [(-1,'L'),(1,'R')]:
         j = m.joint('catch'+s,(d*.54,.414,.094),'hand'+s)
         for i in range(3):
@@ -115,7 +147,7 @@ def powder(m):
         for x,y,z in [(-.857,1.792,.19),(-.433,1.929,.726),(-1.025,1.306,.461),
                       (.21,1.806,.513),(.786,1.941,.18),(.921,1.41,.32)]:
             if i: x,y,z = -x+.04,y-.38,z-.14
-            flake(m,j,(x,y,z),.052 if x>0 else .043)
+            flake(m,j,(x,y,z),.061 if x>0 else .056)
             oval(m,j,SNOW,(x-.078,y+.113,z),(.022,)*3,6,4)
 
 
@@ -149,12 +181,12 @@ def sunshine(m, body):
 def celebration(m):
     for i in range(6):
         angle = i*np.pi/3+.264
-        j = m.joint('paper'+str(i),(.937*np.cos(angle),1.145+.846*np.sin(angle),.158))
+        j = m.joint('paper'+str(i),(1.03*np.cos(angle),1.29+.87*np.sin(angle),.085))
         for k in range(2):
             a = angle+k*.368
-            p = (.968*np.cos(a),1.145+.91*np.sin(a),.39 if i%2 else -.183)
-            cube(m,j,(PUNCH,HONEY,MINT)[(i+2*k)%3],p,(.077,.048,.009),
-                 angle+2*k,.023)
+            p = (1.092*np.cos(a),1.29+.952*np.sin(a),.253 if i%2 else -.183)
+            cube(m,j,(PUNCH,HONEY,MINT)[(i+2*k)%3],p,(.09,.051,.009),
+                 angle+2*k,.031)
     m.joint('hello',(1.042,1.543,.503))
     for i in range(3):
         a = i*.48+.028
@@ -192,7 +224,7 @@ def companion(m):
 
 def attach(m,body):
     rain(m,body)
-    powder(m)
+    powder(m,body)
     sunshine(m,body)
     celebration(m)
     companion(m)

@@ -68,7 +68,7 @@ def face(m, body, form):
             f = body.face(q)
             f[...,2] -= .036
             return f
-        dome(m,body,'eye'+side,SCLERA,(x,y),(rx,ry),.041,30,8,shut)
+        dome(m,body,'eye'+side,SCLERA,(x,y),(rx,ry),.035,30,8,shut)
         a = np.linspace(-.52, np.pi+.52, 23)
         xy = np.stack([x+rx*np.cos(a), y+ry*np.sin(a)],-1)
         center = body.face(xy)
@@ -97,7 +97,7 @@ def face(m, body, form):
         p[:,2]+=.024
         strand(m,'brow'+side,NAVY,p,.004+.029*(1-a*a)**.41,8)
         (x,y,_), (rx,ry,_) = form['blush'+side]
-        dome(m,body,'body',BLUSH,(x,y),(rx,ry),.028,18,5)
+        dome(m,body,'body',BLUSH,(x,y),(.994*rx,1.022*ry),.037,18,5)
     (_, y, _), (rx,_,_) = form['mouth']
     u,v,tri = lattice(32,10)
     # Two independent morphs. The corners lift while the jaw drops.
@@ -158,14 +158,14 @@ def rig(m, form):
 def limbs(m, form):
     for d,side in SIGN:
         pos,rad = form['leg'+side]
-        oval(m,'thigh'+side,LIMB,pos,rad,16,10,rotate=d*.34)
+        oval(m,'thigh'+side,LIMB,pos,rad,16,10,rotate=d*.31)
         pos,rad = form['shoe'+side]
-        pos = np.array(pos)+[0,-.018,0]
-        oval(m,'foot'+side,SOLE,pos,rad,22,13,rotate=d*.06,heel=True)
+        pos = np.array(pos)+[0,-.009,0]
+        oval(m,'foot'+side,SOLE,pos,np.array(rad)*[1.03,1.062,1],22,13,rotate=d*.06,heel=True)
         # Sweep one continuous sleeve through seven animated cross sections.
         u,v,tri = lattice(14,12)
         a = 2*np.pi*u
-        r = .098+.021*np.sin(v*np.pi)
+        r = .112+.018*np.sin(v*np.pi)
         p = np.stack([d*.54+r*np.sin(a),.866-v*.452,.094-r*np.cos(a)],-1)
         n = np.stack([np.sin(a),.015*np.cos(np.pi*v),-np.cos(a)],-1)
         vert = m.patch(p,tri,'body',LIMB,np.stack([u,1-v],-1),unit(n))
@@ -176,13 +176,13 @@ def limbs(m, form):
         w = np.round((t-k)*255)
         vert['WEIGHTS_0'][:,:2] = np.stack([255-w,w],-1)
         center = np.array([d*.54,.414,.094])
-        oval(m,'hand'+side,WHITE,center,(.151,.135,.122),18,12)
+        oval(m,'hand'+side,WHITE,center,(.158,.142,.137),18,12)
         for j in (-1,0,1):
             bone = ('index' if j==-1 else 'fingers')+side
-            oval(m,bone,WHITE,center+[j*d*.094,.16-.022*abs(j),.012],
-                 (.063,.15-.018*abs(j),.062),12,8,rotate=-d*(.44*j+.177))
+            oval(m,bone,WHITE,center+[j*d*.093,.148-.019*abs(j),.026],
+                 (.067,.145-.015*abs(j),.072),12,8,rotate=-d*(.44*j+.177))
         oval(m,'thumb'+side,WHITE,center+[-d*.137,.057,.04],
-             (.057,.112,.062),12,8,rotate=d*.81)
+             (.062,.11,.069),12,8,rotate=d*.81)
 
 
 def model(guide):

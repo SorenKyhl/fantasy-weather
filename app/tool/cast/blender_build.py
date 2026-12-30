@@ -86,7 +86,7 @@ def visibility(m, obj, v, points, remap):
         return
     tree = BVHTree.FromPolygons(vert.tolist(),faces[keep].tolist(),all_triangles=True)
     n = blender_xyz(v['NORMAL'][points])
-    az = np.arange(20)*2.39996323
+    az = np.arange(36)*2.39996323
     r = np.sqrt((np.arange(20)+.5)/len(az))
     visibility = np.ones(len(points))
     tangent = np.cross(n,np.where(np.abs(n[:,:1])>.8,[0,1,0],[1,0,0]))
@@ -99,7 +99,7 @@ def visibility(m, obj, v, points, remap):
         for idx in np.nonzero(mask)[0]:
             hit = tree.ray_cast(Vector(start[idx]),Vector(direction[idx]),.23)[3]
             if hit is not None:
-                visibility[idx] -= .62*(1-hit/.23)/len(az)
+                visibility[idx] -= .81*(1-hit/.23)/len(az)
     # Filter across connected edges, with no bleed into adjacent shells.
     a,b = np.array([e.vertices[:] for e in mesh.edges]).T
     a,b = np.r_[a,b],np.r_[b,a]

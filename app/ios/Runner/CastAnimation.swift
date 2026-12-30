@@ -128,7 +128,7 @@ struct CastAnimator {
 
 extension CastPose {
     static let attachments = [
-        "wet","pool","rain0","rain1","rain2","powder","mound","catchL","catchR","flake0","flake1",
+        "wet","pool","rain0","rain1","rain2","powder","drift","mound","catchL","catchR","flake0","flake1",
         "sun","sweat","tongue","fan","oops","paper0","paper1","paper2","paper3","paper4","paper5",
         "hello","prop"
     ]
@@ -222,20 +222,20 @@ extension CastPose {
     }
 
     mutating func waiting(_ t: Float, _ a: Float) {
-        self["body"].shift = V3(-0.025,-0.278+0.014*sin(a),0)
+        self["body"].shift = V3(-0.025,-0.308+0.014*sin(a),0)
         self["body"].turn = V3(-0.163,0.274,0.21+0.026*cos(a))
         self["thighL"].turn.x = -0.84
         self["thighR"].turn.x = -0.93+0.135*sin(2*a)
-        self["thighL"].shift = V3(0.064,-0.174,0.112)
-        self["thighR"].shift = V3(-0.016,-0.161,0.193)
-        self["footL"].turn = V3(-0.26,-0.13,0.14)
-        self["footR"].turn = V3(-0.46,0.18,0.095*sin(2*a-0.48))
-        arm(-1,middle: V3(-0.49,0.586,0.477),hand: V3(-0.482,0.857,0.551),
-            turn: V3(0.83,-0.66,-0.29),grip: 1)
-        arm(1,middle: V3(0.478,0.48,0.255),hand: V3(0.219,0.476,0.587),
-            turn: V3(0.53,0.47,0.87),grip: 1)
-        expression.z = 0.62
-        expression.w = 0.06
+        self["thighL"].shift = V3(0.074,-0.163,0.151)
+        self["thighR"].shift = V3(0.063,-0.188,0.181)
+        self["footL"].turn = V3(0.24,-0.21,0.14)
+        self["footR"].turn = V3(-0.282,0.52,0.095*sin(2*a-0.48))
+        arm(-1,middle: V3(-0.403,0.534,0.486),hand: V3(-0.438,0.754,0.559),
+            turn: V3(-0.1,-1.18,-0.66),grip: 1)
+        arm(1,middle: V3(0.44,0.507,0.465),hand: V3(-0.024,0.45,0.533),
+            turn: V3(-0.48,0.085,2.36),grip: 1)
+        expression.z = 0.86
+        expression.w = 0.51
         accent.x = 0.76
         accent.y = 1
     }
@@ -284,15 +284,17 @@ extension CastPose {
             }
         case .snow:
             detail.z = 1
-            for id in ["powder","mound","catchL","catchR"] { show(id) }
+            for id in ["powder","drift","mound","catchL","catchR"] { show(id) }
             for (d,name) in [(Float(-1),"flake0"),(Float(1),"flake1")] {
                 let x = (0.56*t+(d<0 ? 0.24 : 0.54)).truncatingRemainder(dividingBy: 1)
                 show(name,ramp(0,0.15,x)*(1-ramp(0.73,1,x)))
                 self[name].shift = V3(0.09*sin(1.7*beat)*d,0.31-0.865*x,0.15)
                 self[name].turn.z = d*0.057*sin(beat)
-                arm(d,middle: V3(0.738*d,0.615,0.115),hand: V3(0.902*d,0.895+d*0.045*pulse,0.292),
-                    turn: V3(-1.15,-0.16*d,-0.386*d),grip: 0.22)
+                arm(d,middle: V3(0.768*d,0.666,0.175),hand: V3(0.839*d,0.924+d*0.045*pulse,0.38),
+                    turn: V3(-1.287,-0.02*d,0.128*d),grip: 0.22)
             }
+            self["catchL"].shift.x = 0.05
+            self["catchR"].shift.x = -0.05
             self["powder"].shift.y = 0.012*sin(2*beat-0.74)
         case .heat:
             detail.y = 1
@@ -327,10 +329,10 @@ extension CastPose {
         self["base"].shift.y = height*0.32
         self["body"].turn = V3(-0.045,0.195,0.135+height*0.055)
         self["band"].shift.y = 0.044*sin(.pi*(u-0.5)*3)*sin(.pi*u)
-        self["thighL"].turn.z = -0.27-0.19*height
+        self["thighL"].turn.z = -0.22-0.135*height
         self["thighR"].turn.z = 0.103
-        self["footL"].turn.z = -0.27*height
-        self["footR"].turn.z = -0.42*height
+        self["footL"].turn.z = -0.072*height
+        self["footR"].turn.z = -0.315*height
         shadow = 1-0.59*height
         expression = V4(1,0,1,1)
         for d: Float in [-1,1] {

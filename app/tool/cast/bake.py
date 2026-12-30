@@ -36,7 +36,7 @@ def dimensions(m, i):
     if len(m.verts[i]) >= 900:
         return (452,246)
     if tag == 12:
-        return (48,38)
+        return (20,20) if len(m.verts[i]) < 68 else (45,35)
     if len(m.verts[i]) < 92:
         return (14,14)
     return (62,62) if len(m.verts[i]) > 110 else (30,30)
@@ -75,7 +75,7 @@ def yarn(x,y,rng):
     a = x + .73*np.sin(.71*y)+.41*np.cos(.33*y+.4*x)
     b = y + .71*np.sin(.51*x+.1*y)+.36*np.cos(.68*y-.3*x)
     z = np.zeros_like(a)
-    for width, weight in ((4.3,1.),(2.5,.67),(1.43,.35)):
+    for width, weight in ((3.36,.81),(2.21,.76),(1.43,.43)):
         seed = rng.random((int(y.max()/width+5),int(x.max()/width+5),3))
         u,v = a/width+1,b/width+1
         i,j = np.floor(u).astype(int),np.floor(v).astype(int)
@@ -97,20 +97,23 @@ def sample(tag, joint, base, rough, x, y, rng):
     if tag == 2:
         z = yarn(x,y,rng)
         fiber = smooth(.055+.46*z+.10*rng.standard_normal(z.shape))
-        rgb = mix([2,102,99],[86,226,210],fiber)
+        # Pale loops catch the key light. The lower edge turns under
+        # and darkens into the forehead, even in the coarsest mip.
+        rgb = mix([8,92,101],[130,250,232],fiber)
+        rgb *= (.774+.226*smooth((.673-v)/.224))[...,None]
         rg = bump(z,.72)
         gloss = .86-.22*fiber
     elif tag == 4:
         # Iris with a cobalt ring and the deep ink pupil. The softbox
         # reflection is computed separately on the convex lens at runtime.
         d = 1 if joint.endswith('R') else -1
-        a,b = (u-.5+d*.139)/.352,(v-.557)/.433
+        a,b = (u-.5+d*.139)/.349,(v-.554)/.418
         r = np.hypot(a,b)
         rim = np.hypot(u-.5,v-.5)
         rgb = mix([255,253,255],[161,159,187],.65*smooth((rim-.28)/.25))
-        iris = mix([18,19,39],[32,108,174],smooth(.2+.78*b))
+        iris = mix([19,18,29],[56,91,138],smooth(.2+.78*b))
         iris *= (1-.35*smooth((r-.86)/.13))[...,None]
-        inner = mix([17,15,26],[36,28,41],smooth(.12+.71*b))
+        inner = mix([19,16,21],[36,31,36],smooth(.12+.71*b))
         iris = mix(iris,inner,1-smooth((np.hypot(a,b+.15)-.69)/.032))
         rgb = mix(rgb,iris,1-smooth((r-.965)/.034))
         twinkle = np.hypot(u-.5+d*.179,v-.288)
@@ -118,7 +121,7 @@ def sample(tag, joint, base, rough, x, y, rng):
         gloss = .018+.154*smooth((twinkle-.111)/.012)
         rg = bump(.28*np.cos(2*r),.9)
     elif tag == 5:
-        rgb = mix([255,183,188],[255,108,121],smooth(v))
+        rgb = mix([255,193,192],[255,125,136],smooth(v))
         gloss[:] = .216
     elif tag == 6:
         rgb = mix([62,3,8],[144,23,37],smooth(v))

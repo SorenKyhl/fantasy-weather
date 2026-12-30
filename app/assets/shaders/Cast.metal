@@ -227,7 +227,7 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
         // White vinyl scatters warm light from the key, with cooler fill
         // in the small cavities between lobes and under the headband.
         light *= float3(.585f,.615f,.781f);
-        light *= .75f+.25f*smoothstep(-.72f,.45f,n.y);
+        light *= .643f+.357f*smoothstep(-.72f,.47f,n.y);
         light *= mix(.62f,1.f,smoothstep(.53f,1.f,ao));
     }
     float3 body = base*light;
@@ -238,7 +238,7 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
     float fresnel = powr(1.f-nv,3.6f);
     float wet = c.detail.w;
     if (kind == 1 && wet > 0.f) {
-        body *= mix(float3(1.f),float3(.76f,.86f,1.f),wet);
+        body *= mix(float3(1.f),float3(.72f,.76f,.88f),wet);
         coat += .19f*wet;
     }
     float3 gloss = (box*2.3f+strip*1.52f)*float3(1.f,.997f,.99f)*coat;
@@ -246,9 +246,9 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
     gloss += .96f*coat*powr(saturate(-.876f*r.x+.473f*r.y),17.f);
     if (soft) {
         float rim = powr(1.f-nv,2.5f);
-        gloss += .63f*rim*float3(.52f,.69f,.91f);
+        gloss += .57f*rim*float3(.52f,.69f,.91f);
         gloss += .32f*smoothstep(.58f,.86f,-n.x)*smoothstep(.03f,.48f,n.y);
-        body *= mix(.79f,1.f,smoothstep(.15f,.49f,v.local.y));
+        body *= mix(.733f,1.f,smoothstep(.118f,.428f,v.local.y));
     }
     gloss += (.12f+wet*.52f)*coat*powr(saturate(r.y+.18f),4.f);
     float emission = 0.f;
@@ -286,8 +286,13 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
         emission = bright*.52f;
         body = base*(.25f+light*.66f) + bright*1.86f;
     } else if (kind == 13 || kind == 20 || kind == 21) {
-        body = base*(.32f+light*.41f);
-        gloss += float3(.21f,.36f,.52f)*powr(1.f-nv,2.f);
+        body = base*(.23f+light*.45f);
+        gloss *= .52f;
+        gloss += float3(.36f,.51f,.74f)*powr(1.f-nv,3.f);
+        if (kind != 20) {
+            body += float3(.038f,.062f,.12f)*saturate(-r.y);
+            gloss += 1.3f*powr(saturate(dot(r,normalize(float3(-.57,.78,.22)))),13.f);
+        }
     } else if (kind == 14) {
         body = float3(1.51f,.41f,.009f)*(.20f+.57f*light);
         body *= .62f+.38f*nv;
