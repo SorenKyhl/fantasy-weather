@@ -17,6 +17,8 @@ import subprocess as sp
 import time
 import numpy as np
 from PIL import Image, ImageDraw, ImageCms
+from checks import verify_pair
+from touch import android_actions, ios_actions
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = Path(os.environ.get('GLOBE_MEDIA', Path.home()/'orchestrate/fantasy-weather/media/android'))
@@ -192,6 +194,38 @@ def fixtures():
     yield compare('day-gain',dict(close,segment=dict(mode='day',left=1.4,right=.4)),group='segments')
     yield compare('no-gain',dict(close,segment=dict(mode='day',left=-1.4,right=0)),group='segments')
 
+    # Dispatch actual touches through UIKit and Android, including the
+    # platform view hit test. The 60/120 Hz replay tests the physics separately.
+    base=[lineup,home,['wait',1950]]
+    def touch(name, tag, before=base, *, events=(), haptics=(), **kw):
+        return case('touch',name,mode='offline',disable=scoring+['inertia'],
+                    commands=[*before,['touch',tag]],settleMs=1950,
+                    expect=['anchors',*events], haptics=haptics, **kw)
+    yield touch('roof','pick',events=['city'],haptics=[.65])
+    yield touch('guard','inset',before=[week(*(weekly(i) for i in range(16)),
+        animate=False,bottomInset=380),home,['wait',1950]])
+    yield touch('controls','controls',before=[*base,['clean'],['wait',350]],events=['showControls'])
+    yield touch('pan','drag',events=['moving'])
+    yield touch('explore','explore',before=[*base,['focus',0],['wait',1700]],
+                events=['city','explore','moving'],haptics=[.65])
+    yield touch('pinch','pinch',events=['moving'])
+    duel_start=[*base,['focusPair',small],['wait',1350]]
+    yield touch('vertical','elevate',before=duel_start,events=['pair'])
+    yield touch('rebound','spring',before=duel_start,events=['pair'])
+    yield touch('pinch-exit','exit',before=duel_start,events=['pair'],haptics=[.48])
+    yield case('haptics','fly-pair',mode='offline',disable=scoring,
+               commands=[*base,['focusPair',dict(small,animate=True)]],
+               settleMs=2200,expect=['pair'],haptics=[.52])
+    yield case('haptics','muted',mode='offline',disable=scoring+['haptics'],
+               commands=[*base,['focus',0]],settleMs=1700,expect=['city'],haptics=[])
+    yield case('diagnostics','cancel',commands=[['cancelMeasure']],**defaults)
+    yield case('diagnostics','route',commands=[['measure','route']],**defaults)
+    for kind in ['card','text']:
+        yield case('share','share-'+kind,mode='offline',disable=scoring,
+                   commands=[*base,['shareResult',kind]],settleMs=1150)
+    yield case('target','week',mode='',quality='automatic',game=True,
+               disable=['network','rotation','detail','radar','lightning','drift'],settleMs=6500)
+
 
     # Fixed-frame capture forces the focal cell on in Metal. Exercise the
     # actual drag path on both platforms and pin only the light and camera.
@@ -343,16 +377,20 @@ def ios(sim, spec, folder):
     pid = int(started.decode().strip().split(':')[-1])
     (folder/'ios.pid').write_text(str(pid))
     try:
+        ios_actions(spec,folder,sim,pid,data,ctl,run,until)
         log = until(lambda:json.loads(result.read_text()),f'iOS channel did not settle in {folder}')
         (folder/'ios.json').write_text(json.dumps(log,indent=2))
         verify(log,spec)
         if options['MODE']=='capture':
             until(lambda:'Earth capture settled' in out.read_text(errors='replace'),str(out))
         time.sleep(.30)
-        ctl('io','screenshot',folder/'ios.png',stderr=sp.DEVNULL)
-        if not spec.get('game') and indicator(folder/'ios.png'):
+        capture = folder/('ios-return.png' if spec['group']=='share' else 'ios.png')
+        ctl('io','screenshot',capture,stderr=sp.DEVNULL)
+        for _ in range(3):
+            if spec.get('game') or not indicator(capture):
+                break
             time.sleep(.95)
-            ctl('io','screenshot',folder/'ios.png',stderr=sp.DEVNULL)
+            ctl('io','screenshot',capture,stderr=sp.DEVNULL)
         (data/'earth-finished.txt').write_text(spec['id'])
         until(lambda:'"type":"disposed"' in (data/'earth-events.jsonl').read_text(),
               'Flutter view disposal',6)
@@ -385,6 +423,7 @@ def android(serial, spec, folder):
     pid = int(until(lambda:adb('shell','pidof',APP).strip(),'No Android app PID'))
     (folder/'android.pid').write_text(str(pid))
     try:
+        android_actions(spec,folder,APP,adb,local,until)
         log = until(lambda:json.loads(local('cat','code_cache/earth-result.json')),str(folder))
         (folder/'android.json').write_text(json.dumps(log,indent=2))
         verify(log,spec)
@@ -407,7 +446,7 @@ def android(serial, spec, folder):
         time.sleep(.30)
         png = adb('exec-out','screencap','-p')
         Image.open(io.BytesIO(png)).verify()
-        (folder/'android.png').write_bytes(png)
+        (folder/('android-return.png' if spec['group']=='share' else 'android.png')).write_bytes(png)
         adb('shell','-T','run-as',APP,'sh','-c',"'cat > code_cache/earth-finished.txt'",
             input=spec['id'].encode())
         until(lambda:b'View disposed' in adb('logcat','-d','--pid='+str(pid)),
@@ -445,6 +484,12 @@ def compare(folder, test, other):
     if 'roi' in test:
         x0,y0,x1,y1 = test['roi']
         metrics['detail'] = stats(delta[y0:y1,x0:x1])
+    if other=='android':
+        try:
+            verify_pair(folder,test,metrics)
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            metrics['verified']=False
+            metrics['failure']=str(exc)
     (folder/(other+'-diff.json')).write_text(json.dumps(metrics,indent=2))
     Image.fromarray(np.clip(delta*4,0,255).astype('uint8')).save(folder/(other+'-error.png'))
     scale=348/ref.width
@@ -463,6 +508,15 @@ def compare(folder, test, other):
     return metrics,sheet
 
 
+def same_fixture(spec, saved):
+    current=json.loads(json.dumps(spec))
+    if spec['id'] in ('station','expired'):
+        # Each paired launch uses a fresh wall-clock observation. Its
+        # relative age is fixed by the fixture, shared with both clients.
+        current['commands'][1][1][0]['observed']=saved['commands'][1][1][0]['observed']
+    return current == saved
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sim')
@@ -472,8 +526,13 @@ def main():
     parser.add_argument('--out',type=Path,default=MEDIA)
     parser.add_argument('--read',action='store_true')
     args=parser.parse_args()
-    cases=[t for t in fixtures() if not args.only or t['group'] in args.only or t['id'] in args.only]
+    available=list(fixtures())
+    cases=[t for t in available if not args.only or t['group'] in args.only or t['id'] in args.only]
+    missing=set(args.only)-{t[k] for t in cases for k in ('group','id')}
+    if missing:parser.error('Unknown case or group: '+str(missing))
     if not cases: parser.error('No matching study')
+    if not (args.sim or args.host or args.android or args.read):
+        parser.error('Specify devices, a host development executable or --read')
     args.out=args.out.resolve()
     args.out.mkdir(parents=True,exist_ok=True)
     other = 'host' if args.host else 'android'
@@ -488,10 +547,16 @@ def main():
         print(folder,flush=True)
         if args.read:
             saved=json.loads((folder/'spec.json').read_text())
-            if key!=saved['id']:raise ValueError(f'Case mismatch {key}')
+            if not same_fixture(test,saved):raise ValueError(f'Stale fixture {key}, recapture both sides')
             test=saved
             verify(json.loads((folder/'ios.json').read_text()),test)
             if not args.host:verify(json.loads((folder/'android.json').read_text()),test)
+        elif args.android and not args.sim:
+            saved=json.loads((folder/'spec.json').read_text())
+            if not same_fixture(test,saved) or key in ('station','expired'):
+                raise ValueError(f'Recapture {key} with both platforms')
+            test=saved
+            verify(json.loads((folder/'ios.json').read_text()),test)
         else:
             (folder/'spec.json').write_text(json.dumps(test,indent=2))
         if not args.read:
@@ -510,6 +575,8 @@ def main():
         groups.setdefault(test['group'],[]).append(compare(folder,test,other))
     for group,results in groups.items():
         path=args.out/group
+        if len(results)!=sum(t['group']==group for t in available):
+            continue  # A targeted rerun never truncates the full contact sheet.
         pair=results[0][1]
         columns=2 if len(results)==4 else min(3,len(results))
         rows=(len(results)+columns-1)//columns
@@ -517,6 +584,11 @@ def main():
         for j,(_,im) in enumerate(results): sheet.paste(im,((j%columns)*im.width,(j//columns)*im.height))
         sheet.save(path/(other+'-sheet.png'))
         (path/(other+'-metrics.json')).write_text(json.dumps([r for r,_ in results],indent=2))
+    failed=[(m['id'],m['failure']) for group in groups.values() for m,_ in group if 'failure' in m]
+    if failed:
+        for key,reason in failed:
+            print(f'FAIL {key}: {reason}',flush=True)
+        raise SystemExit(f'{len(failed)} comparisons failed')
 
 
 if __name__=='__main__':

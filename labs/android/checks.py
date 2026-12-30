@@ -1,0 +1,158 @@
+"""Acceptance criteria for paired evidence. Values are in 8-bit sRGB units."""
+import json
+import math
+import re
+
+# Mean absolute RGB error, 99th percentile channel error, mean error inside
+# the subject rectangle when one is specified. Native font rasterization and
+# unfrozen animation are separate from the fixed-frame shading comparisons.
+LIMITS = {
+    'earth': (.15, 3, None), 'clouds': (.2, 4, None), 'camera': (.9, 12, None),
+    'tiles': (.45, 6, None), 'atlas': (.45, 7, None), 'maps': (.5, 7, None),
+    'weather': (.95, 10, 1.2), 'bars': (.2, 3, None), 'duel': (.4, 6, .65),
+    'segments': (.9, 12, 1.5), 'sheet': (1.8, 32, 3.5), 'quality': (.85, 10, None),
+    'models': (.2, 3, .4), 'city-objects': (.2, 3, .4), 'clips': (.2, 3, .4),
+    'interact': (.2, 3, .4), 'placement': (.35, 6, .7), 'cast-channel': (2.5, 48, 6),
+    'touch': (.65, 8, None), 'haptics': (.65, 8, None), 'diagnostics': (1., 14, None),
+}
+# Do not use similarity to claim equivalence of a system sheet, OS chrome
+# or two independent HID sampling clocks. Their raw differences are retained.
+CONTEXT = {
+    'share-text': 'native share sheets', 'share-card': 'native share sheets',
+    'week': 'platform safe areas and overlays',
+    'pan': 'independent OS motion sampling', 'explore': 'independent OS motion sampling',
+    'pinch': 'independent OS motion sampling', 'vertical': 'independent OS motion sampling',
+}
+
+
+def need(valid, detail):
+    if not valid:
+        raise ValueError(detail)
+
+
+def values(records, name):
+    return [e['args'] for e in records if e['type']==name]
+
+
+def state(records):
+    return next((r for r in reversed(records) if r['type'] in ('anchors','moving')), None)
+
+
+def compare_events(left, right, spec):
+    # Motion can begin before or after the acknowledgement. The event
+    # payloads and resulting public state must agree in either ordering.
+    for name in sorted({e['type'] for e in left+right}):
+        need(not name.startswith('_'), f'Internal event leaked to the controller: {name}')
+        if name in ('moving','anchors','ack:measure'):
+            continue
+        a,b = (values(x,name) for x in (left,right))
+        if name == 'attach':
+            for config in a+b:
+                config['effects'] = sorted(config['effects'])
+        need(a==b, f'{name} mismatch, iOS {a!s:.640}, Android {b!s:.640}')
+    for records in (left,right):
+        for event in records:
+            if event['type'] in ('moving','showControls','explore'):
+                need(event['args'] is None, 'Unexpected arguments on '+event['type'])
+        for command in spec['commands']:
+            if len(command)>2:
+                need(command[2] in values(records,'reject:'+command[0]), 'Unexpected error code')
+        if spec['id']=='redirect':
+            need(values(records,'pair')==[dict(state='settled',left='chicago',right='kansas-city')],
+                 'Stale pair event after redirect')
+        if spec['group']=='share':
+            need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
+                 'Share arguments and busy checks did not complete')
+        if spec['id']=='route':
+            result, = values(records,'ack:measure')
+            need(result and result['durationSeconds']==16 and result['warmupSeconds']==1.5 and
+                 result['totals']['submitted']>0, 'No measurement result')
+        if spec['group']=='touch':
+            idx = next(i for i,r in enumerate(records) if r['type']=='awaitInput')
+            after = records[idx+1:]
+            if spec['id']=='roof':
+                need(values(after,'city')==[dict(id='bangor',index=14,roster='opponent')],
+                     'Bangor tap selected the wrong roof')
+            if spec['id']=='guard':
+                need(not any(r['type'] in ('moving','explore','city') for r in after),
+                     'Gesture escaped the sheet inset')
+            if spec['id'] in ('pan','pinch','explore'):
+                need(values(after,'moving') and values(after,'anchors'),
+                     'A gesture failed to start moving or settle')
+                a,b=state(records[:idx]),state(after)
+                need(a['type']==b['type']=='anchors' and a['args']!=b['args'],
+                     'No projection change after a gesture')
+            if spec['id'] in ('rebound','vertical','pinch-exit'):
+                phases = [r['state'] for r in values(records,'pair')]
+                expected = ['settled','cleared'] if spec['id']=='pinch-exit' else ['settled']
+                need(phases==expected, f'Unexpected gesture result {phases}')
+    a,b=state(left),state(right)
+    if not a and not b:
+        return None
+    need(a and b and a['type']==b['type'], 'One side still moving')
+    if a['type']=='moving':
+        need('pair' in spec.get('expect',()), 'No settled anchors')
+        return None
+    need(len(a['args'])==len(b['args']), 'Anchor count changed')
+    errors=[]
+    for x,y in zip(a['args'],b['args']):
+        need(all(x[k]==y[k] for k in ('id','index')), 'Wrong city anchor')
+        if spec['id'] not in CONTEXT:
+            need(x['visible']==y['visible'], 'Visibility changed for '+x['id'])
+        for field in ('x','y'):
+            error=abs(x[field]-y[field])
+            need(math.isfinite(error), 'Non-finite projected position')
+            errors.append(error)
+    peak=max(errors,default=0.)
+    if spec['id'] not in CONTEXT:
+        need(peak<=1., f'Anchor discrepancy {peak:.3f} logical points')
+    return round(peak,6)
+
+
+def verify_pair(folder, spec, metrics):
+    ios,android=[json.loads((folder/(side+'.json')).read_text()) for side in ('ios','android')]
+    for log in (ios,android):
+        need(log['pixels']==[1206,2622] and log['density']==3, 'Unexpected study viewport')
+    metal='\n'.join((folder/p).read_text(errors='replace') for p in ('ios.err','ios.log'))
+    vk=(folder/'android.log').read_text(errors='replace')
+    need('Metal API Validation Enabled' in metal and 'Earth ready' in metal,'No validated Metal frame')
+    need('Vulkan validation on' in vk and 'View disposed' in vk and
+         re.search(r'Snowfall: Vulkan .+, \d+x\d+, ASTC [01]',vk), 'No validated Vulkan view lifecycle')
+    for pattern,log in [(r'Validation Error|failed assertion|Earth frame failed|Earth startup:|Unhandled Exception',metal),
+                        (r'VUID-|VALIDATION: .*?(?:Error|Warning)|E (?:flutter|Snowfall)|FATAL EXCEPTION|Unhandled Exception|MissingPluginException',vk)]:
+        bad=re.search('^.*(?:'+pattern+').*$',log,re.M)
+        need(not bad,bad.group(0)[:256] if bad else '')
+    if spec['group'] in ('tiles','atlas'):
+        remote=148 if spec['group']=='atlas' else 0
+        need(f'Earth frame settled, 6 detail, {remote} remote' in vk, 'Incomplete Vulkan detail')
+        need(f'Earth detail {remote} pages, 0 fetched, {remote} cached, 0 unavailable' in metal,
+             'Incomplete Metal atlas or non-deterministic download')
+    if spec['group'] in ('city-objects','models','clips') and spec['skinned']==1:
+        model=spec['env']['CAST_MODEL']
+        n=re.search(r'Cast '+re.escape(model)+r' (\d+) triangles',metal)
+        need(n and int(n[1]) and f'Cast 1 skinned, 0 still, {n[1]} triangles' in vk,
+             'Missing or mismatched mesh for '+model)
+    if 'skinned' in spec:
+        meshes=re.findall(r'Cast (\d+) skinned, (\d+) still, (\d+) triangles',vk)
+        need(meshes and tuple(map(int,meshes[-1][:2]))==(spec['skinned'],spec.get('flat',0)),
+             'Cast did not reach the expected draw count')
+    if 'haptics' in spec:
+        strengths = [round(float(s),2) for s in re.findall(r'Haptic \d+ strength ([.\d]+)',vk)]
+        need(strengths==list(spec['haptics']), f'Haptic requests {strengths} vs {spec["haptics"]}')
+    if spec['group']=='sheet':
+        animation = re.findall(r'sheet (\d), (\d+) clouds, (\d+) particles',vk)
+        need(animation and any(r[2]!='0' for r in animation), 'Weather never appeared')
+        if spec['id']!='waiting':
+            need(('1','0','0') in animation,'The sheet did not stop local weather')
+        if spec['id']=='after-drag':
+            need(animation[-1][0]=='0' and int(animation[-1][2])>0,'Weather never resumed')
+    metrics['anchorMaxPoints']=compare_events(ios['events'],android['events'],spec)
+    if spec['id'] in CONTEXT:
+        metrics['contextOnly']=CONTEXT[spec['id']]
+    else:
+        mae,p99,detail=LIMITS[spec['group']]
+        metrics['limits']=dict(mae=mae,p99=p99,detail=detail)
+        need(metrics['whole']['mae']<=mae and metrics['whole']['p99']<=p99, 'Whole image outside tolerance')
+        if detail and 'roi' in spec:
+            need(metrics['detail']['mae']<=detail, 'Subject rectangle outside tolerance')
+    metrics['verified']=True
