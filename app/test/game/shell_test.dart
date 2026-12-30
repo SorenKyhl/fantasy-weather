@@ -847,6 +847,59 @@ void main() {
     expect(find.byType(ScoreBar).hitTestable(), findsOneWidget);
   });
 
+  testWidgets('a pair shows each city’s share on its score line', (
+    tester,
+  ) async {
+    await start(tester);
+    ShareBar bar() => tester.widget<ShareBar>(find.byType(ShareBar));
+    expect(bar().mineCity, isNull);
+    // The difference is under the lines, not beside my score.
+    final lead = tester.getRect(find.text('+2.3'));
+    final line = tester.getRect(find.byType(ShareBar));
+    expect(lead.top, greaterThan(line.bottom));
+    expect(lead.center.dx, inInclusiveRange(line.left, line.right));
+    expect(line.left, lessThan(tester.getRect(find.text('106.9')).right + 16));
+    // Buffalo against Cleveland: 36.5 of 106.9, and 0.5 of 104.6.
+    await tester.tap(find.text('Buffalo'));
+    await tester.pumpAndSettle();
+    expect(game.duel, 0);
+    expect(bar().mineCity, 36.5);
+    expect(bar().theirsCity, 0.5);
+    game.closeDuel();
+    await tester.pumpAndSettle();
+    expect(bar().mineCity, isNull);
+  });
+
+  testWidgets('the glow pulses, and is steady with Reduce Motion', (
+    tester,
+  ) async {
+    Motion.loops = true;
+    addTearDown(() => Motion.loops = false);
+    Future<void> show(bool reduced) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: const Center(
+              child: SizedBox(
+                width: 200,
+                child: ShareBar(mine: 100, theirs: 90, mineCity: 30),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await show(false);
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await show(true);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
   testWidgets('the week chip opens a menu of the weeks that ended', (
     tester,
   ) async {

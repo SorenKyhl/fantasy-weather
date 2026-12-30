@@ -229,7 +229,8 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `StatCells` | Rain | ![StatCells](../../test/game/goldens/components/statcells-rain.png) |
 | `StatCells` | Temp | ![StatCells](../../test/game/goldens/components/statcells-temp.png) |
 | `DayBars` | A bar, flat lines, a day with no report | ![DayBars](../../test/game/goldens/components/daybars-a-bar-flat-lines-a-day-with-no-report.png) |
-| `ValueRow` | The app’s guess | ![ValueRow](../../test/game/goldens/components/valuerow-the-app-s-guess.png) |
+| `ValueRow` | The projected finish | ![ValueRow](../../test/game/goldens/components/valuerow-the-projected-finish.png) |
+| `ScoreBar` | A pair: each city’s share glows | ![ScoreBar](../../test/game/goldens/components/scorebar-a-pair-each-city-s-share-glows.png) |
 | `ActionBanner` | Best lineup | ![ActionBanner](../../test/game/goldens/components/actionbanner-best-lineup.png) |
 | `ActionBanner` | After a swap | ![ActionBanner](../../test/game/goldens/components/actionbanner-after-a-swap.png) |
 | `NoticeLine` | A refusal | ![NoticeLine](../../test/game/goldens/components/noticeline-a-refusal.png) |

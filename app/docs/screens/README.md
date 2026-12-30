@@ -258,3 +258,9 @@ iPhone 15 Pro, release, thermal state fair, Low Power off, one build with these 
 - The first build (`2e4a4cf`) faded This week out under the veil, and the tab change had one interval of 26.4 ms. The glass of the rows cannot fade in a layer of its own without that cost, so This week now goes at once and the veil fades. After that: 0 in two runs.
 - Each interval over 17 ms in `lists` and `rows` is 91.7 ms long, and the frames on both sides of it cost 1 to 3 ms. It is the pause between the end of one settle and the next scripted finger: the scripted moves are equal, so the pauses are equal, and they fall just under the 100 ms that the recorder counts as a pause. No frame was late there. This is my reading of the numbers; no run proves it.
 - In `lists`, the frame that opens League costs 23.5 ms in total. It comes after a pause, so no interval is late, but it is the one heavy frame.
+
+## Rulings of December 30 (decision page)
+
+- **23, the difference:** "+2.3" sits under the point where the two lines of the score bar meet, in the small number style. The lines keep their full width. Behind, it is grey with a minus sign. Tied, there is none. It moves with the meeting point when the scores change.
+- **25, the word:** "The app's guess" is "Projected" in all its places: the card under the scores, the last row of a city card, the column of My cities, the free cities and the swap sheet. The number is the scorer's own: this week the reports so far, finished with the same week of earlier years; next week the points if the forecast comes true.
+- **21, a pair:** while two cities stand alone on the globe, each line of the score bar has a part that glows and slowly pulses (1.4 s up, 1.4 s down): that city's share of its team's score, from the meeting point outwards. Mine is bright teal, theirs white. With Reduce Motion the glow is steady. The screens ask the globe for no segment on its bars.

@@ -10,6 +10,10 @@ abstract final class Effects {
   /// The slight blur of the live globe behind My cities and League.
   static final veil = ImageFilter.blur(sigmaX: 3, sigmaY: 3);
 
+  /// The glow of a city's part of a score line.
+  static MaskFilter glow(double sigma) =>
+      MaskFilter.blur(BlurStyle.normal, sigma);
+
   /// The shadow a sheet casts up onto the globe: a wide soft layer and a
   /// close one. Each is (blur sigma, lift in points, colour).
   static const sheetShadow = [

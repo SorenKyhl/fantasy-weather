@@ -48,7 +48,7 @@ void main() {
     expect(find.text('4.2'), findsOneWidget);
     expect(find.text('× normal'), findsOneWidget);
     // The expected final has the name it has on This week.
-    expect(find.text('The app’s guess'), findsOneWidget);
+    expect(find.text('Projected'), findsOneWidget);
     expect(find.text('28.3'), findsOneWidget);
     // The lineup is locked for the week: no buttons here.
     expect(find.text('Start'), findsNothing);
@@ -108,7 +108,7 @@ void main() {
     // No number and no dash stands in for points that do not exist.
     expect(find.text('pts'), findsNothing);
     expect(find.text('—'), findsNothing);
-    expect(find.text('The app’s guess'), findsNothing);
+    expect(find.text('Projected'), findsNothing);
   });
 
   testWidgets('before the first report it says so, with no dash', (
@@ -121,7 +121,7 @@ void main() {
     expect(find.text('pts'), findsNothing);
     expect(find.text('This week'), findsNothing);
     expect(find.byType(DayBar), findsNWidgets(7));
-    expect(find.text('The app’s guess'), findsOneWidget);
+    expect(find.text('Projected'), findsOneWidget);
   });
 
   testWidgets('a held day shows its value, follows the finger and goes', (

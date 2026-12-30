@@ -4,8 +4,8 @@ import '../design.dart';
 
 /// The header of This week in two lines. Line one: "You", the week chip in
 /// the centre, the other team's name in full. Line two: the two scores on
-/// one baseline, the lead as a small number beside mine, and a hairline bar
-/// of the two shares between them. The leader is bright and the other dim.
+/// one baseline and a hairline bar of the two shares between them, with
+/// the difference under the point where its two lines meet. The leader is bright and the other dim.
 /// Mine is always left. A tap on a score is [onTapScores]. In a week that
 /// ended the winner's score has a crown.
 class ScoreBar extends StatelessWidget {
@@ -17,6 +17,7 @@ class ScoreBar extends StatelessWidget {
     required this.center,
     this.onTapScores,
     this.winner,
+    this.pair,
   });
 
   final double mine, theirs;
@@ -24,6 +25,10 @@ class ScoreBar extends StatelessWidget {
 
   /// The week chip.
   final Widget center;
+
+  /// The points of my city and of theirs while the two stand alone on the
+  /// globe: each line shows that city's share of its team's score.
+  final (double, double)? pair;
 
   /// A week that ended: true when I won it, false when they did. The
   /// winner's score has a crown on its corner nearest the centre.
@@ -42,17 +47,7 @@ class ScoreBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final margin = mine - theirs;
     final ahead = margin > 0.05, behind = margin < -0.05;
-    // "+2.3" ahead, "−6.4" behind, nothing when tied.
-    final lead = ahead
-        ? '+${margin.toStringAsFixed(1)}'
-        : behind
-        ? '−${(-margin).toStringAsFixed(1)}'
-        : null;
     BuildContext? left, right;
-    final time = Motion.unless(
-      MediaQuery.disableAnimationsOf(context),
-      Motion.week,
-    );
     return SizedBox(
       height: height,
       child: Column(
@@ -97,44 +92,29 @@ class ScoreBar extends StatelessWidget {
                   child: ExcludeSemantics(
                     child: Row(
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Builder(
-                              builder: (context) {
-                                left = context;
-                                return Crowned(
-                                  on: winner == true,
-                                  end: true,
-                                  child: CountText(
-                                    mine,
-                                    style: Txt.numResult.tint(
-                                      ahead ? Ink.text : Ink.soft,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            // The lead keeps its room only while there is
-                            // one, and the room moves.
-                            AnimatedContainer(
-                              duration: time,
-                              curve: Motion.arrive,
-                              width: lead == null ? 0 : 6,
-                            ),
-                            CountText(
-                              margin,
-                              text: lead ?? '',
-                              style: Txt.numLead.tint(
-                                ahead ? Ink.accentBright : Ink.soft,
+                        Builder(
+                          builder: (context) {
+                            left = context;
+                            return Crowned(
+                              on: winner == true,
+                              end: true,
+                              child: CountText(
+                                mine,
+                                style: Txt.numResult.tint(
+                                  ahead ? Ink.text : Ink.soft,
+                                ),
                               ),
-                            ),
-                          ],
+                            );
+                          },
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: ShareBar(mine: mine, theirs: theirs),
+                          child: ShareBar(
+                            mine: mine,
+                            theirs: theirs,
+                            mineCity: pair?.$1,
+                            theirsCity: pair?.$2,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Builder(
@@ -169,7 +149,7 @@ class ScoreBar extends StatelessWidget {
                         child: Semantics(
                           button: onTapScores != null,
                           label: '$who ${value.toStringAsFixed(1)}',
-                          hint: onTapScores == null ? null : 'The app’s guess',
+                          hint: onTapScores == null ? null : 'Projected',
                           child: Tap(
                             onTap: onTapScores == null
                                 ? null

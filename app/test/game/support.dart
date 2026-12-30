@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fantasy_weather/game/design/design.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/model.dart';
 import 'package:fantasy_weather/game/repository.dart';
@@ -28,6 +29,8 @@ Map<String, dynamic> _json(File file) =>
 Map<String, dynamic> barSample() => _json(File('assets/draft/city-bars.json'));
 
 Future<void> loadFonts() async {
+  // A pulse never ends, and a test waits for the screen to be still.
+  Motion.loops = false;
   for (final family in ['Inter', 'Nunito']) {
     final loader = FontLoader(family)
       ..addFont(rootBundle.load('assets/fonts/$family.ttf'));

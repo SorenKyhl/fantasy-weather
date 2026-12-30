@@ -311,6 +311,13 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
             mine: league.home.score,
             theirs: league.away.score,
             opponent: league.away.name,
+            pair: switch (game.duel) {
+              final at? when at < league.rows.length => (
+                league.rows[at].$1.scored?.points ?? 0,
+                league.rows[at].$2.scored?.points ?? 0,
+              ),
+              _ => null,
+            },
             // A week that ended has a winner, unless it was a tie.
             winner: !league.past || league.margin.abs() < 0.05
                 ? null

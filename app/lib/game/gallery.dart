@@ -47,6 +47,7 @@ GalleryEntry _scoreBar(
   String opponent = 'Dew Point Dynasty',
   int? past,
   bool? winner,
+  (double, double)? pair,
 }) => GalleryEntry(
   'ScoreBar',
   state,
@@ -56,6 +57,7 @@ GalleryEntry _scoreBar(
     opponent: opponent,
     onTapScores: past == null ? _score : null,
     winner: winner,
+    pair: pair,
     center: ChipButton(
       'Week ${past ?? 4}',
       label: 'Week ${past ?? 4}, choose a week',
@@ -150,14 +152,14 @@ final galleryEntries = <GalleryEntry>[
   GalleryEntry(
     'ColumnLabel',
     'one label',
-    (_) => const ColumnLabel('App’s guess'),
+    (_) => const ColumnLabel('Projected'),
   ),
   GalleryEntry(
     'GroupTitle',
     'with and without a column',
     (_) => const Column(
       children: [
-        GroupTitle('Counts next week (7)', 'App’s guess'),
+        GroupTitle('Counts next week (7)', 'Projected'),
         GroupTitle('Sits out (1)', null),
       ],
     ),
@@ -224,6 +226,8 @@ final galleryEntries = <GalleryEntry>[
   _scoreBar('ahead', 106.9, 104.6),
   _scoreBar('behind', 98.2, 104.6),
   _scoreBar('tied on Monday', 0, 0),
+  _scoreBar('a pair: each city’s share glows', 106.9, 104.6, pair: (36.5, 0.5)),
+  _scoreBar('a pair, far behind', 61.8, 142.3, pair: (7, 19.2)),
   _scoreBar(
     'a past week that I won',
     51,
@@ -493,8 +497,8 @@ final galleryEntries = <GalleryEntry>[
   ),
   GalleryEntry(
     'ValueRow',
-    'the app’s guess',
-    (_) => const ValueRow(label: 'The app’s guess', value: '28.3'),
+    'the projected finish',
+    (_) => const ValueRow(label: 'Projected', value: '28.3'),
   ),
   GalleryEntry(
     'ActionBanner',

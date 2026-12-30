@@ -105,7 +105,7 @@ void main() {
 
   testWidgets('the guess gives both finals and the chance', (tester) async {
     await tester.pumpWidget(wide(GuessCard(sampleLeague(), caret: 36)));
-    expect(find.text('THE APP’S GUESS'), findsOneWidget);
+    expect(find.text('PROJECTED'), findsOneWidget);
     expect(
       find.text('You finish 109.6, they finish 111.3.', findRichText: true),
       findsOneWidget,

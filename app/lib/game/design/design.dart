@@ -68,5 +68,6 @@ export 'layout/moves.dart';
 export 'layout/warm_up.dart';
 export 'motion.dart';
 export 'shape.dart';
+export 'share_painter.dart';
 export 'space.dart';
 export 'type.dart';

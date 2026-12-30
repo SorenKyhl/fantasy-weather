@@ -37,7 +37,7 @@ class GuessCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ColumnLabel('The app’s guess'),
+          const ColumnLabel('Projected'),
           const SizedBox(height: 12),
           Text.rich(
             TextSpan(

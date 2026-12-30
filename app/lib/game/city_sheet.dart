@@ -109,7 +109,7 @@ class _CitySheetState extends State<CitySheet> {
           ],
           if (finish != null) ...[
             const Gap.h(Space.s20),
-            ValueRow(label: 'The app’s guess', value: points(finish)),
+            ValueRow(label: 'Projected', value: points(finish)),
           ],
         ],
       ),

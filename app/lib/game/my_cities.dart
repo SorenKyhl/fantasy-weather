@@ -102,7 +102,7 @@ class MyCitiesPage extends StatelessWidget {
                 },
               ),
               const Gap.h(Space.s12),
-              GroupTitle('Counts next week (${counts.length})', 'App’s guess'),
+              GroupTitle('Counts next week (${counts.length})', 'Projected'),
               for (final entry in counts) row(entry),
               const Gap.h(Space.s8),
               GroupTitle('Sits out (${sits.length})', null),
@@ -161,7 +161,7 @@ class FreeCitiesPage extends StatelessWidget {
             ),
             child: Align(
               alignment: Alignment.centerRight,
-              child: ColumnLabel('App’s guess'),
+              child: ColumnLabel('Projected'),
             ),
           ),
         for (final city in free)
@@ -201,7 +201,7 @@ class AllCitiesPage extends StatelessWidget {
           ),
           child: Align(
             alignment: Alignment.centerRight,
-            child: ColumnLabel('App’s guess'),
+            child: ColumnLabel('Projected'),
           ),
         ),
         for (final city in cities)
@@ -262,7 +262,7 @@ class _SwapSheetState extends State<SwapSheet> {
             child: Row(
               children: [
                 Expanded(child: Text('Swap out', style: Txt.bodyBlack)),
-                ColumnLabel('App’s guess'),
+                ColumnLabel('Projected'),
               ],
             ),
           ),

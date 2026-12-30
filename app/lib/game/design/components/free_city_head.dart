@@ -40,7 +40,7 @@ class FreeCityHead extends StatelessWidget {
         children: [
           Text(guess, style: Txt.numHero.tint(Ink.accentBright)),
           const SizedBox(height: 2),
-          Text('App’s guess', style: Txt.caption.tint(Ink.soft)),
+          Text('Projected', style: Txt.caption.tint(Ink.soft)),
         ],
       ),
     ],

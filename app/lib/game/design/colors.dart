@@ -58,6 +58,9 @@ abstract final class Ink {
   /// through at about a quarter.
   static const veil = Color(0xbd0b101a);
 
+  /// My city's part of my score line, while it glows.
+  static const accentGlow = Color(0xffb4fff5);
+
   /// The crown of a week's winner.
   static const crown = notice;
 

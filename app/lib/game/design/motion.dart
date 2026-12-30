@@ -46,6 +46,13 @@ abstract final class Motion {
   static const warmAfter = Duration(milliseconds: 1500);
   static const warmFor = Duration(milliseconds: 100);
 
+  /// One beat of a part that glows: up, and down again in the same time.
+  static const pulse = Duration(milliseconds: 1400);
+
+  /// False stops motion that never ends. Only a widget test sets it, so
+  /// that the test can wait for the screen to be still.
+  static bool loops = true;
+
   /// How long a finger stays down on a day's bar before its value shows.
   static const hold = Duration(milliseconds: 250);
 

@@ -66,16 +66,8 @@ void main() {
   ) async {
     await tester.pumpWidget(bar(106.9, 104.6));
     final lead = find.byType(CountText).at(1);
-    double split() => tester
-        .getSize(
-          find
-              .descendant(
-                of: find.byType(ShareBar),
-                matching: find.byType(DecoratedBox),
-              )
-              .first,
-        )
-        .width;
+    // The lead sits under the point where the two lines meet.
+    double split() => tester.getCenter(lead).dx;
     final leadWidth = tester.getSize(lead).width, before = split();
     expect(
       tester.widget<Text>(find.text('+2.3')).style!.color,
@@ -102,12 +94,11 @@ void main() {
     expect(find.text('−64.6'), findsOneWidget);
     expect(tester.widget<Text>(find.text('−64.6')).style!.color, Ink.soft);
 
-    // Tied: the lead goes, and its room closes with it.
+    // Tied: the lead goes. Only the two scores are left.
     await tester.pumpWidget(bar(0, 0));
-    await tester.pump(half);
-    expect(tester.getSize(lead).width, greaterThan(0));
     await tester.pumpAndSettle();
-    expect(tester.getSize(lead).width, 0);
+    expect(find.byType(CountText), findsNWidgets(2));
+    expect(find.textContaining('−'), findsNothing);
   });
 
   testWidgets('the guess grows from its caret, and the caret slides', (
