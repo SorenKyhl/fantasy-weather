@@ -23,7 +23,16 @@ struct CastTransform {
         return z*y*x
     }
 
-    func matrix(at p: V3) -> CastMatrix {
+    func matrix(at p: V3, in basis: simd_float3x3? = nil) -> CastMatrix {
+        if let basis {
+            if turn == .zero, axis == nil, size == V3(repeating: 1), shift == .zero {
+                return matrix_identity_float4x4
+            }
+            let local = simd_float3x3(rotation) * simd_float3x3(diagonal: size)
+            let linear = basis * local * basis.transpose
+            let delta = p + basis * shift - linear * p
+            return CastMatrix(V4(linear[0],0),V4(linear[1],0),V4(linear[2],0),V4(delta,1))
+        }
         let a = CastMatrix(rotation) * CastMatrix(diagonal: V4(size,1))
         return castTranslation(shift+p)*a*castTranslation(-p)
     }
@@ -55,7 +64,7 @@ struct CastPose {
             if part.size == .zero {
                 transforms.append(CastMatrix(diagonal: .zero))
             } else {
-                let deformation = part.matrix(at: node.pivot)
+                let deformation = part.matrix(at: node.pivot, in: node.motionBasis)
                 transforms.append(node.parent.map { transforms[$0]*deformation } ?? deformation)
             }
         }
@@ -180,8 +189,10 @@ extension CastPose {
                 self[key].turn.z = 0.032*sin(2*a)
             case "strum":
                 self[key].turn.z = 0.148*sin(4*a)
-            case "reel0", "reel1", "disc", "funnel":
+            case "reel0", "reel1", "disc":
                 self[key].turn.z = -a
+            case "funnel":
+                self[key].turn.y = -a
             case "claw0", "claw1":
                 let right = key == "claw1"
                 let lift = max(0,sin(2*a+(right ? .pi : 0)))

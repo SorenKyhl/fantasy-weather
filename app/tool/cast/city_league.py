@@ -333,6 +333,7 @@ def basin(t, y, w):
 
 
 def kansas_city(t):
+    t.headroom = .046  # High point of the center jet.
     t.spin(GOLD, (0, 0, 0), [(0, 0), (.346, 0), (.364, .069), (.218, .183), (.15, .311),
            (.111, .91), (.195, 1.177), (.085, 1.447), (0, 1.447)], n=18)
     basin(t, .487, .864)

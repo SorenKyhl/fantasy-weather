@@ -58,11 +58,13 @@ class Toy(Mesh):
         self.part = self.joint("base", (0, 0, 0))
         self.pigments = []
         self.cap_vertices = []
+        self.headroom = 0.  # Extra travel above the rest pose, in the 2-unit card.
 
     @contextmanager
     def move(self, name, pivot):
         parent = self.part
         self.part = self.joint(name, pivot, parent)
+        self.motion_basis[name] = np.eye(3)
         yield
         self.part = parent
 
@@ -79,6 +81,7 @@ class Toy(Mesh):
         for name in self.bones.keys()-before:
             j, pos, parent = self.bones[name]
             self.bones[name] = j, np.float32(transform(pos)), parent
+            self.motion_basis[name] = self.motion_basis[name] @ r
 
     def material(self, color, finish):
         self.pigments.append(color)
@@ -176,16 +179,17 @@ class Toy(Mesh):
         # Center wide objects on the same pivot as their square stills.
         xyz = np.concatenate(self.verts)["POSITION"]
         lo, hi = xyz.min(0), xyz.max(0)
-        size = 2 / max(hi-lo)
+        size = (2-self.headroom) / max(hi-lo)
         origin = (lo+hi)/2
+        center = np.array([0, 1-self.headroom/2, 0])
         assert len(self.pigments) == len(self.verts) and len(set(self.pigments)) <= 3
         for v in self.verts:
-            p = (v["POSITION"]-origin)*size+[0, 1, 0]
+            p = (v["POSITION"]-origin)*size+center
             v["POSITION"] = np.rint(p*8192)/8192
             v["NORMAL"] = unit(np.rint(v["NORMAL"]*2048))
         for name, (index, pivot, parent) in self.bones.items():
-            center = (pivot-origin)*size+[0, 1, 0] if index else np.zeros(3)
-            self.bones[name] = index, np.float32(center), parent
+            joint = (pivot-origin)*size+center if index else np.zeros(3)
+            self.bones[name] = index, np.float32(joint), parent
         return self
 
 

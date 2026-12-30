@@ -29,6 +29,7 @@ def unit(x):
 class Mesh:
     def __init__(self):
         self.bones = {}
+        self.motion_basis = {}
         self.offset = 0
         self.verts = []
         self.tris = []
@@ -151,6 +152,13 @@ class Mesh:
             else:
                 roots.append(i)
             nodes.append(dict(name=name, translation=offset.tolist()))
+            # Geometry is already in bind space. Record the author's
+            # axes for local motion without rotating the bind pose.
+            if name in self.motion_basis:
+                basis = self.motion_basis[name]
+                assert np.allclose(basis.T @ basis, np.eye(3), atol=1.e-6)
+                if not np.allclose(basis, np.eye(3)):
+                    nodes[-1]['extras'] = dict(motionBasis=np.round(basis, 7).ravel().tolist())
             bind[i, 3, :3] = -pivot  # column-major
         matrices = attr(block(bind.tobytes()), 5126, len(nodes), 'MAT4')
         skin = dict(joints=list(range(len(nodes))), inverseBindMatrices=matrices)

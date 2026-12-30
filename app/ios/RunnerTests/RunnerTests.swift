@@ -2600,6 +2600,35 @@ struct PortraitTests {
 }
 
 struct CityObjectTests {
+    @Test func tiltedPartsStayOnTheirAuthoredAxes() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let cases: [(CastModel,String,Int)] = [
+            (.cityOklahomaCity,"funnel",1), (.cityMemphis,"disc",2),
+            (.cityLosAngeles,"reel0",2), (.cityAnchorage,"propeller",1),
+            (.cityNewOrleans,"key0",1), (.cityRochester,"lens",2),
+        ]
+        for (model, name, component) in cases {
+            let key = model.rawValue
+            let raw = try Assets.bundled.load("cast/\(key).cast")
+            let rig = try CastAsset(device: gpu,package: raw).mesh.joints
+            let index = try #require(rig.firstIndex { $0.name == name })
+            let joint = rig[index]
+            let parent = try #require(joint.parent)
+            let basis = try #require(joint.motionBasis)
+            let axis = V4(basis[component],0)
+            #expect(abs(axis[component]) < 0.995)
+            let pivot = V4(joint.pivot,1)
+            for step in 0...29 {
+                let frame = CastPose.object(rig,fill: 1,at: Float(step)*6/29,still: false,model: key)
+                let matrices = frame.matrices(rig)
+                let relative = matrices[parent].inverse * matrices[index]
+                #expect(simd_length(relative*axis-axis) < 0.00001)
+                let offset = relative*pivot-pivot
+                #expect(simd_length(offset-dot(offset,axis)*axis) < 0.00001)
+            }
+        }
+    }
+
     @Test func everyCityHasThreeTransparentPlatesAndAContinuousIdle() throws {
         let gpu = try #require(MTLCreateSystemDefaultDevice())
         let ids = CastModel.allCases.filter(\.isCity)

@@ -11,6 +11,9 @@ struct CastMesh {
         let name: String
         let parent: Int?
         let pivot: V3
+        // Optional authoring axes in mesh space. The glTF bind hierarchy
+        // stays translation-only, including for the existing cast models.
+        let motionBasis: simd_float3x3?
     }
 
     static let stride = 48
@@ -34,9 +37,11 @@ struct CastMesh {
             let normalized: Bool?
         }
         struct Node: Decodable {
+            struct Extras: Decodable { let motionBasis: [Float]? }
             let name: String?
             let children: [Int]?
             let translation: [Float]?
+            let extras: Extras?
         }
         struct Skin: Decodable { let joints: [Int]; let inverseBindMatrices: Int }
         struct Mesh: Decodable {
@@ -143,7 +148,16 @@ struct CastMesh {
                 $0.loadUnaligned(fromByteOffset: matrices.lowerBound + i*64 + 48, as: V4.self)
             }
             guard simd_distance(bind,V4(-pivot,1)) < 0.00001 else { throw Failure.skin }
-            bones.append(Joint(name: name,parent: parents[i],pivot: pivot))
+            var basis: simd_float3x3?
+            if let b = node.extras?.motionBasis {
+                guard b.count == 9, b.allSatisfy({ $0.isFinite }) else { throw Failure.skin }
+                let x = V3(b[0],b[1],b[2]), y = V3(b[3],b[4],b[5]), z = V3(b[6],b[7],b[8])
+                guard abs(length_squared(x)-1) < 0.00001, abs(length_squared(y)-1) < 0.00001,
+                      abs(dot(x,y)) < 0.00001, distance(cross(x,y),z) < 0.00001
+                else { throw Failure.skin }
+                basis = simd_float3x3(columns: (x,y,z))
+            }
+            bones.append(Joint(name: name,parent: parents[i],pivot: pivot,motionBasis: basis))
         }
         joints = bones
         let targets = part.targets ?? []

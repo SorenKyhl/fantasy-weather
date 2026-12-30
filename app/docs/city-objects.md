@@ -40,6 +40,8 @@ All 72 move gently on the same six-second display clock. The 54 with moving part
 
 The 28 pt review led to thicker tower legs, a wider trumpet throat, extra clearance around deep models and a broader crest on the St. Louis arch. The plate builder measures the rendered silhouette before cropping. The [catalog test](../tool/city-objects.test.mjs) checks scorer IDs, Swift cases, the inventory and all assets. Flutter checks the last selection at 320 × 568. The native suite opens every package, verifies pigment and triangle limits, and checks the loop boundary, Reduce Motion and every moving joint separately.
 
+The six-second motion review caught an error invisible in the stills. Oklahoma City’s funnel turned end over end, and the record highlights on Memphis could leave the disc. Tilted joints now carry their authoring axes in the glTF node’s optional `extras.motionBasis`. The loader checks the nine numbers for a right-handed orthonormal basis. The [pose evaluator](../ios/Runner/CastPose.swift) turns, scales and translates along those axes around the bind pivot. A regression test follows the funnel, record, propeller, camera reel, lens and trumpet keys through a complete cycle.
+
 ## Inventory
 
 The first eight subjects come from the approved D1 reference sheet. Other subject choices are proposals for art review.

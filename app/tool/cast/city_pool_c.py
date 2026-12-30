@@ -199,6 +199,7 @@ def austin(t):
 
 
 def oklahoma_city(t):
+    t.headroom = .089  # High lip of the tilted spiral passes the camera.
     with t.orient(roll=-12, pitch=12):
         # The last quarter-turn disappears into the hollow at the top.
         a = np.linspace(0, 9.5*np.pi, 153)

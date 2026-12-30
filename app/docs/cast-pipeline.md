@@ -83,13 +83,13 @@ The busts add **3,077,645 bytes** including the eight transparent WebPs. Each us
 | sunAvatar | 18,800 | 276,784 | 35,696 |
 | yetiAvatar | 28,478 | 493,489 | 35,874 |
 
-The [72 city models](city-objects.md) range from 1,372 triangles for St. Louis to 8,432 for Buffalo. All 72 packages and 216 WebPs together use 5,878,252 bytes, a saving of 1,052,229 bytes over the eight retired islands and their stills. These are file sizes before IPA compression. Runtime loading is by requested model.
+The [72 city models](city-objects.md) range from 1,372 triangles for St. Louis to 8,432 for Buffalo. All 72 packages and 216 WebPs together use 5,880,062 bytes, a saving of 1,050,419 bytes over the eight retired islands and their stills. These are file sizes before IPA compression. Runtime loading is by requested model.
 
 | City assets | Count | Bytes |
 |---|---:|---:|
-| Compressed meshes and ASTC | 72 | 4,105,078 |
-| 96 pt WebP at 3× | 72 | 1,052,642 |
-| 44 pt WebP at 3× | 72 | 445,638 |
-| 28 pt WebP at 3× | 72 | 274,894 |
+| Compressed meshes and ASTC | 72 | 4,108,172 |
+| 96 pt WebP at 3× | 72 | 1,052,022 |
+| 44 pt WebP at 3× | 72 | 445,226 |
+| 28 pt WebP at 3× | 72 | 274,642 |
 
 [Blender's license](https://www.blender.org/about/license/) permits commercial use of the resulting artwork. The Blender-dependent script carries a GPL-3.0-or-later notice. The asset pipeline assumes the project's rights to use the supplied images. No licensed third-party reconstruction model is required.
