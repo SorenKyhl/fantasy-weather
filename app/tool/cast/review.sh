@@ -27,8 +27,8 @@ pair() {
 movie() {
   local file=$1
   shift
-  env SIZE=768 FPS=30 "$@" "$root/studio" "$asset" "$work/motion.raw"
-  video -f rawvideo -pix_fmt rgba -s 768x768 -r 30 -i "$work/motion.raw" -c:v libx264 \
+  env SIZE=768 FPS="$fps" "$@" "$root/studio" "$asset" "$work/motion.raw"
+  video -f rawvideo -pix_fmt rgba -s 768x768 -r "$fps" -i "$work/motion.raw" -c:v libx264 \
       -pix_fmt yuv420p -crf 16 -movflags +faststart -an "$dst/$file.mp4"
   : > "$work/motion.raw"
 }
@@ -38,24 +38,27 @@ for name in $names; do
   dst="$media/$name"
   asset="$out/$name.cast"
   mkdir -p "$work" "$dst"
+  fps=30
+  case "$name" in mascot|*Gauge|lightning|*Avatar) fps=60 ;; esac
   # Front, side, back, three-quarter. Undo the pose's own head turn.
   if [[ $name == mascot ]]; then
-    pair wave 0 .402 .463 .884 0 m_wave
-    pair point 0 .387 .534 .878 0 m_point
-    pair rain 0 .365 .468 .855 0 m_rain
-    pair snow 0 .369 .466 .856 0 m_snow
-    pair heat 0 .362 .429 .857 0 m_heat
-    pair cheer .265 .307 .484 .941 0 m_cheer
-    pair gauge 0 .382 .463 .88 0 m_gauge
-    pair wait 0 .383 .483 .839 0 m_wait
-    pair oops 0 .382 .475 .882 0 m_oops
+    # The first frame is now the lead-in. Compare the gesture at its accent.
+    pair wave .66 .334 .476 .87 0 m_wave
+    pair point .83 .347 .5 .87 0 m_point
+    pair rain .82 .33 .487 .848 0 m_rain
+    pair snow .69 .333 .5 .87 0 m_snow
+    pair heat .93 .323 .451 .87 0 m_heat
+    pair cheer .265 .277 .493 .906 0 m_cheer
+    pair gauge 1.33 .298 .481 .841 0 m_gauge
+    pair wait 1.06 .347 .5 .87 0 m_wait
+    pair oops .54 .347 .5 .87 0 m_oops
     for i in 0 1 2 3; do
       angles=(-16 74 164 20)
-      view wave 0 .342 .50 .857 "${angles[i]}" "angle$i"
+      view wave .66 .318 .50 .857 "${angles[i]}" "angle$i"
     done
-    movie turntable SPIN=1 FRAMES=180 ANGLE=-16 SCALE=.346 CENTER=.5 FOOT=.849
-    movie dance CLIP=dance FRAMES=120 SCALE=.325 CENTER=.5 FOOT=.834
-    movie shuffle CLIP=shuffle FRAMES=120 SCALE=.325 CENTER=.5 FOOT=.834
+    movie turntable SPIN=1 START=.66 FRAMES=360 ANGLE=-16 SCALE=.318 CENTER=.5 FOOT=.849
+    movie dance CLIP=dance FRAMES=240 SCALE=.294 CENTER=.493 FOOT=.906
+    movie shuffle CLIP=shuffle FRAMES=216 SCALE=.294 CENTER=.493 FOOT=.906
   else
     camera=$("$python" tool/cast/catalog.py camera "$name" "$root/guide")
     read -r source cx foot size pitch fill yaw ground <<< "$camera"
@@ -70,11 +73,11 @@ for name in $names; do
     for i in 0 1 2 3; do
       view wave 0 "$still" .50 "$anchor" "${angles[i]}" "angle$i"
     done
-    movie turntable SPIN=1 FRAMES=180 SCALE="$spin" CENTER=.5 FOOT="$anchor"
+    movie turntable SPIN=1 FRAMES=$((6*fps)) SCALE="$spin" CENTER=.5 FOOT="$anchor"
     if [[ $source == w_* ]]; then
-      movie fill CYCLE=1 FRAMES=120 SCALE="$event" CENTER=.5 FOOT="$anchor"
+      movie fill CYCLE=1 FRAMES=$((4*fps)) SCALE="$event" CENTER=.5 FOOT="$anchor"
     else
-      movie glimmer GLIMMER=1 FRAMES=120 SCALE="$event" CENTER=.5 FOOT="$anchor"
+      movie glimmer GLIMMER=1 FRAMES=$((4*fps)) SCALE="$event" CENTER=.5 FOOT="$anchor"
     fi
     unset FILL PITCH
   fi

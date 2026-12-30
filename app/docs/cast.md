@@ -23,12 +23,58 @@ await cast.clear(slot: 'hero');
 | --- | --- |
 | `prepare(model)` | Queue the signed package for that model. No pose or display update. |
 | `place(slot:, model:, anchor:, clip:, fill:)` | Defaults to `hero`, `mascot`, a globe anchor, `wave` and 0. Reusing a slot updates the anchor. Changing model replaces that actor. Up to 16 named slots share a stage. |
-| `play(clip, slot:)` | Mascot only. Blend from the current pose over 250 ms. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
+| `play(clip, slot:)` | Mascot only. Blend from the current pose over 250 ms after releasing any grip. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
+| `interact(action:, prop:, fill:, slot:)` | Play a single gesture with the shared snow gauge. Use `nudge` for a portrait and the other gestures for the mascot. |
 | `setFill(fraction, slot:)` | Normalized 0 through 1. The native fill parameter reaches the new value in 1.2 s from its current value. Only a model with a meter reads that parameter. |
 | `score(slot:)` | A short glint and bloom, independent of the current clip. |
-| `clear(slot:)` | Remove one actor. `clear()` removes all actors and releases resident meshes. |
+| `clear(slot:)` | Remove the actor and any prop. `clear()` removes all actors and releases resident meshes. |
 
 The default slot for play, setFill and score is `hero`. Place it before targeting it. The game should request `landing` only on completion of the draft. The actor performs that jump once during its lifetime. `welcome` already includes the 300 ms wait and 40 pt drop. No Flutter timer or animation controller is needed.
+
+### Playing with the snow gauge
+
+Open **League → Settings → Look development controls → Layers → Camera → Snow gauge moves**. Choose **Play mascot sequence** for all nine gestures in order, any individual gesture to repeat it, or **Yeti checks the gauge**. The picker uses the saved Buffalo sample, 7.3 inches on a 10-inch scale, with 0.62 as a stand-in if the sample is unavailable. The studio examples use 0.73 and a full gauge for the hug. The game supplies its own reading.
+
+```dart
+final cast = controller.cast;
+await cast.prepare(CastModel.mascot);
+await cast.prepare(CastModel.snowGauge);
+await cast.place(
+  anchor: const CastAnchor.card(x: .5, y: .45, height: 148),
+);
+await cast.interact(
+  prop: CastModel.snowGauge,
+  action: CastInteraction.measure,
+  fill: .62,
+);
+// Later, on a score
+await cast.interact(action: CastInteraction.bump);
+// On the next screen, give the same prop to a bust
+await cast.clear(slot: 'hero');
+await cast.place(slot: 'coach', model: CastModel.yetiAvatar);
+await cast.interact(slot: 'coach', action: CastInteraction.nudge, fill: .62);
+```
+
+| CastInteraction | Seconds | What to watch |
+|---|---:|---|
+| `welcome` | 3.20 | Step in, carry the ruler by its side and plant it in the bank. |
+| `lean` | 2.90 | Rest a palm on the cap, wink and give a thumbs-up. |
+| `measure` | 3.60 | Follow the rising snow, touch the actual reading at 1.80 s and nod. |
+| `hug` | 3.10 | Pull the full ruler in with both mitts and squeeze. |
+| `snow` | 3.50 | Tip the cap over the headband, then shake off the powder. |
+| `bump` | 2.10 | Wind up, bump the side and light up the marks on contact. |
+| `spin` | 3.25 | Turn the gauge twice from its rear hub and catch it. |
+| `peek` | 3.30 | Step behind the ruler and lean out. |
+| `slip` | 2.70 | Skid, catch the tipping ruler and find balance. |
+| `nudge` | 3.00 | Any of the eight busts looks at a smaller gauge that tips and settles. |
+
+One slot holds a pair. The prop follows its anchor and has its own transform, skin, lighting and contact shadow. It shares the standalone meter asset and needs no second Flutter placement. Use a card anchor when the gesture needs a clear silhouette. On the globe a close bar can obscure part of a face. Allow room to either side for the spin. Keep the reading and units accessible in Flutter.
+
+The `cast` payload for the first interaction is `{"action":"interact","slot":"hero","prop":"snowGauge","move":"measure","fill":0.62}`. Only `action` in the Dart call is required. If omitted, `fill` keeps the previous target except for `hug`, which defaults to 1. Pass a finite fraction from 0 to 1. An unknown slot, wrong actor or unsupported prop fails without changing the stage. `setFill` also works on a paired slot.
+
+Each call queues one gesture and returns without waiting for playback. The display link samples continuous curves, including between 60 Hz review frames. While the packages load, the most recent gesture wins. The actor breathes beside the gauge after the action. `play(CastClip.gauge)` holds the lean instead. Another `play` releases the gauge. A new command during a grip first completes or unwinds the reach on its own path, carrying the incoming motion. Repeated commands during release change the destination. This can delay the new gesture by about a second. Use `clear` for immediate removal.
+
+With Reduce Motion, a pair holds one representative pose at the requested level and suppresses accents. If either model fails or the device is under serious thermal pressure, both actors become stills. The fallback art cannot show a precise reading. See [the rig and size measurements](cast-pipeline.md#measured-size) and the [paired checks](#shared-gauge-checks).
 
 ### Weather gauges
 
@@ -61,7 +107,7 @@ The picker uses the Dec 21–27 sample, independent of live game state. The rule
 
 Metal renders the gauges with the same light and depth as the cloud. The flat fallback is the static reference art. Keep the numerical value available in the screen for accessibility and when a fallback is displayed.
 
-The local gallery at `/#gauges` includes the reference pairs, four views, six-second turntables and four-second full-range studies. Those studies sweep through every value. The simulator captures in `media/cast/gauges/simulator2/` use the reference-camera values. The actual menu and touch run is in `media/cast/gauges/picker/`. Two Reduce Motion frames 980 ms apart matched pixel for pixel in the meter region. A simulated missing asset produced the same cold gauge as forcing the still. No device timing claim is made for this group.
+The local gallery at `/#gauges` includes the reference pairs, four views, six-second turntables and four-second full-range studies. Those studies sweep through every value. The simulator captures in `media/cast/gauges/simulator2/` use the reference-camera values. The actual menu and touch run is in `media/cast/gauges/picker/`. Two Reduce Motion frames 980 ms apart matched pixel for pixel in the meter region. A simulated missing asset produced the same cold gauge as forcing the still. Device measurements in the earlier studies below refer to the builds listed there.
 
 ### Avatar busts
 
@@ -135,6 +181,54 @@ In the normal game open **League → Settings → Look development controls → 
 Use the same menu to stop playback, or tap **Back to the game**. The reel uses its own actor, leaving the controller's named slots, current camera and weather settings intact. Pan and tap city bars during the preview. The internal replay resets the landing gate between passes. Normal placements still play their landing once.
 
 The iPhone timing build `0278c8e` runs the test sequence via launch arguments. The menu came after those traces. The recording in `media/cast/mascot/look-preview1/preview.mp4` shows the simulator crossing into the next pass in the menu version. The stills alongside it show the UIKit pan, Buffalo tap and return to the game.
+
+## Shared gauge checks
+
+The Mac comparison at `/#polish` and `media/cast/polish/reel.mp4` runs for 112 seconds at 60 fps. Shots 1–26 compare the original motion in `dcde12f` with the updated rig and choreography in `97228a4`. Shots 27–36 show the ten new interactions simultaneously from two angles. See the [pipeline](cast-pipeline.md#a-shared-prop) for source and rig details. The local `index.md` has the 36 timecodes, a note for each clip and the critique. `contact-sheet.png` has matching numbers. `gauge-play.mp4` shows just the new motions. `simulator.mp4` shows the phone layout with the nine mascot gestures from the actual picker.
+
+The most convincing weight shifts are the plant, cap press and slip. At a small size, the long reach can read as a rubber hose and the spin hides the rear wrist. The two mitten shapes close together. The cold meter has the quietest response, the yeti's fur moves in groups and the sun and snowman rely mainly on head angle. The two jumps use different timing but share a raised-fist silhouette.
+
+Run `tool/cast/contacts.sh` on the Mac to check the shipped assets. It samples 66,437 poses including four measure heights, the eight busts, all 13 cues entering and leaving each mascot gesture, and an interruption initiated on every 120 Hz frame of each gesture. At each interruption it probes seven points along the release and four in the next blend. The maximum measured incursion was 0.0000007 model units against a limit of 0.0001. This checks skin vertices against the moving cap envelope and a rounded panel. It cannot exclude every possible collision between samples. Separate native tests check active socket error below 0.00001, the hand and finger arcs, loop boundaries, fill changes, memory pressure and reduced motion.
+
+A wider transition sweep caught a waving hand crossing the ruler on entry, even though the individual grips passed. The prop now approaches from the outside with its bank and shadow. The first 16 s mixed route also caught a lingering second draw during `oops` after `gauge` and `wait`. The held lean now releases its palm sooner. Both changes are in `7ac30b5`. The standalone studio gestures and the nine-gesture picker sequence use the same motion as before this transition fix. An additional local stress run tested 328,194 combinations of sampled poses across source phases, repeated commands during the crossfade and early exits. It found no incursion above the same threshold.
+
+For an installed build use a fresh path for each run.
+
+```sh
+GLOBE_CAST_ACTION=slip GLOBE_CAST_FILL=.73 \
+  tool/cast/measure.sh simulator "$SIMULATOR_UDID" "$MEDIA/slip" mascot
+GLOBE_CAST_ACTION=nudge GLOBE_CAST_FILL=.73 \
+  tool/cast/measure.sh simulator "$SIMULATOR_UDID" "$MEDIA/nudge" yetiAvatar
+```
+
+Replace `simulator` and the target ID only during an authorized phone session holding the shared lock. Both commands collect 16 s off and 16 s on. Omit `GLOBE_CAST_ACTION` for the mixed tour. The harness checks the model identifier, draw count, triangle budget and cue sequence on the frame trace. A mascot and gauge draw 51,054 triangles and a yeti and gauge draw 51,562. Every model has one material.
+
+### Simulator measurements
+
+The debug iPhone 18 Pro simulator D351 requested 60 Hz at 1206 × 2622. Each pair below is **off / on** at nominal thermal state. Times are milliseconds. Draw intervals use the start of each callback because the simulator exposes no presentation timestamp. CPU runs from draw start to commit. GPU is command buffer time for the entire globe. Local raw data lives under `media/cast/polish/simulator/<gesture>/`, including `nudge2` for the repeat and `tour-before` for the first rejected tour. The ten individual interactions ran on `97228a4` and the mixed tour on `7ac30b5`.
+
+| Gesture | Frames | fps | Draw p50 | Draw p95 | Draw max | CPU p95 | GPU p95 | GPU max |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| welcome | 960 / 960 | 60.00 / 60.00 | 16.648 / 16.662 | 18.230 / 18.217 | 18.664 / 18.609 | 1.127 / 1.766 | 0.619 / 0.610 | 0.768 / 2.642 |
+| lean | 960 / 961 | 60.00 / 60.01 | 16.655 / 16.653 | 18.261 / 18.247 | 18.731 / 18.678 | 1.132 / 1.947 | 0.613 / 0.633 | 0.770 / 3.316 |
+| measure | 960 / 960 | 59.99 / 60.00 | 16.664 / 16.663 | 18.223 / 18.230 | 18.651 / 18.671 | 1.128 / 1.885 | 0.614 / 0.619 | 0.708 / 2.936 |
+| hug | 960 / 960 | 60.00 / 60.00 | 16.662 / 16.660 | 18.239 / 18.217 | 18.717 / 18.761 | 0.993 / 1.492 | 0.570 / 0.547 | 0.666 / 2.828 |
+| snow | 960 / 960 | 60.00 / 60.00 | 16.662 / 16.647 | 18.212 / 18.255 | 18.619 / 18.694 | 1.129 / 1.965 | 0.603 / 0.628 | 0.805 / 2.818 |
+| bump | 960 / 960 | 59.99 / 60.00 | 16.661 / 16.660 | 18.236 / 18.227 | 18.747 / 18.633 | 1.087 / 1.978 | 0.596 / 0.626 | 0.673 / 2.696 |
+| spin | 960 / 960 | 60.00 / 60.01 | 16.660 / 16.657 | 18.423 / 18.279 | 18.669 / 18.695 | 1.108 / 1.921 | 0.606 / 0.627 | 0.832 / 4.355 |
+| peek | 961 / 960 | 60.01 / 60.01 | 16.667 / 16.662 | 18.226 / 18.238 | 18.682 / 18.661 | 1.096 / 1.629 | 0.605 / 0.605 | 0.712 / 2.634 |
+| slip | 960 / 960 | 60.00 / 60.00 | 16.662 / 16.657 | 18.236 / 18.230 | 18.717 / 18.672 | 1.124 / 1.962 | 0.600 / 0.631 | 0.705 / 2.995 |
+| nudge | 960 / 955 | 60.00 / 59.68 | 16.663 / 16.665 | 18.219 / 18.233 | 18.651 / 89.107 | 1.154 / 1.093 | 0.607 / 0.463 | 0.675 / 1.430 |
+| nudge repeat | 960 / 960 | 60.00 / 60.00 | 16.659 / 16.660 | 18.232 / 18.249 | 18.653 / 18.674 | 1.126 / 1.473 | 0.609 / 0.624 | 0.758 / 3.232 |
+| tour | 960 / 960 | 60.00 / 60.00 | 16.661 / 16.665 | 18.249 / 18.230 | 18.688 / 18.696 | 1.118 / 1.829 | 0.615 / 0.628 | 0.689 / 3.804 |
+
+No pass used a fallback, skipped a submission or exceeded the requested GPU budget. The first nudge had adjacent 89.107 and 27.572 ms gaps at 4.74 s. The corresponding GPU times were 0.236, 0.303 and 0.245 ms. The gap was already present at the display callback. The repeat had a maximum 18.674 ms interval. Both traces are retained. These short simulator runs cannot establish phone cadence or sustained thermal behavior.
+
+The phone test targets `slip`. It had the highest median GPU time (0.528 ms) and the largest 95th percentile of the per-frame sum of CPU and GPU work (2.580 ms). This sum is a ranking proxy. The two processors can overlap. `lean` had the highest GPU p95 at 0.633 ms, `spin` the largest single GPU time at 4.355 ms, and `nudge` the highest triangle count.
+
+### Touch and accessibility
+
+On D351, a UIKit drag through the active preview rotated the map and a tap on a bar opened Reno. The screen images in `simulator/` include `menu.png`, `pan.png`, `reno.png` and `yeti.png`. In `simulator/access/`, the 984 × 758 actor region at 0.260 and 1.870 s matched pixel for pixel under Reduce Motion. A simulated failed load matched the forced two-still version. The normal moving frames differed over the same interval. The combined reel ran at 60.00 fps with the prop gone by 10.04 s, ahead of `oops` at 10.35 s. The recording is in `simulator/combined/simulator.mp4`.
 
 ## Reproduce the short reel
 

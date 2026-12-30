@@ -28,7 +28,15 @@ Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transp
 2. `volume.py` joins those volumes with a smooth implicit surface. A radial cage intersects it and follows the blended normals. The cheek lenses and face patches sample the same surface. Closed lids, separate brows and curved sleeves stay independent of the main volume. Each arm follows seven moving cross sections.
 3. `blender_build.py` welds seams and poles independently within an articulated part, removes degenerate triangles, transfers the split UV corners and normals, and builds the armature and four facial keys. The cavity bake uses 36 directions on the hemisphere for the gauges and retains the original inner 20 for the mascot. `bake.py` unwraps the analytic patches, packs charts with edge dilation and bakes sRGB albedo, tangent normals and roughness into one material. The loops in the headband and granular snow use seeded micro-height fields.
 4. `mesh.py` emits one glTF 2.0 primitive with normalized skin weights, inverse bind matrices and the four additive position targets. `Pack.swift` writes a CST1 container with that GLB and two ASTC 4×4 KTX mip chains under lossless LZFSE compression. Albedo mips average in linear light. The second texture stores tangent XY and perceptual roughness. Cavity visibility lives in the vertex stream.
-5. `CastAnimation.swift` samples authored poses with continuous oscillators, delayed joints and asymmetric gesture timing. An interruption captures the currently blended pose. Welcome drops 40 points with one rebound over 500 ms after 300 ms. Landing starts after 150 ms, jumps once in 500 ms and uses one 700 ms confetti burst. Reduce Motion holds a still pose and disables flashes. The once-per-draft gate belongs to the flow that requests landing. A single placed actor ignores a repeated landing request.
+5. `CastAnimation.swift` samples authored poses with continuous oscillators, delayed joints and asymmetric gesture timing. On interruption, `CastAnimator` carries the incoming velocity through a 250 ms blend. A grip follows its own release path first. Welcome drops 40 points with one rebound over 500 ms after 300 ms. Landing starts after 150 ms, jumps once in 500 ms and uses one 700 ms confetti burst. Reduce Motion holds a still pose and disables flashes. The once-per-draft gate belongs to the flow that requests landing. A single placed actor ignores a repeated landing request.
+
+## A shared prop
+
+The standalone `snowGauge.cast` also supplies the ruler for every paired pose. `base` anchors the root to a separate snow bank, `hand_L` and `hand_R` lie on the two edges, `top` fixes the upper extent and `lean` is the highest point on the deforming cap. `hub` and `butt` are the rear and lower contacts. Interpolating `fill` to `level` gives a tap height at any reading. One GPU asset can serve several independent transforms in the same view.
+
+`CastGrip.swift` finds the supporting points of the skinned palm, curl and pointing mitt. It transforms the socket into the moving torso frame, solves the wrist against the contact plane and bends the seven arm sections through the elbow. A lift leaves the bank in place. The ruler's spring, cap deformation and grain trajectories share the actor's clock. Its contact shadow remains on the ground.
+
+Run `tool/cast/contacts.sh` from `app/` to decode the packed skins and test clearance against the rounded panel and the moving cap envelope at 120 Hz. The [review notes](cast.md#shared-gauge-checks) describe the readings and interruptions covered. To regenerate this pair, build `snowGauge` before `mascot` so the mascot studio can load its companion.
 
 ## Rigid models
 
@@ -56,19 +64,19 @@ For a single city, run `tool/cast/build.sh seattleIsland`. The comparison uses t
 
 ## Measured size
 
-The mascot including its alternate accessories has 16,945 welded points, 21,963 split vertices, **29,858 triangles**, 58 joints, four facial morphs and one material using two 1024² textures. The decoded package is 5,095,644 bytes. The packed asset adds 1,211,165 bytes, the WebP fallback adds 39,922 bytes, for **1,251,087 asset bytes** before store packaging. The app uses the same rig for all clips. The display loop keeps the bind hierarchy after upload. Dropping the separate CPU copies of the 48-byte vertex data, 16-bit indices and four position targets saves 2,287,596 bytes for the resident mascot. The included snow gauge here is an arm rest in a single pose.
+The mascot has 15,833 welded points, 20,364 split vertices, **27,970 triangles**, 59 joints, four facial shapes and one material with two 1024² textures. Its 4,930,996 decoded bytes pack into 1,206,833 bytes. The 39,922-byte fallback brings that to **1,246,755 asset bytes**. After upload the display loop keeps the bind hierarchy and contact points. It releases the CPU copies of the 48-byte vertices, 16-bit indices and four position targets, saving 2,122,764 bytes.
 
-Each weather model uses one material with two 512² ASTC mip chains. All five add **1,813,056 bytes** of app assets including the flat fallbacks. An independent local rebuild reproduced the six models and six stills byte for byte. These sizes exclude code, shaders and store packaging.
+Each weather model uses one material with two 512² ASTC mip chains. All five add **1,823,346 bytes** including the stills. The shared snow gauge has 11,930 welded points, 16,738 split vertices and 25 joints. Its 1,646,736 decoded bytes include an independently moving cap and eleven clumps of powder. Removing the smaller ruler from the mascot saves 4,332 packed bytes. Adding the sockets and cap rig costs 10,290. The net asset change is **+5,958 bytes**. A clean local rebuild in a separate directory reproduced both models and both unchanged fallback files byte for byte. All figures exclude code, shaders and store packaging.
 
 | Model | Triangles | Model bytes | WebP bytes |
 |---|---:|---:|---:|
-| snowGauge | 22,380 | 461,680 | 62,342 |
+| snowGauge | 23,084 | 471,970 | 62,342 |
 | rainGauge | 18,784 | 276,114 | 45,396 |
 | heatGauge | 13,244 | 188,165 | 26,434 |
 | coldGauge | 15,984 | 372,606 | 46,304 |
 | lightning | 16,572 | 299,177 | 34,838 |
 
-The busts add **3,077,645 bytes** including the eight transparent WebPs. Each uses a single material with two 512² ASTC mip chains. The mascot, gauges and busts total **6,141,788 asset bytes**. A second build to a separate directory matched all 28 files.
+The busts add **3,077,645 bytes** including the eight transparent WebPs. Each uses a single material with two 512² ASTC mip chains. The mascot, gauges and busts total **6,147,746 asset bytes**.
 
 | Model | Triangles | Model bytes | WebP bytes |
 |---|---:|---:|---:|
@@ -94,6 +102,6 @@ The eight city islands add **6,930,481 bytes** with their fallbacks. The largest
 | sanantonioIsland | 26,832 | 804,290 | 63,848 |
 | seattleIsland | 28,006 | 875,610 | 71,770 |
 
-All 22 packages plus 22 transparent WebPs total **13,072,269 bytes (12.47 MiB)** before store packaging. A clean `build.sh all` with separate output and media directories reproduced all 44 files byte for byte on this Mac. The measured source files exclude the renderer, documentation and local gallery. Runtime loading is by requested model.
+The 22 packages and their transparent WebPs total **13,078,227 bytes (12.47 MiB)** before store packaging. The measured source files exclude the renderer, documentation and local gallery. Runtime loading is by requested model.
 
 [Blender's license](https://www.blender.org/about/license/) permits commercial use of the resulting artwork. The Blender-dependent script carries a GPL-3.0-or-later notice. The asset pipeline assumes the project's rights to use the supplied images. No licensed third-party reconstruction model is required.
