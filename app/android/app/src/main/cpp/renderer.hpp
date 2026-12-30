@@ -1,5 +1,6 @@
 #pragma once
 #include "assets.hpp"
+#include "cast/stage.hpp"
 #include "cities.hpp"
 #include "duel.hpp"
 #include "tiles.hpp"
@@ -28,7 +29,7 @@ struct SceneFrame {
     double utc{}, time{};
     float seconds{};
     Flags flags = defaults;
-    bool clean = false;
+    bool clean = false, reduced = false, hot = false;
     float comparison = 0;
     std::vector<Tower> towers;
     std::vector<Marker> markers;
@@ -48,6 +49,7 @@ class Renderer {
                  VkFormat format = VK_FORMAT_R8G8B8A8_SRGB);
     std::vector<V3> recent;
     Tiles tiles;
+    cast::Stage stage;
     void map(std::string_view layer, Data pixels);
     void ink(int key, V4 widths, Data pixels);
 

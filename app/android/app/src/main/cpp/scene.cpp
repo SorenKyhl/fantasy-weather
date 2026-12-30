@@ -95,7 +95,10 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
     configure();
     try {
         if (name == "attach") return attach(args, now);
-        if (name == "quality") {
+        if (name == "cast") {
+            validate(engine && attached);
+            engine->stage.apply(args, now, reduced);
+        } else if (name == "quality") {
             if (args == "automatic" || args == "full" || args == "efficient") quality = args;
         } else if (name == "effects" && args.is_array()) {
             Flags next;
@@ -329,6 +332,8 @@ SceneFrame Scene::step(double now, double utc) {
     out.utc = fixedUTC.value_or(utc);
     out.seconds = frame.value_or(float(now - start));
     out.flags = flags;
+    out.reduced = reduced;
+    out.hot = weather.critical;
     if (reduced)
         for (auto key : {"drift", "lightning", "wind"})
             out.flags.erase(key);

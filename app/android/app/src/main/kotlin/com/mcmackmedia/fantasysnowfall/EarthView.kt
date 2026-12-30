@@ -3,6 +3,8 @@ package com.mcmackmedia.fantasysnowfall
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.AssetManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
 import android.os.PowerManager
@@ -24,6 +26,7 @@ import io.flutter.plugin.platform.PlatformView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -42,6 +45,7 @@ internal object Vulkan {
     external fun decodeTile(layer: Int, z: Int, x: Int, y: Int, bytes: ByteArray): ByteArray?
     external fun tile(handle: Long, layer: Int, z: Int, x: Int, y: Int, pixels: ByteArray?)
     external fun ink(handle: Long, key: Int, widths: FloatArray, pixels: ByteArray)
+    external fun poster(handle: Long, key: String, width: Int, height: Int, pixels: ByteArray)
     external fun pressure(handle: Long)
     external fun pause(handle: Long)
 }
@@ -188,6 +192,9 @@ class EarthView(
                 val name = event.getString(0)
                 if (name == "_haptic") {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                } else if (name == "_poster") {
+                    val model = event.getString(1)
+                    images.execute { loadStill(model) }
                 } else if (name == "_ink") {
                     val item = event.getJSONArray(1)
                     val key = item.getInt(0)
@@ -209,6 +216,26 @@ class EarthView(
                     channel.invokeMethod(name, decode(event[1]))
                 }
             }
+        }
+    }
+
+    // The same WebP as the iOS low-memory overlay. Use the platform WebP
+    // decoder and composite in Vulkan without adding a second touch surface.
+    private fun loadStill(model: String) {
+        if (disposed) return
+        val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        try {
+            val image = view.context.assets.open("flutter_assets/assets/cast/$model.webp").use {
+                BitmapFactory.decodeStream(it, null, options)
+            } ?: throw IllegalArgumentException("Invalid cast still")
+            val bytes = ByteBuffer.allocate(image.byteCount)
+            image.copyPixelsToBuffer(bytes)
+            val width = image.width
+            val height = image.height
+            image.recycle()
+            render.post { safely { Vulkan.poster(native, model, width, height, bytes.array()) } }
+        } catch (error: Exception) {
+            Log.e("Snowfall", "Cannot decode cast still", error)
         }
     }
 

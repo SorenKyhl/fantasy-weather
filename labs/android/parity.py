@@ -5,6 +5,7 @@ The host option is a separate Vulkan development check. It cannot satisfy an
 Android gate. All media stays local. The script never boots or erases devices.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import io
 import json
@@ -179,6 +180,72 @@ def fixtures():
                    roi=[80,350,1126,1960])
 
 
+    def cast(action,**options):
+        return ['cast',dict(action=action,**options)]
+    def place(model='mascot',slot='demo',clip='wave',fill=.73,plane='card',x=.5,y=.45,height=178):
+        return cast('place',model=model,slot=slot,clip=clip,fill=fill,plane=plane,x=x,y=y,height=height)
+
+    # CastReel uses the native commands on attach. The matching placement
+    # updates the same slot without resetting its clock. Real-time channel
+    # cases below also exercise gestures without either platform's reel.
+    def still(group,name,model='mascot',clip='wave',move=None,at=1.14,reduced=False,flat=False,plane='card'):
+        height=152 if move else 178
+        fill=1. if move=='hug' else .73
+        env=dict(CAST_DEMO='flat' if flat else 'on',CAST_MODEL=model,CAST_CLIP=clip,
+                 CAST_TIME=at,CAST_FILL=fill,CAST_REDUCED=int(reduced),CAST_AT=f'.5,.45,{height}',
+                 CAST_PLANE=plane)
+        commands=[cast('prepare',model=model)]
+        if move is not None:
+            env['CAST_ACTION']=move
+            commands.append(cast('prepare',model='snowGauge'))
+        commands.append(place(model,clip=clip,fill=fill,height=height,plane=plane))
+        count=2 if move or clip=='gauge' else 1
+        return case(group,name,env=env,commands=commands,settleMs=1550,
+                    roi=[70,485,1136,1320],skinned=0 if flat else count,flat=count if flat else 0)
+    names=re.findall(r'^  (\w+),$',(ROOT/'app/lib/globe/cast.dart').read_text().split('}')[0],re.M)
+    if len(names)!=22:raise ValueError('Check CastModel in Dart')
+    for name in names:
+        yield still('models','model-'+name,model=name)
+    for clip,t in [('welcome',.494),('wave',.72),('point',.82),('rain',.83),('snow',.71),
+                   ('heat',.95),('cheer',.34),('gauge',1.44),('wait',1.07),('oops',.63),
+                   ('dance',.833),('shuffle',.48),('landing',.34)]:
+        yield still('clips','clip-'+clip,clip=clip,at=t)
+    for move,t in [('welcome',1.31),('lean',1.32),('measure',1.85),('hug',1.63),('snow',1.39),
+                   ('bump',.78),('spin',1.257),('peek',1.54),('slip',1.06),('nudge',1.15)]:
+        yield still('interact','move-'+move,'yetiAvatar' if move=='nudge' else 'mascot',move=move,at=t)
+    yield still('placement','near-limb',clip='wave',plane='globe')
+    yield still('placement','quiet-landing',clip='landing',reduced=True)
+    yield still('placement','quiet-pair',move='snow',reduced=True)
+    yield still('placement','paired-stills',move='measure',flat=True)
+
+    hero=place(slot='hero')
+    gauge=place(model='rainGauge',slot='rain',x=.25,y=.47,height=138,fill=.16)
+    demo=dict(roi=[30,420,1176,1550])
+    yield case('cast-channel','rising',commands=[
+        cast('prepare',model='rainGauge'),gauge,['wait',900],cast('fill',slot='rain',value=.86),
+        cast('score',slot='rain'),place('snowGauge','snow',x=.75,y=.47,height=138)],
+        settleMs=1600,skinned=2,**demo)
+    yield case('cast-channel','play',commands=[
+        hero,['wait',800],cast('play',slot='hero',clip='landing'),['wait',520],
+        cast('play',slot='hero',clip='landing'),cast('score',slot='hero')],settleMs=870,skinned=1,**demo)
+    yield case('cast-channel','grip',commands=[hero,cast('interact',slot='hero',prop='snowGauge',
+        move='measure',fill=.64)],settleMs=4270,skinned=2,**demo)
+    yield case('cast-channel','invalid',commands=[gauge,
+        cast('interact',slot='rain',prop='snowGauge',move='measure')+['cast'],
+        cast('play',slot='rain',clip='wave')+['cast'],cast('fill',slot='rain',value=-1)+['cast'],
+        cast('play',slot='absent',clip='dance')+['cast'],place('absent')+['cast'],
+        place(slot='')+['cast'],place(plane='location',x=92)+['cast'],
+        place(height=1)+['cast'],cast('preview',value=1)+['cast']],settleMs=1300,skinned=1,**demo)
+    yield case('cast-channel','location',commands=[
+        place('chicagoIsland','chi',plane='location',x=41.98,y=-87.9,height=125),
+        place('denverIsland','den',plane='location',x=-42,y=109,height=125),
+        place('bearAvatar','bear',x=.84,y=.39,height=83),cast('clear',slot='bear')],
+        settleMs=1480,skinned=1,**demo)
+    yield case('cast-channel','clear-cast',commands=[hero,cast('preview',model='rainGauge',value=True),
+        cast('preview',value=False),cast('previewGauge',move='nudge',fill=.73),cast('clear')],
+        settleMs=980,**demo)
+
+
 def run(*cmd, **options):
     return sp.check_output([str(x) for x in cmd], **options)
 
@@ -273,6 +340,14 @@ def android(serial, spec, folder):
         log = until(lambda:json.loads(local('cat','code_cache/earth-result.json')),str(folder))
         (folder/'android.json').write_text(json.dumps(log,indent=2))
         verify(log,spec)
+        if 'skinned' in spec:
+            def models():
+                lines = adb('logcat','-d','--pid='+str(pid)).decode(errors='replace')
+                matches = re.findall(r'Cast (\d+) skinned, (\d+) still, (\d+) triangles',lines)
+                if not matches: return False
+                count,flat,triangles=map(int,matches[-1])
+                return (count,flat)==(spec['skinned'],spec.get('flat',0)) and (triangles>0)==bool(count)
+            until(models,f'Missing skinned model or still in {folder}',12)
         if spec['group'] in ('tiles','atlas'):
             def pages():
                 lines = adb('logcat','-d','--pid='+str(pid)).decode(errors='replace')
@@ -359,9 +434,21 @@ def main():
         folder=args.out/test['group']/key
         folder.mkdir(parents=True,exist_ok=True)
         print(folder,flush=True)
-        (folder/'spec.json').write_text(json.dumps(test,indent=2))
-        if args.sim and not args.read: ios(args.sim,test,folder)
-        if args.android and not args.read: android(args.android,test,folder)
+        if args.read:
+            saved=json.loads((folder/'spec.json').read_text())
+            if key!=saved['id']:raise ValueError(f'Case mismatch {key}')
+            test=saved
+            verify(json.loads((folder/'ios.json').read_text()),test)
+            if not args.host:verify(json.loads((folder/'android.json').read_text()),test)
+        else:
+            (folder/'spec.json').write_text(json.dumps(test,indent=2))
+        if not args.read:
+            # One test at a time per device, independent app clocks.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                jobs=[]
+                if args.sim:jobs.append(pool.submit(ios,args.sim,test,folder))
+                if args.android:jobs.append(pool.submit(android,args.android,test,folder))
+                for job in jobs:job.result()
         if args.host and not args.read:
             data=(args.out/(key+'.rgba')).read_bytes()
             im=Image.frombytes('RGBA',(1206,2622),data)

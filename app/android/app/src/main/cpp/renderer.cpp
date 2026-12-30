@@ -26,7 +26,8 @@ Frame SceneFrame::uniforms(uint32_t width, uint32_t height) const {
     return f;
 }
 
-Renderer::Renderer(Gpu& gpu, Reader assets) : tiles(assets), gpu(gpu), read(std::move(assets)) {
+Renderer::Renderer(Gpu& gpu, Reader assets)
+    : tiles(assets), stage(assets), gpu(gpu), read(std::move(assets)) {
     auto& t = planet.textures;
     auto jpg = [&](const char* file) { return grayTexture(gpu, Pixels::decode(read(file), 1)); };
     gpu.begin();
@@ -154,6 +155,7 @@ void Renderer::resize(uint32_t w, uint32_t h, VkFormat fmt) {
 
 Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height, VkFormat fmt) {
     resize(width, height, fmt);
+    stage.sample(gpu, scene.time, scene.view, scene.reduced, scene.hot);
     Frame f = scene.uniforms(width, height);
     f.flash = flash(recent, scene.seconds);
     if (scene.air.flash.w > 0) {
@@ -190,6 +192,7 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
         auto seeds = uint32_t(std::min(42000.f, 6400 * scene.pose.zoom + 512));
         gpu.draw({"windFragment", "windVertex", Blend::preserveEmission, Depth::test, true}, flow, 4, seeds);
     }
+    if (stage.figures()) stage.draw(gpu, b);
     if (count) {
         gpu.draw({"barSolid", "barVertex", Blend::opaque, Depth::solid}, b, 72, count);
         if (std::any_of(scene.air.cells.begin(), scene.air.cells.end(),
@@ -239,6 +242,7 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
         fade.textures[0] = prior;
         gpu.draw({"previousView", "fullscreen", Blend::preserveEmission}, fade);
     }
+    stage.drawStills(gpu);
     gpu.endPass();
     if (scene.dissolve < 0) {
         prior = gpu.image(width, height, fmt);

@@ -216,6 +216,20 @@ struct View {
         : renderer(gpu, assets(a)), display(gpu), scene(draft, spec, timeNow()) {
         scene.engine = &renderer;
         study = !spec.empty();
+        // Match the optional CastReel clock in the simulator. Game builds
+        // cannot supply a spec and always use presentation timestamps.
+        if (study && spec.contains("env")) {
+            const auto& env = spec.at("env");
+            if (env.contains("CAST_TIME")) {
+                cast::Stage::Study cue{env.at("CAST_TIME").get<double>(),
+                                       env.value("CAST_REDUCED", 0) == 1,
+                                       env.value("CAST_DEMO", "on") == "flat",
+                                       {}};
+                if (env.contains("CAST_ACTION"))
+                    cue.move = cast::Move(choice(env.at("CAST_ACTION"), cast::moves));
+                renderer.stage.study = cue;
+            }
+        }
     }
 };
 Bytes readBytes(JNIEnv* env, jbyteArray data) {
@@ -303,6 +317,10 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         for (auto& t : tiles.requests)
             events.push_back(Json::array({"_mapTile", Json::array({t.layer, t.z, t.x, t.y})}));
         tiles.requests.clear();
+        auto& stage = v.renderer.stage;
+        for (auto& name : stage.requests)
+            events.push_back(Json::array({"_poster", name}));
+        stage.requests.clear();
         if (v.study) {
             if (v.sheet != v.scene.sheetActive || v.drops != frame.air.drops ||
                 v.clouds != frame.air.clouds) {
@@ -313,9 +331,13 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
                                     "Air at %.6f, sheet %d, %d clouds, %d particles", time, int(v.sheet),
                                     v.clouds, v.drops);
             }
-            if (!shown || !tiles.settled() || v.scene.moving())
+            if (!shown || !tiles.settled() || !stage.loaded() || v.scene.moving())
                 v.settled = 0;
             else if (v.settled < 2 && ++v.settled == 2) {
+                if (stage.figures() || stage.flat())
+                    __android_log_print(ANDROID_LOG_INFO, "Snowfall",
+                                        "Cast %zu skinned, %zu still, %u triangles", stage.figures(),
+                                        stage.flat(), stage.triangles);
                 __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Earth frame settled, %d detail, %d remote",
                                     tiles.detailCount(), tiles.pageCount());
                 __android_log_print(ANDROID_LOG_INFO, "Snowfall",
@@ -352,6 +374,7 @@ extern "C" JNIEXPORT void JNICALL JNI(pressure)(JNIEnv* env, jobject, jlong ptr)
         auto& v = *reinterpret_cast<View*>(ptr);
         v.pressureUntil = timeNow() + 2;
         v.renderer.tiles.pressure(timeNow());
+        v.renderer.stage.pressure();
     });
 }
 
@@ -377,5 +400,17 @@ extern "C" JNIEXPORT void JNICALL JNI(ink)(JNIEnv* env, jobject, jlong ptr, jint
         V4 spans{};
         env->GetFloatArrayRegion(widths, 0, 4, reinterpret_cast<float*>(&spans));
         reinterpret_cast<View*>(ptr)->renderer.ink(key, spans, readBytes(env, pixels));
+    });
+}
+
+extern "C" JNIEXPORT void JNICALL JNI(poster)(JNIEnv* env, jobject, jlong ptr, jstring key, jint width,
+                                              jint height, jbyteArray data) {
+    protect(env, [&] {
+        const char* raw = env->GetStringUTFChars(key, nullptr);
+        if (!raw) return;
+        std::string name(raw);
+        env->ReleaseStringUTFChars(key, raw);
+        auto& v = *reinterpret_cast<View*>(ptr);
+        v.renderer.stage.poster(v.gpu, name, width, height, readBytes(env, data));
     });
 }
