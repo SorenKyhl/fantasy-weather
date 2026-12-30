@@ -144,10 +144,10 @@ release() {
 
   say "Check: the service answers, and the scheduler routes are closed to the public"
   if [[ $DRY ]]; then
-    echo "+ curl $SERVICE_URL/healthz                     expect 200"
+    echo "+ curl $SERVICE_URL/health                     expect 200"
     echo "+ curl -X POST $SERVICE_URL/internal/score      expect 401"
   else
-    [[ $(curl -s -o /dev/null -w '%{http_code}' "$SERVICE_URL/healthz") == 200 ]] || { echo "healthz did not answer 200" >&2; exit 1; }
+    [[ $(curl -s -o /dev/null -w '%{http_code}' "$SERVICE_URL/health") == 200 ]] || { echo "/health did not answer 200" >&2; exit 1; }
     [[ $(curl -s -o /dev/null -w '%{http_code}' -X POST "$SERVICE_URL/internal/score") == 401 ]] || { echo "/internal/score is not closed (expected 401)" >&2; exit 1; }
     echo "ok: $SERVICE_URL"
   fi

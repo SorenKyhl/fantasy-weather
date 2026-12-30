@@ -122,7 +122,8 @@ export function buildApp(deps: Deps): FastifyInstance {
     }})
   }
 
-  app.get('/healthz', async () => ({ok: true}))
+  // Not /healthz: Cloud Run's front end keeps that path and answers 404 itself.
+  app.get('/health', async () => ({ok: true}))
 
   const league = '/leagues/:league_id'
   const lineup = body(Object.fromEntries(SLOT_KEYS.map(k => [k, str(64)]))).body

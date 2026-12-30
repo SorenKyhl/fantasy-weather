@@ -82,7 +82,7 @@ JSON in, JSON out. A body must match exactly: an unknown field or a wrong type i
 | `PUT /leagues/{league_id}/team` | `{name}` · 1–32 characters, not the name of another team in the league | 200 `{league_id, team_id}` |
 | `PUT /me` | `{display_name}` · 1–32 characters | 200 `{}` |
 | `POST /client-problems` | `{ref, kind, message, league_id?, screen?, app_version?, platform?, api_error_ref?, detail?}` | 202 `{ref}` |
-| `GET /healthz` | | 200 `{ok: true}` · no token |
+| `GET /health` | | 200 `{ok: true}` · no token |
 
 Notes:
 

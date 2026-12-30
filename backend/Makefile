@@ -38,8 +38,8 @@ dev: node_modules ## Start emulators + API in the background, then seed Fisher H
 		kill -0 $$(cat $(LOCAL)/emulators.pid) 2>/dev/null || { echo "The emulators stopped. See $(LOCAL)/emulators.log"; exit 1; }; sleep 1; done
 	@curl -s -o /dev/null http://$(FIRESTORE_EMULATOR_HOST)/ || { echo "The emulators did not start. See $(LOCAL)/emulators.log"; exit 1; }
 	@nohup npm run -s start > $(LOCAL)/api.log 2>&1 & echo $$! > $(LOCAL)/api.pid
-	@for i in $$(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:$(API_PORT)/healthz && break; sleep 1; done
-	@curl -sf -o /dev/null http://127.0.0.1:$(API_PORT)/healthz || { echo "The API did not start. See $(LOCAL)/api.log"; exit 1; }
+	@for i in $$(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:$(API_PORT)/health && break; sleep 1; done
+	@curl -sf -o /dev/null http://127.0.0.1:$(API_PORT)/health || { echo "The API did not start. See $(LOCAL)/api.log"; exit 1; }
 	@set -o pipefail; npm run -s seed | tee -a $(LOCAL)/seed.log | grep -v '^{'
 	@echo "Seed log   $(LOCAL)/seed.log"
 	@echo "API        http://127.0.0.1:$(API_PORT)   (log: $(LOCAL)/api.log)"
