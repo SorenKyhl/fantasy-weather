@@ -72,13 +72,59 @@ class _PickPageState extends State<PickPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final done = _mine.length == _need;
-    // At the end the list is the manager's own eight, in pick order.
-    final left = done
+  Widget build(BuildContext context) => DraftPage(
+    padding: widget.padding,
+    mine: _mine,
+    left: _mine.length == _need
         ? [for (final name in _mine) _league.cities[name]!]
-        : _left;
-    final padding = widget.padding;
+        : _left,
+    choosing: _choosing,
+    onPick: _pick,
+    onDone: widget.game.back,
+    selected: _selected,
+    onSelect: (name) => setState(() => _selected = name),
+  );
+}
+
+/// The draft as one screen: whose turn it is, my picks so far, the cities
+/// that are left, and the one button that picks. The sample draft and a
+/// league's draft both show it.
+class DraftPage extends StatelessWidget {
+  const DraftPage({
+    super.key,
+    required this.padding,
+    required this.mine,
+    required this.left,
+    required this.choosing,
+    required this.selected,
+    required this.onSelect,
+    required this.onPick,
+    required this.onDone,
+    this.wait,
+  });
+
+  final EdgeInsets padding;
+
+  /// My picks so far, by name, in order.
+  final List<String> mine;
+
+  /// The cities that can still be picked. At the end: my own eight.
+  final List<CityInfo> left;
+
+  /// The team that picks now. Null on my turn.
+  final String? choosing;
+
+  /// "You pick in 2 turns." while another team picks.
+  final String? wait;
+  final String? selected;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onPick, onDone;
+
+  static const _need = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = mine.length == _need;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -88,58 +134,58 @@ class _PickPageState extends State<PickPage> {
           child: TitleRow(
             done
                 ? 'Your 8 cities'
-                : _choosing == null
+                : choosing == null
                 ? 'Your turn'
-                : '$_choosing is picking…',
-            quiet: _choosing != null,
+                : '$choosing is picking…',
+            quiet: choosing != null,
             trailing: done
                 ? null
-                : CapsPill('Pick ${_mine.length + 1} of $_need', accent: true),
+                : CapsPill('Pick ${mine.length + 1} of $_need', accent: true),
           ),
         ),
         SizedBox(
           height: Sizes.strip,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            reverse: _mine.length > 2,
+            reverse: mine.length > 2,
             padding: const EdgeInsets.symmetric(
               horizontal: Space.s16,
               vertical: Space.s10,
             ),
             children: () {
               final strip = <Widget>[
-                for (final name in _mine)
+                for (final name in mine)
                   Padding(
                     padding: const EdgeInsets.only(right: Space.s6),
                     child: PickChip(name),
                   ),
-                for (var n = _mine.length + 1; n <= _need; n++)
+                for (var n = mine.length + 1; n <= _need; n++)
                   Padding(
                     padding: const EdgeInsets.only(right: Space.s6),
                     child: Center(
-                      child: PickSlot(n, next: n == _mine.length + 1),
+                      child: PickSlot(n, next: n == mine.length + 1),
                     ),
                   ),
               ];
-              return _mine.length > 2 ? strip.reversed.toList() : strip;
+              return mine.length > 2 ? strip.reversed.toList() : strip;
             }(),
           ),
         ),
         if (!done)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
               Space.screen,
               Space.s4,
               Space.screen,
               0,
             ),
-            child: GroupTitle('Cities left', 'Usually, a week'),
+            child: GroupTitle(wait ?? 'Cities left', 'Usually, a week'),
           ),
         Expanded(
           child: IgnorePointer(
-            ignoring: _choosing != null || done,
+            ignoring: choosing != null || done,
             child: AnimatedOpacity(
-              opacity: _choosing == null ? 1 : 0.45,
+              opacity: choosing == null ? 1 : 0.45,
               duration: Motion.dim,
               child: ListView(
                 key: const ValueKey('cities-left'),
@@ -148,8 +194,8 @@ class _PickPageState extends State<PickPage> {
                   for (final city in left)
                     PickRow(
                       city: city,
-                      selected: city.name == _selected,
-                      onTap: () => setState(() => _selected = city.name),
+                      selected: city.name == selected,
+                      onTap: () => onSelect(city.name),
                     ),
                 ],
               ),
@@ -159,13 +205,13 @@ class _PickPageState extends State<PickPage> {
         BottomBar(
           inset: padding.bottom,
           child: done
-              ? PillButton('Done', onTap: widget.game.back)
+              ? PillButton('Done', onTap: onDone)
               : Opacity(
-                  opacity: _selected == null ? 0.4 : 1,
+                  opacity: selected == null ? 0.4 : 1,
                   child: PillButton(
-                    _selected == null ? 'Pick a city' : 'Pick $_selected',
+                    selected == null ? 'Pick a city' : 'Pick $selected',
                     haptic: Haptic.confirm,
-                    onTap: _selected == null ? null : _pick,
+                    onTap: selected == null ? null : onPick,
                   ),
                 ),
         ),

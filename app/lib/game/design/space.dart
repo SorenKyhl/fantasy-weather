@@ -43,6 +43,12 @@ abstract final class Sizes {
   static const waveFrom = Rect.fromLTWH(6, 48, 34, 114);
   static const waveScale = 0.75;
 
+  /// The mascot on a first-run screen, large and small, and a city's toy
+  /// beside it.
+  static const mascot = 220.0;
+  static const mascotSmall = 132.0;
+  static const toy = 64.0;
+
   /// A small button, as in "Back to the game".
   static const smallButton = 44.0;
 
@@ -75,6 +81,9 @@ abstract final class Sizes {
   /// A drag this long, or a flick this fast (points a second), is a swipe.
   static const swipe = 40.0;
   static const fling = 300.0;
+
+  /// The frame of a whole step in the gallery.
+  static const stepFrame = 320.0;
 
   /// The frame of a surface in the gallery.
   static const galleryFrame = 160.0;

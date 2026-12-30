@@ -61,6 +61,15 @@ abstract final class Ink {
   /// My city's part of my score line, while it glows.
   static const accentGlow = Color(0xffb4fff5);
 
+  /// A field that refused what was typed, and the line that says why.
+  static const error = Color(0xffff5c7a);
+
+  /// The well behind a picture, and a field.
+  static const well = Color(0xff151c2b);
+
+  /// A second button on the first-run screens.
+  static const second = Color(0xff2a364a);
+
   /// The crown of a week's winner.
   static const crown = notice;
 

@@ -516,6 +516,30 @@ abstract final class Txt {
     leadingDistribution: TextLeadingDistribution.even,
   );
 
+  /// The headline of a first-run screen: capitals, slanted.
+  static const headline = TextStyle(
+    fontFamily: 'Nunito',
+    fontSize: 40,
+    height: 42 / 40,
+    fontStyle: FontStyle.italic,
+    fontVariations: [FontVariation.weight(900)],
+    letterSpacing: -0.02 * 40,
+    color: Ink.text,
+    decoration: TextDecoration.none,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+
+  /// The amount on a rule card: "0.2 in". And an invite code.
+  static const amount = TextStyle(
+    fontFamily: 'Nunito',
+    fontSize: 28,
+    height: 32 / 28,
+    fontVariations: [FontVariation.weight(900)],
+    color: Ink.text,
+    decoration: TextDecoration.none,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+
   /// A city name in the swap sheet.
   static const sheetTitle = TextStyle(
     fontFamily: 'Nunito',

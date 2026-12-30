@@ -3,11 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
+import 'dart:async';
+
+import 'game/backend/api.dart';
 import 'game/backend/firebase_source.dart';
 import 'game/backend/session.dart';
 import 'game/design/design.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
+import 'game/onboarding.dart';
 import 'game/repository.dart';
 import 'game/shell.dart';
 import 'globe/chrome.dart';
@@ -23,12 +27,29 @@ Future<void> main() async {
       yield LicenseEntryWithLineBreaks([face], text);
     });
   }
-  // A build with a backend opens the person's league there. Without one
-  // the app runs on its bundled sample, with no network.
-  final repository = switch (BackendConfig.fromBuild) {
-    final config? => await openBackend(config),
-    null => await SampleLeagueRepository.load(),
-  };
+  // A build with a backend starts on the way into a league there. Without
+  // one the app runs on its bundled sample, with no network.
+  Session? session;
+  LeagueRepository? sample;
+  if (BackendConfig.fromBuild case final config?) {
+    final source = await FirebaseSource.start(config);
+    // Debug builds and agents only: an account of the emulators' seed.
+    const email = String.fromEnvironment('BACKEND_EMAIL');
+    if (email.isNotEmpty) {
+      await source.signInWithEmail(
+        email,
+        const String.fromEnvironment('BACKEND_PASSWORD'),
+      );
+    }
+    session = Session(
+      source: source,
+      api: ApiClient(base: config.api, token: source.token),
+      seen: SeenResults.onDevice(),
+    );
+    unawaited(session.begin());
+  } else {
+    sample = await SampleLeagueRepository.load();
+  }
   runApp(
     CupertinoApp(
       debugShowCheckedModeBanner: false,
@@ -36,16 +57,21 @@ Future<void> main() async {
         brightness: Brightness.dark,
         primaryColor: Ink.accentBright,
       ),
-      home: GameScreen(repository: repository),
+      home: GameScreen(repository: sample, session: session),
     ),
   );
 }
 
 /// The live globe with the game above it.
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.repository});
+  const GameScreen({super.key, this.repository, this.session});
 
-  final LeagueRepository repository;
+  /// The bundled sample league, in a build with no backend.
+  final LeagueRepository? repository;
+
+  /// The way into a league on the backend. Its league, once the person
+  /// has one, takes the place of [repository].
+  final Session? session;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -57,14 +83,30 @@ class _GameScreenState extends State<GameScreen> {
   // One platform view for the life of the screen, wherever it is mounted.
   final _earth = GlobalKey();
   late final globe = NativeGlobe(controller);
-  late final game = GameController(repository: widget.repository, globe: globe);
+
+  // The game of the league that is open. Another league is another game.
+  GameController? _game;
+  LeagueRepository? _league;
+
+  GameController? get game {
+    final league = widget.session?.repository ?? widget.repository;
+    if (!identical(league, _league)) {
+      _game?.dispose();
+      _league = league;
+      _game = league == null
+          ? null
+          : GameController(repository: league, globe: globe);
+    }
+    return _game;
+  }
 
   @override
   void dispose() {
-    game.dispose();
+    _game?.dispose();
     globe.dispose();
     controller.dispose();
-    widget.repository.dispose();
+    widget.repository?.dispose();
+    widget.session?.dispose();
     super.dispose();
   }
 
@@ -72,9 +114,11 @@ class _GameScreenState extends State<GameScreen> {
   Widget build(BuildContext context) {
     // The globe's capture and benchmark modes own the whole screen.
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, widget.session]),
       builder: (context, earth) {
         final tooling = controller.ready && controller.mode.isNotEmpty;
+        final session = widget.session;
+        final game = this.game;
         return ColoredBox(
           color: Ink.space,
           child: tooling
@@ -85,10 +129,26 @@ class _GameScreenState extends State<GameScreen> {
                     GlobeChrome(globe: controller),
                   ],
                 )
+              : game == null
+              // No league yet: the way into one, over the live globe.
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    earth!,
+                    if (session != null) OnboardingPage(session: session),
+                  ],
+                )
               : GameShell(
+                  key: ObjectKey(game),
                   game: game,
                   background: earth!,
                   route: _route,
+                  exits: [
+                    if (session != null && session.looking)
+                      ('Start or join a league', session.leave),
+                    if (session?.account?.anonymous == false)
+                      ('Sign out', session!.signOut),
+                  ],
                   lookDevelopment: (context) => ListenableBuilder(
                     listenable: controller,
                     builder: (context, _) => GlobeChrome(globe: controller),

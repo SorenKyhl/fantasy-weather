@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../globe/cast.dart';
 import 'design/design.dart';
 import 'format.dart';
 import 'game_controller.dart';
@@ -869,6 +870,96 @@ final galleryEntries = <GalleryEntry>[
     (_) => _tall(
       Sizes.galleryFrame,
       const ColoredBox(color: Ink.soft, child: ScoreShade()),
+    ),
+  ),
+  GalleryEntry(
+    'Headline',
+    'three lines, the last teal',
+    (_) => const Headline(['Draft cities.', 'Play the', 'weather.']),
+  ),
+  GalleryEntry(
+    'StepTicks',
+    'three of five',
+    (_) => _row(const [StepTicks(done: 3)]),
+  ),
+  GalleryEntry(
+    'CastArt',
+    'the mascot and a city’s toy',
+    (_) => _row(const [
+      CastArt(CastModel.mascot, size: Sizes.mascotSmall),
+      CastArt(CastModel.cityBuffalo, size: Sizes.toy, label: 'Buffalo'),
+    ]),
+  ),
+  GalleryEntry(
+    'RuleCard',
+    'snow',
+    (_) => const RuleCard(
+      metric: Metric.snow,
+      amount: '0.2 in',
+      worth: 'is 1 point',
+    ),
+  ),
+  GalleryEntry(
+    'InputField',
+    'a name, and a name that is refused',
+    (_) => Column(
+      children: [
+        InputField(
+          label: 'Name',
+          controller: TextEditingController(text: 'Jordan Lee'),
+        ),
+        const Gap.h(Space.s16),
+        InputField(
+          label: 'Team name',
+          controller: TextEditingController(),
+          error: 'Enter a name.',
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'SeatDots',
+    'three of eight',
+    (_) => const SeatDots(
+      names: ['Lake Effect Mob', 'Squall Line', 'Heat Dome'],
+      seats: 8,
+    ),
+  ),
+  GalleryEntry(
+    'CodeCard',
+    'a code to copy',
+    (_) =>
+        const CodeCard(code: '2dc86530834eb47d727c2550acaf52eb', onCopy: _none),
+  ),
+  GalleryEntry(
+    'AvatarDot',
+    'chosen, not chosen, large',
+    (_) => _row(const [
+      AvatarDot(CastModel.snowmanAvatar, selected: true, onTap: _none),
+      AvatarDot(CastModel.penguinAvatar, onTap: _none),
+      AvatarDot(CastModel.yetiAvatar, size: Sizes.mascotSmall),
+    ]),
+  ),
+  GalleryEntry(
+    'TextLink',
+    'a second way',
+    (_) => _row(const [TextLink('Look around first', onTap: _none)]),
+  ),
+  GalleryEntry(
+    'StepPage',
+    'a step with its action and a second way',
+    (_) => _tall(
+      Sizes.stepFrame,
+      const StepPage(
+        padding: EdgeInsets.zero,
+        onBack: _none,
+        step: 2,
+        action: PillButton('Continue', onTap: _none),
+        below: TextLink('Look around the sample league', onTap: _none),
+        children: [
+          Headline(['Weather', 'makes points.']),
+        ],
+      ),
     ),
   ),
 ];

@@ -94,7 +94,9 @@ class ApiClient {
     }
     Map<String, dynamic> json = const {};
     try {
-      if (jsonDecode(answer.body) case final Map<String, dynamic> map) {
+      // The API answers in UTF-8, whatever the header says.
+      if (jsonDecode(utf8.decode(answer.bodyBytes))
+          case final Map<String, dynamic> map) {
         json = map;
       }
     } on FormatException {

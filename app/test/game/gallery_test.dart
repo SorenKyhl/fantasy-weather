@@ -42,6 +42,12 @@ void main() {
         ),
       );
       await tester.pumpWidget(frame());
+      // A picture must be decoded before the frame that is compared.
+      await tester.runAsync(() async {
+        for (final element in find.byType(Image).evaluate()) {
+          await precacheImage((element.widget as Image).image, element);
+        }
+      });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await expectLater(

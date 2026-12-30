@@ -91,6 +91,18 @@ class FirebaseSource implements BackendSource {
 
   @override
   Future<bool> signInWithGoogle() async {
+    // The Auth emulator takes a Google token that nobody signed: a test
+    // person, with no Google account and no network.
+    if (config.emulatorHost != null) {
+      final sub = DateTime.now().microsecondsSinceEpoch;
+      return _withGoogle(
+        GoogleAuthProvider.credential(
+          idToken:
+              '{"sub":"$sub","email":"player$sub@example.test",'
+              '"email_verified":true,"name":"Test Player"}',
+        ),
+      );
+    }
     final GoogleSignInAccount person;
     try {
       if (!_google) {
@@ -102,9 +114,12 @@ class FirebaseSource implements BackendSource {
       if (error.code == GoogleSignInExceptionCode.canceled) return false;
       rethrow;
     }
-    final credential = GoogleAuthProvider.credential(
-      idToken: person.authentication.idToken,
+    return _withGoogle(
+      GoogleAuthProvider.credential(idToken: person.authentication.idToken),
     );
+  }
+
+  Future<bool> _withGoogle(OAuthCredential credential) async {
     final user = _auth.currentUser;
     if (user != null && user.isAnonymous) {
       try {

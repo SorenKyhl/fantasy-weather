@@ -1,0 +1,250 @@
+import 'dart:convert';
+
+import 'package:fantasy_weather/game/backend/api.dart';
+import 'package:fantasy_weather/game/backend/session.dart';
+import 'package:fantasy_weather/game/backend/source.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'support.dart';
+
+void main() {
+  late FakeSource source;
+  late List<http.Request> calls;
+  late http.Response Function(http.Request) answer;
+
+  Session open({Account? who}) {
+    source = FakeSource()..who = who;
+    calls = [];
+    answer = (_) => http.Response('{}', 200);
+    final session = Session(
+      source: source,
+      api: ApiClient(
+        base: Uri.parse('http://api.test'),
+        token: source.token,
+        client: MockClient((request) async {
+          calls.add(request);
+          return answer(request);
+        }),
+      ),
+    );
+    addTearDown(session.dispose);
+    return session;
+  }
+
+  /// A league of two that waits for its second team.
+  void formLeague({String status = 'forming', List<Object> picks = const []}) {
+    source.docs['leagues/porch'] = {
+      'name': 'Porch Forecasters',
+      'size': 2,
+      'status': status,
+      'invite_code': '0123456789abcdef0123456789abcdef',
+      'created_by_uid': 'anonymous-1',
+      'season_start_date': '2027-01-04',
+      'city_ids': ['buffalo', 'denver', 'miami', 'seattle'],
+      'draft_picks': picks,
+      'current_week': 0,
+    };
+    source.docs['leagues/porch/teams/team-1'] = {
+      'name': 'Lake Effect Mob',
+      'seat': 0,
+      'owner_uid': 'anonymous-1',
+    };
+  }
+
+  test('first launch: no name, no league, the welcome', () async {
+    final session = open();
+    await session.begin();
+    expect(session.account!.anonymous, isTrue);
+    expect(session.stage, Stage.welcome);
+  });
+
+  test('a person with a league goes straight to it', () async {
+    final session = open(
+      who: const Account(uid: 'seed-soren', anonymous: false),
+    );
+    source.docs['users/seed-soren'] = {
+      'display_name': 'Soren',
+      'leagues': {
+        'fisher-hall': {'role': 'owner', 'team_id': 'team-1'},
+      },
+    };
+    await session.begin();
+    await pumpEventQueue();
+    expect(session.stage, Stage.playing);
+    expect(session.repository, isNotNull);
+    expect(session.displayName, 'Soren');
+    expect(
+      (await session.repository!.watch().first).home.name,
+      'Lake Effect Mob',
+    );
+  });
+
+  test('a look around opens the sample league with no sign-in', () async {
+    final session = open();
+    await session.begin();
+    session.lookAround();
+    await pumpEventQueue();
+    expect(session.stage, Stage.playing);
+    expect(session.looking, isTrue);
+    expect(session.account!.anonymous, isTrue);
+    expect(calls, isEmpty);
+    session.leave();
+    expect(session.stage, Stage.welcome);
+    expect(session.repository, isNull);
+  });
+
+  test('start a league: rules, sign-in, name, create, the lobby', () async {
+    final session = open();
+    await session.begin();
+    session.want(Goal.start);
+    expect(session.stage, Stage.rules);
+    session.next();
+    // Only now does the app ask for an account.
+    expect(session.stage, Stage.signIn);
+    await session.google();
+    expect(session.account!.anonymous, isFalse);
+    expect(session.stage, Stage.you);
+    expect(session.displayName, 'Sam');
+
+    expect(Session.nameProblem('  '), 'Enter a name.');
+    expect(
+      Session.nameProblem('A name of twenty-one!'),
+      'Use 20 characters or fewer.',
+    );
+    expect(Session.nameProblem('Sam'), isNull);
+    await session.saveYou(' Sam ', ' Lake Effect Mob ');
+    expect(calls.single.url.path, '/me');
+    expect(jsonDecode(calls.single.body), {'display_name': 'Sam'});
+    expect(session.stage, Stage.start);
+
+    answer = (request) {
+      formLeague();
+      return http.Response(
+        '{"league_id":"porch","team_id":"team-1","size":2,'
+        '"invite_code":"0123456789abcdef0123456789abcdef"}',
+        201,
+      );
+    };
+    await session.create(' Porch Forecasters ', 2);
+    expect(jsonDecode(calls.last.body), {
+      'name': 'Porch Forecasters',
+      'team_name': 'Lake Effect Mob',
+      'size': 2,
+    });
+    await pumpEventQueue();
+    expect(session.stage, Stage.lobby);
+    expect(session.owner, isTrue);
+    expect(session.full, isFalse);
+    expect(session.inviteCode, hasLength(32));
+
+    // The second team joins: the league is full and the owner can start.
+    source.docs['leagues/porch/teams/team-2'] = {
+      'name': 'Squall Line',
+      'seat': 1,
+      'owner_uid': 'other',
+    };
+    source.changed();
+    await pumpEventQueue();
+    expect(session.full, isTrue);
+    await session.startDraft();
+    expect(calls.last.url.path, '/leagues/porch/draft/start');
+  });
+
+  test(
+    'the draft: seats in order, and the other way each second round',
+    () async {
+      final session = open();
+      await session.begin();
+      await session.google();
+      formLeague(status: 'drafting');
+      source.docs['leagues/porch/teams/team-2'] = {
+        'name': 'Squall Line',
+        'seat': 1,
+      };
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'porch': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      final again = open(
+        who: const Account(uid: 'anonymous-1', anonymous: false),
+      );
+      formLeague(status: 'drafting');
+      source.docs['leagues/porch/teams/team-2'] = {
+        'name': 'Squall Line',
+        'seat': 1,
+      };
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'porch': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      await again.begin();
+      await pumpEventQueue();
+      expect(again.stage, Stage.draft);
+      expect(again.myTurn, isTrue);
+      expect(again.turnsUntilMine, 0);
+      // The snowiest city of the pool is first.
+      expect(again.freeCities.first.name, 'Buffalo');
+      await again.pick(again.cityId('Buffalo'));
+      expect(jsonDecode(calls.last.body), {'city_id': 'buffalo'});
+
+      void picked(List<(String, String)> picks) {
+        source.docs['leagues/porch'] = {
+          ...source.docs['leagues/porch']!,
+          'draft_picks': [
+            for (final (team, city) in picks)
+              {'team_id': team, 'city_id': city},
+          ],
+        };
+        source.changed();
+      }
+
+      picked([('team-1', 'buffalo')]);
+      await pumpEventQueue();
+      expect(again.turn!.id, 'team-2');
+      expect(again.myTurn, isFalse);
+      expect(again.turnsUntilMine, 2);
+      expect(again.freeCities.map((c) => c.name), isNot(contains('Buffalo')));
+      // Round two turns round: team 2 picks twice in a row.
+      picked([('team-1', 'buffalo'), ('team-2', 'denver')]);
+      await pumpEventQueue();
+      expect(again.turn!.id, 'team-2');
+      picked([
+        ('team-1', 'buffalo'),
+        ('team-2', 'denver'),
+        ('team-2', 'miami'),
+      ]);
+      await pumpEventQueue();
+      expect(again.myTurn, isTrue);
+      expect(again.myPicks, ['buffalo']);
+    },
+  );
+
+  test('a code that matches no league says so, in the server’s words', () async {
+    final session = open();
+    await session.begin();
+    session.want(Goal.join);
+    await session.google();
+    await session.saveYou('Sam', 'Squall Line');
+    expect(session.stage, Stage.join);
+    answer = (_) => http.Response.bytes(
+      utf8.encode(
+        '{"code":"league/invite_not_found",'
+        '"userMessage":"That code doesn’t match a league.","ref":"R-ABCDEFGH"}',
+      ),
+      404,
+    );
+    await session.join(' ABC ');
+    expect(jsonDecode(calls.last.body), {
+      'invite_code': 'abc',
+      'team_name': 'Squall Line',
+    });
+    expect(session.failure!.code, 'league/invite_not_found');
+    expect(session.failure!.userMessage, 'That code doesn’t match a league.');
+    expect(session.stage, Stage.join);
+    expect(session.busy, isFalse);
+  });
+}

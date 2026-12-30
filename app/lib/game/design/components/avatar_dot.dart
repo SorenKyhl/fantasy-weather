@@ -1,0 +1,64 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../globe/cast.dart';
+import '../design.dart';
+
+/// A character as a profile picture: its bust in a circle. The chosen one
+/// has a teal ring.
+class AvatarDot extends StatelessWidget {
+  const AvatarDot(
+    this.model, {
+    super.key,
+    this.size = 44,
+    this.selected = false,
+    this.onTap,
+  });
+
+  final CastModel model;
+  final double size;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  /// The eight characters, in the order of the boards.
+  static const characters = [
+    CastModel.snowmanAvatar,
+    CastModel.penguinAvatar,
+    CastModel.sunAvatar,
+    CastModel.dropAvatar,
+    CastModel.boltAvatar,
+    CastModel.bearAvatar,
+    CastModel.cactusAvatar,
+    CastModel.yetiAvatar,
+  ];
+
+  /// "snowmanAvatar" is "Snowman".
+  static String nameOf(CastModel model) {
+    final name = model.name.replaceAll('Avatar', '');
+    return name[0].toUpperCase() + name.substring(1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Ink.well,
+        border: Border.all(
+          width: size > 60 ? 3 : 2,
+          color: selected ? Ink.accent : Ink.line,
+        ),
+      ),
+      child: CastArt(model, size: size),
+    );
+    return Semantics(
+      button: onTap != null,
+      selected: selected,
+      label: nameOf(model),
+      excludeSemantics: true,
+      child: onTap == null ? dot : Tap(onTap: onTap, child: dot),
+    );
+  }
+}

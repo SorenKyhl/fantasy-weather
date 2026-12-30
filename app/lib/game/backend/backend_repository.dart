@@ -45,6 +45,9 @@ class BackendLeagueRepository implements LeagueRepository {
   Map<int, String> _starts = const {};
   int? _week;
 
+  // The week on screen: the week in play, or week 1 before the season.
+  int? _shown;
+
   // What the last change replaced, for one undo.
   Future<void> Function()? _undo;
 
@@ -118,10 +121,11 @@ class BackendLeagueRepository implements LeagueRepository {
     _matchups = _lineups = _rosters = null;
     _earlier = null;
     _watchReports(const {});
-    final start = _starts[week];
-    // Before the season there is no week to show.
-    if (week < 1 || start == null) return;
-    final at = '$_path/weeks/$week';
+    // Before the season the first week shows, with no score yet.
+    final shown = _shown = week < 1 ? 1 : week;
+    final start = _starts[shown];
+    if (start == null) return;
+    final at = '$_path/weeks/$shown';
     _listen(_weekSubs, source.collection('$at/matchups'), (v) {
       _matchups = v;
       _watchReports(_cityIds());
@@ -167,7 +171,7 @@ class BackendLeagueRepository implements LeagueRepository {
       unawaited(_reportSubs.remove(city)?.cancel());
       _reports.remove(city);
     }
-    final start = _starts[_week];
+    final start = _starts[_shown];
     if (start == null) return;
     for (final city in cities.difference(_reportSubs.keys.toSet())) {
       _reports[city] = null;
@@ -184,7 +188,7 @@ class BackendLeagueRepository implements LeagueRepository {
       matchup['home_team_id'] == myTeam || matchup['away_team_id'] == myTeam;
 
   void _emit() {
-    final week = _week, start = _starts[_week];
+    final week = _shown, start = _starts[_shown];
     if (_doc == null ||
         _teams == null ||
         _standings == null ||
@@ -207,7 +211,7 @@ class BackendLeagueRepository implements LeagueRepository {
         myTeam: myTeam,
         week: week,
         weekStart: start,
-        nextStart: _starts[week + 1],
+        nextStart: _starts[(_week ?? 0) + 1],
         matchups: _matchups!,
         lineups: _lineups!,
         rosters: _rosters!,

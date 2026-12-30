@@ -29,6 +29,7 @@ class GameShell extends StatefulWidget {
     required this.background,
     this.lookDevelopment,
     this.route,
+    this.exits = const [],
   });
 
   final GameController game;
@@ -36,6 +37,10 @@ class GameShell extends StatefulWidget {
 
   /// The globe lane's prototype controls, reachable from the review tools.
   final WidgetBuilder? lookDevelopment;
+
+  /// The ways out of this league, as rows of Settings: to the welcome
+  /// from a look around, or a sign-out.
+  final List<(String, VoidCallback)> exits;
 
   /// A measurement to run once at launch: idle, drag, fly, rows, duel or tabs.
   final String? route;
@@ -194,6 +199,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
 
   /// The review tools, in Settings.
   List<(String, VoidCallback)> get _tools => [
+    ...widget.exits,
     ('Components', () => game.open(GamePage.gallery)),
     if (widget.lookDevelopment != null)
       (

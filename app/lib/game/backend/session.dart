@@ -1,40 +1,411 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../globe/cast.dart';
+import '../model.dart';
 import '../repository.dart';
 import 'api.dart';
 import 'backend_repository.dart';
-import 'firebase_source.dart';
+import 'league_mapper.dart';
 import 'source.dart';
 
 /// The sample league on the backend, which anyone may read.
 const sampleLeagueId = 'fisher-hall';
 
-/// Starts the backend and opens the person's league: their first league,
-/// or the sample league for a look around. With no account yet, the app
-/// signs in with no name, as the contract says.
-Future<LeagueRepository> openBackend(BackendConfig config) async {
-  final BackendSource source = await FirebaseSource.start(config);
-  var account = await source.account().first;
-  // Debug builds and agents only: an account of the emulators' seed.
-  const email = String.fromEnvironment('BACKEND_EMAIL');
-  const password = String.fromEnvironment('BACKEND_PASSWORD');
-  if (email.isNotEmpty && (account == null || account.anonymous)) {
-    await source.signInWithEmail(email, password);
+/// Where the person is on the way into a league.
+enum Stage {
+  loading,
+
+  /// Start a league, enter a code, or look around.
+  welcome,
+
+  /// How weather makes points.
+  rules,
+  signIn,
+
+  /// The person's name and their team's name.
+  you,
+
+  /// Name a league and choose its size.
+  start,
+
+  /// Enter an invite code.
+  join,
+
+  /// The league waits for its teams.
+  lobby,
+
+  /// The teams pick their cities in turn.
+  draft,
+
+  /// A league with a season: the three tabs.
+  playing,
+}
+
+enum Goal { start, join }
+
+/// The way from the first launch into a league: sign-in, name, create or
+/// join, the wait for the other teams, the draft, and then the game. It
+/// reads the backend through [source] and changes it through [api] only.
+class Session extends ChangeNotifier {
+  Session({required this.source, required this.api, this.seen});
+
+  final BackendSource source;
+  final ApiClient api;
+  final SeenResults? seen;
+
+  Stage stage = Stage.loading;
+  Goal? intent;
+  Account? account;
+
+  /// The league that is open, and my team in it.
+  String? leagueId, teamId;
+
+  /// True while the sample league is open for a look around.
+  bool looking = false;
+  Map<String, dynamic>? league;
+  List<Doc> teams = const [];
+  Map<String, Map<String, dynamic>> cities = const {};
+  LeagueRepository? repository;
+
+  /// What the person typed, kept between the steps.
+  String displayName = '', teamName = '';
+
+  /// The character that stands for the person. It stays on this phone: the
+  /// backend has no field for a picture yet.
+  CastModel character = CastModel.snowmanAvatar;
+
+  void choose(CastModel next) {
+    character = next;
+    notifyListeners();
+  }
+
+  /// The sizes a league can have.
+  static const sizes = [2, 4, 6, 8];
+
+  /// Why the last action failed, in the server's own words.
+  ApiFailure? failure;
+  bool busy = false;
+
+  final _subs = <StreamSubscription<Object?>>[];
+  final _leagueSubs = <StreamSubscription<Object?>>[];
+
+  /// Signs in with no name when nobody is signed in, then opens the
+  /// person's league, or the welcome when they have none.
+  Future<void> begin() async {
     account = await source.account().first;
-  } else if (account == null) {
+    if (account == null) {
+      await source.signInAnonymously();
+      account = await source.account().first;
+    }
+    _subs.add(
+      source.account().listen((next) {
+        account = next;
+        notifyListeners();
+      }),
+    );
+    displayName = account?.name ?? '';
+    final mine = await _myLeague();
+    if (mine != null) {
+      _open(mine.$1, mine.$2);
+    } else {
+      stage = Stage.welcome;
+      notifyListeners();
+    }
+  }
+
+  Future<(String, String)?> _myLeague() async {
+    final uid = account?.uid;
+    if (uid == null) return null;
+    final user = await source.getDocument('users/$uid');
+    displayName = user?['display_name'] as String? ?? displayName;
+    final first =
+        (user?['leagues'] as Map<String, dynamic>?)?.entries.firstOrNull;
+    final team = (first?.value as Map<String, dynamic>?)?['team_id'];
+    return first == null || team is! String ? null : (first.key, team);
+  }
+
+  void _open(String id, String team) {
+    _close();
+    leagueId = id;
+    teamId = team;
+    _leagueSubs
+      ..add(
+        source.document('leagues/$id').listen((doc) {
+          league = doc;
+          _place();
+        }),
+      )
+      ..add(
+        source.collection('leagues/$id/teams').listen((docs) {
+          teams = [...docs]
+            ..sort(
+              (a, b) => (a.data['seat'] as int? ?? 0).compareTo(
+                b.data['seat'] as int? ?? 0,
+              ),
+            );
+          notifyListeners();
+        }),
+      );
+    if (cities.isEmpty) {
+      unawaited(
+        source.getCollection('cities').then((docs) {
+          cities = {for (final city in docs) city.id: city.data};
+          notifyListeners();
+        }),
+      );
+    }
+  }
+
+  void _close() {
+    for (final sub in _leagueSubs) {
+      unawaited(sub.cancel());
+    }
+    _leagueSubs.clear();
+    repository?.dispose();
+    repository = null;
+    league = null;
+    teams = const [];
+  }
+
+  /// The league's own status decides the screen.
+  void _place() {
+    final status = league?['status'];
+    if (status == null) return;
+    stage = switch (status) {
+      'forming' => Stage.lobby,
+      'drafting' => Stage.draft,
+      _ => Stage.playing,
+    };
+    if (stage == Stage.playing) {
+      repository ??= BackendLeagueRepository(
+        source: source,
+        api: api,
+        leagueId: leagueId!,
+        myTeam: teamId!,
+        seen: seen,
+      );
+    }
+    notifyListeners();
+  }
+
+  // ---- The steps -----------------------------------------------------------
+
+  /// The sample league, with no sign-in: as its first team.
+  void lookAround() {
+    looking = true;
+    _open(sampleLeagueId, 'team-1');
+  }
+
+  /// Back from the sample league to the welcome.
+  void leave() {
+    looking = false;
+    _close();
+    leagueId = teamId = null;
+    stage = Stage.welcome;
+    notifyListeners();
+  }
+
+  /// Signs out. The app is then as on its first launch: no name, no
+  /// league, the welcome.
+  Future<void> signOut() async {
+    looking = false;
+    _close();
+    leagueId = teamId = null;
+    displayName = teamName = '';
+    stage = Stage.loading;
+    notifyListeners();
+    await source.signOut();
     await source.signInAnonymously();
     account = await source.account().first;
+    stage = Stage.welcome;
+    notifyListeners();
   }
-  final mine =
-      (await source.getDocument('users/${account!.uid}'))?['leagues']
-          as Map<String, dynamic>?;
-  final first = mine?.entries.firstOrNull;
-  return BackendLeagueRepository(
-    source: source,
-    api: ApiClient(base: config.api, token: source.token),
-    leagueId: first?.key ?? sampleLeagueId,
-    // A look around shows the sample league as its first team.
-    myTeam:
-        (first?.value as Map<String, dynamic>?)?['team_id'] as String? ??
-        'team-1',
-    seen: SeenResults.onDevice(),
+
+  void want(Goal next) {
+    intent = next;
+    failure = null;
+    stage = Stage.rules;
+    notifyListeners();
+  }
+
+  /// One step on from the rules: sign in first, unless that is done.
+  void next() {
+    stage = account == null || account!.anonymous ? Stage.signIn : Stage.you;
+    notifyListeners();
+  }
+
+  /// One step back.
+  void back() {
+    failure = null;
+    stage = switch (stage) {
+      Stage.rules => Stage.welcome,
+      Stage.signIn => Stage.rules,
+      Stage.you => Stage.rules,
+      Stage.start || Stage.join => Stage.you,
+      _ => stage,
+    };
+    notifyListeners();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (busy) return;
+    busy = true;
+    failure = null;
+    notifyListeners();
+    try {
+      await action();
+    } on ApiFailure catch (error) {
+      failure = error;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> google() => _run(() async {
+    if (!await source.signInWithGoogle()) return;
+    account = await source.account().first;
+    if (displayName.isEmpty) displayName = account?.name ?? '';
+    // A person who has a league already goes straight to it.
+    final mine = await _myLeague();
+    if (mine != null) return _open(mine.$1, mine.$2);
+    stage = Stage.you;
+  });
+
+  /// The longest name that a table row shows in full.
+  static const nameLimit = 20;
+
+  /// Why a name cannot be used, or null.
+  static String? nameProblem(String name) {
+    final clean = name.trim();
+    if (clean.isEmpty) return 'Enter a name.';
+    if (clean.length > nameLimit) return 'Use $nameLimit characters or fewer.';
+    return null;
+  }
+
+  Future<void> saveYou(String name, String team) => _run(() async {
+    displayName = name.trim();
+    teamName = team.trim();
+    await api.put('/me', {'display_name': displayName});
+    stage = intent == Goal.join ? Stage.join : Stage.start;
+  });
+
+  Future<void> create(String name, int size) => _run(() async {
+    final made = await api.post('/leagues', {
+      'name': name.trim(),
+      'team_name': teamName,
+      'size': size,
+    });
+    _open(made['league_id'] as String, made['team_id'] as String);
+  });
+
+  Future<void> join(String code) => _run(() async {
+    final joined = await api.post('/leagues/join', {
+      'invite_code': code.trim().toLowerCase(),
+      'team_name': teamName,
+    });
+    _open(joined['league_id'] as String, joined['team_id'] as String);
+  });
+
+  Future<void> startDraft() =>
+      _run(() => api.post('/leagues/$leagueId/draft/start'));
+
+  Future<void> pick(String cityId) => _run(
+    () => api.post('/leagues/$leagueId/draft/picks', {'city_id': cityId}),
   );
+
+  // ---- What the lobby and the draft show -----------------------------------
+
+  int get size => league?['size'] as int? ?? 0;
+  String get inviteCode => league?['invite_code'] as String? ?? '';
+  bool get owner => league?['created_by_uid'] == account?.uid;
+  bool get full => teams.length >= size && size > 0;
+
+  /// The picks so far, in order: (team id, city id).
+  List<(String, String)> get picks => [
+    for (final pick in league?['draft_picks'] as List<dynamic>? ?? const [])
+      (
+        (pick as Map<String, dynamic>)['team_id'] as String,
+        pick['city_id'] as String,
+      ),
+  ];
+
+  /// The team that picks now. Seats go in order and turn round each round.
+  Doc? get turn {
+    final n = picks.length;
+    if (size == 0 || teams.length < size || n >= size * 8) return null;
+    final round = n ~/ size, seat = n % size;
+    return teams[round.isOdd ? size - 1 - seat : seat];
+  }
+
+  bool get myTurn => turn?.id == teamId;
+
+  /// How many picks come before my next one. 0 on my turn.
+  int? get turnsUntilMine {
+    var n = picks.length;
+    for (var wait = 0; n < size * 8; wait++, n++) {
+      final round = n ~/ size, seat = n % size;
+      if (teams[round.isOdd ? size - 1 - seat : seat].id == teamId) return wait;
+    }
+    return null;
+  }
+
+  List<String> get myPicks => [
+    for (final (team, city) in picks)
+      if (team == teamId) city,
+  ];
+
+  /// The cities of the pool that nobody has, the snowiest and wettest
+  /// first, each with the points of a normal week at the season's start.
+  List<CityInfo> get freeCities {
+    final taken = {for (final (_, city) in picks) city};
+    final start = league?['season_start_date'] as String?;
+    final week = start == null ? 0 : isoWeek(start) - 1;
+    double? usual(String id, Metric metric, String field) {
+      final city = cities[id];
+      if ((city?['eligible'] as Map<String, dynamic>?)?[metric.name] == false) {
+        return null;
+      }
+      final normals =
+          (city?['normals'] as Map<String, dynamic>?)?[field] as List<dynamic>?;
+      final normal = normals == null || week >= normals.length
+          ? null
+          : (normals[week] as num?)?.toDouble();
+      return normal == null ? null : normal / backendRates[metric]!;
+    }
+
+    return [
+      for (final id in league?['city_ids'] as List<dynamic>? ?? const [])
+        if (!taken.contains(id) && cities.containsKey(id))
+          () {
+            final rain = usual(id as String, Metric.rain, 'rain_in') ?? 0;
+            final snow = usual(id, Metric.snow, 'snow_in') ?? 0;
+            return CityInfo(
+              name: cities[id]!['name'] as String,
+              state: cities[id]!['state'] as String? ?? '',
+              owner: null,
+              usualKind: snow > rain ? Metric.snow : Metric.rain,
+              usual: snow > rain ? snow : rain,
+              next: const {},
+            );
+          }(),
+    ]..sort((a, b) => b.usual!.compareTo(a.usual!));
+  }
+
+  /// The id of a city of the pool, by its name.
+  String cityId(String name) =>
+      cities.entries.firstWhere((city) => city.value['name'] == name).key;
+
+  String cityName(String id) => cities[id]?['name'] as String? ?? id;
+
+  @override
+  void dispose() {
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
+    _close();
+    super.dispose();
+  }
 }
