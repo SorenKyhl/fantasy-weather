@@ -24,7 +24,8 @@ def verify_apk(apk, variant):
     plugins = set(re.findall(r'getPlugins\(\).add\(new ([\w.]+)\(', registrant.read_text()))
     expected = {'io.flutter.plugins.' + suffix for suffix in (
         'firebase.core.FlutterFirebaseCorePlugin', 'firebase.auth.FlutterFirebaseAuthPlugin',
-        'firebase.firestore.FlutterFirebaseFirestorePlugin', 'googlesignin.GoogleSignInPlugin')}
+        'firebase.firestore.FlutterFirebaseFirestorePlugin', 'googlesignin.GoogleSignInPlugin',
+        'flutter_plugin_android_lifecycle.FlutterAndroidLifecyclePlugin', 'imagepicker.ImagePickerPlugin')}
     if plugins != expected:
         raise ValueError('Review plugin registration for sample builds: ' + str(plugins ^ expected))
     aapt = Path(os.environ['ANDROID_HOME'])/'build-tools/36.0.0/aapt'

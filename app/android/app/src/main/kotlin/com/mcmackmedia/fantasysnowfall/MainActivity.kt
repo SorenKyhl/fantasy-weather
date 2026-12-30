@@ -6,6 +6,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformViewFactory
+import io.flutter.plugins.flutter_plugin_android_lifecycle.FlutterAndroidLifecyclePlugin
+import io.flutter.plugins.imagepicker.ImagePickerPlugin
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -14,10 +16,15 @@ class MainActivity : FlutterActivity() {
     private var share: ResultShare? = null
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
-        // The generated Android plugins are currently all backend plugins.
-        // Even Firestore registration touches its SDK. In sample builds
-        // install only the app's own channels. See labs/android/sample.py.
-        if (BuildConfig.BACKEND_ENABLED) super.configureFlutterEngine(engine)
+        // Registration alone touches the Firestore SDK. Keep the public
+        // picker and lifecycle support available without a named backend.
+        // labs/android/sample.py checks for changes to the generated list.
+        if (BuildConfig.BACKEND_ENABLED) {
+            super.configureFlutterEngine(engine)
+        } else {
+            engine.plugins.add(FlutterAndroidLifecyclePlugin())
+            engine.plugins.add(ImagePickerPlugin())
+        }
         val messenger = engine.dartExecutor.binaryMessenger
         share = ResultShare(this, messenger)
         engine.platformViewsController.registry.registerViewFactory(
