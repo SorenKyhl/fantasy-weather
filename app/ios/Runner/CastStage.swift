@@ -60,14 +60,45 @@ struct CastLoads {
     }
 }
 
+/// A second reading starts at the visible height. Reduce Motion commits
+/// the value, so turning it off cannot replay part of a previous fill.
+struct CastLevel {
+    static let duration = 1.2
+    private var from, target: Float
+    private var began = 0.0
+
+    init(_ value: Float) {
+        from = value
+        target = value
+    }
+
+    mutating func rise(at time: Double) {
+        from = 0
+        began = time
+    }
+
+    mutating func read(_ now: Double, reduced: Bool) -> Float {
+        guard !reduced, now < began+Self.duration else {
+            from = target
+            return target
+        }
+        return from+(target-from)*clamp(Float((now-began)/Self.duration))
+    }
+
+    mutating func set(_ value: Float, at now: Double, reduced: Bool) {
+        from = reduced ? value : read(now,reduced: false)
+        target = value
+        began = now
+    }
+}
+
 private final class CastActor {
     let slot: String
     let model: CastModel
     var anchor: CastAnchor
     var motion: CastAnimator
     var preview: CastPreview?
-    private var from, target: Float
-    private var began: Double
+    var level: CastLevel
     var currentClip: CastClip { motion.clip }
 
     init(_ name: CastModel, slot: String, anchor: CastAnchor, clip: CastClip, fill: Float, now: Double) {
@@ -75,20 +106,15 @@ private final class CastActor {
         model = name
         self.anchor = anchor
         motion = CastAnimator(clip,at: now)
-        from = fill
-        target = fill
-        began = now
+        level = CastLevel(fill)
     }
 
-    func amount(_ now: Double, reduced: Bool) -> Float {
-        if reduced { return target }
-        return from+(target-from)*clamp(Float((now-began)/1.2))
-    }
-
-    func fill(_ value: Float, at now: Double, reduced: Bool) {
-        from = amount(now,reduced: reduced)
-        target = value
-        began = now
+    func beginPlayback(at now: Double) {
+        motion.beginPlayback(at: now)
+        if preview != nil && model != .mascot {
+            level.rise(at: now+0.2)
+            motion.score(at: now+0.2+CastLevel.duration)
+        }
     }
 }
 
@@ -143,7 +169,7 @@ final class CastStage {
             // completed landing just because we unloaded the mesh.
             if fallback.remove(model) == nil {
                 let now = CACurrentMediaTime()
-                for a in actors where a.model == model { a.motion.beginPlayback(at: now) }
+                for a in actors where a.model == model { a.beginPlayback(at: now) }
             }
         case .failure(let error):
             fallback.insert(model)
@@ -170,17 +196,18 @@ final class CastStage {
         switch command {
         case .prepare(let name):
             request(name,retry: true)
-        case .preview(let enabled):
+        case .preview(let enabled,let name,let reading):
             // Empty slot names are reserved on the native side. Previewing
             // never overwrites a Flutter placement or a measured launch.
             guard reel == nil else { return false }
             if enabled {
-                if find("") != nil { return true }
-                guard actors.count < 16 else { return false }
-                let a = CastActor(.mascot,slot: "",anchor: .hero,clip: .welcome,fill: 0,now: now)
+                guard actors.count < 16 || find("") != nil else { return false }
+                actors.removeAll { $0.preview != nil }
+                let a = CastActor(name,slot: "",anchor: .hero,clip: .welcome,fill: reading,now: now)
                 a.preview = CastPreview()
+                a.beginPlayback(at: now)
                 actors.append(a)
-                request(.mascot)
+                request(name)
             } else {
                 actors.removeAll { $0.preview != nil }
                 if actors.isEmpty { releaseModels() }
@@ -188,8 +215,8 @@ final class CastStage {
         case .place(let slot,let name,let anchor,let clip,let fill):
             if let a = find(slot), a.model == name {
                 a.anchor = anchor
-                if clip != a.currentClip { a.motion.play(clip,at: now,reduced: reduced) }
-                a.fill(fill,at: now,reduced: reduced)
+                if name == .mascot && clip != a.currentClip { a.motion.play(clip,at: now,reduced: reduced) }
+                a.level.set(fill,at: now,reduced: reduced)
             } else {
                 guard actors.count < 16 || find(slot) != nil else { return false }
                 actors.removeAll { $0.slot == slot }
@@ -197,14 +224,14 @@ final class CastStage {
             }
             request(name)
         case .play(let slot,let clip):
-            guard let a = find(slot) else { return false }
+            guard let a = find(slot), a.model == .mascot else { return false }
             a.motion.play(clip,at: now,reduced: reduced)
         case .score(let slot):
             guard let a = find(slot) else { return false }
             a.motion.score(at: now)
         case .fill(let slot,let value):
             guard let a = find(slot) else { return false }
-            a.fill(value,at: now,reduced: reduced)
+            a.level.set(value,at: now,reduced: reduced)
         case .clear(let slot):
             actors.removeAll { slot == nil || $0.slot == slot }
             if slot == nil {
@@ -233,7 +260,7 @@ final class CastStage {
         guard let reel else { return }
         reel.start = t+reel.delay
         if !reel.control {
-            apply(.place("demo",reel.model,reel.anchor,reel.initial,0.74),now: reel.start,reduced: false)
+            apply(.place("demo",reel.model,reel.anchor,reel.initial,reel.fill),now: reel.start,reduced: false)
         }
     }
 
@@ -249,25 +276,28 @@ final class CastStage {
             let anchor = a.preview?.anchor(in: view) ?? a.anchor, h = anchor.height
             guard let p = anchor.resolve(view) else { continue }
             if hot || fallback.contains(a.model) || reel?.flat == true {
-                // The untrimmed Paper square includes ~18% transparent margin.
-                let size = h*1.22
-                let rect = CGRect(x: CGFloat(p.x-0.47*size),y: CGFloat(p.y-0.89*size),
-                                  width: CGFloat(size),height: CGFloat(size))
+                let rect = a.model.fit.rect(at: p,height: h)
                 flat.append(CastStill(slot: a.slot,model: a.model,rect: rect))
                 continue
             }
             guard let figure = residents[a.model] else { continue }
-            a.preview?.advance(&a.motion,at: time,reduced: quiet)
-            let pose = a.motion.pose(at: time,reduced: quiet)
+            if a.model == .mascot { a.preview?.advance(&a.motion,at: time,reduced: quiet) }
+            let reading = a.level.read(time,reduced: quiet)
+            let elapsed = max(0,time-(reel?.start ?? a.motion.started))
+            let clock = quiet ? 0 : Float(elapsed.truncatingRemainder(dividingBy: 600))
+            let pose = a.model == .mascot
+                ? a.motion.pose(at: time,reduced: quiet)
+                : CastPose.object(figure.joints,fill: reading,at: clock,still: quiet)
             let angle = !quiet ? reel?.angle ?? 0 : 0
-            var frame = CastFrame(model: anchor.model(view,foot: p,rise: pose.rise,angle: angle))
+            let fit = a.model.fit
+            var frame = CastFrame(model: anchor.model(view,foot: p,rise: pose.rise,angle: angle,pitch: fit.pitch))
             frame.expression = pose.expression
-            frame.mesh.z = quiet ? 0 : Float((time-(reel?.start ?? a.motion.started)).truncatingRemainder(dividingBy: 600))
+            frame.mesh.z = clock
             frame.mesh.w = a.motion.shine(at: time,reduced: quiet)
             frame.detail = pose.detail
-            frame.detail.x = a.amount(time,reduced: quiet)
+            frame.detail.x = reading
             frame.accent = pose.accent
-            let shape = V4(p.x/view.size.x,p.y/view.size.y,0.49*h/view.size.x,0.074*h/view.size.y)
+            let shape = V4(p.x/view.size.x,p.y/view.size.y,fit.shadow*h/view.size.x,0.074*h/view.size.y)
             let options = V4(pose.shadow,anchor.plane == .card ? 0 : 1,a.model == .mascot ? 1 : 0,0)
             draws.append(CastDraw(bounds: shape,options: options,figure: figure,frame: frame,
                                   bones: pose.matrices(figure.joints)))

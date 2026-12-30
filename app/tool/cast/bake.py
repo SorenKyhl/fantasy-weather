@@ -25,6 +25,8 @@ def bump(z, strength):
 
 def dimensions(m, i):
     name, tag = m.regions[i]
+    if i in getattr(m, 'stamps',{}):
+        return (448,792)
     if tag == 2:
         return (1008,194)
     if tag == 4:
@@ -135,6 +137,19 @@ def sample(tag, joint, base, rough, x, y, rng):
         rgb *= (.90+.10*z)[...,None]
         rg = bump(z,.62)
         gloss = .48+.31*z
+    elif tag in (28,29,31):
+        # Stylised ice inclusions and faint refracted caustics. Rounded
+        # contours stay geometric, even on very small projected charts.
+        a = 16*u+2*np.sin(11*v)
+        b = 14*v+1.3*np.cos(12*u+.7)
+        field = .5+.5*np.sin(a+np.cos(b+.4)) * np.cos(b+np.sin(a*.5))
+        line = np.exp(-60*(field-.36)**2)
+        depth = .078 if tag == 29 else .022
+        rgb *= (1-depth+depth*field)[...,None]
+        if tag == 29:
+            rgb = mix(rgb,[220,253,255],.32*line+.34*rng.random(u.shape)**6)
+        rg = bump(field+.14*line,depth*2)
+        gloss = rough+depth*field
     return rgb, np.dstack([rg*.5+.5,gloss])*255
 
 
@@ -153,6 +168,20 @@ def unwrap_and_bake(m, size, destination):
         base = np.where(s<=.0031308,12.92*s,1.055*s**(1/2.4)-.055)*255
         rough = part['_SURFACE'][0,0]/255
         rgb,rg = sample(tag,joint,base,rough,px,py,rng)
+        for shape,center,extent,strength in getattr(m,'stamps',{}).get(i,[]):
+            # A raised dash or a recessed barrel shades the enamel around
+            # its edge. Use a distinct front UV island. The back is clean.
+            pos = part['POSITION'][:,:2]
+            uv = np.stack([(px/(w-9)-.75)/.47,(py/(h-9)-.562)/.844],axis=-1)
+            q = np.abs(pos.min(axis=0)+(uv+.5)*np.ptp(pos,axis=0)-center+[.006,.012])
+            radius = min(extent) if shape=='pill' else .025
+            a = q-extent+radius
+            dist = np.min(np.stack([np.max(a,axis=-1),np.zeros_like(px)]),axis=0)
+            dist += np.linalg.norm(np.maximum(a,0),axis=-1)-radius
+            mask = 1-smooth((dist+.005)/.033)
+            mask *= (py/(h-9)>.122)&(px/(w-9)>.5)
+            rgb *= 1-(mask*strength)[...,None]*[.74,.83,.77]
+            rg[...,:2] += bump(mask,-.64)*31.
         for src,tex in [(rgb,albedo),(rg,detail)]:
             tile = np.pad(src,((4,4),(4,4),(0,0)),mode='edge')
             tex[y:y+h,x:x+w,:3] = np.uint8(np.clip(np.rint(tile),0,255))

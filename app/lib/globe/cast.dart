@@ -1,6 +1,6 @@
 /// Names in the signed native model catalog. Asset paths never cross the
 /// platform channel.
-enum CastModel { mascot }
+enum CastModel { mascot, snowGauge, rainGauge, heatGauge, coldGauge, lightning }
 
 enum CastClip {
   wave,
@@ -75,9 +75,12 @@ final class GlobeCast {
     ...anchor._payload(),
   });
 
+  /// The mascot owns the gesture and dance clips. Each rigid model uses its
+  /// idle animation and accepts score events without a playback command.
   Future<void> play(CastClip clip, {String slot = 'hero'}) =>
       _send({'action': 'play', 'slot': slot, 'clip': clip.name});
 
+  /// Normalized reading. The native display clock interpolates for 1.2 s.
   Future<void> setFill(double fraction, {String slot = 'hero'}) =>
       _send({'action': 'fill', 'slot': slot, 'value': _level(fraction)});
 

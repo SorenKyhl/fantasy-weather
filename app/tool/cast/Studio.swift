@@ -14,6 +14,9 @@ import MetalKit
         let frameRate = Float(env["FPS"] ?? "30")!
         let spin = env["SPIN"] == "1"
         let start = Float(env["START"] ?? "0")!
+        let pitch = Float(env["PITCH"] ?? "0")!*radians
+        let reading = Float(env["FILL"] ?? "0.7")!
+        let cycle = env["CYCLE"] == "1"
         let heading = Float(env["ANGLE"] ?? "0")!*radians
         let diameter = Float(env["SCALE"] ?? "0.396")!
         let position = Float(env["CENTER"] ?? "0.463")!
@@ -79,12 +82,16 @@ import MetalKit
                 let angle = heading+(spin ? 2*Float.pi*Float(index)/Float(count) : 0)
                 let time = spin ? start : t
                 let clip = CastClip(rawValue: env["CLIP"] ?? "wave")!
-                let pose = CastPose.sample(clip,at: time)
-                let turn = CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
+                let h = cycle ? 0.5-0.5*cos(2*Float.pi*Float(index)/Float(count)) : reading
+                let pose = file.lastPathComponent == "mascot.cast" ? CastPose.sample(clip,at: time)
+                    : CastPose.object(figure.joints,fill: h,at: time,still: spin)
+                let turn = CastMatrix(simd_quatf(angle: pitch,axis: V3(1,0,0)))
+                    * CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
                     * CastMatrix(diagonal: V4(0.1,0.1,0.1,1))
                 var params = CastFrame(model: castTranslation(V3(0,0,1))*turn)
                 params.expression = pose.expression
                 params.mesh.z = t
+                if cycle { params.mesh.w = exp(-powf((t-2.12)/0.13,2)) }
                 params.detail = pose.detail
                 params.accent = pose.accent
                 let command = queue.makeCommandBuffer()!

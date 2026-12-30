@@ -123,6 +123,13 @@ class Mesh:
                         5123, indices.size, 'SCALAR')
         primitive = dict(attributes=attrs, indices=elements, material=0)
         model = dict(name=path.stem, primitives=[primitive])
+        # A transparent wall occupies one trailing range in the same
+        # primitive. It is drawn after the moving water and the graduations.
+        glass = vertices['_SURFACE'][indices,2] == 27
+        if np.any(glass):
+            count = int(np.count_nonzero(glass)//3)
+            assert glass[-count:].all() and not glass[:-count].any()
+            model.update(extras={'targetNames': [], 'glassTriangles': count})
         if self.morphs:
             primitive['targets'] = []
             model.update(extras={'targetNames': list(self.morphs)}, weights=[0.0]*len(self.morphs))

@@ -8,9 +8,12 @@ Work from `app/` on Apple silicon. Use Python 3 with NumPy, SciPy and Pillow, Bl
 
 ```sh
 tool/cast/build.sh mascot
+tool/cast/build.sh gauges
+tool/cast/build.sh rainGauge   # Refit just one
+tool/cast/build.sh all         # Every model in the catalog
 ```
 
-Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transparent reference poses. The default is `~/orchestrate/fantasy-weather/ux/onboarding/assets`. Set `CAST_MEDIA` for the destination of pairs and recordings. It defaults to `~/orchestrate/fantasy-weather/media/cast`. Set `CAST_REVIEW=0` to skip the last render or rerun just `tool/cast/review.sh mascot`.
+Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transparent reference poses. For the gauges, include `w_snow.png`, `w_rain.png`, `w_heat.png`, `w_cold.png` and `w_bolt.png`. The default is `~/orchestrate/fantasy-weather/ux/onboarding/assets`. Set `CAST_MEDIA` for the destination of pairs and recordings. It defaults to `~/orchestrate/fantasy-weather/media/cast`. Set `CAST_OUTPUT` to an alternate package directory for a comparison build. Set `CAST_REVIEW=0` to skip the last render or rerun just `tool/cast/review.sh mascot`.
 
 - `.cache/cast/guide/` contains the measured landmarks, four-view vector template and fitted components.
 - `.cache/cast/mascot/` contains the editable Blender master, intermediate GLB and raw paint passes. The source art and those files stay out of git.
@@ -21,12 +24,28 @@ Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transp
 
 1. `fit.py` measures the opaque outline, dark eye and brow components, mouth width and the teal band's seams. The pose determines roll and a yaw estimate. `guides.py` combines the measurements with authored side silhouettes and solves a least-squares fit of projected centers and squared radii from the four views. This is a constrained reconstruction. The art cannot establish a unique depth.
 2. `volume.py` joins those volumes with a smooth implicit surface. A radial cage intersects it and follows the blended normals. The cheek lenses and face patches sample the same surface. Closed lids, separate brows and curved sleeves stay independent of the main volume. Each arm follows seven moving cross sections.
-3. `blender_build.py` welds seams and poles independently within an articulated part, removes degenerate triangles, transfers the split UV corners and normals, and builds the armature and four facial keys. A 36-ray hemisphere bake estimates cavity visibility. `bake.py` unwraps the analytic patches, packs charts with edge dilation and bakes sRGB albedo, tangent normals and roughness into one material. The loops in the headband and granular snow use seeded micro-height fields.
+3. `blender_build.py` welds seams and poles independently within an articulated part, removes degenerate triangles, transfers the split UV corners and normals, and builds the armature and four facial keys. The cavity bake uses 36 directions on the hemisphere for the gauges and retains the original inner 20 for the mascot. `bake.py` unwraps the analytic patches, packs charts with edge dilation and bakes sRGB albedo, tangent normals and roughness into one material. The loops in the headband and granular snow use seeded micro-height fields.
 4. `mesh.py` emits one glTF 2.0 primitive with normalized skin weights, inverse bind matrices and the four additive position targets. `Pack.swift` writes a CST1 container with that GLB and two ASTC 4×4 KTX mip chains under lossless LZFSE compression. Albedo mips average in linear light. The second texture stores tangent XY and perceptual roughness. Cavity visibility lives in the vertex stream.
 5. `CastAnimation.swift` samples authored poses with continuous oscillators, delayed joints and asymmetric gesture timing. An interruption captures the currently blended pose. Welcome drops 40 points with one rebound over 500 ms after 300 ms. Landing starts after 150 ms, jumps once in 500 ms and uses one 700 ms confetti burst. Reduce Motion holds a still pose and disables flashes. The once-per-draft gate belongs to the flow that requests landing. A single placed actor ignores a repeated landing request.
+
+## Rigid models
+
+`catalog.py` routes a named model or group to its guides. `cards.py` uses the art's alpha, landmarks and an authored depth estimate to make the front, side, rear and three-quarter projections. A single guide carries the fitted parts and reference camera through Blender, Metal and the matching studio comparison. The artist estimates hidden geometry. The original art is never mapped onto the front of the 3D model.
+
+`meter_guides.py` locates the casings, colored bulbs, levels and marks. `meters.py` builds rounded solids, individual raised ticks and details, separate crystal arms and clustered frost. Moving fluid scales along its axis. An unscaled cap translates to match the liquid and the splash folds down before it reaches the rim. The rain glass is the last index range of the same material. Metal draws that range after the opaque parts, preserving depth and the emission buffer. Other gauges need one color draw. The tools write one pair and two recordings per gauge to `CAST_MEDIA/<model>/`. The planning sheet and finished turnaround are in `CAST_MEDIA/turnaround/`.
 
 ## Measured size
 
 The mascot including its alternate accessories has 16,945 welded points, 21,963 split vertices, **29,858 triangles**, 58 joints, four facial morphs and one material using two 1024² textures. The decoded package is 5,095,644 bytes. The packed asset adds 1,211,165 bytes, the WebP fallback adds 39,922 bytes, for **1,251,087 asset bytes** before store packaging. The app uses the same rig for all clips. The display loop keeps the bind hierarchy after upload. Dropping the separate CPU copies of the 48-byte vertex data, 16-bit indices and four position targets saves 2,287,596 bytes for the resident mascot. The included snow gauge here is an arm rest in a single pose.
+
+Each weather model uses one material with two 512² ASTC mip chains. All five add **1,813,056 bytes** of app assets including the flat fallbacks. An independent local rebuild reproduced the six models and six stills byte for byte. These sizes exclude code, shaders and store packaging.
+
+| Model | Triangles | Model bytes | WebP bytes |
+|---|---:|---:|---:|
+| snowGauge | 22,380 | 461,680 | 62,342 |
+| rainGauge | 18,784 | 276,114 | 45,396 |
+| heatGauge | 13,244 | 188,165 | 26,434 |
+| coldGauge | 15,984 | 372,606 | 46,304 |
+| lightning | 16,572 | 299,177 | 34,838 |
 
 [Blender's license](https://www.blender.org/about/license/) permits commercial use of the resulting artwork. The Blender-dependent script carries a GPL-3.0-or-later notice. The asset pipeline assumes the project's rights to use the supplied images. No licensed third-party reconstruction model is required.

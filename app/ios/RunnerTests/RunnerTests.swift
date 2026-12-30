@@ -2430,3 +2430,125 @@ struct CastPreviewTests {
         #expect(CastCommand.read(["action":"play","slot":"","clip":"cheer"]) == nil)
     }
 }
+
+struct GaugeTests {
+    @Test func interruptsFromTheLastReadingAndSettlesInReducedMotion() {
+        var meter = CastLevel(0.8)
+        func reading(_ t: Double, _ still: Bool = false) -> Float {
+            meter.read(t,reduced: still)
+        }
+        meter.rise(at: 5)
+        #expect(reading(4.9) == 0)
+        for frame in 0...72 {
+            let sample = reading(5+Double(frame)/120)
+            #expect(abs(sample-0.8*Float(frame)/144) < 0.0001)
+        }
+        meter.set(0.1,at: 5.6,reduced: false)
+        #expect(abs(reading(5.6)-0.4) < 0.0001)
+        #expect(abs(reading(6.2)-0.25) < 0.0001)
+        #expect(reading(6.3,true) == 0.1)
+        #expect(reading(6.4) == 0.1)
+        meter.set(1,at: 7,reduced: true)
+        #expect(reading(7) == 1)
+        meter.set(0,at: 8,reduced: false)
+        #expect(reading(9.2) == 0)
+    }
+
+    @Test func shippedObjectsHaveTheirOwnMaterialMapsAndAlignedFallbacks() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        for model in CastModel.allCases where model != .mascot {
+            let data = try Assets.bundled.load("cast/\(model.rawValue).cast")
+            let fallback = try Assets.bundled.load("cast/\(model.rawValue).webp")
+            #expect(fallback.count > 1000)
+            let rect = model.fit.rect(at: V2(80,145),height: 128)
+            #expect(abs(rect.midX-80) < 8 && abs(rect.maxY-145) < 23)
+            #expect(abs(rect.height*CGFloat(model.fit.extent)-128) < 0.001)
+            let asset = try CastAsset(device: gpu,package: data)
+            let mesh = asset.mesh
+            #expect((1..<29_858).contains(mesh.indices.count/6))
+            #expect((mesh.glassTriangles > 0) == (model == .rainGauge))
+            #expect(mesh.shapes.isEmpty)
+            #expect(asset.albedo.pixelFormat == .astc_4x4_srgb)
+            #expect(asset.surface.pixelFormat == .astc_4x4_ldr)
+            for map in [asset.albedo,asset.surface] {
+                #expect(map.width == 512 && map.height == 512)
+                #expect(map.mipmapLevelCount == 10)
+            }
+            for f in [Float(0),0.5,1] {
+                let a = CastPose.object(mesh.joints,fill: f,at: 1,still: true)
+                let b = CastPose.object(mesh.joints,fill: f,at: 6,still: true)
+                #expect(a.detail.x == f)
+                #expect(a.matrices(mesh.joints) == b.matrices(mesh.joints))
+            }
+        }
+    }
+
+    @Test func liquidAndCapMeetAtTheReadingAndEmptyGaugesDisappear() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        for model in [CastModel.snowGauge,.rainGauge,.coldGauge,.heatGauge] {
+            let data = try Assets.bundled.load("cast/\(model.rawValue).cast")
+            let bones = try CastAsset(device: gpu,package: data).mesh.joints
+            let bottom = try #require(bones.firstIndex { $0.name == "fill" })
+            let top = try #require(bones.firstIndex { $0.name == "level" })
+            let lo = bones[bottom].pivot.y
+            let hi = bones[top].pivot.y
+            let cap = V4(bones[top].pivot,1)
+            #expect(hi > lo)
+            for i in 0...100 {
+                let h = Float(i)/100
+                let pose = CastPose.object(bones,fill: h,at: 0,still: false)
+                let matrices = pose.matrices(bones)
+                let face = matrices[bottom]*cap
+                let lid = matrices[top]*cap
+                if i == 0 {
+                    #expect(face == .zero && lid == .zero)
+                    continue
+                }
+                #expect(abs(lid.y-(lo+(hi-lo)*h)) < 0.0001)
+                #expect(abs(face.y-lid.y) < 0.0001)
+                if model == .rainGauge {
+                    let splash = try #require(bones.firstIndex { $0.name == "splash" })
+                    #expect(bones[splash].parent == top)
+                    let peak = matrices[splash]*(cap+V4(0,0.455,0,0))
+                    #expect(peak.y <= hi+0.067)
+                }
+            }
+        }
+    }
+
+    @Test func previewUsesRecordedThunderAndCannotReplaceAGameActor() throws {
+        func preview(_ name: String, _ value: Float) -> CastCommand? {
+            CastCommand.read(["action":"preview","value":true,"model":name,"fill":value])
+        }
+        #expect(preview("cloud",0.4) == nil)
+        #expect(preview("rainGauge",1.12) == nil)
+        #expect(preview("coldGauge",.nan) == nil)
+        let bolt = try #require(preview("lightning",0))
+        guard case .preview(true,.lightning,let x) = bolt else {
+            Issue.record("No thunderstorm")
+            return
+        }
+        #expect(x == WeatherStudy.Example.lightning.report.levels.z && x > 0)
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let store = TextureStore(device: gpu,queue: queue,assets: .bundled)
+        let stage = CastStage(store: store,display: DisplayLoop())
+        stage.memoryWarning()
+        let view = Projection(pose: Pose(0,0,1),size: V2(393,852),tilt: true)
+        var stills = [CastStill]()
+        stage.reportStills = { stills = $0 }
+        func show(_ cmd: CastCommand) -> Bool {
+            let ok = stage.apply(cmd,now: 2,reduced: false)
+            _ = stage.sample(now: 2,view: view,hot: true,reduced: false)
+            return ok
+        }
+        #expect(show(.place("hero",.snowGauge,.hero,.wave,0.73)))
+        #expect(!show(.play("hero",.dance)))
+        #expect(show(bolt))
+        #expect(stills.map(\.model) == [.snowGauge,.lightning])
+        #expect(show(.preview(true,.rainGauge,0.3)))
+        #expect(stills.map(\.model) == [.snowGauge,.rainGauge])
+        #expect(show(.preview(false,.mascot,0)))
+        #expect(stills.map(\.slot) == ["hero"])
+    }
+}

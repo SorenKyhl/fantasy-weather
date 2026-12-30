@@ -15,6 +15,7 @@ final class CastReel {
     ]
     let model: CastModel
     let initial: CastClip
+    let fill: Float
     let control, flat, reduced, fault: Bool
     let anchor: CastAnchor
     private let fixed: Double?
@@ -24,18 +25,23 @@ final class CastReel {
     private var last = 0
     var start: Double = 0
     var angle: Float = 0
-    var action: String { tour ? Self.cues[last].clip.rawValue : initial.rawValue }
+    var action: String {
+        if model != .mascot { return spin ? "turntable" : "idle" }
+        return tour ? Self.cues[last].clip.rawValue : initial.rawValue
+    }
 
     init?(_ env: [String:String]) {
         guard let choice = env["GLOBE_CAST_DEMO"], ["on","off","fault","flat"].contains(choice) else { return nil }
         model = CastModel(rawValue: env["GLOBE_CAST_MODEL"] ?? "") ?? .mascot
+        let value = Float(env["GLOBE_CAST_FILL"] ?? "") ?? model.fit.sample
+        fill = value.isFinite ? clamp(value) : model.fit.sample
         control = choice == "off"
         fault = choice == "fault"
         flat = choice == "flat"
         reduced = env["GLOBE_CAST_REDUCED"] == "1"
         let single = CastClip(rawValue: env["GLOBE_CAST_CLIP"] ?? "")
         initial = single ?? .welcome
-        tour = single == nil
+        tour = model == .mascot && single == nil
         spin = env["GLOBE_CAST_SPIN"] == "1"
         fixed = Double(env["GLOBE_CAST_TIME"] ?? "")
         delay = env["GLOBE_MODE"] == "capture" ? Double(env["GLOBE_CAST_DELAY"] ?? "") ?? 0 : 0

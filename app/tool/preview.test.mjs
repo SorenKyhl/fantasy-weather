@@ -63,6 +63,13 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal([...links].filter(url => url.startsWith('/cast/mascot/') && url.endsWith('-pair.png')).length, 9)
   assert.ok(links.has('/cast/mascot/checks/day.png'))
   assert.ok(links.has('/cast/turnaround/mascot.png'))
+  assert.ok(html.includes('id="gauges"'))
+  for (const item of ['snowGauge', 'rainGauge', 'heatGauge', 'coldGauge', 'lightning']) {
+    assert.ok(links.has('/cast/turnaround/' + item + '.png'))
+    for (const file of ['pair.png', 'turntable.mp4', 'fill.mp4']) {
+      assert.ok(links.has('/cast/' + item + '/' + file))
+    }
+  }
   assert.equal([...links].filter(url => url.startsWith('/globe/duel/final/')).length, 5)
   assert.ok(links.has('/globe/system/app-icon.jpg'))
   assert.equal([...links].filter(url => url.startsWith('/globe/weather/final/')).length, 5)

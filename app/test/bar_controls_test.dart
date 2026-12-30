@@ -6,6 +6,7 @@ import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/bar_values.dart'
     show BarWeather, CityBarValues;
 import 'package:fantasy_weather/globe/cast.dart';
+import 'package:fantasy_weather/globe/cast_picker.dart';
 import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
 import 'package:fantasy_weather/globe/controller.dart';
@@ -81,6 +82,62 @@ void main() {
     tearDown(() {
       globe.dispose();
       messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    test('gauge fills come from the same week as the bars', () async {
+      final samples = gaugeExamples(sample);
+      expect(samples.map((s) => s.model), [
+        CastModel.snowGauge,
+        CastModel.rainGauge,
+        CastModel.heatGauge,
+        CastModel.coldGauge,
+        CastModel.lightning,
+      ]);
+      expect(samples.first.caption, 'Snow · Buffalo 7.3 in');
+      expect(samples[0].fill, closeTo(.73, .0001));
+      expect(samples[1].fill, closeTo(2.67 / 5, .0001));
+      expect(samples[2].fill, closeTo(9.67 / 12, .001));
+      expect(samples[3].fill, closeTo(3.46 / 12, .001));
+      expect(gaugeExamples(null).single.model, CastModel.lightning);
+
+      const slot = 'meter';
+      for (final s in samples) {
+        calls.clear();
+        await globe.cast.prepare(s.model);
+        await globe.cast.place(slot: slot, model: s.model);
+        await globe.cast.setFill(s.fill, slot: slot);
+        await globe.cast.score(slot: slot);
+        await globe.cast.clear(slot: slot);
+        expect(calls.map((c) => c.method), everyElement('cast'));
+        expect(calls.map((c) => c.arguments['action']), [
+          'prepare',
+          'place',
+          'fill',
+          'score',
+          'clear',
+        ]);
+        expect(calls[1].arguments['model'], s.model.name);
+        expect(calls[2].arguments['value'], s.fill);
+        expect(
+          calls.skip(1).map((c) => c.arguments['slot']),
+          everyElement(slot),
+        );
+      }
+      calls.clear();
+      globe.previewObject(CastModel.snowGauge, fill: .5);
+      expect(calls, isEmpty, reason: 'capture launches own the preview');
+      globe.mode = '';
+      expect(
+        () => globe.previewObject(CastModel.rainGauge, fill: -1),
+        throwsRangeError,
+      );
+      globe.previewObject(CastModel.rainGauge, fill: samples[1].fill);
+      expect(calls.single.arguments, {
+        'action': 'preview',
+        'value': true,
+        'model': 'rainGauge',
+        'fill': samples[1].fill,
+      });
     });
 
     test(

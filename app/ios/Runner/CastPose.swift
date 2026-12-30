@@ -101,3 +101,43 @@ struct CastPlacement {
         model = CastMatrix(V4(axis*unit,0),V4(lift*unit,0),V4(z*unit,0),V4(contact,1))
     }
 }
+
+
+extension CastPose {
+    /// Each gauge stores the span in its bind pivots. Stretch the liquid
+    /// around its foot. Translate the separate meniscus without scaling it.
+    static func object(_ bones: [CastMesh.Joint], fill: Float, at time: Float, still: Bool) -> Self {
+        var pose = Self()
+        let h = min(max(fill,0),1)
+        pose.detail.x = h
+        pose.accent.w = 1
+        if let bottom = bones.first(where: { $0.name == "fill" }),
+           let cap = bones.first(where: { $0.name == "level" }) {
+            let length = cap.pivot.y-bottom.pivot.y
+            pose["fill"].size = h > 0 ? V3(1,h,1) : .zero
+            pose["level"].shift.y = length*(h-1)
+            if h <= 0 { pose["level"].size = .zero }
+            // Splash follows the meniscus and folds away at the rim.
+            let room = min(1,min((1-h)*2.31,h*9))
+            let fold = room*room*(3-2*room)
+            let ripple: Float = still ? 1 : 0.936+0.064*cos(4.25*time)
+            pose["splash"].size = V3(fold,ripple*fold,fold)
+        }
+        guard !still else { return pose }
+        for joint in bones {
+            let key = joint.name
+            if key.hasPrefix("flake") {
+                let a = 1.68*time+5*joint.pivot.y
+                pose[key].turn.z = 0.115*sin(a)
+                pose[key].shift.y = 0.021*cos(a)
+            } else if key.hasPrefix("drip") {
+                let a = 2.57*time+8*joint.pivot.x
+                pose[key].shift.y = 0.019*sin(a)
+                pose[key].size.y = 1+0.047*cos(a)
+            } else if key == "sun" {
+                pose[key].turn.z = 0.115*sin(1.4*time)
+            }
+        }
+        return pose
+    }
+}

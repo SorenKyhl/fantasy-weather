@@ -78,6 +78,7 @@ def visibility(m, obj, v, points, remap):
     mesh = obj.data
     faces = np.array([p.vertices[:] for p in mesh.polygons])
     mask = np.isin(v['JOINTS_0'][points,0],sorted(active))
+    mask &= v['_SURFACE'][points,2] != 27  # clear tube, no shadow baked into its contents
     if not mask.any():
         return
     vert = np.array([p.co[:] for p in mesh.vertices])
@@ -87,7 +88,10 @@ def visibility(m, obj, v, points, remap):
     tree = BVHTree.FromPolygons(vert.tolist(),faces[keep].tolist(),all_triangles=True)
     n = blender_xyz(v['NORMAL'][points])
     az = np.arange(36)*2.39996323
-    r = np.sqrt((np.arange(20)+.5)/len(az))
+    # Preserve the approved close-range mascot bake (20 inner samples).
+    # For rigid objects, include the remaining grazing directions too.
+    count = 20 if 'band' in m.bones else len(az)
+    r = np.sqrt((np.arange(count)+.5)/len(az))
     visibility = np.ones(len(points))
     tangent = np.cross(n,np.where(np.abs(n[:,:1])>.8,[0,1,0],[1,0,0]))
     tangent /= np.maximum(1e-6,np.linalg.norm(tangent,axis=-1,keepdims=True))
@@ -183,10 +187,13 @@ def build(name, source, target):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     target.mkdir(parents=True,exist_ok=True)
     guide = json.loads(source.read_text())
-    if name!='mascot':
-        raise ValueError(name)
-    m = cloud.model(guide)
-    size = 1024
+    if name == 'mascot':
+        m = cloud.model(guide)
+        size = 1024
+    else:
+        import meters
+        m = meters.model(guide)
+        size = 512
     images = bake.unwrap_and_bake(m,size,target)
     obj,base,points,remap = retopology(m)
     visibility(m,obj,base,points,remap)

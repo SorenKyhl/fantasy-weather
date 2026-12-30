@@ -175,6 +175,23 @@ float3 castNormal(ToyFragment v, float2 map) {
     return normalize(n*sqrt(max(.04f,1.f-dot(map,map)))+map.x*t+map.y*y);
 }
 
+// Stable, local-space powder. The micro crystals disappear before the
+// spacing falls below a pixel. An isolated glint blooms during a sweep.
+float2 castIceDust(float3 point, float time, float count) {
+    float3 p = float3(dot(point,float3(.536f,.793f,-.290f)),
+                      dot(point,float3(-.723f,.213f,-.657f)),
+                      dot(point,float3(-.459f,.562f,.683f)))*count;
+    p += .21f*sin(p.zxy*1.39f+.85f*p.yzx);
+    float pixel = max(length(dfdx(p)),length(dfdy(p)));
+    float resolved = 1.f-smoothstep(.37f,1.21f,pixel);
+    float3 cell = floor(p);
+    float3 seed = randomCell(cell.xy+float2(79.f,157.f)*cell.z);
+    float3 delta = fract(p)-(.207f+.586f*seed);
+    float bead = (1.f-smoothstep(.042f,.211f,dot(delta,delta)))*resolved;
+    float twinkle = powr(saturate(cos(2.58f*time+seed.z*6.283f)),7.f);
+    return float2(bead*(seed.x+.29f),bead*twinkle*smoothstep(.27f,.75f,seed.y));
+}
+
 fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buffer(0)]],
                              constant CastFrame &c [[buffer(5)]],
                              texture2d<float> night [[texture(3)]],
@@ -285,6 +302,19 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
         bright *= saturate(1.32f-length(fwidth(cell))*.39f);
         emission = bright*.52f;
         body = base*(.25f+light*.66f) + bright*1.86f;
+        if (c.accent.w > .5f) {
+            float2 small = castIceDust(v.local,c.mesh.z,98.f);
+            float2 large = castIceDust(v.local,c.mesh.z,56.f);
+            float sugar = .33f*large.x+.59f*small.x;
+            float fleck = .76f*large.y+small.y;
+            float blue = smoothstep(-.92f,.58f,n.y)*(.3f+.7f*ao);
+            body = base*(.24f+.48f*light);
+            body *= mix(float3(.446f,.563f,1.04f),float3(1.f,1.03f,1.29f),blue);
+            body += float3(.013f,.059f,.363f)*saturate(.68f-n.y)*ao;
+            body *= .88f+.49f*sugar;
+            gloss = (.108f*gloss+.196f*sugar+2.36f*fleck)*float3(.86f,.93f,1.f);
+            emission = .38f*fleck;
+        }
     } else if (kind == 13 || kind == 20 || kind == 21) {
         body = base*(.23f+light*.45f);
         gloss *= .52f;
@@ -307,6 +337,144 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
         body *= mix(float3(1.f),float3(.47f,.49f,.66f),t);
     } else if (kind == 17 || kind == 18) {
         body = base*(.25f+.53f*light);
+    }
+    if (kind >= 25 && kind <= 35) {
+        // The two softboxes separate a very thin coat from rounded edges.
+        float kicker = castBox(r,normalize(float3(.84f,.46f,.35f)),float2(.115f,.336f),rough);
+        float wide = castBox(r,normalize(float3(-.56f+.17f*sweep,.772f,.26f)),
+                             float2(.293f,.106f),rough*.47f);
+        float catchLight = castBox(r,normalize(float3(-.91f,.27f,-.27f)),float2(.089f,.265f),rough);
+        float vert = castBox(r,normalize(float3(.78f,-.09f,.63f)),float2(.061f,.69f),rough);
+        float kick = powr(saturate(dot(r,normalize(float3(-.82f,.25f,.27f)))),61.f);
+        float reflected = 1.32f*wide + 1.52f*kicker + .99f*catchLight + .51f*kick;
+        float edge = powr(1.f-nv,2.64f);
+        float spot = powr(saturate(dot(r,normalize(float3(-.833f,.14f,.53f)))),86.f);
+        float back = smoothstep(-.72f,.62f,n.y);
+        float dome = powr(saturate(dot(r,normalize(float3(-.54f,.71f,.53f)))),8.f);
+        gloss = coat*(reflected+.39f*edge);
+        gloss += .063f*powr(saturate(r.y+.04f),7.f);
+        if (kind == 25 || kind == 33) {
+            float power = kind == 25 ? 1.f : .16f+.84f*c.detail.x;
+            float layer = .57f+.43f*nv;
+            body = base*float3(2.67f,.745f,.552f)*(.30f+.62f*light)*power;
+            body *= float3(layer,layer*layer,.76f+.28f*nv);
+            float trim = smoothstep(.41f,.87f,nv)*(1.f-smoothstep(.9f,.996f,nv));
+            float tape = castBox(r,normalize(float3(-.65f,-.01f,.74f)),
+                                 float2(.058f,.65f),rough*.61f);
+            gloss *= .39f+.61f*back;
+            gloss += coat*(.282f*tape+.318f*vert)*smoothstep(-.42f,.36f,v.local.y-1.12f);
+            gloss += .19f*dome;
+            gloss *= .87f;
+            gloss += .112f*spot*back;
+            gloss *= float3(1.f,.973f,.74f);
+            gloss += float3(.123f,.086f,.00057f)*trim;
+            if (kind == 33) {
+                // Honey-colored vinyl brightens toward the middle of
+                // each rounded facet and goes amber around the edges.
+                float face = smoothstep(.73f,.998f,nv);
+                body *= float3(.89f,.65f+.27f*face,.64f)*(.51f+.51f*back);
+                gloss *= .46f+.49f*back;
+                gloss += .82f*coat*(tape+.6f*vert)*back;
+                gloss += .088f*dome;
+                body += float3(.383f,.027f,.001f)*powr(c.detail.x,2.f);
+                emission = .023f*c.detail.x + c.mesh.w;
+            }
+        } else if (kind == 26) {
+            gloss *= .273f;
+            body *= float3(.82f,.94f,.74f);
+            gloss += float3(.028f,.032f,.047f)*saturate(n.y+.179f);
+        } else if (kind == 27) {
+            // The back wall is the first clear primitive. Opaque drops,
+            // liquid and ticks have already written the common depth.
+            if (dot(n,eye)<=0.f) discard_fragment();
+            float x = abs(n.x);
+            float film = 1.f-smoothstep(.041f,.082f,abs(x-.794f));
+            float stripe = 1.f-smoothstep(.008f,.031f,abs(x-.93f));
+            float ribbon = 1.f-smoothstep(.003f,.021f,abs(x-.68f));
+            float rim = powr(1.f-nv,1.49f);
+            float fade = smoothstep(.171f,.279f,v.local.y);
+            if (v.color.a < .5h) {
+                float3 frost = mix(float3(.85f,.947f,1.04f),float3(.125f,.50f,.91f),x*x);
+                return half4(half3(frost*(.87f+.22f*light)),half(.437f+.246f*x));
+            }
+            float sheen = .211f*film+.393f*stripe+.061f*ribbon;
+            float under = smoothstep(-.026f,.022f,.254f+1.236f*c.detail.x-v.local.y);
+            float3 edgeTint = mix(float3(.15f,.37f,.73f),float3(.004f,.074f,.336f),under);
+            float darkLine = 1.f-smoothstep(.006f,.027f,abs(v.local.y-.191f));
+            float clear = .016f+.511f*rim+.78f*(1.f-fade)+.37f*darkLine;
+            edgeTint = mix(float3(.006f,.041f,.19f),edgeTint,fade);
+            edgeTint *= 1.f-.6f*darkLine;
+            float highlight = .43f*reflected+.135f*vert+.411f*edge+sheen;
+            highlight *= .48f+.52f*fade;
+            highlight += .23f*powr(abs(n.y),6.f);
+            float3 color = edgeTint*(.406f+.361f*light)+highlight*float3(1.3f,1.52f,1.92f);
+            return half4(half3(color),half(saturate(clear+.87f*highlight)));
+        } else if (kind == 32) {
+            // A broad sweep over the storm cloud. Let the secondary lobe
+            // catch only the side of the box, keeping the belly dark.
+            body = base*(.221f+.482f*light);
+            body += float3(.137f,.021f,.001f)*saturate(-n.y)*(.06f+c.mesh.w);
+            float plume = castBox(r,normalize(float3(-.41f+.235f*sweep,.882f,-.28f)),
+                                  float2(.43f,.139f),rough);
+            float side = castBox(r,normalize(float3(.93f,.332f,.129f)),float2(.093f,.394f),rough);
+            gloss = float3(.826f,.89f,1.f)*(.218f*wide+.943f*side+.89f*plume+.206f*catchLight);
+            gloss += float3(.032f,.047f,.068f)*fresnel+.003f*saturate(n.y);
+            gloss += .005f*castBox(r,normalize(float3(.0f,.58f,.86f)),float2(.94f,.504f),.07f);
+            gloss *= (.16f+.84f*back);
+            body *= float3(.76f,.767f,.722f);
+            body += float3(.006f,.008f,.011f)*back;
+            gloss += .024f*powr(saturate(dot(r,normalize(float3(.11f,.88f,.34f)))),3.f);
+        } else {
+            float rim = powr(1.f-nv,1.71f);
+            float wrap = .39f+.61f*nv;
+            body = base*(.241f+.681f*light);
+            if (kind == 28) {
+                float wave = powr(saturate(-n.y+.14f),2.6f);
+                float glint = castBox(r,normalize(float3(-.78f,.04f,.57f)),float2(.082f,.51f),rough);
+                float pool = 1.f-smoothstep(.175f,.244f,v.local.y);
+                float wall = (1.f-pool)*(1.f-smoothstep(.21f,.50f,abs(n.y)));
+                body *= float3(.32f,.511f,1.48f)*(.19f+.81f*wrap);
+                body *= 1.f-.469f*pool;
+                gloss *= 1.f-.912f*pool-.524f*wall;
+                gloss += (1.f-pool)*.123f*dome;
+                body += float3(.002f,.082f,.287f)*wave;
+                gloss += (.38f*rim+.116f*wave)*float3(.14f,.52f,1.04f);
+                gloss += (.149f*vert+.147f*glint)*(1.f-.78f*wall);
+                gloss += powr(saturate(dot(r,normalize(float3(.49f,.73f,-.105f)))),24.f)*.267f;
+            } else if (kind == 30) {
+                body *= float3(1.78f,.824f,.826f)*(.61f+.39f*nv);
+                gloss *= float3(.84f,.74f,.62f);
+                gloss += float3(.38f,.32f,.27f)*vert*smoothstep(.372f,.89f,v.local.y);
+                gloss += .079f*dome;
+            } else if (kind == 35) {
+                body = base*float3(.36f,.44f,.474f)*(.29f+.47f*light);
+                gloss = .256f*gloss+.47f*vert+.013f;
+            } else if (kind == 29) {
+                // A bright outer bevel and a darker middle like an
+                // inclusion seen through the far side of the ice.
+                float2 ice = castIceDust(v.local,c.mesh.z,81.f);
+                float glint = 1.f-smoothstep(.002f,.022f,abs(grain.z-.175f));
+                float clear = smoothstep(.41f,.93f,nv);
+                body *= float3(.21f,.33f,.991f)*(.24f+.59f*clear);
+                body += float3(.011f,.037f,.194f)*powr(1.f-abs(r.y),3.f);
+                gloss *= .46f;
+                gloss += float3(.224f,.368f,.584f)*(.18f*glint+.69f*rim+.63f*ice.x);
+                gloss += .139f*vert+.944f*ice.y;
+                float bevel = powr(saturate(1.f-abs(nv-.692f)),19.f);
+                gloss += bevel*.35f+powr(saturate(n.y),9.f)*.18f;
+            } else {
+                body *= float3(.47f,.71f,1.29f)*wrap;
+                gloss += float3(.137f,.294f,.589f)*rim;
+                if (kind == 31) {
+                    float2 ice = castIceDust(v.local,c.mesh.z,126.f);
+                    gloss += .161f*vert+.133f*ice.x+.69f*ice.y;
+                } else if (kind == 34) {
+                    gloss += .16f*dome+.17f*edge;
+                    body *= 1.24f;
+                    gloss += .084f;
+                }
+            }
+        }
     }
     float score = c.mesh.w;
     // A sharp moving cross on the curved highlight. Keep its core

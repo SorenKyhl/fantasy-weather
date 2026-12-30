@@ -1,6 +1,8 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../weather/source.dart';
+import 'cast.dart';
+import 'cast_picker.dart';
 import 'city.dart';
 import 'controller.dart';
 import 'controls.dart';
@@ -306,18 +308,16 @@ class _Effects extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      globe.castPreview
-                          ? 'Stop mascot reel'
-                          : reduced
-                          ? 'Show mascot'
-                          : 'Play mascot reel',
-                      style: label(15, color: mint),
-                    ),
+                    child: Text(switch (globe.previewModel) {
+                      CastModel.mascot => 'Stop mascot reel',
+                      null => reduced ? 'Show mascot' : 'Play mascot reel',
+                      _ => 'Hide model',
+                    }, style: label(15, color: mint)),
                   ),
                 ],
               ),
             ),
+          if (globe.ready && globe.mode.isEmpty) CastPicker(globe),
           const SizedBox(height: 5),
           Text('Rendering quality', style: label(15)),
           const SizedBox(height: 10),

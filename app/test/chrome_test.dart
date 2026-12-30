@@ -1,4 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:fantasy_weather/globe/bar_sample.dart';
+import 'package:fantasy_weather/globe/cast.dart';
 import 'package:fantasy_weather/globe/chrome.dart';
 import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/controller.dart';
@@ -147,6 +149,45 @@ void main() {
     );
     return globe;
   }
+
+  testWidgets('the gauge picker works on a small phone and releases its slot', (
+    tester,
+  ) async {
+    final sample = await tester.runAsync(BarSample.load);
+    final globe = await mount(tester, const Size(320, 568));
+    globe
+      ..bars = sample
+      ..ready = true;
+    Future<void> open() async {
+      globe.show(ControlPanel.layers);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camera'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preview a gauge'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text('Thunder · New Orleans'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(globe.previewModel, isNull);
+    expect(globe.panel, ControlPanel.layers);
+    await tester.tap(find.text('Preview a gauge'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rain · New Orleans 2.67 in'));
+    await tester.pumpAndSettle();
+    expect(globe.previewModel, CastModel.rainGauge);
+    expect(globe.panel, ControlPanel.hidden);
+    await open();
+    await tester.tap(find.text('Snow · Buffalo 7.3 in'));
+    await tester.pumpAndSettle();
+    expect(globe.previewModel, CastModel.snowGauge);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(globe.previewModel, isNull);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('the mascot reel stays inside the look controls', (tester) async {
     final globe = await mount(tester, const Size(320, 568));

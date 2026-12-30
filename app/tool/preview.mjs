@@ -11,6 +11,10 @@ const captures = [
   ...['wave', 'point', 'rain', 'snow', 'heat', 'cheer', 'gauge', 'wait', 'oops']
     .map(name => 'cast/mascot/' + name + '-pair.png'),
   ...['turntable', 'dance', 'shuffle'].map(name => 'cast/mascot/' + name + '.mp4'),
+  ...['snowGauge', 'rainGauge', 'heatGauge', 'coldGauge', 'lightning'].flatMap(name => [
+    'cast/turnaround/' + name + '.png',
+    ...['pair.png', 'turntable.mp4', 'fill.mp4'].map(file => 'cast/' + name + '/' + file),
+  ]),
   ...['A.mp4','B.mp4','gestures.mp4','B-friday-replay.jpg',
     'A-buffalo-cleveland.jpg','B-buffalo-cleveland.jpg','A-chicago-kansas-city.jpg',
     'B-chicago-kansas-city.jpg','buffalo-cleveland-labels.jpg','chicago-kansas-city-labels.jpg']

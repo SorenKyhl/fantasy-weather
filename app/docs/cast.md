@@ -23,12 +23,45 @@ await cast.clear(slot: 'hero');
 | --- | --- |
 | `prepare(model)` | Queue the signed package for that model. No pose or display update. |
 | `place(slot:, model:, anchor:, clip:, fill:)` | Defaults to `hero`, `mascot`, a globe anchor, `wave` and 0. Reusing a slot updates the anchor. Changing model replaces that actor. Up to 16 named slots share a stage. |
-| `play(clip, slot:)` | Blend from the current pose over 250 ms. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
+| `play(clip, slot:)` | Mascot only. Blend from the current pose over 250 ms. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
 | `setFill(fraction, slot:)` | Normalized 0 through 1. The native fill parameter reaches the new value in 1.2 s from its current value. Only a model with a meter reads that parameter. |
 | `score(slot:)` | A short glint and bloom, independent of the current clip. |
 | `clear(slot:)` | Remove one actor. `clear()` removes all actors and releases resident meshes. |
 
 The default slot for play, setFill and score is `hero`. Place it before targeting it. The game should request `landing` only on completion of the draft. The actor performs that jump once during its lifetime. `welcome` already includes the 300 ms wait and 40 pt drop. No Flutter timer or animation controller is needed.
+
+### Weather gauges
+
+Try **League → Settings → Look development controls → Layers → Camera → Preview a gauge**. Pick a reading and watch it rise. A brief reflection crosses the face when it settles. Pan through the model to move the planet. **Hide model** or **Back to the game** clears the preview. These controls use a private slot on the existing stage.
+
+Place a meter at a known value with `place(fill:)` or send its next reading with `setFill`. Use your own full-scale value and display the units in Flutter. The response takes 1.2 seconds from the current reading, including if interrupted. With Reduce Motion the reading changes immediately. A separate `score` command triggers the reflection.
+
+```dart
+final cast = controller.cast;
+await cast.prepare(CastModel.rainGauge);
+await cast.place(
+  slot: 'rain',
+  model: CastModel.rainGauge,
+  anchor: const CastAnchor.card(x: .5, y: .43, height: 152),
+);
+await cast.setFill((inches / 5).clamp(0.0, 1.0), slot: 'rain');
+await cast.score(slot: 'rain'); // On a scoring event.
+await cast.clear(slot: 'rain'); // When leaving the screen.
+```
+
+The picker uses the Dec 21–27 sample, independent of live game state. The ruler capacities below are for this review. Only the picker resolves the saved thunder report automatically. A normal `place` or `setFill` always uses the supplied fraction.
+
+| CastModel | Source in the picker | What changes with the level |
+|---|---|---|
+| `snowGauge` | Buffalo snow, 7.3 in of 10 | A strip of frost and a small clump rise beside the ticks. |
+| `rainGauge` | New Orleans rain, 2.67 in of 5 | Blue liquid, bubbles, meniscus and splash inside a clear tube. |
+| `heatGauge` | Chicago above normal by 9.7°F of 12 | Red stem beside a turning sun. |
+| `coldGauge` | Phoenix below normal by 3.5°F of 12 | Blue stem inside the frost. |
+| `lightning` | KMSY thunder, Dec 23 at 05:33 UTC | The bolt gains intensity. The drops move separately. |
+
+Metal renders the gauges with the same light and depth as the cloud. The flat fallback is the static reference art. Keep the numerical value available in the screen for accessibility and when a fallback is displayed.
+
+The local gallery at `/#gauges` includes the reference pairs, four views, six-second turntables and four-second full-range studies. Those studies sweep through every value. The simulator captures in `media/cast/gauges/simulator2/` use the reference-camera values. The actual menu and touch run is in `media/cast/gauges/picker/`. Two Reduce Motion frames 980 ms apart matched pixel for pixel in the meter region. A simulated missing asset produced the same cold gauge as forcing the still. No device timing claim is made for this group.
 
 ### Anchors
 

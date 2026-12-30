@@ -18,7 +18,7 @@ BAND = '#1cd1c8'
 CHEEK = '#ff9aa4'
 
 
-def sheet(path, label, layers):
+def sheet(path, label, layers, corners=None, notes=None):
     """A layer has a front oval (x,y,w,h) and a side oval (z,y,d,h)."""
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="632" '
            'viewBox="0 0 2048 632">', '<rect width="2048" height="632" fill="#0d1423"/>',
@@ -47,6 +47,28 @@ def sheet(path, label, layers):
             u = c*x+s*d
             r = np.hypot(c*w,s*radius)
             form = f'cx="{u:.6f}" cy="{y:.6f}" rx="{r:.6f}" ry="{h:.6f}"'
+            if name == 'strike' and notes and abs(c)>.001:
+                out.append(f'<ellipse data-part="{name}" data-view="{angle}" {form} fill="none"/>')
+                pts = ' '.join(f'{u+c*w*x1},{y+h*y1}' for x1,y1 in notes['bolt'])
+                out.append(f'<polygon points="{pts}" fill="{tint}" stroke="{tint}" '
+                           'stroke-width=".016" stroke-linejoin="round"/>')
+                continue
+            if name.startswith('crystal') and abs(c)>.001:
+                out.append(f'<ellipse data-part="{name}" data-view="{angle}" {form} fill="none"/>')
+                for t in np.arange(3)*np.pi/3:
+                    dx,dy = c*h*np.sin(t)*.89,h*np.cos(t)*.89
+                    out.append(f'<path d="M{u-dx},{y-dy} L{u+dx},{y+dy}" stroke="{tint}" '
+                               f'stroke-width="{h*.27}" stroke-linecap="round"/>')
+                continue
+            if corners and name in corners:
+                # The ellipse stores projected bounds for the fit. Round
+                # the actual silhouette according to the measured profile.
+                out.append(f'<ellipse data-part="{name}" data-view="{angle}" {form} fill="none"/>')
+                corner = min(r,h,corners[name])
+                box = f'x="{u-r}" y="{y-h}" width="{2*r}" height="{2*h}" rx="{corner}"'
+                out.append(f'<rect {box} fill="{tint}" stroke="#535976" stroke-opacity=".3" stroke-width=".004"/>')
+                out.append(f'<rect {box} fill="url(#light)"/>')
+                continue
             if name == 'band':
                 out.append(f'<ellipse data-part="{name}" data-view="{angle}" {form} fill="none"/>')
                 form = f'x="{-r}" y="{y-h}" width="{2*r}" height="{2*h}" rx=".055"'

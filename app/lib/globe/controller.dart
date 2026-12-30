@@ -34,15 +34,36 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   StationWeather? _stations;
   StationBatch stationReports = const {};
   bool weatherReplay = false;
-  bool castPreview = false;
+  CastModel? _preview;
+  bool get castPreview => _preview != null;
+  CastModel? get previewModel => _preview;
 
   /// The native renderer runs the whole reel. One command starts it and
   /// another stops it, even when the user exits through the game header.
   void setCastPreview(bool on) {
     if (_disposed || !ready || mode.isNotEmpty || castPreview == on) return;
-    castPreview = on;
+    _preview = on ? CastModel.mascot : null;
     unawaited(
       _channel?.invokeMethod<void>('cast', {'action': 'preview', 'value': on}),
+    );
+    closePanel();
+  }
+
+  /// Look controls use a private slot. A normal game placement with
+  /// the same model or any user-facing slot name survives the preview.
+  void previewObject(CastModel model, {required double fill}) {
+    if (_disposed || !ready || mode.isNotEmpty) return;
+    if (!fill.isFinite || fill < 0 || fill > 1) {
+      throw RangeError.range(fill, 0, 1, 'fill');
+    }
+    _preview = model;
+    unawaited(
+      _channel?.invokeMethod<void>('cast', {
+        'action': 'preview',
+        'value': true,
+        'model': model.name,
+        'fill': fill,
+      }),
     );
     closePanel();
   }

@@ -18,6 +18,7 @@ struct CastMesh {
     let joints: [Joint]
     let shapes: [String]
     let deltas: Data
+    let glassTriangles: Int
     var count: Int { vertices.count / Self.stride }
 
     private struct Document: Decodable {
@@ -39,7 +40,10 @@ struct CastMesh {
         }
         struct Skin: Decodable { let joints: [Int]; let inverseBindMatrices: Int }
         struct Mesh: Decodable {
-            struct Extras: Decodable { let targetNames: [String] }
+            struct Extras: Decodable {
+                let targetNames: [String]
+                let glassTriangles: Int?
+            }
             struct Part: Decodable {
                 let attributes: [String:Int]
                 let indices, material: Int
@@ -98,11 +102,17 @@ struct CastMesh {
             guard range == positions else { throw Failure.layout }
         }
         let elements = try take(part.indices,5123,"SCALAR",2,3...90000)
+        let glass = mesh.extras?.glassTriangles ?? 0
+        guard glass >= 0, glass < elements.count/6 else { throw Failure.geometry }
+        glassTriangles = glass
         let jointCount = skin.joints.count
         try glb.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             guard elements.count%6 == 0 else { throw Failure.geometry }
             for index in Swift.stride(from: elements.lowerBound, to: elements.upperBound, by: 2) {
-                guard raw.loadUnaligned(fromByteOffset: index,as: UInt16.self) < n else { throw Failure.geometry }
+                let i = Int(raw.loadUnaligned(fromByteOffset: index,as: UInt16.self))
+                guard i < n else { throw Failure.geometry }
+                let transparent = raw[positions.lowerBound+Self.stride*i+46] == 27
+                guard transparent == (index >= elements.upperBound-glass*6) else { throw Failure.geometry }
             }
             for base in Swift.stride(from: positions.lowerBound, to: positions.upperBound, by: Self.stride) {
                 var total = 0

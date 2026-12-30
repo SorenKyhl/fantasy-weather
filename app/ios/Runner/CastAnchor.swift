@@ -20,7 +20,8 @@ struct CastAnchor {
 
     /// Face the eye from the actor's middle. The nominal height projects
     /// to the same number of points even well above the horizon.
-    func model(_ view: Projection, foot: V2, rise: Float, angle: Float) -> CastMatrix {
+    func model(_ view: Projection, foot: V2, rise: Float, angle: Float,
+               pitch: Float = 0) -> CastMatrix {
         let xy = (foot-view.center)/view.focal
         let ray = view.forward+xy.x*view.right-xy.y*view.up
         let unitRay = normalize(ray)
@@ -38,18 +39,50 @@ struct CastAnchor {
         let offset = view.up*(rise*d/view.focal)
         let transform = CastMatrix(V4(right*scale,0),V4(lift*scale,0),V4(center*scale,0),
                                    V4(world+offset,1))
-        guard angle != 0 else { return transform }
-        return transform*CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
+        guard angle != 0 || pitch != 0 else { return transform }
+        let lifted = transform*CastMatrix(simd_quatf(angle: pitch,axis: V3(1,0,0)))
+        return lifted*CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
     }
 }
 
 enum CastModel: String, CaseIterable {
     case mascot
+    case snowGauge, rainGauge, heatGauge, coldGauge, lightning
+
+    // Calibrated from the square Paper plates. Keep this small table
+    // independent of the optional geometry, even if it fails to load.
+    struct Fit {
+        let center, foot, extent, pitch, shadow, sample: Float
+        init(_ x: Float, _ y: Float, _ unit: Float, _ degrees: Float,
+             _ radius: Float, _ value: Float = 1) {
+            center = x
+            foot = y
+            extent = 2*unit
+            pitch = degrees*radians
+            shadow = radius
+            sample = value
+        }
+        func rect(at p: V2, height: Float) -> CGRect {
+            let s = height/extent
+            return CGRect(x: CGFloat(p.x-center*s),y: CGFloat(p.y-foot*s),width: CGFloat(s),height: CGFloat(s))
+        }
+    }
+
+    var fit: Fit {
+        switch self {
+        case .mascot:    return Fit(0.47,0.89,0.5/1.22,0,0.49,0.74)
+        case .snowGauge: return Fit(0.50195,0.97266,0.47461,2.45,0.488,0.73)
+        case .rainGauge: return Fit(0.49951,0.96484,0.47656,7.6,0.339,0.6067)
+        case .heatGauge: return Fit(0.49805,0.95020,0.45801,0,0.225)
+        case .coldGauge: return Fit(0.49609,0.94727,0.45947,3,0.378,0.3018)
+        case .lightning: return Fit(0.5,0.90039,0.41895,0,0.412)
+        }
+    }
 }
 
 enum CastCommand {
     case prepare(CastModel)
-    case preview(Bool)
+    case preview(Bool,CastModel,Float)
     case place(String,CastModel,CastAnchor,CastClip,Float)
     case play(String,CastClip)
     case fill(String,Float)
@@ -58,21 +91,26 @@ enum CastCommand {
 
     static func read(_ data: Any?) -> Self? {
         guard let args = data as? [String:Any],let operation = args["action"] as? String else { return nil }
-        if operation == "preview" {
-            guard let value = args["value"] as? NSNumber,
-                  CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
-            return .preview(value.boolValue)
-        }
         let key = args["slot"] as? String
         if operation == "clear" && args["slot"] == nil { return .clear(nil) }
         let model = CastModel(rawValue: args["model"] as? String ?? "")
         if operation == "prepare", let model { return .prepare(model) }
-        guard let slot = key, !slot.isEmpty, slot.utf8.count <= 48 else { return nil }
         func number(_ id: String) -> Float? {
             guard let n = args[id] as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID(),
                   n.floatValue.isFinite else { return nil }
             return n.floatValue
         }
+        if operation == "preview" {
+            guard let value = args["value"] as? NSNumber,
+                  CFGetTypeID(value) == CFBooleanGetTypeID(),
+                  args["model"] == nil || model != nil else { return nil }
+            let name = model ?? .mascot
+            let fraction = args["fill"] == nil ? name.fit.sample : number("fill")
+            guard let fraction, (0...1).contains(fraction) else { return nil }
+            let reading = name == .lightning ? WeatherStudy.Example.lightning.report.levels.z : fraction
+            return .preview(value.boolValue,name,reading)
+        }
+        guard let slot = key, !slot.isEmpty, slot.utf8.count <= 48 else { return nil }
         let clip = CastClip(rawValue: args["clip"] as? String ?? "wave")
         switch operation {
         case "clear": return .clear(slot)
