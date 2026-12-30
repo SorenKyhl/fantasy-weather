@@ -28,8 +28,10 @@ test('pairings match the prototype: in week 4 seat 0 plays seat 4', () => {
   assert.deepEqual(pairings(8, 4), [[0, 4], [5, 3], [6, 2], [7, 1]])
 })
 
-test('a league leaves eight cities undrafted for swaps', () => {
-  assert.equal(poolCityIds(8).length, 72)
+test('a league leaves cities undrafted for swaps, and offers none that cannot score', () => {
+  // Jackson has no climate report station and would score nothing all season.
+  assert.equal(poolCityIds(8).length, 71)
+  assert.ok(!poolCityIds(8).includes('jackson'))
   assert.equal(poolCityIds(2).length, 18)
 })
 

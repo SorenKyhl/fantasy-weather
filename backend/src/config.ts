@@ -47,7 +47,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     forbid('FIREBASE_AUTH_EMULATOR_HOST', 'RUNTIME_ENV=dev talks to the cloud project')
     return {
       runtimeEnv, projectId, port, allowPasswordSignIn: env.ALLOW_PASSWORD_SIGN_IN === 'true', ingestSource,
-      eventSinkPath: null, mixpanelToken: need('MIXPANEL_TOKEN'),
+      // No Mixpanel project exists yet (ruling of December 30). Without a token, events go
+      // to Firestore and the log only, and the start line api.mixpanel.off says so.
+      eventSinkPath: null, mixpanelToken: env.MIXPANEL_TOKEN || null,
       scheduler: {audience: need('SCHEDULER_AUDIENCE'), serviceAccount: need('SCHEDULER_SERVICE_ACCOUNT')},
     }
   }

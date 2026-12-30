@@ -32,7 +32,7 @@ Other work on this Mac depends on the active gcloud account and on the applicati
 | # | Needed | Status |
 | --- | --- | --- |
 | 1 | `ACCOUNT` with credentials in gcloud, and the billing account id | Given on December 30. |
-| 2 | A Mixpanel project token, in a file outside the repo (`MIXPANEL_TOKEN_FILE=/path`). `fs-api` does not start in dev without it. | Open. |
+| 2 | A Mixpanel project token, in a file outside the repo (`MIXPANEL_TOKEN_FILE=/path`) | Not yet. Until it is given, no secret is made and `fs-api` runs with Mixpanel off: events go to Firestore and the log, and the start line `api.mixpanel.off` says so (ruling of December 30). Run `make setup-dev` again with the file to turn it on. |
 | 3 | The support email for the Google sign-in screen | Needed for the console step after setup. |
 
 ## What setup creates
@@ -46,7 +46,7 @@ Other work on this Mac depends on the active gcloud account and on the applicati
 | 5 | Firestore database, Native mode | `(default)` in `us-central1` | The location is fixed for good. |
 | 6 | Sign-in turned on: anonymous, email and password | | **No.** This moves the project to "Firebase Authentication with Identity Platform". |
 | 7 | 3 service accounts | `fs-api` (runs the service: Firestore user, log writer, reads one secret), `fs-build` (builds the image), `fs-scheduler` (no role; the scheduler signs its calls as it) | Yes |
-| 8 | Secret | `mixpanel-token` | Yes |
+| 8 | Secret (only when a Mixpanel token is given) | `mixpanel-token` | Yes |
 | 9 | Docker repository | `fs` in Artifact Registry | Yes |
 | 10 | Cloud Run service, public, 0 to 2 instances, 512 MiB | `fs-api` | Yes |
 | 11 | Storage bucket for build sources (Cloud Build makes it) | `fantasy-snowfall-dev_cloudbuild` | Yes |

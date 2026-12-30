@@ -36,7 +36,8 @@ test('dev refuses emulator hosts and needs the scheduler identity and the Mixpan
   assert.equal(loadConfig(dev).allowPasswordSignIn, false) // off unless asked for
   assert.throws(() => loadConfig({...dev, FIRESTORE_EMULATOR_HOST: '127.0.0.1:8188'}), /talks to the cloud project/)
   assert.throws(() => loadConfig({...dev, SCHEDULER_AUDIENCE: ''}), /SCHEDULER_AUDIENCE/)
-  assert.throws(() => loadConfig({...dev, MIXPANEL_TOKEN: ''}), /MIXPANEL_TOKEN/)
+  // Dev may run before a Mixpanel project exists: events still reach Firestore and the log.
+  assert.equal(loadConfig({...dev, MIXPANEL_TOKEN: ''}).mixpanelToken, null)
   assert.throws(() => loadConfig({...dev, GCLOUD_PROJECT: 'demo-anything'}), /real project id/)
 })
 

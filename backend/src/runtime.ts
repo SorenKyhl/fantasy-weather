@@ -11,6 +11,7 @@ import type {Deps} from './deps.ts'
 import {fixtureSource, liveSource} from './ingest.ts'
 import {createLogger, stdoutWriter} from './log.ts'
 import {createTracker, fileSink, mixpanelSink} from './track.ts'
+import type {EventSink} from './track.ts'
 
 export const FIXTURES_DIR = new URL('../fixtures/cli/', import.meta.url)
 
@@ -22,7 +23,13 @@ export function createDeps(overrides: {config?: Config; now?: () => Date; write?
   // and needs no credentials. loadConfig() refuses any other mix of settings.
   const firebase = getApps()[0] ?? initializeApp({projectId: config.projectId})
   const db = getFirestore(firebase)
-  const sink = config.mixpanelToken ? mixpanelSink(config.mixpanelToken) : fileSink(config.eventSinkPath!)
+  let sink: EventSink
+  if (config.mixpanelToken) sink = mixpanelSink(config.mixpanelToken)
+  else if (config.eventSinkPath) sink = fileSink(config.eventSinkPath)
+  else {
+    sink = {async send() {}}
+    log.warn('api.mixpanel.off', {reason: 'MIXPANEL_TOKEN is not set. Events go to Firestore /events and to the log only.'})
+  }
   return {
     config, db, auth: getAuth(firebase), log, now,
     track: createTracker(db, sink, log, now),

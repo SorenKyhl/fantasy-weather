@@ -128,7 +128,7 @@ What the line tells you:
 
 ## Known gaps
 
-- **Jackson, WY never scores.** It is a co-op station with no NWS Daily Climate Report, so `nws_cli_id` is null, ingest never reads it and its slot stays `pending`. It is still in the city list and can be drafted. Michael decides its replacement.
+- **Jackson, WY never scores.** It is a co-op station with no NWS Daily Climate Report, so `nws_cli_id` is null, ingest never reads it and its slot stays `pending`. It is still in the city list, but it is in no league's pool, so nobody can draft it or add it (`draft/city_unavailable`, `swap/city_taken`). Michael decides its replacement.
 - **A report that is late for the close is lost for that week.** A final week never changes (architecture.md). If a station's Sunday report is not in by Monday noon Central, that city's slot stays `pending` with no points for that week. `grep ingest.day.read` shows which stations were missing.
 - **Fairbanks and Juneau** use the report ids `PFAI` and `PJNU`, added in `scripts/build-cities.mjs`. The prototype's station list has none for them.
 

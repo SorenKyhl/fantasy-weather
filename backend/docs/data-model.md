@@ -87,7 +87,7 @@ Written by api and run. Read by members, and by any signed-in account when `is_s
 | `season_start_date` | string | A Monday. It moves to the next Monday if the draft ends after its noon. |
 | `weeks_count` | number | 7 |
 | `current_week` | number | 0 before the season. **The source for the state of every week:** a week below it is final, the week equal to it is live and its lineups are locked, the week after it is the one a person can still change (until its `locks_at`), and later weeks are upcoming. |
-| `city_ids` | string[] | The draft pool: the first `size × 9` cities, so one roster's worth stays free. |
+| `city_ids` | string[] | The draft pool: the first `size × 9` cities that have a report station (`nws_cli_id`), so about one roster's worth stays free. Jackson is in no pool. |
 | `draft_picks` | `{team_id, city_id}[]` | In pick order. During the draft, a team's cities are its picks here. |
 | `created_by_uid` | string | |
 | `created_at`, `updated_at` | Timestamp | |

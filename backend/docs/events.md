@@ -2,7 +2,7 @@
 
 Two records, two jobs.
 
-- **Events** say what happened in the game and the app. Each goes to both Mixpanel and Firestore `/events/{uuidv7}`. On the emulator a local file (`.local/mixpanel.jsonl`) stands in for Mixpanel.
+- **Events** say what happened in the game and the app. Each goes to both Mixpanel and Firestore `/events/{uuidv7}`. (The dev project has no Mixpanel token yet: there, events go to Firestore and the log, and the start line `api.mixpanel.off` says so.) On the emulator a local file (`.local/mixpanel.jsonl`) stands in for Mixpanel.
 - **Log lines** say what the server did, one JSON line each on stdout, in the shape Cloud Logging parses.
 
 **Every server event is also a log line.** `track()` writes an INFO line with the event's name, its context as labels and its properties as fields, before it writes the event. So the log alone holds everything the events hold. The player actions go through one wrapper (`act()` in `src/leagues.ts`) and the scheduler runs through another (`run()` in `src/run.ts`), and each wrapper calls `track()`: an action or a run cannot exist without its record.
@@ -41,6 +41,7 @@ These are the lines that are not events. Each event in the next section has a li
 | --- | --- | --- | --- |
 | `api.server.started` | INFO | The process listens. | `port`, `runtime_env`, `project_id`, `ingest_source` |
 | `api.server.failed` | ERROR | The process could not start (a bad setting, a taken port). Has its own `error_ref`. Then it exits. | `error_message`, `error_stack` |
+| `api.mixpanel.off` | WARNING | At start in dev when `MIXPANEL_TOKEN` is not set. Events go to Firestore `/events` and to the log only, until a Mixpanel project exists. | `reason` |
 | `api.process.crashed` | ERROR | An error that no request caught (`uncaughtException`, `unhandledRejection`). Has its own `error_ref`. Then the process exits and Cloud Run starts a new one. | `origin`, `error_message`, `error_stack` |
 | `api.request.completed` | INFO | Every request that succeeded. One line. | `method`, `route`, `path`, `status`, `duration_ms`, `sign_in_provider` |
 | `api.request.failed` | WARNING for 4xx, ERROR for 5xx | Every request that failed. One line, in place of the one above. | The same, plus `code`, `error_message`, `error_cause` (the message of the underlying error, for example why a token was refused), label `error_ref`, the details of that error (for example `turn_team_id`, `pick_number`, `locks_at`, `league_status`, `validation`), and `error_stack` for 5xx |

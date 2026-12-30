@@ -6,7 +6,8 @@
 #   scripts/cloud-dev.sh release   a new version of fs-api and of the Firestore rules
 #
 # Inputs (environment): PROJECT_ID, BILLING_ACCOUNT (its id), ACCOUNT, REGION.
-# Optional: BUDGET_USD (default 25; 0 = no budget alert), MIXPANEL_TOKEN_FILE (needed once, by setup).
+# Optional: BUDGET_USD (default 25; 0 = no budget alert), MIXPANEL_TOKEN_FILE (once, when a Mixpanel
+# project exists; until then fs-api runs with Mixpanel off).
 #
 # It PRINTS the commands and runs nothing, unless RUN=1 and CONFIRM=<PROJECT_ID> are set.
 #
@@ -96,7 +97,7 @@ firebase_and_firestore() {
 grant() { g projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$1" --role "$2" --condition None --format none; }
 
 accounts_secret_registry() {
-  say "3. Three service accounts, the Mixpanel secret, the image registry"
+  say "3. Three service accounts, the image registry (and the Mixpanel secret, if a token file is given)"
   exists gq iam service-accounts describe "$API_SA" || g iam service-accounts create fs-api --display-name "fs-api runtime"
   exists gq iam service-accounts describe "$BUILD_SA" || g iam service-accounts create fs-build --display-name "Builds the fs-api image"
   exists gq iam service-accounts describe "$SCHEDULER_SA" || g iam service-accounts create fs-scheduler --display-name "Cloud Scheduler caller of fs-api"
@@ -104,11 +105,12 @@ accounts_secret_registry() {
   for role in roles/cloudbuild.builds.builder roles/logging.logWriter; do grant "$BUILD_SA" "$role"; done
   # fs-scheduler gets no role: fs-api is public and checks the scheduler's OIDC token itself.
 
-  if ! exists gq secrets describe mixpanel-token; then
-    [[ $DRY || -s ${MIXPANEL_TOKEN_FILE:-} ]] || { echo "MIXPANEL_TOKEN_FILE must name a file that holds the Mixpanel project token (docs/deploy.md, "Before setup")." >&2; exit 2; }
-    g secrets create mixpanel-token --replication-policy automatic --data-file "${MIXPANEL_TOKEN_FILE:-<MIXPANEL_TOKEN_FILE>}"
+  # Without MIXPANEL_TOKEN_FILE no secret is made, and fs-api runs with Mixpanel off.
+  if [[ -n ${MIXPANEL_TOKEN_FILE:-} ]]; then
+    [[ -s $MIXPANEL_TOKEN_FILE ]] || { echo "MIXPANEL_TOKEN_FILE=$MIXPANEL_TOKEN_FILE is missing or empty." >&2; exit 2; }
+    exists gq secrets describe mixpanel-token || g secrets create mixpanel-token --replication-policy automatic --data-file "$MIXPANEL_TOKEN_FILE"
+    g secrets add-iam-policy-binding mixpanel-token --member "serviceAccount:$API_SA" --role roles/secretmanager.secretAccessor --format none
   fi
-  g secrets add-iam-policy-binding mixpanel-token --member "serviceAccount:$API_SA" --role roles/secretmanager.secretAccessor --format none
 
   if ! exists gq artifacts repositories describe "$REPO" --location "$REGION"; then
     g artifacts repositories create "$REPO" --location "$REGION" --repository-format docker --description "fs-api images"
@@ -121,11 +123,13 @@ release() {
   # The service checks that a scheduler token was made for its own URL, and the URL exists
   # only after the first deploy. So the first deploy has a placeholder, corrected just below.
   local url
+  local -a mixpanel=(--clear-secrets)
+  if [[ -n ${MIXPANEL_TOKEN_FILE:-} ]] || exists gq secrets describe mixpanel-token; then mixpanel=(--set-secrets MIXPANEL_TOKEN=mixpanel-token:latest); fi
   url=$([[ $DRY ]] || gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2> /dev/null || true)
   g run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --service-account "$API_SA" --allow-unauthenticated \
     --min-instances 0 --max-instances 2 --memory 512Mi --cpu 1 --timeout 300 \
     --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,ALLOW_PASSWORD_SIGN_IN=true,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA" \
-    --set-secrets MIXPANEL_TOKEN=mixpanel-token:latest
+    "${mixpanel[@]}"
   if [[ $DRY ]]; then
     SERVICE_URL="<SERVICE_URL>"
     echo "+ SERVICE_URL=\$(gcloud run services describe $SERVICE --region $REGION --format 'value(status.url)')"
