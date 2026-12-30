@@ -41,13 +41,18 @@ class MyCitiesPage extends StatelessWidget {
       for (final row in lineup)
         if (!row.$2.starts) row,
     ];
-    Widget row((String, Slot) entry) => CityRow(
-      name: entry.$1,
-      slot: entry.$2,
-      hint: league.hint(entry.$1),
-      guess: league.guess(entry.$1),
-      picked: game.picked == entry.$1,
-      onTap: () => game.pick(entry.$1),
+    // A city keeps its row when the lineup changes: the row slides to its
+    // new place.
+    Widget row((String, Slot) entry) => Moves(
+      key: ValueKey(entry.$1),
+      child: CityRow(
+        name: entry.$1,
+        slot: entry.$2,
+        hint: league.hint(entry.$1),
+        guess: league.guess(entry.$1),
+        picked: game.picked == entry.$1,
+        onTap: () => game.pick(entry.$1),
+      ),
     );
     return ListView(
       padding: padding,

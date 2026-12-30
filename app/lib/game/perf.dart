@@ -234,8 +234,8 @@ Future<void> runRoute(
       flick.up();
       await pause(1500);
     case 'rows':
-      // The rows sheet: down to two rows, up to five, twice, then a
-      // scroll of the rows.
+      // The rows sheet: down to two rows, up to five, twice, then up to
+      // all rows.
       final top = rowsTop + 12;
       for (var i = 0; i < 2; i++) {
         const slow = Duration(milliseconds: 600);
@@ -248,12 +248,12 @@ Future<void> runRoute(
         up.up();
         await pause(900);
       }
-      final scroll = ScriptedFinger(Offset(w / 2, top + 200))..down();
-      await scroll.move(
+      final lift = ScriptedFinger(Offset(w / 2, top + 200))..down();
+      await lift.move(
         Offset(w / 2, top + 80),
         const Duration(milliseconds: 500),
       );
-      scroll.up();
+      lift.up();
       await pause(1200);
     case 'fly':
       for (final name in [names[2], names[1], names[0]]) {

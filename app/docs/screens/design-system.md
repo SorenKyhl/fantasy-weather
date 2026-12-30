@@ -15,7 +15,8 @@ One file for each kind, all exported by [design.dart](../../lib/game/design/desi
 | [space.dart](../../lib/game/design/space.dart) | `Space`: the spacing scale. `Sizes`: sizes with a name. `Gap.h` and `Gap.w`: a gap in a column or a row. |
 | [shape.dart](../../lib/game/design/shape.dart) | `Corners`: corner radii. |
 | [effects.dart](../../lib/game/design/effects.dart) | `Effects`: the glass blur, the sheet shadow, the shade behind the scores. |
-| [motion.dart](../../lib/game/design/motion.dart) | `Motion`: durations, the curve, the sheet's spring, and `unless(reduced, time)` for Reduce Motion. |
+| [motion.dart](../../lib/game/design/motion.dart) | `Motion`: durations, the curves, the sheet's spring, the popover's spring, and `unless(reduced, time)` for Reduce Motion. |
+| [haptics.dart](../../lib/game/design/haptics.dart) | `Haptic` and `Haptics.play`: what the phone's motor says for a touch. The only file that calls the system's haptics. |
 
 ### Colour roles
 
@@ -121,24 +122,25 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`Space`**: 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 36. `Space.screen` (16) is the side margin of a screen, `Space.sheet` (20) of a sheet.
 - **`Sizes`**: a size that is not on the scale gets a name here, with a comment that says what it is.
 - **`Corners`**: 3 (legend key), 6 (tag), 9 (league mark), 12 and 14 (a row that can be picked), 16 (card, banner), 20 (card with a paragraph), 24 (top of a sheet), pill.
-- **`Motion`**: `quick` 160 ms (a layer or page fades), `fill` 180 ms (weather switch), `labelsOut` 120 ms and `labelsIn` 220 ms (labels on the globe), `week` 300 ms (another week: the scores count and the rows cross-fade), `reducedFade` 180 ms, the spring `settle` (stiffness 320, damping ratio 0.92).
+- **`Motion`**: `quick` 160 ms (a layer or page fades), `fill` 180 ms (weather switch), `labelsOut` 120 ms and `labelsIn` 220 ms (labels on the globe), `week` 300 ms (another week: the scores roll and the rows cross-fade), `press` 140 ms and `pressed` 0.97 (a control under a finger), `grow` 220 ms and `small` 0.94 (a popover or a banner that grows), `arrive` (a firm stop for a part that moves), `pop` (the popover's spring, no overshoot), `reducedFade` 180 ms, the spring `settle` (stiffness 320, damping ratio 0.92).
 
 ## Components
 
-53 components, one file each in [lib/game/design/components](../../lib/game/design/components). The pictures are the golden files of the gallery: the test suite draws them, so they are always the current look.
+57 components, one file each in [lib/game/design/components](../../lib/game/design/components). The pictures are the golden files of the gallery: the test suite draws them, so they are always the current look.
 
 - **`ActionBanner`** ([action_banner.dart](../../lib/game/design/components/action_banner.dart)): One line that offers one action: the best lineup, or Undo after a swap.
+- **`Appear`** ([appear.dart](../../lib/game/design/components/appear.dart)): A part that comes and goes: a banner, a line of notice, a "Saved" mark. It grows from its origin and makes its room as it grows. With Reduce Motion it fades.
 - **`BarCallout`** ([callouts.dart](../../lib/game/design/components/callouts.dart)): An amount beside the top of a bar.
 - **`BarLegend`** ([bar_legend.dart](../../lib/game/design/components/bar_legend.dart)): Solid = this week, outline = normal, in the metric's colour.
 - **`BottomBar`** ([bottom_bar.dart](../../lib/game/design/components/bottom_bar.dart)): The bar at the foot of a screen with no tab bar: one action.
 - **`CapsPill`** ([caps_pill.dart](../../lib/game/design/components/caps_pill.dart)): A short label in capitals in a pill: the week, the pick number.
-- **`ChipButton`** ([chip_button.dart](../../lib/game/design/components/chip_button.dart)): A chip that does something: the week (it opens the week menu), or "Now" (back to the week in play).
+- **`ChipButton`** ([chip_button.dart](../../lib/game/design/components/chip_button.dart)): A chip that does something: the week (it opens the week menu). Its text is teal when the week it names is not the week in play. It gets a little smaller under a finger.
 - **`ChoiceRow`** ([choice_row.dart](../../lib/game/design/components/choice_row.dart)): One of my cities as a choice: its place, its guess, and a mark when it is the one chosen.
 - **`CityHead`** ([city_head.dart](../../lib/game/design/components/city_head.dart)): The head of the city card: the name, the place (a tap explains it), whose city it is, and its points.
 - **`CityLabel`** ([city_label.dart](../../lib/game/design/components/city_label.dart)): A city's name and points, pinned beside its bar.
 - **`CityRow`** ([city_row.dart](../../lib/game/design/components/city_row.dart)): One of my cities next week: its place, its weather ahead, the app's guess.
 - **`ColumnLabel`** ([column_label.dart](../../lib/game/design/components/column_label.dart)): A small heading over a column of numbers.
-- **`CountText`** ([count_text.dart](../../lib/game/design/components/count_text.dart)): A number with one decimal that counts to a new value when it changes.
+- **`CountText`** ([count_text.dart](../../lib/game/design/components/count_text.dart)): A number that rolls to a new value digit by digit, up when it grows and down when it falls. Its colour and its width move with it. With Reduce Motion the digits cross-fade.
 - **`DayBars`** ([day_bars.dart](../../lib/game/design/components/day_bars.dart)): Monday to Sunday.
 - **`DimGlobe`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): The still, dim globe behind My cities and League.
 - **`FactRow`** ([fact_row.dart](../../lib/game/design/components/fact_row.dart)): One fact between two hairlines: a label and its value, or one sentence.
@@ -150,7 +152,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`Glass`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): Glass over the live globe: a blur of what is behind, under a tint.
 - **`Grabber`** ([grabber.dart](../../lib/game/design/components/grabber.dart)): The handle of a sheet.
 - **`GroupTitle`** ([group_title.dart](../../lib/game/design/components/group_title.dart)): The title of a group of rows, and the label of its number column.
-- **`GuessCard`** ([guess_card.dart](../../lib/game/design/components/guess_card.dart)): The finals the app expects, behind a tap on the scores.
+- **`GuessCard`** ([guess_card.dart](../../lib/game/design/components/guess_card.dart)): The finals the app expects, in a popover whose caret points at the tapped score. It grows from the caret's tip, and the caret slides when the other score is tapped.
 - **`InfoCard`** ([info_card.dart](../../lib/game/design/components/info_card.dart)): A heading and a short paragraph on a card.
 - **`LeagueTitle`** ([league_title.dart](../../lib/game/design/components/league_title.dart)): The league mark and name, at the top of League.
 - **`LinkRow`** ([link_row.dart](../../lib/game/design/components/link_row.dart)): A full-width row that opens something: text, then a chevron.
@@ -167,6 +169,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`ScoreBar`** ([score_bar.dart](../../lib/game/design/components/score_bar.dart)): The header of This week in two lines: "You", the week chip and the other team's name, then the two scores with the lead and a hairline bar of the shares.
 - **`ScreenTitle`** ([screen_title.dart](../../lib/game/design/components/screen_title.dart)): The title of a tab, one line under it, and a "Saved" mark at its end.
 - **`Scrim`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): Dims what is behind a card or a sheet.
+- **`ShareBar`** ([share_bar.dart](../../lib/game/design/components/share_bar.dart)): The two shares of the points as a hairline in two colours. It slides to a new split.
 - **`SheetSurface`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): A solid sheet that rises over a screen, round at its top.
 - **`SlotTag`** ([slot_tag.dart](../../lib/game/design/components/slot_tag.dart)): The place a city holds: RAIN, SNOW, TEMP, ANY WEATHER or SITS OUT.
 - **`StandingRow`** ([standing_row.dart](../../lib/game/design/components/standing_row.dart)): A team in the table: place, name, record and points.
@@ -174,6 +177,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`SubPage`** ([sub_page.dart](../../lib/game/design/components/sub_page.dart)): A page above a tab: back, a title, then its list.
 - **`SummaryCard`** ([summary_card.dart](../../lib/game/design/components/summary_card.dart)): One line that opens something: a soft lead, the fact, a number.
 - **`SystemMenu`** ([system_menu.dart](../../lib/game/design/components/system_menu.dart)): The system pull-down menu of iOS on a control. In a widget test only the control shows.
+- **`Tap`** and **`Pressed`** ([tap.dart](../../lib/game/design/components/tap.dart)): The one way to make a tap target. `Tap` gives the tap its haptic before it calls `onTap`. With `press` the part gets smaller (0.97) while a finger is on it.
 - **`TableHead`** ([table_head.dart](../../lib/game/design/components/table_head.dart)): The column labels over the table.
 - **`TagPill`** ([tag_pill.dart](../../lib/game/design/components/tag_pill.dart)): A word in capitals on a small fill: a place, "YOU", "FREE".
 - **`TitleRow`** ([title_row.dart](../../lib/game/design/components/title_row.dart)): The title of a screen that has no tab, with one thing at its end.
@@ -204,7 +208,11 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `TitleRow` | My turn | ![TitleRow](../../test/game/goldens/components/titlerow-my-turn.png) |
 | `TitleRow` | Another team | ![TitleRow](../../test/game/goldens/components/titlerow-another-team.png) |
 | `Grabber` | One handle | ![Grabber](../../test/game/goldens/components/grabber-one-handle.png) |
-| `GuessCard` | Both finals | ![GuessCard](../../test/game/goldens/components/guesscard-both-finals.png) |
+| `GuessCard` | The caret under my score | ![GuessCard](../../test/game/goldens/components/guesscard-the-caret-under-my-score.png) |
+| `GuessCard` | The caret under their score | ![GuessCard](../../test/game/goldens/components/guesscard-the-caret-under-their-score.png) |
+| `ShareBar` | Ahead | ![ShareBar](../../test/game/goldens/components/sharebar-ahead.png) |
+| `Tap` | A target that gets smaller under a finger | ![Tap](../../test/game/goldens/components/tap-a-target-that-gets-smaller-under-a-finger.png) |
+| `Appear` | A line that has come | ![Appear](../../test/game/goldens/components/appear-a-line-that-has-come.png) |
 | `WeekRow` | Ahead, behind, any weather | ![WeekRow](../../test/game/goldens/components/weekrow-ahead-behind-any-weather.png) |
 | `WeekRow` | Before the first report | ![WeekRow](../../test/game/goldens/components/weekrow-before-the-first-report.png) |
 | `WeekRows` | The tall height | ![WeekRows](../../test/game/goldens/components/weekrows-the-tall-height.png) |
@@ -245,7 +253,7 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `Scrim` | Light and deep | ![Scrim](../../test/game/goldens/components/scrim-light-and-deep.png) |
 | `ScoreShade` | Over a bright ground | ![ScoreShade](../../test/game/goldens/components/scoreshade-over-a-bright-ground.png) |
 | `DimGlobe` | The still globe | ![DimGlobe](../../test/game/goldens/components/dimglobe-the-still-globe.png) |
-| `ChipButton` | A past week: Now, and the week | ![ChipButton](../../test/game/goldens/components/chipbutton-a-past-week-now-and-the-week.png) |
+| `ChipButton` | The week in play, and a week that ended | ![ChipButton](../../test/game/goldens/components/chipbutton-the-week-in-play-and-a-week-that-ended.png) |
 | `WeekMenu` | The week in play chosen | ![WeekMenu](../../test/game/goldens/components/weekmenu-the-week-in-play-chosen.png) |
 | `WeekRow` | The caption of a duel | ![WeekRow](../../test/game/goldens/components/weekrow-the-caption-of-a-duel.png) |
 | `SystemMenu` | Where the system has no menu | ![SystemMenu](../../test/game/goldens/components/systemmenu-where-the-system-has-no-menu.png) |
@@ -275,13 +283,36 @@ All of them are tests in [design_rules_test.dart](../../test/game/design_rules_t
 | Every other design file is used | A token class or a layout helper that nothing uses | Delete it. |
 | A screen declares pages, not parts | Outside `design`: a private widget, painter or layout delegate, or a widget whose name ends in Row, Card, Tag, Pill, Button, Banner, Header, Tile, Chip, Cell, Label, Bar, Title or Badge | Move it to `design/components` and add it to the gallery. |
 | No block of code is written twice | Eight lines in a row that are the same in two places of `lib/game` (lines of brackets and imports do not count) | One component, or one function. |
+| A tap target is made with `Tap` | In any file but `tap.dart`: a `GestureDetector`, `Listener` or `RawGestureDetector` with `onTap…`, `onDoubleTap…` or `onLongPress…` | `Tap`: it gives the tap its haptic. A detector with drags only is allowed. |
+| The phone's motor has one door | `HapticFeedback` in any file but `haptics.dart` | `Haptics.play(Haptic.…)`. |
+| A silent tap says who speaks for it | `Haptic.none` with no comment on the line above it | A comment that names the owner: the globe, or the controller. |
 | A file stays small enough to read | A screen over 800 lines, a component over 200 lines | Split it. |
 
 `perf.dart` (the scripted routes of the frame measurements) may hold numbers: it times a scripted finger.
 
 Also: `lib/game` and `test/game` have their own [analysis options](../../lib/game/analysis_options.yaml): strict casts, strict inference, strict raw types, unused code and dead code as errors, and a chosen lint set (const where possible, no unawaited future, no dynamic call, final locals, declared return types). `flutter analyze` fails on any finding. The globe's code keeps the app's own options.
 
+### Haptics
+
+One vocabulary, in [haptics.dart](../../lib/game/design/haptics.dart). One owner for each touch.
+
+| Word | The phone gives | For |
+| --- | --- | --- |
+| `Haptic.select` | Selection tick | A tap that chooses or goes somewhere: a tab, a row, a chip, a line of a menu, a pill, a city name, a score. The default of `Tap`. |
+| `Haptic.rest` | Light impact | A sheet that a finger let go comes to a rest height. Not for a sheet that closes, and not for a tap on a sheet. |
+| `Haptic.confirm` | Medium impact | The button that makes a change: Swap, "Use it", Undo, Pick. |
+| `Haptic.success` | Success | "Saved" after the second tap of an exchange in My cities. |
+| `Haptic.warning` | Warning | The tap changed nothing and a line says why. |
+| `Haptic.none` | Nothing | Another owner speaks: the globe (a bar, a pair of a duel), or the controller (a row of My cities, where the outcome decides the word). |
+
+### Motion: what moves, and how it is tested
+
+Each value and each size that changes has a move: scores and guesses roll (`CountText`), the lead and the share bar move with them, a banner and a notice grow into the list (`Appear`), a row of My cities slides to its new place (`Moves`), another city in an open card cross-fades, a sheet goes to a detent with a spring. [motion_test.dart](../../test/game/motion_test.dart) stops in the middle of each of these changes and reads the frame: the value must be between the old one and the new one.
+
 ### What the rules cannot catch
+
+- A new part that changes with no move. The motion tests name the parts they stop: a part that somebody adds later is not in them. The review of the change must look for it.
+- A tap that is made with no detector at all (a raw pointer route, or a platform view). The tap rule reads detectors.
 
 - A widget tree that is built twice with other words: the copy rule needs eight equal lines. Two rows that differ in each line pass.
 - A wrong token: `Space.s8` where the design has 12, or `Ink.soft` where it has `Ink.dim`. The goldens of the gallery and of the four screens catch a change, not a wrong first choice.

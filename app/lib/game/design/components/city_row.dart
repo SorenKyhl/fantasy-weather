@@ -78,10 +78,15 @@ class CityRow extends StatelessWidget {
             ),
             SizedBox(
               width: 48,
-              child: Text(
-                points(guess),
-                textAlign: TextAlign.right,
-                style: Txt.numGuess.tint(slot.starts ? Ink.text : Ink.soft),
+              // Another place is another guess: the number rolls to it.
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: CountText(
+                  guess,
+                  text: points(guess),
+                  end: true,
+                  style: Txt.numGuess.tint(slot.starts ? Ink.text : Ink.soft),
+                ),
               ),
             ),
           ],

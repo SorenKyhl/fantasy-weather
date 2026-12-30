@@ -195,6 +195,39 @@ void main() {
     expect(find.byType(ActionBanner), findsNothing);
   });
 
+  testWidgets('a row slides to its new place in a list', (tester) async {
+    Widget list(List<String> names) => wide(
+      SizedBox(
+        height: 200,
+        child: Column(
+          children: [
+            for (final name in names)
+              Moves(
+                key: ValueKey(name),
+                child: SizedBox(height: 40, child: Text(name)),
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(list(['Buffalo', 'Denver', 'Miami']));
+    await tester.pump();
+    double at(String name) => tester.getTopLeft(find.text(name)).dy;
+    final first = at('Buffalo'), last = at('Miami');
+    await tester.pumpWidget(list(['Miami', 'Denver', 'Buffalo']));
+    // The frame of the change shows every row where it was.
+    await tester.pump();
+    expect(at('Buffalo'), closeTo(first, 0.01));
+    expect(at('Miami'), closeTo(last, 0.01));
+    await tester.pump(half);
+    expect(at('Buffalo'), inExclusiveRange(first, last));
+    expect(at('Miami'), inExclusiveRange(first, last));
+    expect(at('Denver'), first + 40);
+    await tester.pumpAndSettle();
+    expect(at('Buffalo'), last);
+    expect(at('Miami'), first);
+  });
+
   group('haptics', () {
     late List<String?> felt;
 
