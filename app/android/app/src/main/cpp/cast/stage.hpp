@@ -30,7 +30,7 @@ struct Preview {
     optional<double> start;
     int last = 0, next = 1;
     void advance(Animator& motion, double now, bool reduced);
-    static Anchor anchor(const Projection& view);
+    static Anchor anchor(const Projection& view, std::string_view model);
 };
 struct Actor {
     string slot, model;

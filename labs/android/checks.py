@@ -14,6 +14,7 @@ LIMITS = {
     'models': (.2, 3, .4), 'city-objects': (.2, 3, .4), 'clips': (.2, 3, .4),
     'interact': (.2, 3, .4), 'placement': (.35, 6, .7), 'cast-channel': (2.5, 48, 6),
     'touch': (.65, 8, None), 'haptics': (.65, 8, None), 'diagnostics': (1., 14, None),
+    'preview': (.85, 10, 2.6),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
 # or two independent HID sampling clocks. Their raw differences are retained.

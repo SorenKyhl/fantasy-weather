@@ -41,6 +41,37 @@ Scene makeScene(Json pose = Json::array({25, -73, 1})) {
     EXPECT(scene.command("attach", args, 0, 0) == config);
     return scene;
 }
+void cityPreview() {
+    for (auto size : {V2{320, 568}, V2{375, 667}, V2{393, 852}, phone, V2{440, 956}, V2{874, 402}}) {
+        V2 previous{};
+        for (int i = 0; i <= 120; ++i) {
+            float zoom = 1.92f + i / 120.f * (3.7f - 1.92f);
+            Projection view(Pose(28, -81, zoom), size);
+            auto toy = cast::Preview::anchor(view, "cityCincinnati");
+            auto point = toy.coordinate * size;
+            auto r = cast::models.at("cityCincinnati").rect(point, toy.height);
+            EXPECT(toy.plane == "card");
+            EXPECT(r.x > 0 && r.y > 0);
+            if (size.x < size.y) {
+                EXPECT(r.y > std::min(166.f, size.y * .235f));
+                EXPECT(r.y + r.w < size.y * .418f);
+            }
+            if (i) {
+                EXPECT(point.x <= previous.x + .001f && length(point - previous) < 4);
+            } else {
+                auto mascot = cast::Preview::anchor(view, "mascot");
+                EXPECT(mascot.plane == "globe");
+                EXPECT(toy.coordinate.x == mascot.coordinate.x && toy.height <= mascot.height);
+            }
+            if (i == 120) {
+                EXPECT(r.x + r.z < size.x * .42f);
+                if (size.y >= 840) EXPECT(r.y + r.w < size.y * .30f);
+            }
+            previous = point;
+        }
+    }
+    std::cout << "City preview clears the header and skyline on six layouts\n";
+}
 void bars() {
     for (auto size : sizes) {
         Camera camera(Cities::orbit, 0);
@@ -332,6 +363,7 @@ int main(int argc, char** argv) {
         input = Json::parse(std::ifstream(argv[1]));
         catalog = append({}, input.at("cities"));
         failedAllocation();
+        cityPreview();
         bars();
         geometry();
         duelMotion();

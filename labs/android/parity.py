@@ -280,6 +280,11 @@ def fixtures():
     yield still('placement','paired-stills',move='measure',flat=True)
 
     hero=place(slot='hero')
+    toy=cast('preview',model='cityCincinnati',value=True)
+    for name,after in [('toy-home',[]),('toy-close',[['focus',0]]),
+                       ('toy-back',[['focus',0],['wait',1560],['back']])]:
+        yield case('preview',name,commands=[*base,toy,['wait',650],*after],
+                   skinned=1,roi=[0,390,1206,1220],**{**defaults,'settleMs':2100})
     gauge=place(model='rainGauge',slot='rain',x=.25,y=.47,height=138,fill=.16)
     demo=dict(roi=[30,420,1176,1550])
     yield case('cast-channel','rising',commands=[

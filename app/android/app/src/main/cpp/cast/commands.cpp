@@ -47,9 +47,21 @@ void Preview::advance(Animator& motion, double now, bool reduced) {
         ++next;
     }
 }
-Anchor Preview::anchor(const Projection& view) {
+Anchor Preview::anchor(const Projection& view, std::string_view model) {
     bool wide = view.size.x > view.size.y;
-    return {"globe", wide ? V2{.30f, .55f} : V2{.50f, .435f},
+    bool city = model.starts_with("city");
+    if (city && !wide) {
+        // As the selected tower approaches, ease the preview into the
+        // clear space below the header. Game placements own their anchors.
+        float t = ramp(1.16f, .66f, view.distance);
+        float header = std::min(166.f, .235f * view.size.y);
+        float start = .394f * view.size.y;
+        float end = std::max(header + 64, .286f * view.size.y);
+        float bottom = start + (end - start) * t;
+        float h = min(174, view.size.x * (.415f - .20f * t), .88f * (bottom - header));
+        return {"card", {.5f - .30f * t, bottom / view.size.y}, h};
+    }
+    return {city ? "card" : "globe", wide ? V2{.30f, .55f} : V2{.50f, .435f},
             min(174, view.size.x * .415f, view.size.y * (wide ? .25f : .196f))};
 }
 void Actor::begin(double now) {

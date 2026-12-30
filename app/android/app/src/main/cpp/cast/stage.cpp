@@ -107,7 +107,7 @@ void Stage::sample(Gpu& gpu, double now, const Projection& view, bool reduced, b
     poll(gpu, study ? 0 : now);
     double time = study ? study->time : now;
     for (auto& a : actors) {
-        auto anchor = a.preview ? Preview::anchor(view) : a.anchor;
+        auto anchor = a.preview ? Preview::anchor(view, a.model) : a.anchor;
         auto p = anchor.resolve(view);
         if (!p) continue;
         float h = anchor.height;
