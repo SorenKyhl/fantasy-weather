@@ -44,8 +44,9 @@ def dimensions(m, i):
     return (62,62) if len(m.verts[i]) > 110 else (30,30)
 
 
-def pack(m, size):
-    charts = [dimensions(m,i) for i in range(len(m.verts))]
+def pack(m, size, charts=None):
+    if charts is None:
+        charts = [dimensions(m,i) for i in range(len(m.verts))]
     order = sorted(range(len(charts)),key=lambda j:charts[j][::-1],reverse=True)
     scale = min(size/1024,1.)
     # Scale the whole set equally so a change of model cannot eat a gutter.
@@ -157,6 +158,9 @@ def sample(tag, joint, base, rough, x, y, rng):
 
 
 def unwrap_and_bake(m, size, destination):
+    if hasattr(m, "facades"):
+        from city_paint import bake_island
+        return bake_island(m,size,destination)
     slots = pack(m,size)
     rng = np.random.default_rng(28073)
     albedo = np.full((size,size,4),255,dtype=np.uint8)

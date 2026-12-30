@@ -62,14 +62,19 @@ for name in $names; do
     export PITCH=$pitch FILL=$fill
     GROUND=$ground pair wave 0 "$size" "$cx" "$foot" "$yaw" "$source" pair
     angles=(0 90 180 36)
+    still=.397 spin=.396 event=.404 anchor=.90
+    if [[ $source == c_* ]]; then
+      # Wide islands need side clearance during the turn.
+      still=.367 spin=.367 event=.367 anchor=.873
+    fi
     for i in 0 1 2 3; do
-      view wave 0 .397 .50 .90 "${angles[i]}" "angle$i"
+      view wave 0 "$still" .50 "$anchor" "${angles[i]}" "angle$i"
     done
-    movie turntable SPIN=1 FRAMES=180 SCALE=.396 CENTER=.5 FOOT=.90
+    movie turntable SPIN=1 FRAMES=180 SCALE="$spin" CENTER=.5 FOOT="$anchor"
     if [[ $source == w_* ]]; then
-      movie fill CYCLE=1 FRAMES=120 SCALE=.404 CENTER=.5 FOOT=.90
+      movie fill CYCLE=1 FRAMES=120 SCALE="$event" CENTER=.5 FOOT="$anchor"
     else
-      movie glimmer GLIMMER=1 FRAMES=120 SCALE=.404 CENTER=.5 FOOT=.90
+      movie glimmer GLIMMER=1 FRAMES=120 SCALE="$event" CENTER=.5 FOOT="$anchor"
     fi
     unset FILL PITCH
   fi

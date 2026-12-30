@@ -1,6 +1,6 @@
 # Rebuilding the cast
 
-The first asset is the headband cloud. Sources are the approved onboarding exports. The mascot and gauges have alpha. The portrait plates have colored backgrounds. Unseen sides and backs are inferred. Everything runs locally. The build never calls an image service, downloads model weights or needs a token.
+The first asset is the headband cloud. Sources are the approved onboarding exports. The mascot and gauges have alpha. The portrait and city plates have colored backgrounds. Unseen sides and backs are inferred. Everything runs locally. The build never calls an image service, downloads model weights or needs a token.
 
 ## Run locally
 
@@ -10,11 +10,12 @@ Work from `app/` on Apple silicon. Use Python 3 with NumPy, SciPy and Pillow, Bl
 tool/cast/build.sh mascot
 tool/cast/build.sh gauges
 tool/cast/build.sh avatars
+tool/cast/build.sh islands
 tool/cast/build.sh rainGauge   # Refit just one
 tool/cast/build.sh all         # Every model in the catalog
 ```
 
-Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transparent reference poses. For the gauges, include `w_snow.png`, `w_rain.png`, `w_heat.png`, `w_cold.png` and `w_bolt.png`. Include the eight `a_*.png` portraits for the busts. The default is `~/orchestrate/fantasy-weather/ux/onboarding/assets`. Set `CAST_MEDIA` for the destination of pairs and recordings. It defaults to `~/orchestrate/fantasy-weather/media/cast`. Set `CAST_OUTPUT` to an alternate package directory for a comparison build. Set `CAST_REVIEW=0` to skip the last render or rerun just `tool/cast/review.sh mascot`.
+Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transparent reference poses. For the gauges, include `w_snow.png`, `w_rain.png`, `w_heat.png`, `w_cold.png` and `w_bolt.png`. Include the eight `a_*.png` portraits for the busts and the eight `c_*.png` plates for the city medallions. The default is `~/orchestrate/fantasy-weather/ux/onboarding/assets`. Set `CAST_MEDIA` for the destination of pairs and recordings. It defaults to `~/orchestrate/fantasy-weather/media/cast`. Set `CAST_OUTPUT` to an alternate package directory for a comparison build. Set `CAST_REVIEW=0` to skip the last render or rerun just `tool/cast/review.sh mascot`.
 
 - `.cache/cast/guide/` contains the measured landmarks, four-view vector template and fitted components.
 - `.cache/cast/mascot/` contains the editable Blender master, intermediate GLB and raw paint passes. The source art and those files stay out of git.
@@ -43,6 +44,16 @@ Set `CAST_SOURCE` for the directory containing `m_wave.png` and the other transp
 
 The four-second idle runs on the native display clock. The shoulders stay planted. The neck glances sideways and leans, the umbrella and crest respond with a short lag, and both parts of each blinking eye close together. The sun's shades and the snowman's coal stay rigid. The studio glimmer movie includes a score reflection near the two-second mark.
 
+## City medallions
+
+`island_guides.py` measures the island width, silhouette, clear sky and sun or cloud contours where present. An artist marks rooflines in the 310-point view and estimates the hidden depths. The script inverts the perspective projection at each depth to build a local street plan. It uses the waterline and the width of the visible shore to set the plinth. The guide contains a front, side, back and three-quarter construction view before any mesh is built. The Blender script reads the fit from those views.
+
+`diorama.py` supplies the solids, bevels and curved profiles. `town.py` builds land, water, bridges, skyline, pines and weather in that coordinate system. `cities_north.py` and `cities_south.py` add the individual landmarks. Each island has a complete back. Hidden streets, backs of buildings and the far side of the terrain are interpretations. This is a miniature of the supplied artwork. Its weather and layout are illustrative.
+
+The shape budget goes to silhouettes, open spaces and parallax, including the spokes of the observation wheels and New Orleans balcony rails. `city_paint.py` bakes repeating window grids, snow gullies, wet brick and shallow-water caustics into shared charts. The miniature glass, sunset reflections and wet streets are shaded approximations. They need no separate reflection pass. Each city uses one indexed draw with two 512² ASTC mip chains. Tiny solid flakes and drops fold away at both ends of a fall. Their per-vertex offsets fit into the unused color bytes. The material uses the same reduced-motion clock as the joints and the score glint.
+
+For a single city, run `tool/cast/build.sh seattleIsland`. The comparison uses that plate's camera. The turntable keeps its elevation and leaves side clearance for the widest islands. The local outputs are `CAST_MEDIA/turnaround/<model>-guide.png`, `CAST_MEDIA/turnaround/<model>.png`, and `pair.png`, `turntable.mp4` and `glimmer.mp4` in `CAST_MEDIA/<model>/`. Only the model package and the static fallback ship.
+
 ## Measured size
 
 The mascot including its alternate accessories has 16,945 welded points, 21,963 split vertices, **29,858 triangles**, 58 joints, four facial morphs and one material using two 1024² textures. The decoded package is 5,095,644 bytes. The packed asset adds 1,211,165 bytes, the WebP fallback adds 39,922 bytes, for **1,251,087 asset bytes** before store packaging. The app uses the same rig for all clips. The display loop keeps the bind hierarchy after upload. Dropping the separate CPU copies of the 48-byte vertex data, 16-bit indices and four position targets saves 2,287,596 bytes for the resident mascot. The included snow gauge here is an arm rest in a single pose.
@@ -69,5 +80,20 @@ The busts add **3,077,645 bytes** including the eight transparent WebPs. Each us
 | snowmanAvatar | 13,970 | 356,333 | 33,718 |
 | sunAvatar | 18,800 | 276,784 | 35,696 |
 | yetiAvatar | 28,478 | 493,489 | 35,874 |
+
+The eight city islands add **6,930,481 bytes** with their fallbacks. The largest geometry is Miami. The largest compressed model is Seattle.
+
+| Model | Triangles | Model bytes | WebP bytes |
+|---|---:|---:|---:|
+| buffaloIsland | 28,357 | 817,932 | 80,342 |
+| chicagoIsland | 24,538 | 707,225 | 67,632 |
+| denverIsland | 27,206 | 829,137 | 76,062 |
+| miamiIsland | 28,994 | 820,550 | 70,256 |
+| nolaIsland | 27,582 | 734,871 | 93,062 |
+| phoenixIsland | 25,734 | 764,416 | 53,478 |
+| sanantonioIsland | 26,832 | 804,290 | 63,848 |
+| seattleIsland | 28,006 | 875,610 | 71,770 |
+
+All 22 packages plus 22 transparent WebPs total **13,072,269 bytes (12.47 MiB)** before store packaging. A clean `build.sh all` with separate output and media directories reproduced all 44 files byte for byte on this Mac. The measured source files exclude the renderer, documentation and local gallery. Runtime loading is by requested model.
 
 [Blender's license](https://www.blender.org/about/license/) permits commercial use of the resulting artwork. The Blender-dependent script carries a GPL-3.0-or-later notice. The asset pipeline assumes the project's rights to use the supplied images. No licensed third-party reconstruction model is required.

@@ -214,6 +214,8 @@ def build(name, source, target):
     else:
         if name.endswith("Avatar"):
             import avatars as builder
+        elif name.endswith("Island"):
+            import islands as builder
         else:
             import meters as builder
         m = builder.model(guide)

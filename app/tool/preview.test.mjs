@@ -63,6 +63,16 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal([...links].filter(url => url.startsWith('/cast/mascot/') && url.endsWith('-pair.png')).length, 9)
   assert.ok(links.has('/cast/mascot/checks/day.png'))
   assert.ok(links.has('/cast/turnaround/mascot.png'))
+  for (const shelf of ['gauges','avatars','islands']) {
+    assert.ok(links.has('/cast/' + shelf + '/proof.png'))
+  }
+  assert.ok(html.includes('id="islands"'))
+  for (const item of ['buffaloIsland', 'chicagoIsland', 'denverIsland', 'miamiIsland', 'nolaIsland', 'phoenixIsland', 'sanantonioIsland', 'seattleIsland']) {
+    assert.ok(links.has('/cast/turnaround/' + item + '.png'))
+    for (const file of ['pair.png', 'turntable.mp4', 'glimmer.mp4']) {
+      assert.ok(links.has('/cast/' + item + '/' + file))
+    }
+  }
   assert.ok(html.includes('id="avatars"'))
   for (const item of ['bearAvatar', 'boltAvatar', 'cactusAvatar', 'dropAvatar', 'penguinAvatar', 'snowmanAvatar', 'sunAvatar', 'yetiAvatar']) {
     assert.ok(links.has('/cast/turnaround/' + item + '.png'))

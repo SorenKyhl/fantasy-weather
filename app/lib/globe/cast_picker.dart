@@ -47,7 +47,8 @@ List<CastExample> gaugeExamples(BarSample? sample) {
 
 enum CastShelf {
   gauges('Preview a gauge', 'Weather gauges', CupertinoIcons.thermometer),
-  avatars('Preview an avatar', 'Avatars', CupertinoIcons.person_2);
+  avatars('Preview an avatar', 'Avatars', CupertinoIcons.person_2),
+  islands('Preview a city', 'City medallions', CupertinoIcons.building_2_fill);
 
   const CastShelf(this.button, this.title, this.icon);
   final String button, title;
@@ -64,6 +65,16 @@ enum CastShelf {
       CastModel.snowmanAvatar: 'Snowman',
       CastModel.sunAvatar: 'Sun',
       CastModel.yetiAvatar: 'Yeti',
+    }),
+    islands => _entries(const {
+      CastModel.buffaloIsland: 'Buffalo',
+      CastModel.chicagoIsland: 'Chicago',
+      CastModel.denverIsland: 'Denver',
+      CastModel.miamiIsland: 'Miami',
+      CastModel.nolaIsland: 'New Orleans',
+      CastModel.phoenixIsland: 'Phoenix',
+      CastModel.sanantonioIsland: 'San Antonio',
+      CastModel.seattleIsland: 'Seattle',
     }),
   };
 
@@ -101,12 +112,18 @@ class CastPicker extends StatelessWidget {
                     : Row(
                         children: [
                           const SizedBox(width: 13),
-                          Image.asset(
-                            'assets/cast/${row.model.name}.webp',
-                            width: 34,
-                            height: 34,
-                            cacheWidth: 102,
-                            excludeFromSemantics: true,
+                          SizedBox.square(
+                            dimension: 34,
+                            child: Image.asset(
+                              'assets/cast/${row.model.name}.webp',
+                              cacheWidth: 102,
+                              excludeFromSemantics: true,
+                              errorBuilder: (_, _, _) => Icon(
+                                shelf.icon,
+                                size: 22,
+                                color: secondary,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 16),
                           Expanded(

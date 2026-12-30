@@ -11,11 +11,16 @@ const captures = [
   ...['wave', 'point', 'rain', 'snow', 'heat', 'cheer', 'gauge', 'wait', 'oops']
     .map(name => 'cast/mascot/' + name + '-pair.png'),
   ...['turntable', 'dance', 'shuffle'].map(name => 'cast/mascot/' + name + '.mp4'),
+  'cast/gauges/proof.png', 'cast/avatars/proof.png', 'cast/islands/proof.png',
   ...['snowGauge', 'rainGauge', 'heatGauge', 'coldGauge', 'lightning'].flatMap(name => [
     'cast/turnaround/' + name + '.png',
     ...['pair.png', 'turntable.mp4', 'fill.mp4'].map(file => 'cast/' + name + '/' + file),
   ]),
   ...['bearAvatar', 'boltAvatar', 'cactusAvatar', 'dropAvatar', 'penguinAvatar', 'snowmanAvatar', 'sunAvatar', 'yetiAvatar'].flatMap(name => [
+    'cast/turnaround/' + name + '.png',
+    ...['pair.png', 'turntable.mp4', 'glimmer.mp4'].map(file => 'cast/' + name + '/' + file),
+  ]),
+  ...['buffaloIsland', 'chicagoIsland', 'denverIsland', 'miamiIsland', 'nolaIsland', 'phoenixIsland', 'sanantonioIsland', 'seattleIsland'].flatMap(name => [
     'cast/turnaround/' + name + '.png',
     ...['pair.png', 'turntable.mp4', 'glimmer.mp4'].map(file => 'cast/' + name + '/' + file),
   ]),

@@ -236,6 +236,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a city can be previewed without league or weather data', (
+    tester,
+  ) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.ready = true;
+    final before = {...globe.effects};
+    globe.show(ControlPanel.layers);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camera'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Preview a city'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preview a city'));
+    await tester.pumpAndSettle();
+    expect(find.text('City medallions'), findsOneWidget);
+    expect(find.text('New Orleans'), findsOneWidget);
+    await tester.ensureVisible(find.text('Seattle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Seattle'));
+    await tester.pumpAndSettle();
+    expect(globe.previewModel, CastModel.seattleIsland);
+    expect(globe.effects, before);
+    expect(globe.panel, ControlPanel.hidden);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(globe.previewModel, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the mascot reel stays inside the look controls', (tester) async {
     final globe = await mount(tester, const Size(320, 568));
     globe.ready = true;

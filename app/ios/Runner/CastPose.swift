@@ -130,7 +130,25 @@ extension CastPose {
         }
         for joint in bones {
             let key = joint.name
-            if key.hasPrefix("flake") {
+            if key == "wheel" {
+                pose[key].turn.z = -.pi*time/12
+            } else if key == "storm" {
+                pose[key].shift = V3(0.019*sin(1.3*time),0.009*sin(1.57*time),0)
+            } else if key == "ferry" {
+                pose[key].shift = V3(0.056*sin(1.3*time),0.004*sin(3.14*time),0)
+                pose[key].turn.z = 0.021*sin(2.7*time)
+            } else if key == "tram" {
+                pose[key].shift = V3(0.072*sin(1.34*time),0,0)
+            } else if key == "streetcar" {
+                let travel = 0.087*sin(1.34*time)
+                pose[key].shift = V3(cos(34*radians)*travel,0,-sin(34*radians)*travel)
+            } else if key == "palm" {
+                pose[key].turn.z = 0.035*sin(1.65*time)
+            } else if key == "bison" {
+                pose[key].turn.z = 0.079*sin(1.64*time)
+            } else if key == "sunset" {
+                pose[key].shift.y = 0.016*sin(1.2*time)
+            } else if key.hasPrefix("flake") {
                 let a = 1.68*time+5*joint.pivot.y
                 pose[key].turn.z = 0.115*sin(a)
                 pose[key].shift.y = 0.021*cos(a)

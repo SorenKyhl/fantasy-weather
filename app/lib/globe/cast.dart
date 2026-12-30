@@ -15,6 +15,14 @@ enum CastModel {
   snowmanAvatar,
   sunAvatar,
   yetiAvatar,
+  buffaloIsland,
+  chicagoIsland,
+  denverIsland,
+  miamiIsland,
+  nolaIsland,
+  phoenixIsland,
+  sanantonioIsland,
+  seattleIsland,
 }
 
 enum CastClip {
@@ -90,7 +98,7 @@ final class GlobeCast {
     ...anchor._payload(),
   });
 
-  /// The mascot owns the gesture and dance clips. Each rigid model uses its
+  /// The mascot owns the gesture and dance clips. Every other model uses its
   /// idle animation and accepts score events without a playback command.
   Future<void> play(CastClip clip, {String slot = 'hero'}) =>
       _send({'action': 'play', 'slot': slot, 'clip': clip.name});

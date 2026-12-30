@@ -69,6 +69,16 @@ vertex ToyFragment castVertex(uint i [[vertex_id]], constant Frame &f [[buffer(0
         float3 a = m[0].xyz, b = m[1].xyz, d = m[2].xyz;
         n = float3x3(cross(b,d),cross(d,a),cross(a,b))*n;
     }
+    if (v.surface.z == 54) {
+        // City shower. Fold a tiny solid drop into its own centre at
+        // both ends so no streak jumps as the phase wraps.
+        bool snow = v.surface.x > 72;
+        float a = fract(float(v.color.w)/255.f+c.mesh.z*(snow ? .54f : 1.72f));
+        float size = smoothstep(.015f,.193f,min(a,1.f-a));
+        p -= (1.f-size)*(float3(v.color.rgb)-128.f)/3200.f;
+        p.xy += snow ? float2(.031f*sin(a*5.2f+c.mesh.z),.15f*(.5f-a))
+                     : float2(-.042f,-.195f)*(a-.5f);
+    }
     float3 world = (c.model*float4(p,1)).xyz;
     ToyFragment o;
     o.clip = castProject(world,f);
@@ -568,6 +578,80 @@ fragment half4 vinylFragment(ToyFragment v [[stage_in]], constant Frame &f [[buf
             body = base*(.263f+.47f*light)*ao;
             gloss *= .173f;
         }
+    }
+    if (kind >= 46) {
+        // The miniature streets have a single baked material. Keep
+        // distant facades warm while their roofs catch the actual sun.
+        body = base*(float3(.18f,.156f,.169f)+light*.795f)*(.54f+.46f*ao);
+        gloss *= (.52f+.32f*ao);
+        if (kind == 47) {
+            float lit = smoothstep(.08f,.46f,base.r-base.b*.69f)
+                      * (1.f-smoothstep(.25f,.57f,rough));
+            body += base*float3(1.58f,1.13f,.43f)*lit;
+            emission = .49f*lit;
+        } else if (kind == 48) {
+            body = base*(1.69f+.51f*light);
+            emission = .44f;
+        } else if (kind == 49 || kind == 60) {
+            // Animated highlights broken up by the sculpted water and
+            // the tangent-space wave bake. Fade out below a screen pixel.
+            float phase = dot(v.local.xz,float2(12.6f,79.f));
+            float resolve = 1.f-smoothstep(1.7f,5.f,fwidth(phase));
+            float wave = .5f+.5f*cos(phase+7.f*grain.x+2.07f*c.mesh.z);
+            float sky = powr(saturate(.72f+r.y-.14f*r.x),4.f);
+            float reflected = smoothstep(.21f,.72f,base.r);
+            float sparkle = powr(wave,6.f)*resolve*sky;
+            body = base*(.28f+.29f*light)+base*(1.53f+wave)*reflected;
+            gloss *= .18f*smoothstep(.42f,.83f,n.y);
+            gloss += float3(.013f,.037f,.073f)*sky+.46f*sparkle;
+            emission = .52f*reflected+.27f*sparkle;
+        } else if (kind == 50) {
+            float2 ice = castIceDust(v.local,c.mesh.z,29.f);
+            body *= float3(.706f,.753f,.85f)*(.76f+.24f*ao);
+            gloss += ice.x*.112f+ice.y*.922f;
+            emission = ice.y*.317f;
+        } else if (kind == 51) {
+            body *= .78f+.36f*smoothstep(-.43f,.48f,n.y);
+            gloss *= .41f;
+        } else if (kind == 52) {
+            // Silvered curved sculpture. A pale sky, a dark urban
+            // horizon and broken strips of reflected light below it.
+            float city = .52f+.3f*sin(15.f*r.x)+.18f*cos(25.f*r.x);
+            float pane = smoothstep(.0f,.073f,r.y-.268f*city+.14f);
+            float3 horizon = mix(float3(.018f,.018f,.076f),float3(.146f,.223f,.415f),pane);
+            horizon += powr(saturate(-r.y),2.f)*float3(.128f,.092f,.16f);
+            horizon += smoothstep(.5f,.91f,r.y)*float3(.14f,.27f,.79f);
+            horizon += float3(2.37f,.621f,.14f)*exp(-16.f*abs(r.y+.185f));
+            body = base*(.044f*light+.023f+horizon)*ao;
+            gloss *= .42f;
+        } else if (kind == 53) {
+            body = base*(1.38f+.047f*light)+float3(3.f,.91f,.12f)*powr(1.f-nv,2.32f);
+            gloss *= .089f;
+            emission = .91f+.09f*sweep;
+        } else if (kind == 54) {
+            body = base*(1.1f+.29f*light);
+            emission = .34f;
+        } else if (kind == 55) {
+            gloss += float3(.09f,.22f,.38f)*fresnel;
+        } else if (kind == 56) {
+            body *= .76f+.27f*smoothstep(-.53f,.28f,n.y);
+            gloss *= .36f;
+            gloss += .24f*float3(.52f,.6f,1.f)*fresnel;
+        } else if (kind == 58) {
+            float wave = .5f+.5f*cos(3.f*c.mesh.z+9.7f*grain.x+7.4f*grain.y);
+            body = base*(.71f+.34f*light+wave*.33f);
+            gloss = gloss*.32f+base.rrr*(.39f+wave*.55f)+fresnel*float3(.02f,.211f,.19f);
+            emission = .19f*base.r;
+        }
+        if (v.color.a == 0.h && kind < 49) {
+            float warm = saturate(.83f*n.x+.37f*n.y)*smoothstep(.31f,1.12f,v.local.y);
+            body *= float3(.82f,.73f,.69f);
+            body += float3(1.32f,.415f,.117f)*(.19f+base)*warm;
+            gloss *= float3(1.2f,.57f,.3f);
+        }
+        float under = smoothstep(.04f,.56f,v.local.y);
+        gloss *= mix(.128f,1.f,under);
+        body *= mix(float3(.197f,.214f,.37f),float3(1.f),under);
     }
     // A sharp moving cross on the curved highlight. Keep its core
     // resolved and send only the short score impulse through bloom.

@@ -82,6 +82,36 @@ await controller.cast.clear(slot: 'captain'); // On leaving the screen.
 
 The local gallery at `/#avatars` has each original beside the rendered model, the finished four views, a six-second turn and a four-second score study. The local archive uses `media/cast/<model>/` and `media/cast/turnaround/`. The simulator images are in `media/cast/avatars/simulator/`. Both the Reduce Motion pair and forced still versus failed load matched pixel for pixel. The regular game test in `media/cast/avatars/picker/` shows a UIKit pan through the yeti, a tap on Buffalo and the return to the game. At the closer angle the front bar passes in front of the bust.
 
+### City medallions
+
+Use **League → Settings → Look development controls → Layers → Camera → Preview a city**. Pick a miniature skyline. The preview plays the score glint once, then continues its local movement. The **Hide model** action and **Back to the game** remove it. Dragging on the miniature pans the globe underneath. The city selection gesture still reaches the bars.
+
+| CastModel | Scene and idle movement |
+|---|---|
+| `buffaloIsland` | Snow falls on City Hall and the bison nods. |
+| `chicagoIsland` | The train moves past the skyline and the observation wheel turns. |
+| `denverIsland` | Clouds drift beside the peaks above the Capitol and bridge. |
+| `miamiIsland` | A palm bends under a shower above the hotels and reef. |
+| `nolaIsland` | The streetcar travels along the diagonal tracks in the rain. |
+| `phoenixIsland` | The sun moves behind a mesa, adobe houses and a cactus. |
+| `sanantonioIsland` | A boat moves on the River Walk in front of the mission. |
+| `seattleIsland` | The ferry, wheel, rain and cloud move independently. |
+
+These scenes use the weather in the supplied illustrations. They are decorative and independent of live conditions, scores and lineups. Each model sits on a circular base. Allow about 1.3 times the nominal height for its width, especially for Denver. The model includes its own camera elevation. Launching the game does not automatically add a medallion to a city.
+
+```dart
+await controller.cast.prepare(CastModel.seattleIsland);
+await controller.cast.place(
+  slot: 'reward',
+  model: CastModel.seattleIsland,
+  anchor: const CastAnchor.card(x: .5, y: .48, height: 168),
+);
+await controller.cast.score(slot: 'reward'); // When the score arrives.
+await controller.cast.clear(slot: 'reward'); // On dismissal.
+```
+
+The gallery at `/#islands` has the source pairs, turntables, score films and a contact sheet of all eight on the globe. The local archive is `media/cast/islands/` for the simulator and `media/cast/<model>/` for the studio. Under `picker/`, a UIKit drag starting on Seattle moved the globe, a real tap selected Buffalo and the column passed in front of the model. Returning to the game cleared the preview. Under `simulator/`, the two Reduce Motion captures of Seattle 980 ms apart matched exactly across the frame. A forced failure to load Denver and the flat rendering path produced identical frames too.
+
 ### Anchors
 
 Heights are nominal standing heights in logical points, measured from the feet to the head. Arms, props, confetti and jumps can extend past the nominal bounds. Positions use the native globe viewport as their frame of reference.
@@ -132,6 +162,19 @@ The iPhone 18 Pro simulator D351 ran the paired 16 s route at nominal thermal st
 | rainGauge | On | 18,784 | 960 | 60.00 | 16.666 / 18.214 / 18.651 | 0.305 / 0.415 / 1.162 |
 
 The 85.350 ms outlier occurred with the stage empty. All four runs had zero reported skipped submissions, zero GPU overruns and no fallbacks. The GPU p95 changes were +0.007 ms for the yeti and +0.047 ms for the rain gauge. These are single pairs. The traces do not isolate the cause of callback jitter.
+
+## City cost on the simulator
+
+On December 29, 2026 the same iPhone 18 Pro simulator D351 ran a 16 s off/on pair for Miami, which has the most triangles, and Seattle, which has the largest package and independent rain, cloud, ferry and wheel motion. All four traces were nominal and requested 60 Hz under Automatic quality. This is draw timing on the simulator. It cannot verify 120 Hz on hardware.
+
+| Model | State | Triangles | Draws | fps | Interval p50 / p95 / max (ms) | GPU p50 / p95 / max (ms) |
+|---|---|---:|---:|---:|---|---|
+| miamiIsland | Off | 0 | 960 | 60.00 | 16.667 / 17.376 / 17.673 | 0.239 / 0.320 / 0.435 |
+| miamiIsland | On | 28,994 | 959 | 60.00 | 16.667 / 17.299 / 17.663 | 0.240 / 0.316 / 1.521 |
+| seattleIsland | Off | 0 | 960 | 60.00 | 16.666 / 17.244 / 17.657 | 0.237 / 0.324 / 0.479 |
+| seattleIsland | On | 28,006 | 959 | 60.00 | 16.666 / 17.941 / 18.637 | 0.235 / 0.317 / 0.389 |
+
+Each active frame reported the correct model and full triangle count. There were no skipped submissions, GPU overruns or fallbacks. The Seattle interval p95 rose by 0.697 ms. The small differences in GPU p95 are within run-to-run variation. The data cover a warm renderer with one island at a time. The local traces are under `media/cast/<model>/sim-islands/`. The earlier physical-device pair below measured the mascot only.
 
 ## Production mascot on the simulator
 
