@@ -54,4 +54,20 @@ The first eight subjects come from the approved D1 reference sheet. Other subjec
 | Sioux Falls | `sioux-falls` | Split waterfall | proposal |
 | Bangor | `bangor` | Lumberjack axe | proposal |
 | Los Angeles | `los-angeles` | Movie camera | proposal |
+| Boston | `boston` | Lobster | proposal |
+| Minneapolis | `minneapolis` | Snowflake mitten | proposal |
+| Salt Lake City | `salt-lake-city` | Beehive | proposal |
+| Atlanta | `atlanta` | Peach | proposal |
+| Fargo | `fargo` | Fleece trapper hat | proposal |
+| Las Vegas | `las-vegas` | Slot machine | proposal |
+| Pittsburgh | `pittsburgh` | Steelworker’s hard hat | proposal |
+| San Francisco | `san-francisco` | Cable car | proposal |
+| Detroit | `detroit` | Motor City sedan | proposal |
+| Nashville | `nashville` | Stage microphone | proposal |
+| Boise | `boise` | Baked potato | proposal |
+| Albuquerque | `albuquerque` | Hot air balloon | proposal |
+| New York | `new-york` | Liberty torch | proposal |
+| Raleigh | `raleigh` | Acorn | proposal |
+| Houston | `houston` | Space shuttle | proposal |
+| Billings | `billings` | Cowboy hat | proposal |
 <!-- End city list -->

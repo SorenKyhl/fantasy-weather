@@ -31,7 +31,23 @@ enum CastModel {
   cityKansasCity('kansas-city'),
   citySiouxFalls('sioux-falls'),
   cityBangor('bangor'),
-  cityLosAngeles('los-angeles');
+  cityLosAngeles('los-angeles'),
+  cityBoston('boston'),
+  cityMinneapolis('minneapolis'),
+  citySaltLakeCity('salt-lake-city'),
+  cityAtlanta('atlanta'),
+  cityFargo('fargo'),
+  cityLasVegas('las-vegas'),
+  cityPittsburgh('pittsburgh'),
+  citySanFrancisco('san-francisco'),
+  cityDetroit('detroit'),
+  cityNashville('nashville'),
+  cityBoise('boise'),
+  cityAlbuquerque('albuquerque'),
+  cityNewYork('new-york'),
+  cityRaleigh('raleigh'),
+  cityHouston('houston'),
+  cityBillings('billings');
 
   // End city models
 

@@ -2603,7 +2603,7 @@ struct CityObjectTests {
     @Test func everyCityHasThreeTransparentPlatesAndAContinuousIdle() throws {
         let gpu = try #require(MTLCreateSystemDefaultDevice())
         let ids = CastModel.allCases.filter(\.isCity)
-        #expect(ids.count == 16)
+        #expect(ids.count == 32)
         for model in ids {
             let key = model.rawValue
             for (suffix, pixels) in [("-28",84),("-44",132),("",288)] {
@@ -2629,6 +2629,17 @@ struct CityObjectTests {
             #expect(pose(0,still: true) == pose(3.2,still: true))
             #expect(pose(0) == pose(6))
             #expect(pose(0) == pose(600))
+            // A moving parent can hide a misspelled joint. Check each
+            // authored local transform independently of the shared sway.
+            let cycle = (0..<23).map {
+                CastPose.object(mesh.joints,fill: 1,at: Float($0)*6/23,still: false,model: key)
+            }
+            for joint in mesh.joints.dropFirst() {
+                let changes = cycle.dropFirst().contains { frame in
+                    frame[joint.name].matrix(at: joint.pivot) != cycle[0][joint.name].matrix(at: joint.pivot)
+                }
+                #expect(changes, "\(key) · \(joint.name) is static")
+            }
             let end = pose(5.999), start = pose(0.001)
             for i in end.indices {
                 for col in 0..<4 {

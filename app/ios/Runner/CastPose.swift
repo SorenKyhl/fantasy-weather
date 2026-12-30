@@ -182,6 +182,27 @@ extension CastPose {
                 self[key].turn.z = 0.148*sin(4*a)
             case "reel0", "reel1":
                 self[key].turn.z = -a
+            case "claw0", "claw1":
+                let right = key == "claw1"
+                let lift = max(0,sin(2*a+(right ? .pi : 0)))
+                self[key].turn.z = (right ? 0.152 : -0.152)*lift*lift
+            case "flap0", "flap1":
+                self[key].turn.z = (key == "flap1" ? 0.079 : -0.079)*sin(2*a)
+            case "pom", "bell":
+                self[key].turn.z = 0.17*sin(3*a)
+                self[key].shift.y = 0.016*sin(4*a)
+            case "lever":
+                self[key].turn.x = 0.41*pow(max(0,sin(a)),4)
+            case "hub0", "hub1", "hub2", "hub3":
+                // Separate suspension on the two axles.
+                self[key].shift.y = 0.023*sin(3*a+(part.pivot.x < 0 ? 0 : 0.72))
+            case "mic":
+                self[key].turn.x = 0.111*sin(2*a)
+            case "basket":
+                self[key].turn.z = 0.093*sin(a-0.7)
+            case "flame":
+                self[key].size.y = 1+0.058*sin(4*a)
+                self[key].turn.z = 0.087*sin(3*a)
             default: break
             }
         }
