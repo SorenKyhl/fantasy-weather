@@ -1,6 +1,6 @@
 # Deploy to dev
 
-**Nothing on this page has been run against the cloud.** The script has been run only as a dry run, which prints its commands. The commands are written from Google's documentation and have not been tried, so expect to adjust a flag or two the first time. The script is safe to repeat: it creates only what is missing.
+**The dev project exists.** `make setup-dev` ran on December 30, 2026 and made `fantasy-snowfall-dev`. The service is at `https://fs-api-fppwffcgxa-uc.a.run.app`. The script is safe to repeat: it creates only what is missing.
 
 There is one environment: one project, used as dev, with the default Firestore database.
 
@@ -31,9 +31,9 @@ Other work on this Mac depends on the active gcloud account and on the applicati
 
 | # | Needed | Status |
 | --- | --- | --- |
-| 1 | `ACCOUNT` with credentials in gcloud, and the billing account id | Given on December 30. |
+| 1 | `ACCOUNT` with credentials in gcloud, and the billing account id | Done. |
 | 2 | A Mixpanel project token, in a file outside the repo (`MIXPANEL_TOKEN_FILE=/path`) | Not yet. Until it is given, no secret is made and `fs-api` runs with Mixpanel off: events go to Firestore and the log, and the start line `api.mixpanel.off` says so (ruling of December 30). Run `make setup-dev` again with the file to turn it on. |
-| 3 | The support email for the Google sign-in screen | Needed for the console step after setup. |
+| 3 | The support email for the Google sign-in screen | Open: the console step after setup. |
 
 ## What setup creates
 
@@ -89,14 +89,12 @@ Week-close runs at :00, ingest at :05 and score at :20, each hour. All three are
 
 **Week-close runs every hour, and the week still turns only on Monday at 12:00 America/Chicago.** The run works from the clock: at every other hour it finds nothing to do and writes nothing. The 12:00 run uses the 11:05 ingest. If a run fails, the next hour's run catches up, so one failed call costs an hour and not a week. (Ruling of December 29.)
 
-## Known weak points of the script
+## What the first run taught
 
-Places where the first real run is most likely to need a fix. Each fails with the full error and the script can be run again.
-
-- The build runs as `fs-build` with `cloudbuild.yaml`. A new project may need a minute before a fresh service account can be used.
-- The REST calls for Firebase, sign-in, rules and the field index (`scripts/cloud-rest.mjs`).
-- The reference seed signs in with an access token (`src/reference.ts`). On the emulator this path runs, but the emulator does not check the token.
-- The budget needs the Billing Account Administrator or Costs Manager role for `ACCOUNT`.
+- A permission on a new project can take a minute to work. The budget step failed once with `USER_PROJECT_DENIED` and passed on the next run.
+- Cloud Run's front end keeps the path `/healthz` and answers 404 itself. The health route is `/health`.
+- A scheduler job started by hand in a new project took about two minutes to make its first call.
+- Email and password sign-in is on but has not been tried in the cloud: that needs the web API key of a Firebase app, which the console step for the iOS app creates.
 
 ## Not covered
 

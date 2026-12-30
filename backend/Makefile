@@ -57,11 +57,15 @@ seed: node_modules ## Seed the sample league on running emulators (safe to repea
 test-unit: node_modules ## Scoring and rules-of-the-game tests (no emulator)
 	npm run -s test:unit
 
+# The tests start their own emulators on their own ports (firebase.test.json), so they
+# run while `make dev` is up, here or in another worktree.
+TEST_EMULATORS := FIRESTORE_EMULATOR_HOST=127.0.0.1:8288 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9299 $(FIREBASE) --config firebase.test.json emulators:exec --only auth,firestore
+
 test-emulator: node_modules ## Firestore rules, routes and the full-week run, on fresh emulators
-	$(FIREBASE) emulators:exec --only auth,firestore "npm run -s test:emulator"
+	$(TEST_EMULATORS) "npm run -s test:emulator"
 
 play-week: node_modules ## Only the scripted full week, with its log lines printed
-	$(FIREBASE) emulators:exec --only auth,firestore "PRINT_LOGS=1 node --disable-warning=ExperimentalWarning --test spec/emulator/full-week.spec.ts"
+	$(TEST_EMULATORS) "PRINT_LOGS=1 node --disable-warning=ExperimentalWarning --test spec/emulator/full-week.spec.ts"
 
 lint: node_modules ## ESLint
 	npm run -s lint

@@ -15,6 +15,8 @@ Document shapes are in [data-model.md](data-model.md). Event names are in [event
 | Auth emulator | `127.0.0.1:9199` → `FirebaseAuth.instance.useAuthEmulator('127.0.0.1', 9199)` |
 | Project id | `demo-fantasy-snowfall` |
 
+**The dev project** (`fantasy-snowfall-dev`, live since December 30, 2026): the API is `https://fs-api-fppwffcgxa-uc.a.run.app`, and the app uses the real Firebase with the project's `GoogleService-Info.plist` (no emulator calls). Anonymous and email/password sign-in are on; Google sign-in waits for a console step by Michael. The health route is `GET /health` (it was `/healthz` until December 30: Cloud Run keeps that path).
+
 A phone on the same Wi-Fi uses the Mac's LAN address in place of `127.0.0.1` for the API. The emulators listen on loopback only.
 
 The seeded league is `fisher-hall`. See [runbook.md](runbook.md) for its accounts.

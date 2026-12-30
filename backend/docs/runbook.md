@@ -29,6 +29,8 @@ make dev-stop   # stops both, by the pids make dev saved
 | Seed log (JSON lines) | `.local/seed.log` |
 | Events, the stand-in for Mixpanel | `.local/mixpanel.jsonl` |
 
+`make test` starts its own emulators on other ports (8288, 9299; `firebase.test.json`), so the tests run while `make dev` is up.
+
 The emulators keep data in memory. `make dev-stop` discards it, and the next `make dev` seeds again.
 
 Ports 3000 and 4317 belong to other work on this machine. `make dev` uses 8090.
