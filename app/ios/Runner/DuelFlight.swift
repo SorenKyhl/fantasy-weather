@@ -12,6 +12,7 @@ struct DuelVelocity {
     var angular = V3.zero
     var logDistance: Float = 0
     var elevation: Float = 0
+    var roll: Float = 0
     var center = V2.zero
 
     init() {}
@@ -22,6 +23,7 @@ struct DuelVelocity {
         angular = (cross(a.normal,b.normal)+cross(a.right,b.right)+north)*(0.5*rate)
         logDistance = log(b.distance/a.distance)*rate
         elevation = (b.elevation-a.elevation)*rate
+        roll = (b.roll-a.roll)*rate
         center = (b.center-a.center)*rate
     }
 }
@@ -77,7 +79,11 @@ struct DuelFlight {
             + velocity.elevation*carry(velocity.elevation)
         let center = from.center + w*(to.center-from.center) + velocity.center*carry(length(velocity.center))
         let d = exp(logD)+pullback*(16*t*t*(1-t)*(1-t))
-        return DuelPose(normal: n,right: right,elevation: up,distance: d,center: center)
+        var pose = DuelPose(normal: n,right: right,elevation: up,distance: d,center: center)
+        if from.roll != 0 || velocity.roll != 0 {
+            pose.roll = from.roll+w*(to.roll-from.roll)+velocity.roll*carry(velocity.roll)
+        }
+        return pose
     }
 }
 

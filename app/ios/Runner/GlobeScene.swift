@@ -28,6 +28,7 @@ final class GlobeScene {
     private var navigation = GlobeNavigation()
     private var duel: DuelSession?
     private var lastView: Projection?
+    private var lastRoll: Float = 0
     private var lastArc: DuelLine?
     private var lastDots: Float = 1
     private var velocity = DuelVelocity()
@@ -211,7 +212,10 @@ final class GlobeScene {
         if let duel {
             let dismiss = duel.input(sample,previous: previousTouch,cancelled: phase == .cancelled)
             previousTouch = sample.count > 0 && phase != .cancelled ? sample : nil
-            if dismiss { clearFocus() }
+            if dismiss {
+                if look.on("haptics") { haptic?(0.48) }
+                clearFocus()
+            }
             return
         }
         if phase == .cancelled {
@@ -311,7 +315,7 @@ final class GlobeScene {
         tapOrigin = nil
         lastTap = nil
         duel = DuelSession(request,cities: cities,from: initial,bars: visibleBars,arc: lastArc,
-                           velocity: velocity,reduced: reducedMotion || !look.on("flight"),dots: lastDots)
+                           velocity: velocity,reduced: reducedMotion || !look.on("flight"),dots: lastDots,roll: lastRoll)
         anchorEvents.request()
         if request.animate && look.on("haptics") { haptic?(0.52) }
     }
@@ -324,7 +328,7 @@ final class GlobeScene {
         previousTouch = nil
         duel = DuelSession(pair.request,cities: cities,from: lastView ?? base,
                            bars: visibleBars,arc: lastArc,velocity: velocity,
-                           reduced: reducedMotion || !look.on("flight"),dots: lastDots,returningTo: (base,list))
+                           reduced: reducedMotion || !look.on("flight"),dots: lastDots,returningTo: (base,list),roll: lastRoll)
         anchorEvents.request()
     }
 
@@ -856,9 +860,11 @@ final class GlobeScene {
         let p = pair?.pose.projection(camera.size) ?? base
         let pose = pair?.pose.ground ?? camera.pose
         if let lastView, let lastBarFrame, duel != nil || camera.labelsMoving {
-            velocity = DuelVelocity(DuelPose(lastView),DuelPose(p),dt: animationTime-lastBarFrame)
+            velocity = DuelVelocity(DuelPose(lastView,roll: lastRoll),pair?.pose ?? DuelPose(p),
+                                    dt: animationTime-lastBarFrame)
         } else { velocity = DuelVelocity() }
         lastView = p
+        lastRoll = pair?.pose.roll ?? 0
         lastArc = pair?.arc
         lastDots = pair?.dots ?? 1
         lastBarFrame = animationTime

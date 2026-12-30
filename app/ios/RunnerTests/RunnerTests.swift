@@ -1279,6 +1279,67 @@ struct DuelTests {
          "insets":[0,210,0,190],"elevation":elevation,"aid":aid]
     }
 
+    @Test func duelLensResistsBothWaysAndReturnsWithoutChangingTeamOrder() throws {
+        let req = try #require(DuelRequest(input("buffalo","cleveland"),cities:cities))
+        let layout = DuelLayout(req,cities:cities,size:phone)
+        let dt = 1.0/120
+        for sign in [-1.0,1.0] {
+            var lens = DuelElasticLens()
+            func pose() -> DuelPose { lens.apply(layout.camera,window:layout.window,size:phone) }
+            func scale() -> Float { layout.camera.distance/pose().distance }
+            var last: Float = 1
+            var firstDelta: Float = 0
+            for i in 0...48 {
+                let t = Double(i)*dt
+                let sample = TouchSample(point:V2(200,410),span:Float(140*exp(sign*t)),time:t,count:2,
+                                         angle:Float(t)*0.5+(i%2==0 ? 0 : .pi))
+                let exit = lens.input(sample,cancelled:false)
+                #expect(!exit)
+                lens.step(dt)
+                let s = scale()
+                if i > 0 { #expect((s-last)*Float(sign) > 0) }
+                if i == 10 { firstDelta = abs(s-last) }
+                if i == 48 { #expect(abs(s-last) < firstDelta*0.45) }
+                let view = pose().projection(phone)
+                let a = layout.bars[0].model.axis, b = layout.bars[1].model.axis
+                #expect(abs(length(a-view.eye)-length(b-view.eye)) < 0.0001)
+                let left = try #require(view.project(a))
+                let right = try #require(view.project(b))
+                #expect(left.x < right.x)
+                last = s
+            }
+            #expect(abs(last-1)>0.05 && abs(last-1)<0.15)
+            #expect(pose().roll>0.03 && pose().roll<0.054)
+            let release = TouchSample(point:.zero,span:0,time:0.4,count:0)
+            let before = pose().projection(phone)
+            let dismissed = lens.input(release,cancelled:false)
+            #expect(!dismissed)
+            #expect(last == scale())
+            lens.step(dt)
+            #expect(abs(scale()-last)<0.004)
+            for _ in 0..<9 { lens.step(dt) }
+            #expect(abs(scale()-1) < abs(last-1)*0.72)
+            for _ in 0..<140 { lens.step(dt) }
+            #expect(abs(scale()-1)<0.00001 && abs(pose().roll)<0.00001 && !lens.moving)
+            #expect(length(before.center-pose().projection(phone).center)>3)
+        }
+    }
+
+    @Test func pinchCrossesExitOnceAndResetsAfterAnInterruptedContact() {
+        var lens = DuelElasticLens()
+        func move(_ width: Float, cancel: Bool = false) -> Bool {
+            lens.input(TouchSample(point:V2(200,400),span:width,time:0,count:2),cancelled:cancel)
+        }
+        #expect(!move(200))
+        #expect(!move(142))
+        #expect(!move(60,cancel:true))
+        #expect(!move(110))
+        #expect(!move(68))
+        #expect(move(65))
+        #expect(!move(45))
+        #expect(!move(100))
+    }
+
     @Test func validateTheWholeDuelBeforeAFlight() throws {
         let valid = input("honolulu","bangor")
         let pair = try #require(DuelRequest(valid,cities:cities))
@@ -1472,9 +1533,11 @@ struct DuelTests {
         for i in 1...180 { end = frame(1.7+Double(i)/60).pose.elevation }
         #expect(abs(end-target.camera.elevation) < 0.0001 && end > previous)
         let wide = TouchSample(point:V2(202,400),span:150,time:5,count:2)
-        let close = TouchSample(point:V2(202,400),span:110,time:5.1,count:2)
+        let small = TouchSample(point:V2(202,400),span:110,time:5.1,count:2)
+        let close = TouchSample(point:V2(202,400),span:85,time:5.2,count:2)
         #expect(!session.input(wide,previous:nil,cancelled:false))
-        #expect(session.input(close,previous:wide,cancelled:false))
+        #expect(!session.input(small,previous:wide,cancelled:false))
+        #expect(session.input(close,previous:small,cancelled:false))
     }
 
     @Test func reduceMotionDissolvesTwoStationaryPictures() throws {

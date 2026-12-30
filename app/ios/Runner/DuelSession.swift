@@ -40,14 +40,14 @@ final class DuelSession {
     private var lastPitch: Float
     private var last: Double?
     private var holding = false
-    private var pinchSpan: Float?
+    private var lens = DuelElasticLens()
     private var notified = false
     private(set) var settled = false
     private(set) var animating = true
 
     init(_ request: DuelRequest, cities: [CityPoint], from view: Projection, bars: [CityBar],
          arc: DuelLine?, velocity: DuelVelocity, reduced: Bool, dots: Float = 1,
-         returningTo saved: (view: Projection,bars: [CityBar])? = nil) {
+         returningTo saved: (view: Projection,bars: [CityBar])? = nil, roll: Float = 0) {
         self.request = request
         size = view.size
         oldBars = bars
@@ -57,7 +57,7 @@ final class DuelSession {
         layout = target
         returning = saved != nil
         let dest = saved.map { DuelPose($0.view) } ?? target.camera
-        path = DuelFlight(from: DuelPose(view),to: dest,velocity: velocity,returning: returning)
+        path = DuelFlight(from: DuelPose(view,roll: roll),to: dest,velocity: velocity,returning: returning)
         pitch = CameraAxis(Double(target.camera.elevation))
         lastPitch = target.camera.elevation
         morph = DuelMorph(from: bars,to: saved?.bars ?? target.bars,path: path,duel: request,returning: returning)
@@ -80,15 +80,8 @@ final class DuelSession {
             pitch.release(drag: 8)
             holding = false
         }
-        if cancelled || sample.count == 0 {
-            pinchSpan = nil
-            return false
-        }
-        if sample.count == 2 && sample.span > 0 {
-            if let span = pinchSpan { return sample.span < span*0.78 }
-            pinchSpan = sample.span
-        } else { pinchSpan = nil }
-        guard settled, sample.count == 1, let previous, previous.count == 1 else { return false }
+        if lens.input(sample,cancelled: cancelled) { return true }
+        guard settled, !cancelled, sample.count == 1, let previous, previous.count == 1 else { return false }
         if !holding { pitch.grab(); holding = true }
         let delta = Double((sample.point.y-previous.point.y)/max(size.y,1))*1.15
         pitch.aim(pitch.goal+delta,interval: sample.time-previous.time)
@@ -105,13 +98,14 @@ final class DuelSession {
                                  dots: oldDots,dissolve: .save)
             }
         }
+        lens.step(dt)
         let elapsed = now-(start ?? now)
         let t = duration > 0 ? clamp(Float(elapsed/duration)) : 1
         settled = t >= 1
         let fade: DuelDissolve = dissolve && !settled ? .blend(1-ramp(0,1,t)) : .none
         animating = !settled
         if !settled && !dissolve {
-            let pose = path.sample(elapsed)
+            let pose = lens.apply(path.sample(elapsed),window: layout.window,size: base.size)
             let view = pose.projection(base.size)
             var arc = oldArc
             // Keep the old guide anchored at both ends as it fades. Never
@@ -133,7 +127,7 @@ final class DuelSession {
             lastPitch = angle
             layout = DuelLayout(request,cities: cities,size: size,elevation: angle)
         }
-        animating = animating || holding || abs(pitch.velocity) > 0.0001
+        animating = animating || holding || lens.moving || abs(pitch.velocity) > 0.0001
         var line = layout.arc
         if line != nil && request.animate && !dissolve {
             line?.style.x = ramp(0.08,0.43,Float(elapsed-duration))
@@ -141,6 +135,94 @@ final class DuelSession {
         }
         let weather = request.aid == .weather
             ? DuelWeather(leader: request.leader.id,other: request.other.id,unit: layout.weatherUnit) : nil
-        return DuelFrame(pose: layout.camera,bars: layout.bars,arc: line,weather: weather,dissolve: fade)
+        let pose = lens.apply(layout.camera,window: layout.window,size: size)
+        return DuelFrame(pose: pose,bars: layout.bars,arc: line,weather: weather,dissolve: fade)
+    }
+}
+
+
+/// A comparison has one resting magnification. Retain unbounded finger
+/// travel on both axes. Only the lens response compresses it, with slope
+/// continuous at zero. Twist rolls about the optical axis, never orbits
+/// one of the two cities closer to the eye than its opponent.
+struct DuelElasticLens {
+    static let dismissal: Float = 0.60
+    private var startSpan: Float = 0
+    private var contact: TouchSample?
+    private var travel = 0.0
+    private var turn = 0.0
+    private var pinch = CameraAxis(0)
+    private var twist = CameraAxis(0)
+    private var dismissed = false
+    private let tracking = 98.0
+
+    var moving: Bool {
+        contact != nil || abs(pinch.position)+abs(twist.position) > 0.00001
+            || abs(pinch.velocity)+abs(twist.velocity) > 0.0001
+    }
+
+    // Keep raw input unbounded. Spring the *displayed* change, otherwise
+    // very large pinches would spend their first frames in the flat tail.
+    private func limit(_ value: Double) -> Double { value > 0 ? 0.055 : 0.115 }
+
+    private func recover(_ amount: Double, radius: Double) -> Double {
+        // Only a re-grab during the spring needs this inverse. Preserve
+        // any inherited velocity even very close to the asymptote.
+        radius*tan(min(1.57,max(-1.57,amount/radius)))
+    }
+
+    mutating func input(_ sample: TouchSample, cancelled: Bool) -> Bool {
+        guard sample.count == 2, sample.span > 0, !cancelled else {
+            if contact != nil {
+                pinch.release(drag: 0)
+                twist.release(drag: 0)
+                contact = nil
+            }
+            return false
+        }
+        guard !dismissed else { return false }
+        defer { contact = sample }
+        guard let old = contact else {
+            startSpan = sample.span
+            pinch.grab(omega: tracking)
+            twist.grab(omega: tracking)
+            travel = recover(pinch.goal,radius: limit(pinch.goal))
+            turn = recover(twist.goal,radius: 0.034)
+            return false
+        }
+        let dt = sample.time-old.time
+        travel += 0.67*log(Double(sample.span)/Double(old.span))
+        let k = limit(travel)
+        pinch.aim(k*atan(travel/k),interval: dt)
+        // UITouch enumeration can reverse on any move, adding π to the
+        // axis. The doubled angle removes that jump without sorting IDs.
+        let delta = 2*Double(sample.angle-old.angle)
+        turn += 0.23*atan2(sin(delta),cos(delta))
+        twist.aim(0.034*atan(turn/0.034),interval: dt)
+        dismissed = sample.span <= startSpan*Self.dismissal
+        return dismissed
+    }
+
+    mutating func step(_ dt: Double) {
+        if contact != nil || pinch.hasInput { pinch.follow(dt,omega: tracking) }
+        else { pinch.settle(to: 0,over: dt,omega: 19) }
+        if contact != nil || twist.hasInput { twist.follow(dt,omega: tracking) }
+        else { twist.settle(to: 0,over: dt,omega: 19) }
+    }
+
+    func apply(_ rest: DuelPose, window: V4, size: V2) -> DuelPose {
+        guard pinch.position != 0 || twist.position != 0 else { return rest }
+        let scale = Float(exp(pinch.position))
+        let angle = Float(twist.position)
+        var pose = rest
+        pose.distance /= scale
+        pose.roll += angle
+        // Keep the *comparison* centered, not the midpoint on the
+        // ground, which would push both roofs toward the header.
+        let mid = 0.5*V2(window.x+window.z,window.y+window.w)
+        let d = (rest.center*size-mid)*scale
+        let shifted = cos(angle)*d + sin(angle)*V2(-d.y,d.x)
+        pose.center = (mid+shifted)/size
+        return pose
     }
 }

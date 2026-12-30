@@ -62,6 +62,7 @@ struct DuelRequest {
 struct DuelPose {
     var normal, right: V3
     var elevation, distance: Float
+    var roll: Float = 0
     var center: V2 // fraction of the full platform view
 
     init(normal: V3, right: V3, elevation: Float, distance: Float, center: V2) {
@@ -72,10 +73,12 @@ struct DuelPose {
         self.center = center
     }
 
-    init(_ view: Projection) {
+    init(_ view: Projection, roll: Float = 0) {
+        self.roll = roll
         normal = normalize(view.eye + view.distance*view.forward)
-        right = view.right
-        elevation = atan2(-dot(normal,view.forward),dot(normal,view.up))
+        right = cos(roll)*view.right-sin(roll)*view.up
+        let up = sin(roll)*view.right+cos(roll)*view.up
+        elevation = atan2(-dot(normal,view.forward),dot(normal,up))
         distance = view.distance
         center = view.center/view.size
     }
@@ -84,7 +87,9 @@ struct DuelPose {
         let across = cross(normal,right)
         let forward = cos(elevation)*across - sin(elevation)*normal
         let up = cos(elevation)*normal + sin(elevation)*across
-        return Projection(eye: normal - distance*forward,right: right,up: up,forward: forward,
+        let lateral = cos(roll)*right+sin(roll)*up
+        let vertical = cos(roll)*up-sin(roll)*right
+        return Projection(eye: normal - distance*forward,right: lateral,up: vertical,forward: forward,
                           size: size,center: center*size,focal: 1.48*min(size.x,size.y),distance: distance)
     }
 
@@ -110,6 +115,7 @@ struct DuelLayout {
     let weatherUnit: Float
     let height: Float
     let pitchRange: ClosedRange<Double>
+    let window: V4 // left, top, right, bottom coordinates of the free region
 
     init(_ request: DuelRequest, cities: [CityPoint], size: V2, elevation: Float? = nil) {
         let a = cities[request.left.id].target.normal
@@ -126,6 +132,7 @@ struct DuelLayout {
         let ky = min(1,size.y*0.76/max(1,e.y+e.w))
         let width = size.x-(e.x+e.z)*kx
         let free = size.y-(e.y+e.w)*ky
+        window = V4(e.x*kx,e.y*ky,size.x-e.z*kx,size.y-e.w*ky)
         let short = min(width,free)
         let halfWidth = min(14,0.031*short)
         let margin = max(4.05*halfWidth,0.105*width)

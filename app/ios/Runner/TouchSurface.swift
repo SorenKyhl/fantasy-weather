@@ -48,6 +48,8 @@ struct TouchSample {
     let span: Float
     let time: Double
     let count: Int
+    // Direction is modulo π. The set of touches has no stable order.
+    var angle: Float = 0
 }
 
 /// Use touch locations directly instead of waiting for a pan recognizer's
@@ -103,8 +105,9 @@ final class TouchSurface: UIView {
             return V2(Float(p.x),Float(p.y))
         }
         let center = points.reduce(.zero,+) / Float(max(1,points.count))
-        let span = points.count == 2 ? simd_distance(points[0],points[1]) : 0
-        input?(TouchSample(point: center, span: span, time: event.timestamp, count: points.count),phase)
+        let line = points.count == 2 ? points[1]-points[0] : .zero
+        input?(TouchSample(point: center,span: length(line),time: event.timestamp,count: points.count,
+                           angle: points.count == 2 ? atan2(line.y,line.x) : 0),phase)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { send(event,.began) }
