@@ -105,7 +105,7 @@ internal class ResultShare(private val activity: Activity, messenger: BinaryMess
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(value, 0, value.size, bounds)
         if (bounds.outMimeType != "image/png" || bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
-        val options = BitmapFactory.Options()
+        val options = BitmapFactory.Options().apply { inSampleSize = 1 }
         while (maxOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 512) {
             options.inSampleSize *= 2
         }
