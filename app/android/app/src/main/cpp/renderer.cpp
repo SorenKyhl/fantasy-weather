@@ -70,6 +70,7 @@ void Renderer::map(std::string_view layer, Data pixels) {
         if (!recent.empty()) std::memcpy(recent.data(), pixels.data(), pixels.size());
         return;
     }
+    lastSky.reset();
     bool grid = layer == "wind", ir = layer == "clouds" || layer == "goes";
     validate(grid || ir || layer == "radar");
     validate(pixels.size() == (grid ? 360 * 181 * 4 : ir ? 4096 * 2048 : 2048 * 1024));
@@ -145,12 +146,83 @@ void Renderer::drawLabels(const Labels& labels, V2 pixels) {
 void Renderer::resize(uint32_t w, uint32_t h, VkFormat fmt) {
     if (output && output->width == w && output->height == h && output->format == fmt) return;
     require(w > 0 && h > 0 && w <= 8192 && h <= 8192, "Unexpected viewport");
+    lastSky.reset();
     prior.reset();
     hdr = gpu.target(w, h, hdrFormat);
     depth = gpu.target(w, h, VK_FORMAT_D32_SFLOAT);
     glow = gpu.target((w + 3) / 4, (h + 3) / 4, hdrFormat);
     scratch = gpu.target(glow->width, glow->height, hdrFormat);
     output = gpu.target(w, h, fmt);
+}
+
+// Share distant illumination with the Flutter game, including the
+// stationary five-band relight. Radar and local weather remain live.
+static bool sameGrid(const Frame& old, const Frame& f) {
+    auto same = [](V4 a, V4 b) { return std::memcmp(&a, &b, sizeof(V4)) == 0; };
+    return f.clouds.w <= 6 && f.quality.w == 1 && same(f.quality, old.quality) && same(f.eye, old.eye) &&
+           same(f.forward, old.forward) && same(f.right, old.right) && same(f.up, old.up) &&
+           same(f.geometry, old.geometry) && same(f.surface, old.surface) && same(f.clouds, old.clouds) &&
+           same(f.layers, old.layers) && same(f.optics, old.optics) && f.sun.w == old.sun.w;
+}
+
+bool Renderer::prepareLight(const SceneFrame& scene, Frame& f, Bindings& world) {
+    auto q = scene.lighting;
+    bool moving = q.shared && q.viewport < 1 && q.sky == 1;
+    bool landscape = moving || q.ground > 0;
+    bool fading = !moving && landscape && q.ground < 1;
+    bool matched = q.shared && (moving || q.ground == 1);
+    uint32_t w = std::min(hdr->width, uint32_t(std::max(1.f, roundf(scene.view.size.x * 2))));
+    uint32_t h = std::min(hdr->height, uint32_t(std::max(1.f, roundf(scene.view.size.y * 2))));
+    if (!q.sky || (!landscape && !f.surface.w && !f.clouds.x) || (!matched && w >= hdr->width)) {
+        sky.clear();
+        lastSky.reset();
+        return false;
+    }
+    if (sky.empty() || sky.front()->width != w || sky.front()->height != h) {
+        sky.clear();
+        lastSky.reset();
+    }
+    size_t count = fading ? 4 : 3;
+    if (sky.size() > count) sky.resize(count);
+    try {
+        while (sky.size() < count)
+            sky.push_back(gpu.target(w, h, sky.size() == 2 ? VK_FORMAT_R8G8B8A8_UNORM : hdrFormat));
+    } catch (const std::exception&) {
+        // A memory-constrained device can still use inline lighting.
+        sky.clear();
+        lastSky.reset();
+        return false;
+    }
+    float scale = moving ? q.viewport : 1;
+    uint32_t cols = std::max(1u, uint32_t(roundf(w * scale)));
+    uint32_t rows = std::max(1u, uint32_t(roundf(h * scale)));
+    f.quality = V4{float(cols), float(rows), q.sky, moving ? 1.f : q.ground};
+    auto light = world;
+    for (size_t i = 0; i < count; ++i)
+        world.textures[16 + i] = sky[i];
+    uint32_t first = 0, end = rows;
+    double elapsed = f.screen.w - lastLight;
+    if (q.shared && !moving && lastSky && sameGrid(*lastSky, f) && elapsed >= 0 && elapsed <= .12 &&
+        rows >= 5) {
+        if (elapsed < .030) return false;
+        first = band * rows / 5;
+        end = (band + 1) * rows / 5;
+        band = (band + 1) % 5;
+    } else
+        band = 0;
+    lastLight = f.screen.w;
+    light.buffers[32] = gpu.uniform(f);
+    Targets targets{sky[0], {}, moving ? sky[2] : sky[1]};
+    if (!moving) targets.third = sky[2];
+    if (fading) targets.fourth = sky[3];
+    gpu.pass(targets, {cols, rows}, first, end - first);
+    gpu.draw({moving ? "prepare" : fading ? "skyTransition" : landscape ? "skyPass" : "skyOnly"}, light);
+    gpu.endPass();
+    if (q.shared && !moving)
+        lastSky = f;
+    else
+        lastSky.reset();
+    return moving;
 }
 
 Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height, VkFormat fmt) {
@@ -164,10 +236,26 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
         f.layers.w = Cities::unit(scene.pose.zoom);
     }
     Bindings b = planet;
-    b.buffers[32] = gpu.uniform(f);
     Pyramid footprint{scene.view.scaled(V2{float(width), float(height)}), f.sun.xyz, scene.on("night"),
                       scene.pose.zoom};
-    tiles.encode(gpu, b, scene.pose, footprint, scene.on("detail"), scene.on("network"), scene.time);
+    tiles.encode(gpu, b, scene.pose, footprint, scene.on("detail"), scene.on("network"), scene.time,
+                 scene.lighting.ground);
+    bool prepared = prepareLight(scene, f, b);
+    Frame native = f;
+    VkExtent2D raster{width, height};
+    float density = width / scene.view.size.x;
+    if (prepared && density > 1.65f) {
+        float weight = clamp((1 - scene.lighting.viewport) / .375f);
+        float ratio = 1 - (1 - 1.65f / density) * weight;
+        raster.width = std::max(1u, uint32_t(roundf(width * ratio)));
+        raster.height = std::max(1u, uint32_t(roundf(height * ratio)));
+        auto scaled = scene.view.scaled(V2{float(width), float(height)})
+                          .scaled(V2{float(raster.width), float(raster.height)});
+        f.screen.xyz = V3{scaled.size.x, scaled.size.y, scaled.focal};
+        f.geometry.xy = scaled.center;
+        f.forward.w *= scaled.focal / native.screen.z;
+    }
+    b.buffers[32] = gpu.uniform(f);
     auto count = uint32_t(scene.towers.size());
     if (count) {
         b.buffers[36] = gpu.array(scene.towers);
@@ -184,8 +272,14 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
             gpu.endPass();
         }
     }
-    gpu.pass({hdr, depth});
-    gpu.draw({"planet", "fullscreen", Blend::opaque, Depth::planet}, b);
+    gpu.pass({hdr, depth}, raster);
+    if (prepared) {
+        auto lit = b;
+        lit.textures[0] = sky[0];
+        lit.textures[1] = sky[2];
+        gpu.draw({"scenery", "fullscreen", Blend::opaque, Depth::planet}, lit);
+    } else
+        gpu.draw({"planet", "fullscreen", Blend::opaque, Depth::planet}, b);
     if (scene.on("wind") && wind) {
         auto flow = b;
         flow.textures[0] = wind;
@@ -209,6 +303,12 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
         if (scene.air.rendered) drawWeather(scene, b);
     }
     gpu.endPass();
+    if (prepared) {
+        f = native;
+        f.comparison.y = raster.width;
+        f.comparison.z = raster.height;
+        b.buffers[32] = gpu.uniform(f);
+    }
     auto post = [&](const char* name, const Texture& target, const Texture& input) {
         b.textures[0] = input;
         gpu.pass({target});

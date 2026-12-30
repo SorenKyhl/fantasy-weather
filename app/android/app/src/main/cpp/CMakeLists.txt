@@ -57,7 +57,7 @@ add_custom_command(OUTPUT shaders.inc
     DEPENDS ${TRANSLATE} ${MSL}/Earth.metal ${MSL}/CityBars.metal ${MSL}/CityWeather.metal ${MSL}/Cast.metal
     VERBATIM)
 
-add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp tiles.cpp weather.cpp layout.cpp duel.cpp
+add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp probe.cpp tiles.cpp weather.cpp layout.cpp duel.cpp
     cast/asset.cpp cast/motion.cpp cast/choreography.cpp cast/grip.cpp cast/object.cpp cast/interaction.cpp
     cast/stage.cpp cast/commands.cpp)
 target_include_directories(earth PUBLIC . "${json_SOURCE_DIR}/single_include"

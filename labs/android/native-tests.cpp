@@ -167,7 +167,8 @@ void duelMotion() {
     cut["animate"] = false;
     scene.command("focusPair", cut, 9, 0);
     EXPECT(drain(scene, "_haptic").empty());
-    std::cout << "Retarget, pinch threshold, twist, pitch, haptics, saved pose and 220 ms dissolve passed\n";
+    std::cout << "Retarget, pinch threshold, twist, pitch, haptics, saved pose "
+                 "and 220 ms dissolve passed\n";
 }
 
 Json report(bool storm = false) {
@@ -217,7 +218,98 @@ void sheet() {
     last = scene.step(3.56, 0);
     EXPECT(length(prior - last.pose.normal()) > .001f);
     scene.touch({{}, 0, 3.57, 0});
-    std::cout << "140 ms weather fade, re-entry, cancelled thunder, pause and bottom inset passed\n";
+    std::cout << "140 ms weather fade, re-entry, cancelled thunder, pause and "
+                 "bottom inset passed\n";
+}
+void lightingAndClock() {
+    Scenery scenery;
+    auto light = [&](double time, int thermal, float zoom = 1) {
+        return scenery.update(time, thermal, "automatic", false, false, zoom, zoom, false, false, false);
+    };
+    EXPECT(light(0, 1).sky == 0);
+    EXPECT(fabsf(light(.18, 1).sky - .5f) < .0001f);
+    EXPECT(light(.36, 1).sky == 1);
+    EXPECT(light(1.35, 1).ground == 0);
+    EXPECT(light(1.37, 1).ground == 0);
+    EXPECT(fabsf(light(1.52, 1).ground - .5f) < .0001f);
+    EXPECT(light(1.68, 1).ground == 1);
+    EXPECT(light(1.70, 1, 14).ground == 0);
+    EXPECT(light(2.1, 1, 6.8f).ground == 0);
+    EXPECT(light(2.2, 1, 6.4f).ground == 0);
+    EXPECT(light(2.6, 0).ground == 1);
+    EXPECT(light(47.59, 0).ground == 1);
+    EXPECT(light(47.61, 0).sky == 1);
+    EXPECT(light(47.93, 0).ground == 0);
+    EXPECT(light(47.95, 0).sky == 1);
+    EXPECT(light(48.32, 0).sky == 0);
+    Scenery game(true);
+    auto tick = [&](double time, float zoom, bool pan) {
+        return game.update(time, 0, "automatic", false, true, zoom, zoom, pan, false, false);
+    };
+    EXPECT(tick(0, 1, false).compact);
+    EXPECT(tick(.033, 2, true).viewport < 1);
+    EXPECT(tick(.066, 2, true).viewport == .625f);
+    EXPECT(tick(.1, 7, true).compact);
+    EXPECT(!tick(.2, 7, false).compact);
+    EXPECT(!tick(.3, 6.5f, false).compact);
+    EXPECT(tick(.4, 6.4f, false).compact);
+    Pacing c;
+    c.maximum = 120;
+    c.update(0, true, false);
+    EXPECT(c.rate == 120);
+    for (int i = 0; i < 11 * 8; ++i)
+        c.observe(8, .1);
+    EXPECT(c.pressure());
+    c.update(.2, false, true);
+    EXPECT(c.rate == 30);
+    c.update(.3, true, false);
+    EXPECT(c.rate == 120);
+    c.lowPower = true;
+    c.update(1, true, false);
+    EXPECT(c.rate == 60);
+    c.update(1.9, false, false);
+    EXPECT(c.rate == 20);
+    c.thermal = 3;
+    c.update(2, false, false);
+    EXPECT(c.rate == 15);
+    c.thermal = 4;
+    c.update(2.1, true, false);
+    EXPECT(c.rate == 30);
+    std::cout << "Lighting transitions, close-zoom hysteresis, compact surface "
+                 "and power states passed\n";
+}
+void probes() {
+    auto scene = makeScene();
+    scene.command("measure", "route", 0, 0);
+    EXPECT(scene.probe && !scene.probe->manual);
+    for (int i = 0; i < 1050; ++i) {
+        double now = i / 60.;
+        auto f = scene.step(now, 0);
+        EXPECT(std::isfinite(f.pose.zoom));
+        scene.probe->submit(now, now + .003, 4., 60);
+    }
+    scene.step(17.5, 0);
+    auto report = drain(scene, "_report");
+    EXPECT(report.size() == 1);
+    auto summary = report.front().at("totals");
+    EXPECT(summary.at("submitted") == 960);
+    EXPECT(summary.at("presentFPS") == 0);
+    EXPECT(summary.at("gpuMS").at("p95") == 4);
+    EXPECT(summary.at("inputToCommitMS").at("count") == 0);
+    EXPECT(!scene.probe && !scene.camera.held);
+    scene.command("measure", "touch", 20, 0);
+    EXPECT(scene.probe && scene.probe->manual);
+    scene.probe->move(21.6);
+    scene.probe->submit(21.61, 21.614, 0, 60);
+    EXPECT(scene.probe->result()["totals"]["inputToCommitMS"]["p50"] == 14);
+    scene.command("cancelMeasure", nullptr, 22, 0);
+    EXPECT(!scene.probe);
+    scene.command("measure", "route", 23, 0);
+    scene.touch({{160, 360}, 0, 23.1, 1});
+    EXPECT(!scene.probe);
+    EXPECT(drain(scene, "_report").front().is_null());
+    std::cout << "Probe route, manual input, cancellation and separate "
+                 "submission statistics passed\n";
 }
 } // namespace
 int main(int argc, char** argv) {
@@ -229,6 +321,8 @@ int main(int argc, char** argv) {
         geometry();
         duelMotion();
         sheet();
+        lightingAndClock();
+        probes();
         std::cout << "Passed " << checks << " native assertions\n";
         return 0;
     } catch (const std::exception& e) {

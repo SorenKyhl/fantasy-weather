@@ -40,7 +40,8 @@ internal object Vulkan {
     external fun command(handle: Long, packet: ByteArray, data: ByteArray?, reduced: Boolean): ByteArray
     external fun input(handle: Long, x: Float, y: Float, span: Float, angle: Float,
                        count: Int, seconds: Double, moved: Boolean, cancelled: Boolean)
-    external fun frame(handle: Long, seconds: Double, reduced: Boolean, thermal: Int): ByteArray?
+    external fun frame(handle: Long, seconds: Double, reduced: Boolean, thermal: Int,
+                       lowPower: Boolean, maximum: Int): ByteArray?
     external fun decodeMap(key: String, bytes: ByteArray): ByteArray?
     external fun decodeTile(layer: Int, z: Int, x: Int, y: Int, bytes: ByteArray): ByteArray?
     external fun tile(handle: Long, layer: Int, z: Int, x: Int, y: Int, pixels: ByteArray?)
@@ -66,6 +67,10 @@ class EarthView(
     private val removed: (EarthView) -> Unit
 ) : PlatformView, SurfaceHolder.Callback, Choreographer.FrameCallback {
     private val view = SurfaceView(context)
+    private val logging = study != null
+    private val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish" ||
+        Build.MODEL.contains("sdk_gphone") || Build.FINGERPRINT.startsWith("generic")
+    @Volatile private var maxHz = 60
     private val channel = MethodChannel(messenger, "earth/$id")
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("Earth-$id").apply { start() }
@@ -76,6 +81,8 @@ class EarthView(
     private val power = context.getSystemService(PowerManager::class.java)
     private var lastThermalCheck = 0L
     private var thermal = 0
+    private var lowPower = false
+    private var measurement: MethodChannel.Result? = null
     private val images = Executors.newSingleThreadExecutor()
     private val lettering by lazy { DuelInk(context.assets) }
     private val tiles = TileLoader(File(context.cacheDir, "surface-v1"), study != null)
@@ -111,9 +118,11 @@ class EarthView(
         } catch (e: Exception) {
             failure = e.message ?: "Vulkan initialization failed"
             Log.e("Snowfall", "Earth display", e)
+            finishMeasurement(null)
         } catch (e: LinkageError) {
             failure = e.message ?: "Vulkan unavailable"
             Log.e("Snowfall", "Native library", e)
+            finishMeasurement(null)
         }
     }
 
@@ -166,7 +175,11 @@ class EarthView(
                             schedule()
                         }
                         events(reply.getJSONArray("events"))
-                        result.success(decode(reply.get("value")))
+                        if (call.method == "measure" || call.method == "cancelMeasure") {
+                            finishMeasurement(null)
+                        }
+                        if (call.method == "measure") measurement = result
+                        else result.success(decode(reply.get("value")))
                     }
                     "unimplemented" -> result.notImplemented()
                     else -> result.error(code, reply.optString("message"), null)
@@ -183,15 +196,51 @@ class EarthView(
         }
     }
 
+    // Serialize completion with command delivery, including cancel, a second
+    // measurement, pause and disposal. A pending Flutter reply fires once.
+    private fun finishMeasurement(report: JSONObject?) {
+        val result = measurement ?: return
+        measurement = null
+        report?.put("environment", if (emulator) "Android emulator · diagnostics only" else "Android device")
+        result.success(decode(report))
+    }
+
     private fun events(events: JSONArray) {
         if (events.length() == 0) return
+        for (i in 0 until events.length()) {
+            val event = events.getJSONArray(i)
+            if (event.getString(0) == "_report") finishMeasurement(event.optJSONObject(1))
+        }
         main.post {
             if (disposed) return@post
             for (i in 0 until events.length()) {
                 val event = events.getJSONArray(i)
                 val name = event.getString(0)
+                if (name == "_report") continue
                 if (name == "_haptic") {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    val strength = event.getDouble(1)
+                    val effect = if (strength >= .60) HapticFeedbackConstants.CONTEXT_CLICK
+                                 else HapticFeedbackConstants.CLOCK_TICK
+                    // Respect Android's view and system feedback settings.
+                    val accepted = view.performHapticFeedback(effect)
+                    if (logging) Log.i("Snowfall", "Haptic $effect strength $strength delivered $accepted")
+                } else if (name == "_rate") {
+                    val surface = view.holder.surface
+                    if (Build.VERSION.SDK_INT >= 30 && surface.isValid) {
+                        try {
+                            surface.setFrameRate(event.getInt(1).toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                        } catch (_: IllegalStateException) {
+                            // A replacement surface gets its own hint on first frame.
+                        }
+                    }
+                } else if (name == "_compact") {
+                    val density = view.resources.displayMetrics.density
+                    if (event.getBoolean(1) && density > 2) {
+                        view.holder.setFixedSize(
+                            kotlin.math.round(view.width * 2 / density).toInt().coerceAtLeast(1),
+                            kotlin.math.round(view.height * 2 / density).toInt().coerceAtLeast(1)
+                        )
+                    } else view.holder.setSizeFromLayout()
                 } else if (name == "_poster") {
                     val model = event.getString(1)
                     images.execute { loadStill(model) }
@@ -249,11 +298,13 @@ class EarthView(
         posted = false
         if (!active || !surfaceReady) return
         safely {
-            if (Build.VERSION.SDK_INT >= 29 && frameTimeNanos - lastThermalCheck > 1_000_000_000L) {
-                thermal = power?.currentThermalStatus ?: 0
+            if (frameTimeNanos - lastThermalCheck > 1_000_000_000L) {
+                lowPower = power?.isPowerSaveMode == true
+                if (Build.VERSION.SDK_INT >= 29) thermal = power?.currentThermalStatus ?: 0
                 lastThermalCheck = frameTimeNanos
             }
-            val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled(), thermal)
+            val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled(),
+                                     thermal, lowPower, maxHz)
             if (batch != null) events(JSONArray(batch.toString(Charsets.UTF_8)))
             schedule()
         }
@@ -267,7 +318,10 @@ class EarthView(
         render.post {
             safely {
                 active = running
-                if (!running) Vulkan.pause(native) else schedule()
+                if (!running) {
+                    Vulkan.pause(native)
+                    finishMeasurement(null)
+                } else schedule()
             }
         }
     }
@@ -276,6 +330,7 @@ class EarthView(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         val surface = holder.surface
+        maxHz = view.display?.supportedModes?.maxOfOrNull { kotlin.math.round(it.refreshRate).toInt() } ?: 60
         val density = view.resources.displayMetrics.density
         val w = view.width.coerceAtLeast(1) / density
         val h = view.height.coerceAtLeast(1) / density
@@ -342,6 +397,7 @@ class EarthView(
         view.holder.removeCallback(this)
         render.post {
             Choreographer.getInstance().removeFrameCallback(this)
+            finishMeasurement(null)
             if (native != 0L) Vulkan.destroy(native)
             native = 0
             thread.quitSafely()

@@ -295,12 +295,46 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     common, entries = library()
+    # glslc specializes the same Metal function constants at build time.
+    # This removes unused attachments and resources from each descriptor mask.
+    variants = {
+        'skyOnly': ('skyPass', {'distantGround': False}),
+        'skyTransition': ('skyPass', {'separateDeck': True}),
+        'prepare': ('planet', {'prepareScenery': True, 'withGeometry': False}),
+    }
 
     def build(name):
-        stage, code = stage_code(name, *entries[name])
+        entry, toggles = variants.get(name, (name, {}))
+        stage, code = stage_code(entry, *entries[entry])
+        # Older NDK glslc retains even never-written fields of a returned
+        # struct. Express Metal's conditional output ABI explicitly so those
+        # locations cannot escape to a subpass without the attachment.
+        fields = {
+            'planet': ('radiance', 'depth'),
+            'prepare': ('radiance', 'height'),
+            'skyPass': ('light', 'air', 'path'),
+            'skyOnly': ('light', 'air', 'path'),
+        }.get(name)
+        if fields:
+            result = entries[entry][1]
+            code = code.replace(result + ' main(', result + ' shade(')
+            code += 'struct Outputs {\n'
+            for index, key in enumerate(fields):
+                code += ('float depth : SV_Depth;\n' if key == 'depth' else
+                         f'float4 {key} : SV_Target{index};\n')
+            code += '};\nOutputs main(float4 pixel : SV_Position) {\n'
+            code += f'    {result} value = shade(pixel);\n    Outputs colors;\n'
+            code += ''.join(f'    colors.{key} = value.{key};\n' for key in fields)
+            code += '    return colors;\n}\n'
+        source = common
+        for constant, value in toggles.items():
+            source, n = re.subn(r'static const bool '+constant+r' = (true|false);',
+                                f'static const bool {constant} = {str(value).lower()};', source)
+            if n != 1:
+                raise ValueError(f'Missing Metal specialization {constant}')
         src = args.out / (name+'.hlsl')
         spv = args.out / (name+'.spv')
-        src.write_text(common + '\n' + code)
+        src.write_text(source + '\n' + code)
         stage = {'kernel': 'compute'}.get(stage, stage)
         command = [args.glslc, '-x', 'hlsl', '-fshader-stage='+stage, '--target-env=vulkan1.1',
                    '-O', str(src), '-o', str(spv)]
@@ -311,7 +345,7 @@ def main():
         return name, bindings(data), data
 
     with ThreadPoolExecutor(max_workers=6) as workers:
-        outputs = list(workers.map(build, args.only or entries))
+        outputs = list(workers.map(build, args.only or [*entries, *variants]))
     if not args.only:
         with (args.out / 'shaders.inc').open('w') as dest:
             print('// Generated from app/assets/shaders. Do not edit.', file=dest)

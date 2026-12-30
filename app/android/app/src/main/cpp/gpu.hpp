@@ -93,6 +93,9 @@ class Gpu {
         return upload(value.data(), value.size() * sizeof(T));
     }
     void begin();
+    // Query only an already retired slot. Never stall a draw for profiling.
+    void startTimer();
+    double elapsedMS = 0;
     void submit(bool wait = false, VkSemaphore acquire = VK_NULL_HANDLE, VkSemaphore ready = VK_NULL_HANDLE);
     void idle();
     void layout(const Texture& image, VkImageLayout next);
@@ -100,7 +103,7 @@ class Gpu {
     void mipmaps(const Texture& image, uint32_t layer = 0);
     Storage read(const Texture& source);
     void copy(const Texture& source, const Texture& destination);
-    void pass(const Targets& targets);
+    void pass(const Targets& targets, VkExtent2D viewport = {}, uint32_t firstRow = 0, uint32_t rows = 0);
     void endPass();
     void draw(Draw draw, const Bindings& bindings, uint32_t count = 3, uint32_t instances = 1,
               uint32_t first = 0, uint32_t base = 0, const Storage& indices = {});
@@ -113,12 +116,15 @@ class Gpu {
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceFeatures features{};
     VkPipelineCache cache{};
+    uint32_t timestampBits{};
     VkDeviceSize align{};
     struct Slot {
         VkCommandPool pool{};
         VkCommandBuffer commands{};
         VkFence fence{};
         VkDescriptorPool descriptors{};
+        VkQueryPool timer{};
+        bool timed = false;
         Storage dynamic;
         size_t used{};
         std::vector<Texture> images;

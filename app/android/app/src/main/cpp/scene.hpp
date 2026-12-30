@@ -1,6 +1,7 @@
 #pragma once
 #include "camera.hpp"
 #include "cities.hpp"
+#include "probe.hpp"
 #include "renderer.hpp"
 
 namespace earth {
@@ -20,7 +21,10 @@ class Scene {
     Navigation navigation;
     Cities cities;
     Weather weather;
+    Pacing pacing;
+    Scenery scenery;
     std::optional<Duel> duel;
+    std::optional<Probe> probe;
     Flags flags = defaults;
     std::string quality = "automatic", mode;
     bool on(std::string_view flag) const { return flags.contains(flag); }

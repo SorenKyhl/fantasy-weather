@@ -25,10 +25,10 @@ BASE = ['network', 'rotation', 'cities', 'radar', 'lightning']
 
 
 def case(group, name, pose=(25,-73,1), utc='2026-12-27T19:15:00Z', seconds=2.375,
-         disable=BASE, commands=(), **options):
+         disable=BASE, commands=(), quality='full', **options):
     return dict(group=group, id=name, pose=pose, utc=int(dt.datetime.fromisoformat(
         utc.replace('Z', '+00:00')).timestamp()), seconds=seconds, disable=disable,
-        commands=commands, quality='full', **options)
+        commands=commands, quality=quality, **options)
 
 
 def catalog():
@@ -118,6 +118,18 @@ def fixtures():
     lineup=week(*(weekly(i) for i in range(16)),animate=False)
     home=['pose','home']
     defaults=dict(mode='offline',disable=scoring,settleMs=1500,expect=['anchors'])
+    yield case('quality','efficient',quality='efficient',settleMs=2050)
+    yield case('quality','near-sky',quality='efficient',pose=(43.56,-78.7367,16),
+               disable=BASE+['detail'],settleMs=1600)
+    yield case('quality','automatic',quality='automatic',commands=[lineup,home],
+               **{**defaults,'settleMs':2850})
+    yield case('quality','relight',quality='full',
+               commands=[['quality','efficient'],['wait',1400],['quality','full']],settleMs=1550)
+    yield case('quality','interactive',quality='automatic',commands=[lineup,home,['wait',1750],
+               ['focus',0]],**{**defaults,'settleMs':2300})
+    yield case('quality','effects',commands=[['effects',['stars','night','fresnel','water','tone',
+               'terrain','atmosphere','rayleigh','cityBars','cities','haptics','flight','elastic']],
+               ['pose','home']],**{**defaults,'settleMs':2200})
     for metric,period in [('rain','week'),('snow','week'),('temperature','week'),('rain','season')]:
         yield case('bars',metric+'-'+period,commands=[lineup,home,['bars',dict(metric=metric,period=period)],
                    ['rosters']],**defaults)

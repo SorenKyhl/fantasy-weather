@@ -3,6 +3,7 @@
 #include "cast/stage.hpp"
 #include "cities.hpp"
 #include "duel.hpp"
+#include "pacing.hpp"
 #include "tiles.hpp"
 #include "weather.hpp"
 #include <set>
@@ -29,6 +30,7 @@ struct SceneFrame {
     double utc{}, time{};
     float seconds{};
     Flags flags = defaults;
+    Lighting lighting;
     bool clean = false, reduced = false, hot = false;
     float comparison = 0;
     std::vector<Tower> towers;
@@ -58,6 +60,11 @@ class Renderer {
     Reader read;
     Bindings planet;
     Texture hdr, depth, glow, scratch, output;
+    std::vector<Texture> sky;
+    std::optional<Frame> lastSky;
+    double lastLight = -INFINITY;
+    int band = 0;
+    bool prepareLight(const SceneFrame& scene, Frame& frame, Bindings& world);
     Texture storm, radiance, wind, prior;
     struct Stamp {
         int key;

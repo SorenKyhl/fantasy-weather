@@ -22,6 +22,8 @@ Scene::Scene(const Json& draft, const Json& spec, double now) : start(now) {
             flags.erase(key);
     }
     camera = Camera(initial, now);
+    scenery = Scenery(quality == "efficient", initial.zoom);
+    pacing.wake(now);
     nearRadar = initial.nearRadar(false);
     configure();
 }
@@ -94,8 +96,18 @@ Json Scene::attach(const Json& args, double now) {
 Json Scene::command(const std::string& name, const Json& args, double now, double utc, Data data) {
     configure();
     try {
+        pacing.wake(now);
         if (name == "attach") return attach(args, now);
-        if (name == "cast") {
+        if (name == "measure" || name == "cancelMeasure") {
+            if (probe && !probe->manual && camera.held) camera.end(now, true);
+            probe.reset();
+            if (name == "measure") {
+                select(-1);
+                bool manual = args == "touch";
+                if (!manual) camera.fly(initial, now, .72f);
+                probe.emplace(manual, initial, now);
+            }
+        } else if (name == "cast") {
             validate(engine && attached);
             engine->stage.apply(args, now, reduced);
         } else if (name == "quality") {
@@ -135,6 +147,7 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
         } else if (name == "setBarValues") {
             validate(attached);
             Week week(cities.catalog, args);
+            if (!cities.week && quality == "automatic") scenery = Scenery(true, camera.pose().zoom);
             cities.week = std::move(week);
             if (cities.week->rows.empty())
                 flags.erase("cityBars");
@@ -234,6 +247,7 @@ void Scene::cancelTouch() {
 }
 void Scene::pause(double now) {
     sheetActive = false;
+    probe.reset();
     if (duel) duel->touch(Touch{.time = now, .cancel = true}, previous);
     velocity = {};
     camera.end(now, true);
@@ -241,12 +255,20 @@ void Scene::pause(double now) {
 }
 void Scene::touch(const Touch& sample) {
     configure();
+    pacing.wake(sample.time);
     if (!previous && sample.count > 0 && cities.week &&
         sample.point.y >= camera.size.y - cities.week->bottomInset)
         ignoring = true;
     if (ignoring) {
         if (sample.cancel || sample.count == 0) ignoring = false;
         return;
+    }
+    if (probe) {
+        if (!probe->manual) {
+            probe.reset();
+            emit("_report");
+        } else if (sample.moved)
+            probe->move(sample.time);
     }
     if (duel) {
         bool dismiss = duel->touch(sample, previous);
@@ -318,6 +340,11 @@ void Scene::touch(const Touch& sample) {
 
 SceneFrame Scene::step(double now, double utc) {
     configure();
+    if (probe && now >= probe->start + Probe::duration) {
+        emit("_report", probe->result());
+        probe.reset();
+    }
+    if (probe) probe->step(camera, now);
     camera.step(now);
     if (camera.takeFeedback()) feedback(.5f);
     auto p = camera.pose();
@@ -367,6 +394,9 @@ SceneFrame Scene::step(double now, double utc) {
     else
         velocity = {};
     cities.lastFrame = now;
+    out.lighting =
+        scenery.update(now, pacing.thermal, quality, pacing.pressure(), cities.week.has_value(), p.zoom,
+                       out.pose.zoom, camera.moving(), duel.has_value(), duel && duel->animating);
     visible = current.bars;
     bool markers = on("cities") && !out.clean;
     dots = markers ? cities.markers(out.view, visible, now, reduced, current.dots) : std::vector<Marker>{};
@@ -377,6 +407,9 @@ SceneFrame Scene::step(double now, double utc) {
     out.air = weather.update(cities, visible, out.view, out.pose.zoom, ready, now, out.seconds, utc,
                              frame.has_value(), on("cityWeather") && (!duel || current.weather), reduced,
                              on("wind"), current.weather);
+    bool motion = camera.moving() || (duel ? duel->animating : !cities.settled(now, reduced)) ||
+                  out.lighting.fading || out.air.active || (engine && engine->stage.moving);
+    pacing.update(now, motion || (probe && !probe->manual), sheetActive && !motion);
     previousView = std::move(current);
     if (out.air.feedback) feedback(.62f);
     if (attached && mode != "capture") {

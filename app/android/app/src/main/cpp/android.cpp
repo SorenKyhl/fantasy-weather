@@ -20,6 +20,7 @@ double utcNow() {
 class Display {
   public:
     explicit Display(Gpu& gpu) : g(gpu) {}
+    double submitted = 0;
     ~Display() { reset(); }
     void set(ANativeWindow* next) {
         Window incoming(next, ANativeWindow_release);
@@ -35,6 +36,7 @@ class Display {
         create();
     }
     bool draw(Renderer& renderer, const SceneFrame& frame) {
+        submitted = 0;
         if (!surface) return false;
         if (!chain && !create()) return false;
         g.begin();
@@ -54,6 +56,7 @@ class Display {
             }
             VK_CHECK(result);
         }
+        g.startTimer();
         auto image = renderer.draw(frame, size.width, size.height, output);
         // The finish pass encodes to sRGB exactly once. A bitwise copy also
         // handles Android drivers which only advertise UNORM swap images.
@@ -78,6 +81,7 @@ class Display {
         vkCmdPipelineBarrier(g.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0,
                              0, nullptr, 0, nullptr, 1, &b);
         g.submit(false, wait, ready[id]);
+        submitted = timeNow();
         VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         p.waitSemaphoreCount = 1;
         p.pWaitSemaphores = &ready[id];
@@ -210,8 +214,9 @@ struct View {
     Scene scene;
     bool study = false;
     int settled = 0, drops = -1, clouds = -1;
-    bool sheet = false;
-    double pressureUntil = 0;
+    bool sheet = false, compact = false;
+    int rate = 0;
+    double pressureUntil = 0, nextFrame = 0;
     View(AAssetManager* a, const Json& draft, const Json& spec)
         : renderer(gpu, assets(a)), display(gpu), scene(draft, spec, timeNow()) {
         scene.engine = &renderer;
@@ -273,6 +278,8 @@ extern "C" JNIEXPORT void JNICALL JNI(surface)(JNIEnv* env, jobject, jlong ptr, 
     protect(env, [&] {
         auto& v = *reinterpret_cast<View*>(ptr);
         v.display.set(surface ? ANativeWindow_fromSurface(env, surface) : nullptr);
+        v.nextFrame = 0;
+        v.rate = 0;
         if (surface) v.scene.resize(V2{w, h}, timeNow());
     });
 }
@@ -284,6 +291,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong
         auto call = Json::parse(readBytes(env, packet));
         try {
             v.settled = 0;
+            v.nextFrame = 0;
             auto result = v.scene.command(call.at(0), call.at(1), timeNow(), utcNow(), readBytes(env, data));
             return reply(env, {{"value", result}, {"events", v.scene.takeEvents()}});
         } catch (const Error& e) {
@@ -295,24 +303,49 @@ extern "C" JNIEXPORT void JNICALL JNI(input)(JNIEnv* env, jobject, jlong ptr, jf
                                              jfloat angle, jint count, jdouble time, jboolean moved,
                                              jboolean cancelled) {
     protect(env, [&] {
-        reinterpret_cast<View*>(ptr)->scene.touch(
-            {V2{x, y}, span, time, count, angle, bool(cancelled), bool(moved)});
+        auto& v = *reinterpret_cast<View*>(ptr);
+        v.nextFrame = 0;
+        v.scene.touch({V2{x, y}, span, time, count, angle, bool(cancelled), bool(moved)});
     });
 }
 extern "C" JNIEXPORT void JNICALL JNI(pause)(JNIEnv* env, jobject, jlong ptr) {
     protect(env, [&] { reinterpret_cast<View*>(ptr)->scene.pause(timeNow()); });
 }
 extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong ptr, jdouble time,
-                                                   jboolean reduced, jint thermal) {
+                                                   jboolean reduced, jint thermal, jboolean lowPower,
+                                                   jint maxHz) {
     return protect(env, [&]() -> jbyteArray {
         auto& v = *reinterpret_cast<View*>(ptr);
+        if (time + .0015 < v.nextFrame) return nullptr;
+        auto& clock = v.scene.pacing;
+        clock.lowPower = lowPower;
+        clock.thermal = thermal;
+        clock.maximum = maxHz;
         v.scene.reduced = reduced;
         v.scene.weather.hot = thermal > 0;
         v.scene.weather.critical = thermal >= 3;
-        v.scene.weather.pressure = time < v.pressureUntil;
+        v.scene.weather.pressure = time < v.pressureUntil || clock.pressure();
         auto frame = v.scene.step(time, utcNow());
         bool shown = v.display.draw(v.renderer, frame);
+        if (v.display.submitted) {
+            clock.observe(v.gpu.elapsedMS, time);
+            if (v.scene.probe) v.scene.probe->submit(time, v.display.submitted, v.gpu.elapsedMS, clock.rate);
+        }
         auto events = v.scene.takeEvents();
+        if (v.rate != clock.rate) {
+            v.rate = clock.rate;
+            v.nextFrame = 0;
+            events.push_back(Json::array({"_rate", v.rate}));
+        }
+        if (v.compact != frame.lighting.compact) {
+            v.compact = frame.lighting.compact;
+            events.push_back(Json::array({"_compact", v.compact}));
+        }
+        // Carry the fractional phase across ticks (e.g. 60 requested on
+        // a 90 Hz screen). Never attempt to catch up a backlog after pause.
+        double period = 1. / clock.rate;
+        v.nextFrame = std::max(time - period, v.nextFrame) + period;
+        if (v.nextFrame <= time) v.nextFrame = time + period;
         auto& tiles = v.renderer.tiles;
         for (auto& t : tiles.requests)
             events.push_back(Json::array({"_mapTile", Json::array({t.layer, t.z, t.x, t.y})}));

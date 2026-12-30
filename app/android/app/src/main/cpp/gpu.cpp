@@ -3,6 +3,9 @@
 #include <bit>
 #include <cstring>
 #include <sstream>
+#if defined(__ANDROID__) && !defined(NDEBUG)
+#include <android/log.h>
+#endif
 
 namespace earth {
 void checkVk(VkResult code, const char* what) {
@@ -56,6 +59,24 @@ void Gpu::init() {
 #ifdef __ANDROID__
     instanceExt = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
     deviceExt.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+#ifndef NDEBUG
+    // Flutter bundles this layer with debug APKs. Restrict it to our
+    // own instance so testing never changes a device-wide setting.
+    const char* validation = "VK_LAYER_KHRONOS_validation";
+    uint32_t layerCount = 0;
+    VK_CHECK(vkEnumerateInstanceLayerProperties(&layerCount, nullptr));
+    std::vector<VkLayerProperties> layers(layerCount);
+    VK_CHECK(vkEnumerateInstanceLayerProperties(&layerCount, layers.data()));
+    for (const auto& layer : layers) {
+        if (!strcmp(layer.layerName, validation)) {
+            ci.enabledLayerCount = 1;
+            ci.ppEnabledLayerNames = &validation;
+            break;
+        }
+    }
+    __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Vulkan validation %s",
+                        ci.enabledLayerCount ? "on" : "unavailable");
+#endif
 #elif defined(__APPLE__)
     instanceExt.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
     ci.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
@@ -77,6 +98,7 @@ void Gpu::init() {
         for (family = 0; family < count; ++family) {
             constexpr auto needed = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
             if ((list[family].queueFlags & needed) == needed) {
+                timestampBits = list[family].timestampValidBits;
                 physical = candidate;
                 break;
             }
@@ -112,6 +134,12 @@ void Gpu::init() {
     VkPipelineCacheCreateInfo cacheInfo{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     VK_CHECK(vkCreatePipelineCache(device, &cacheInfo, nullptr, &cache));
     for (auto& slot : frames) {
+        if (timestampBits) {
+            VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+            q.queryType = VK_QUERY_TYPE_TIMESTAMP;
+            q.queryCount = 2;
+            VK_CHECK(vkCreateQueryPool(device, &q, nullptr, &slot.timer));
+        }
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pool.queueFamilyIndex = family;
         VK_CHECK(vkCreateCommandPool(device, &pool, nullptr, &slot.pool));
@@ -162,6 +190,7 @@ void Gpu::shutdown() {
         for (auto& f : frames) {
             f.release(device);
             f.dynamic.reset();
+            vkDestroyQueryPool(device, f.timer, nullptr);
             vkDestroyCommandPool(device, f.pool, nullptr);
             vkDestroyFence(device, f.fence, nullptr);
             vkDestroyDescriptorPool(device, f.descriptors, nullptr);
@@ -264,6 +293,16 @@ void Gpu::begin() {
     current = (current + 1) % frames.size();
     auto& slot = frames[current];
     VK_CHECK(vkWaitForFences(device, 1, &slot.fence, VK_TRUE, UINT64_MAX));
+    elapsedMS = 0;
+    if (slot.timed) {
+        uint64_t ticks[2];
+        if (vkGetQueryPoolResults(device, slot.timer, 0, 2, sizeof(ticks), ticks, sizeof(uint64_t),
+                                  VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            auto mask = UINT64_MAX >> (64 - timestampBits);
+            elapsedMS = double((ticks[1] - ticks[0]) & mask) * properties.limits.timestampPeriod / 1e6;
+        }
+        slot.timed = false;
+    }
     VK_CHECK(vkResetCommandPool(device, slot.pool, 0));
     VK_CHECK(vkResetDescriptorPool(device, slot.descriptors, 0));
     slot.release(device);
@@ -273,8 +312,18 @@ void Gpu::begin() {
     VK_CHECK(vkBeginCommandBuffer(cmd, &begin));
 }
 
+void Gpu::startTimer() {
+    auto& slot = frames[current];
+    if (!slot.timer) return;
+    vkCmdResetQueryPool(cmd, slot.timer, 0, 2);
+    vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, slot.timer, 0);
+    slot.timed = true;
+}
+
 void Gpu::submit(bool wait, VkSemaphore acquire, VkSemaphore ready) {
     require(cmd && !active, "Invalid submission");
+    if (frames[current].timed)
+        vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, frames[current].timer, 1);
     VK_CHECK(vkEndCommandBuffer(cmd));
     auto& slot = frames[current];
     VkSubmitInfo sub{VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -430,7 +479,9 @@ VkRenderPass Gpu::renderPass(VkFormat fmt, bool z, uint32_t colors) {
     for (uint32_t i = 0; i < colors + z; ++i) {
         auto& d = desc[i];
         const bool depth = i == colors;
-        d.format = depth ? VK_FORMAT_D32_SFLOAT : (i == 2 ? VK_FORMAT_R8G8B8A8_UNORM : fmt);
+        // SkyTargets.path and the motion pass's cloud height use UNORM.
+        d.format = depth ? VK_FORMAT_D32_SFLOAT
+                         : (i == 2 || (i == 1 && colors == 2) ? VK_FORMAT_R8G8B8A8_UNORM : fmt);
         d.samples = VK_SAMPLE_COUNT_1_BIT;
         d.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         d.storeOp = depth ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
@@ -454,7 +505,7 @@ VkRenderPass Gpu::renderPass(VkFormat fmt, bool z, uint32_t colors) {
     return rp;
 }
 
-void Gpu::pass(const Targets& targets) {
+void Gpu::pass(const Targets& targets, VkExtent2D size, uint32_t firstRow, uint32_t rows) {
     require(cmd && !active && targets.color, "Invalid render pass");
     colorCount = 0;
     VkImageView views[5]{};
@@ -479,12 +530,18 @@ void Gpu::pass(const Targets& targets) {
     fb.layers = 1;
     VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     begin.renderPass = active;
-    begin.renderArea.extent = {fb.width, fb.height};
+    if (!size.width) size = {fb.width, fb.height};
+    if (!rows) rows = size.height;
+    require(size.width <= fb.width && size.height <= fb.height && firstRow + rows <= size.height,
+            "Invalid frame viewport");
+    // Restrict the render area as well as the scissor. Pixels outside
+    // this interval retain their previous contents across a band refresh.
+    begin.renderArea = {{0, int32_t(firstRow)}, {size.width, rows}};
     VK_CHECK(vkCreateFramebuffer(device, &fb, nullptr, &begin.framebuffer));
     frames[current].framebuffers.push_back(begin.framebuffer);
     vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
     // Metal clip Y points up. Both fragment coordinates start at top-left.
-    VkViewport viewport{0, float(fb.height), float(fb.width), -float(fb.height), 0, 1};
+    VkViewport viewport{0, float(size.height), float(size.width), -float(size.height), 0, 1};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &begin.renderArea);
 }
