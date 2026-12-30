@@ -7,6 +7,8 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  ...['reel.mp4', 'gauge-play.mp4', 'contact-sheet.png', 'poster.png', 'simulator.mp4']
+    .map(file => 'cast/polish/' + file),
   'cast/mascot/reel/simulator.mp4', 'cast/mascot/checks/day.png', 'cast/turnaround/mascot.png',
   ...['wave', 'point', 'rain', 'snow', 'heat', 'cheer', 'gauge', 'wait', 'oops']
     .map(name => 'cast/mascot/' + name + '-pair.png'),

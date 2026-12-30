@@ -137,6 +137,20 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
  .duel-choices article { display:grid; align-items:start; grid-template-rows:auto 1fr auto auto }
  .duel-choices video { width:min(100%,33svh,306px); margin-bottom:6px }
 }
+#polish { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:center }
+#polish h2 { margin:0 }
+#polish p { max-width:44ch; text-wrap:pretty }
+#polish video { width:min(100%, 46svh, 422px); aspect-ratio:1; justify-self:center; background:#101a2c; border-radius:20px }
+#polish .film-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:2px 0 0 }
+#polish .compare { grid-column:1/-1; color:#042420; background:#3be6d2 }
+#polish .compare small { color:#084d49 }
+#polish .access { font-size:.86rem; color:#a2b2ca }
+@media (min-width:700px) {
+ #polish { grid-template-columns:minmax(0,1fr) minmax(0,1.13fr); column-gap:34px; align-content:center; grid-template-rows:1fr auto auto auto 1fr }
+ #polish .eyebrow { align-self:end }
+ #polish video { grid-row:1/6; grid-column:1; width:100% }
+ #polish .access { align-self:start }
+}
 #cast .showcase { padding:0 }
 .cast-shelf h2 { margin-top:7px }
 .cast-shelf .in-app { display:inline-flex; align-items:center; min-height:44px; font-weight:650; font-size:.94rem }
@@ -163,16 +177,29 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     <div class="intro">
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
-      <p>Tap a city to see its weather. Long-press the league mark for globe controls. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#islands">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <p>Tap a city to see its weather. Find the look controls in League settings. The recording shows the original single-team study.</p>
+      <nav aria-label="Review"><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#islands">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
 
+  <section id="polish" aria-labelledby="play-heading">
+    <div class="eyebrow">The cast · 10 new moves</div>
+    <h2 id="play-heading">How deep is the snow?</h2>
+    <p>The cloud reads the ruler, gives it a spin and gets a head full of snow. Stay for the yeti’s turn.</p>
+    <video src="/cast/polish/gauge-play.mp4" poster="/cast/polish/poster.png" aria-label="Nine cloud gestures and a yeti with the snow gauge, in 31 seconds" controls playsinline muted preload="none"></video>
+    <div class="film-links" aria-label="Animation review">
+      <a class="compare" href="/cast/polish/reel.mp4">Watch before and after <small>1:52</small></a>
+      <a href="/cast/polish/contact-sheet.png">36 key poses</a>
+      <a href="/cast/polish/simulator.mp4">On the globe</a>
+    </div>
+    <p class="access">In the app, open League → Settings → Look development controls → Layers → Camera → Snow gauge moves.</p>
+  </section>
+
   <section id="cast">
     <div class="showcase">
       <div>
-        <div class="eyebrow">The cast · iOS simulator</div>
+        <div class="eyebrow">Earlier study · iOS simulator</div>
         <h2>A cloud with two victory dances</h2>
         <p>Watch the cloud land, weather a storm and celebrate a win. One 3D model plays all 13 moves in the same light as the globe.</p>
         <div class="film-links" aria-label="Studio recordings">

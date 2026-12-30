@@ -59,6 +59,11 @@ test('only the review, stills and seekable video are available', async t => {
       'buffalo-cleveland-labels.jpg', 'chicago-kansas-city-labels.jpg']) {
     assert.ok(links.has('/duel-study/segment/' + file))
   }
+  assert.ok(html.includes('id="polish"'))
+  for (const file of ['reel.mp4', 'gauge-play.mp4', 'contact-sheet.png', 'poster.png', 'simulator.mp4']) {
+    assert.ok(links.has('/cast/polish/' + file))
+  }
+  assert.equal((await get('/cast/polish/simulator/measure/on/metrics.json')).status, 404)
   assert.ok(html.includes('id="cast"'))
   assert.equal([...links].filter(url => url.startsWith('/cast/mascot/') && url.endsWith('-pair.png')).length, 9)
   assert.ok(links.has('/cast/mascot/checks/day.png'))
