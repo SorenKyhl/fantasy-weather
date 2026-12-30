@@ -25,6 +25,11 @@ abstract class GlobeLink implements Listenable {
   Metric get metric;
   void setMetric(Metric metric);
 
+  /// The one weather type that every bar shows. Null is "All": each bar
+  /// shows the weather of its city's own place, in that weather's colour.
+  Metric? get filter;
+  void setFilter(Metric? filter);
+
   /// Where each visible city's bar top is on screen, in logical points.
   /// Null until the globe reports positions, and while the camera moves.
   Map<String, Offset>? get anchors;
@@ -87,6 +92,10 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
   // The week to show, kept until the globe can take it.
   (League, bool)? _pending;
 
+  // The week on the globe, to send again when the filter changes.
+  League? _league;
+  Metric? _filter;
+
   // The pair on the globe, by city id. Null when this side cleared it.
   (String, String)? _pair;
   PairEvent? _lastPair;
@@ -138,6 +147,18 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
       controller.setBars(metric: BarMetric.values.byName(metric.name));
 
   @override
+  Metric? get filter => _filter;
+
+  @override
+  void setFilter(Metric? filter) {
+    if (filter == _filter) return;
+    _filter = filter;
+    if (filter != null) setMetric(filter);
+    if (_league case final league?) setLeague(league, animate: true);
+    notifyListeners();
+  }
+
+  @override
   Map<String, Offset>? get anchors {
     if (controller.moving || controller.anchors.isEmpty) return null;
     return {
@@ -153,6 +174,7 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
       return;
     }
     _pending = null;
+    _league = league;
     unawaited(
       controller.setBarValues(
         [
@@ -163,6 +185,10 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
                 ring: team == league.home
                     ? DraftRoster.mine
                     : DraftRoster.opponent,
+                // With no filter each bar is pinned to its own weather.
+                metric: _filter == null
+                    ? BarMetric.values.byName(city.metricFor(Metric.rain).name)
+                    : null,
                 readings: {
                   for (final metric in Metric.values)
                     BarMetric.values.byName(metric.name): switch (city.weather(

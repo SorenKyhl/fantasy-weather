@@ -22,7 +22,7 @@ void _none() {}
 
 void _score(bool mine, Rect number) {}
 void _city(String _) {}
-void _metric(Metric _) {}
+void _metric(Metric? _) {}
 void _tab(GameTab _) {}
 void _pickWeek(int _) {}
 void _pair(int _, Rect _) {}
@@ -46,6 +46,7 @@ GalleryEntry _scoreBar(
   double theirs, {
   String opponent = 'Dew Point Dynasty',
   int? past,
+  bool? winner,
 }) => GalleryEntry(
   'ScoreBar',
   state,
@@ -53,7 +54,8 @@ GalleryEntry _scoreBar(
     mine: mine,
     theirs: theirs,
     opponent: opponent,
-    onTapScores: _score,
+    onTapScores: past == null ? _score : null,
+    winner: winner,
     center: ChipButton(
       'Week ${past ?? 4}',
       label: 'Week ${past ?? 4}, choose a week',
@@ -117,16 +119,9 @@ final galleryEntries = <GalleryEntry>[
   ),
   GalleryEntry(
     'RoundButton',
-    'back, globe, add',
+    'back, add',
     (_) => _row(const [
       RoundButton(GameIcon.back, label: 'Back', onTap: _none),
-      RoundButton(
-        GameIcon.expand,
-        label: 'Globe',
-        size: Sizes.floatingButton,
-        color: Ink.floating,
-        onTap: _none,
-      ),
       RoundButton(
         GameIcon.plus,
         label: 'Swap in',
@@ -229,8 +224,30 @@ final galleryEntries = <GalleryEntry>[
   _scoreBar('ahead', 106.9, 104.6),
   _scoreBar('behind', 98.2, 104.6),
   _scoreBar('tied on Monday', 0, 0),
-  _scoreBar('a past week', 51, 42.9, opponent: 'Jet Streamers', past: 3),
-  _scoreBar('a long name in a past week', 62.2, 86.1, past: 2),
+  _scoreBar(
+    'a past week that I won',
+    51,
+    42.9,
+    opponent: 'Jet Streamers',
+    past: 3,
+    winner: true,
+  ),
+  _scoreBar(
+    'a long name in a past week that they won',
+    62.2,
+    86.1,
+    past: 2,
+    winner: false,
+  ),
+  GalleryEntry(
+    'Crowned',
+    'on each corner, and off',
+    (_) => _row(const [
+      Crowned(on: true, end: true, child: Text('51.0', style: Txt.numResult)),
+      Crowned(on: true, end: false, child: Text('86.1', style: Txt.numResult)),
+      Crowned(on: false, end: true, child: Text('42.9', style: Txt.numResult)),
+    ]),
+  ),
   GalleryEntry(
     'GuessCard',
     'the caret under my score',
@@ -375,6 +392,16 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'CityHead',
+    'no points yet',
+    (league) => CityHead(
+      city: league.home.city('New Orleans')!,
+      owner: null,
+      score: null,
+      onTag: _none,
+    ),
+  ),
+  GalleryEntry(
     'ReasonLine',
     'the reason and an explanation',
     (league) => Column(
@@ -398,6 +425,60 @@ final galleryEntries = <GalleryEntry>[
     (league) => StatCells(
       metric: Metric.temperature,
       weather: league.away.city('Sioux Falls')!.weather(Metric.temperature),
+    ),
+  ),
+  GalleryEntry(
+    'StatCells',
+    'no normal to compare with',
+    (_) => const StatCells(
+      metric: Metric.snow,
+      weather: Reading(actual: 0, normal: 0),
+    ),
+  ),
+  GalleryEntry(
+    'DayBar',
+    'a reported day, a zero, no report',
+    (_) => _row([
+      for (final value in <double?>[2, 0, null])
+        SizedBox(
+          width: Space.s36,
+          child: DayBar(value, most: 2, color: Ink.metric(Metric.rain)),
+        ),
+    ]),
+  ),
+  GalleryEntry(
+    'DayBars',
+    'no report yet',
+    (_) =>
+        const DayBars(metric: Metric.rain, daily: [], normal: null, today: 1),
+  ),
+  // Hold shows the value of the day under the finger.
+  GalleryEntry(
+    'DayBars',
+    'a temperature day held',
+    (_) => const Padding(
+      padding: EdgeInsets.only(top: Space.s36),
+      child: DayBars(
+        metric: Metric.temperature,
+        daily: [41.2, 47.3, 39.8, 35.1, 36, 44.4, null],
+        normal: 41.2,
+        today: 6,
+        held: 1,
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'DayBars',
+    'a day with no report held',
+    (_) => const Padding(
+      padding: EdgeInsets.only(top: Space.s36),
+      child: DayBars(
+        metric: Metric.rain,
+        daily: [0, 2.65, 0.02, 0, 0, 0, null],
+        normal: 0.63,
+        today: 6,
+        held: 6,
+      ),
     ),
   ),
   GalleryEntry(
@@ -626,16 +707,29 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'MetricSwitch',
+    'all chosen, under the legend on one line',
+    (_) => const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BarLegend(null, across: true),
+        Gap.h(Space.s10),
+        MetricSwitch(metric: null, onChanged: _metric),
+      ],
+    ),
+  ),
+  GalleryEntry(
     'BarLegend',
     'every weather type',
     (_) => _row([for (final metric in Metric.values) BarLegend(metric)]),
   ),
   GalleryEntry(
     'CityLabel',
-    'mine and theirs',
+    'mine, theirs, and no points',
     (_) => _row(const [
       CityLabel(name: 'Buffalo', value: '36.5'),
       CityLabel(name: 'Bangor', value: '42.0', mine: false),
+      CityLabel(name: 'Miami'),
     ]),
   ),
   GalleryEntry(
@@ -694,13 +788,13 @@ final galleryEntries = <GalleryEntry>[
   ),
   GalleryEntry(
     'Glass',
-    'over the still globe',
+    'over a bright ground',
     (_) => _tall(
       Sizes.galleryFrame,
       const Stack(
         fit: StackFit.expand,
         children: [
-          DimGlobe(),
+          ColoredBox(color: Ink.soft, child: ScoreShade()),
           Padding(
             padding: EdgeInsets.all(Space.s24),
             child: Glass(
@@ -752,6 +846,20 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'GlobeVeil',
+    'over a bright ground',
+    (_) => _tall(
+      Sizes.galleryFrame,
+      const Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: Ink.soft, child: ScoreShade()),
+          GlobeVeil(shown: true, time: Motion.quick),
+        ],
+      ),
+    ),
+  ),
+  GalleryEntry(
     'ScoreShade',
     'over a bright ground',
     (_) => _tall(
@@ -759,38 +867,4 @@ final galleryEntries = <GalleryEntry>[
       const ColoredBox(color: Ink.soft, child: ScoreShade()),
     ),
   ),
-  GalleryEntry(
-    'DimGlobe',
-    'the still globe',
-    (_) => _tall(Sizes.galleryFrame, const DimGlobe()),
-  ),
 ];
-
-/// The gallery: review only, from League, Settings.
-class GalleryPage extends StatelessWidget {
-  const GalleryPage({
-    super.key,
-    required this.league,
-    required this.onBack,
-    required this.padding,
-  });
-
-  final League league;
-  final VoidCallback onBack;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) => SubPage(
-    title: 'Components (${galleryEntries.length})',
-    onBack: onBack,
-    padding: padding,
-    children: [
-      for (final entry in galleryEntries) ...[
-        ColumnLabel('${entry.component} · ${entry.state}'),
-        const Gap.h(Space.s8),
-        entry.build(league),
-        const Gap.h(Space.s24),
-      ],
-    ],
-  );
-}

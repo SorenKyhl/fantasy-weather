@@ -49,9 +49,6 @@ abstract final class Sizes {
   /// The button inside a banner.
   static const bannerButton = 36.0;
 
-  /// A round button that floats on the globe.
-  static const floatingButton = 32.0;
-
   /// The Cancel button beside the one action of a sheet.
   static const cancelButton = 116.0;
 
@@ -68,8 +65,9 @@ abstract final class Sizes {
   /// The room that labels on the globe leave under the scores.
   static const labelsClear = 44.0;
 
-  /// The room that the weather switch takes at the foot of the globe.
-  static const switchClear = 80.0;
+  /// The room that the weather filter and its legend take above the
+  /// handle of the rows.
+  static const filterClear = 88.0;
 
   /// Where a measurement readout sits, under the scores.
   static const readoutTop = 180.0;

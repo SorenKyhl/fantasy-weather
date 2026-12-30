@@ -5,7 +5,10 @@ import 'colors.dart';
 /// Shadows, shades and glass.
 abstract final class Effects {
   /// The blur of glass over the live globe.
-  static final glass = ImageFilter.blur(sigmaX: 24, sigmaY: 24);
+  static final glass = ImageFilter.blur(sigmaX: 18, sigmaY: 18);
+
+  /// The slight blur of the live globe behind My cities and League.
+  static final veil = ImageFilter.blur(sigmaX: 3, sigmaY: 3);
 
   /// The shadow a sheet casts up onto the globe: a wide soft layer and a
   /// close one. Each is (blur sigma, lift in points, colour).

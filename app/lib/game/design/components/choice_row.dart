@@ -31,7 +31,7 @@ class ChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     selected: selected,
-    label: '$name, ${slot.label}, ${points(guess)}',
+    label: '$name, ${slot.label}${guess == null ? '' : ', ${points(guess)}'}',
     excludeSemantics: true,
     child: Tap(
       onTap: onTap,

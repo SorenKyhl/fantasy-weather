@@ -728,17 +728,17 @@ class League {
   );
 }
 
-/// The starters that moved furthest from their projection in [metric]: the
-/// only cities, with the selected one, that get a label on the globe.
-List<RosterCity> topMovers(Team team, Metric metric, {int count = 2}) {
-  double move(RosterCity city) {
-    final reading = city.scored!;
-    return ((reading.points ?? 0) - (reading.projected ?? 0)).abs();
+/// The starter with the most points: the one city of a team, with the
+/// selected one, that gets a label on the globe. With a [filter] it is the
+/// best of the cities whose place scores that weather. Null before the
+/// first report.
+RosterCity? topScorer(Team team, [Metric? filter]) {
+  RosterCity? best;
+  for (final city in team.starters) {
+    final points = city.scored?.points;
+    if (points == null || points <= 0) continue;
+    if (filter != null && city.metricFor(filter) != filter) continue;
+    if (points > (best?.scored?.points ?? 0)) best = city;
   }
-
-  final movers = [
-    for (final city in team.starters)
-      if (city.scored?.points != null && city.metricFor(metric) == metric) city,
-  ]..sort((a, b) => move(b).compareTo(move(a)));
-  return movers.take(count).toList();
+  return best;
 }

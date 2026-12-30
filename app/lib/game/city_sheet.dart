@@ -94,7 +94,10 @@ class _CitySheetState extends State<CitySheet> {
           ),
           StatCells(metric: metric, weather: weather),
           // A week from the archive has totals and no days: no day bars.
-          if ((weather?.daily ?? const []).any((day) => day != null)) ...[
+          // The week in play has its seven days from Monday morning, each
+          // an outline until its report comes.
+          if (!league.past ||
+              (weather?.daily ?? const []).any((day) => day != null)) ...[
             const Gap.h(Space.s24),
             DayBars(
               metric: metric,

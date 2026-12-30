@@ -5,8 +5,8 @@ import 'format.dart';
 import 'game_controller.dart';
 import 'model.dart';
 
-/// The labels on the globe: the selected city and the top movers, each
-/// beside its bar, in the part of the screen that is clear.
+/// The labels on the globe: the selected city and each team's best city,
+/// each beside its bar, in the part of the screen that is clear.
 class LabelLayer extends StatefulWidget {
   const LabelLayer({
     super.key,
@@ -39,7 +39,7 @@ class _LabelLayerState extends State<LabelLayer> {
     super.dispose();
   }
 
-  /// Labels only for the selected city and the top movers, and only where
+  /// Labels only for the selected city and each team's best, and only where
   /// the globe says the bar is. They fade while the camera moves, because
   /// positions arrive when it rests.
   @override
@@ -48,11 +48,12 @@ class _LabelLayerState extends State<LabelLayer> {
     final clearTop = widget.clearTop, clearBottom = widget.clearBottom;
     final anchors = game.globe.anchors;
     if (anchors != null) _anchors = anchors;
-    // In rank order: the selection, then the movers. A label that finds no
-    // free place gives way to the ones before it.
+    // In rank order: the selection, then my best city, then theirs. A
+    // label that finds no free place gives way to the ones before it.
     final shown = <RosterCity>{
       ?game.find(game.globe.selected),
-      ...topMovers(league.home, game.metric),
+      ?topScorer(league.home, game.filter),
+      ?topScorer(league.away, game.filter),
     }.where((city) => _anchors.containsKey(city.name)).toList();
     final names = {for (final city in shown) city.name};
     return IgnorePointer(
@@ -82,7 +83,10 @@ class _LabelLayerState extends State<LabelLayer> {
                   id: i,
                   child: CityLabel(
                     name: city.name,
-                    value: points(city.shown?.points),
+                    value: switch (city.shown?.points) {
+                      final value? => points(value),
+                      null => null,
+                    },
                     mine: game.isMine(city.name),
                     onTap: () => game.openCity(city.name),
                   ),

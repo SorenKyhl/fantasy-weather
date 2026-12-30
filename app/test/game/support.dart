@@ -85,6 +85,18 @@ class FakeGlobe extends ChangeNotifier implements GlobeLink {
   }
 
   @override
+  Metric? filter;
+
+  @override
+  void setFilter(Metric? next) {
+    if (next == filter) return;
+    filter = next;
+    if (next != null) metric = next;
+    calls.add('filter ${next?.name ?? 'all'}');
+    notifyListeners();
+  }
+
+  @override
   void setLeague(League league, {required bool animate}) => calls.add(
     'league week ${league.week} day ${league.day}'
     '${animate ? '' : ' at once'}',

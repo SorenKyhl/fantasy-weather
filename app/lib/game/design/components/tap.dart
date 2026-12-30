@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../design.dart';
@@ -68,6 +69,36 @@ class Pressed extends StatelessWidget {
     scale: down ? Motion.pressed : 1,
     duration: Motion.press,
     curve: Motion.ease,
+    child: child,
+  );
+}
+
+/// A finger that stays down on a part and can slide over it: [onHeld] gets
+/// the finger's place in the part while it is down, and null when it
+/// lifts. The phone ticks when the hold starts.
+class Hold extends StatelessWidget {
+  const Hold({super.key, required this.onHeld, required this.child});
+
+  final ValueChanged<Offset?> onHeld;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    behavior: HitTestBehavior.opaque,
+    gestures: {
+      LongPressGestureRecognizer:
+          GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+            () => LongPressGestureRecognizer(duration: Motion.hold),
+            (hold) => hold
+              ..onLongPressStart = (at) {
+                Haptics.play(Haptic.select);
+                onHeld(at.localPosition);
+              }
+              ..onLongPressMoveUpdate = ((at) => onHeld(at.localPosition))
+              ..onLongPressEnd = ((_) => onHeld(null))
+              ..onLongPressCancel = (() => onHeld(null)),
+          ),
+    },
     child: child,
   );
 }

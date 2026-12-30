@@ -13,6 +13,7 @@ class WeekRows extends StatelessWidget {
     required this.physics,
     required this.onCity,
     required this.onPair,
+    this.onHandle,
   });
 
   final League league;
@@ -26,7 +27,13 @@ class WeekRows extends StatelessWidget {
   /// the row is on the screen.
   final void Function(int index, Rect at) onPair;
 
-  /// The sheet's rest heights: two rows, five, and all of them.
+  /// A tap on the handle: the sheet goes down to its handle, or comes
+  /// back from it.
+  final VoidCallback? onHandle;
+
+  /// The sheet's rest heights: the handle alone, two rows, five, and all
+  /// of them.
+  static const handle = Grabber.height;
   static const short = Grabber.height + 2 * WeekRow.height;
   static const tall = Grabber.height + 5 * WeekRow.height;
 
@@ -45,7 +52,12 @@ class WeekRows extends StatelessWidget {
     // the sheet's top edge.
     child: Column(
       children: [
-        const Grabber(),
+        Semantics(
+          button: true,
+          label: 'Cities',
+          hint: 'Shows or hides the list',
+          child: Tap(onTap: onHandle, child: const Grabber()),
+        ),
         Expanded(
           child: ListView(
             controller: scroll,

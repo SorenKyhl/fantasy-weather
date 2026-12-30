@@ -6,7 +6,8 @@ import '../design.dart';
 /// the centre, the other team's name in full. Line two: the two scores on
 /// one baseline, the lead as a small number beside mine, and a hairline bar
 /// of the two shares between them. The leader is bright and the other dim.
-/// Mine is always left. A tap on a score is [onTapScores].
+/// Mine is always left. A tap on a score is [onTapScores]. In a week that
+/// ended the winner's score has a crown.
 class ScoreBar extends StatelessWidget {
   const ScoreBar({
     super.key,
@@ -15,6 +16,7 @@ class ScoreBar extends StatelessWidget {
     required this.opponent,
     required this.center,
     this.onTapScores,
+    this.winner,
   });
 
   final double mine, theirs;
@@ -22,6 +24,10 @@ class ScoreBar extends StatelessWidget {
 
   /// The week chip.
   final Widget center;
+
+  /// A week that ended: true when I won it, false when they did. The
+  /// winner's score has a crown on its corner nearest the centre.
+  final bool? winner;
 
   /// A tap on a score: whose it is (mine is true), and where the number is
   /// on the screen.
@@ -98,10 +104,14 @@ class ScoreBar extends StatelessWidget {
                             Builder(
                               builder: (context) {
                                 left = context;
-                                return CountText(
-                                  mine,
-                                  style: Txt.numResult.tint(
-                                    ahead ? Ink.text : Ink.soft,
+                                return Crowned(
+                                  on: winner == true,
+                                  end: true,
+                                  child: CountText(
+                                    mine,
+                                    style: Txt.numResult.tint(
+                                      ahead ? Ink.text : Ink.soft,
+                                    ),
                                   ),
                                 );
                               },
@@ -130,11 +140,15 @@ class ScoreBar extends StatelessWidget {
                         Builder(
                           builder: (context) {
                             right = context;
-                            return CountText(
-                              theirs,
-                              end: true,
-                              style: Txt.numResult.tint(
-                                behind ? Ink.text : Ink.soft,
+                            return Crowned(
+                              on: winner == false,
+                              end: false,
+                              child: CountText(
+                                theirs,
+                                end: true,
+                                style: Txt.numResult.tint(
+                                  behind ? Ink.text : Ink.soft,
+                                ),
                               ),
                             );
                           },

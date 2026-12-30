@@ -42,13 +42,6 @@ void main() {
         ),
       );
       await tester.pumpWidget(frame());
-      // The still globe must be decoded before the frame that is compared.
-      await tester.runAsync(
-        () => precacheImage(
-          const AssetImage('assets/ui/dim-globe.jpg'),
-          tester.element(find.byKey(const ValueKey('entry'))),
-        ),
-      );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await expectLater(

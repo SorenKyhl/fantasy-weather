@@ -82,17 +82,30 @@ class ScoreShade extends StatelessWidget {
   );
 }
 
-/// The still, dim globe behind My cities and League.
-class DimGlobe extends StatelessWidget {
-  const DimGlobe({super.key});
+/// The live globe behind My cities and League: dim, with a slight blur.
+/// It comes and goes with [shown], and while it shows it takes every touch,
+/// so none falls through to the globe.
+class GlobeVeil extends StatelessWidget {
+  const GlobeVeil({super.key, required this.shown, required this.time});
+
+  final bool shown;
+  final Duration time;
 
   @override
-  Widget build(BuildContext context) => const ColoredBox(
-    color: Ink.deep,
-    child: Image(
-      image: AssetImage('assets/ui/dim-globe.jpg'),
-      fit: BoxFit.cover,
-      excludeFromSemantics: true,
-    ),
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: shown ? 1 : 0),
+    duration: time,
+    curve: Motion.ease,
+    builder: (context, t, _) => t <= 0
+        ? const SizedBox.shrink()
+        : ClipRect(
+            child: BackdropFilter(
+              filter: Effects.veil,
+              child: ColoredBox(
+                color: Ink.veil.withValues(alpha: Ink.veil.a * t),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
   );
 }

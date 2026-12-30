@@ -51,14 +51,18 @@ abstract final class Ink {
   /// The weather switch on the globe.
   static const control = Color(0xf20f1522);
 
-  /// A round button that floats on the globe.
-  static const floating = Color(0xcc0f1522);
-
   /// Behind My cities and League, under the dim globe.
   static const deep = Color(0xff0b101a);
 
+  /// Over the live globe behind My cities and League: the globe shows
+  /// through at about a quarter.
+  static const veil = Color(0xbd0b101a);
+
+  /// The crown of a week's winner.
+  static const crown = notice;
+
   /// The glass of the rows sheet and of the tab bar over the live globe.
-  static const glassSheet = Color(0xcc18202f);
+  static const glassSheet = Color(0xb818202f);
   static const glassBar = Color(0xa60f1522);
 
   /// A card over the dim globe.

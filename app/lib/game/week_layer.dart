@@ -13,8 +13,9 @@ import 'sheet_motion.dart';
 import 'week_picker.dart';
 
 /// This week above the live globe: the score bar, the rows in their glass
-/// sheet, the week menu, the app's guess, and the caption of a duel. Every
-/// touch that lands on none of them falls through to the globe.
+/// sheet, the weather filter that shows when the sheet is down, the week
+/// menu, the app's guess, and the caption of a duel. Every touch that lands
+/// on none of them falls through to the globe.
 class WeekLayer extends StatefulWidget {
   const WeekLayer({
     super.key,
@@ -46,12 +47,13 @@ class WeekLayer extends StatefulWidget {
 }
 
 class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
-  /// The rows sheet: a sheet with detents, as iOS has them. It rests at two
-  /// rows, at five, and at all of them where the screen has the room.
+  /// The rows sheet: a sheet with detents, as iOS has them. It rests at its
+  /// handle alone, at two rows, at five, and at all of them where the
+  /// screen has the room.
   late final rows =
       SheetMotion(
           this,
-          detents: const [WeekRows.short, WeekRows.tall],
+          detents: const [WeekRows.handle, WeekRows.short, WeekRows.tall],
           at: WeekRows.tall,
         )
         ..onActive = ((active) => widget.game.sheetMoves(#rows, active))
@@ -93,6 +95,7 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
         widget.size.height - _block - Sizes.labelsClear - widget.tabHeight;
     final full = math.min(WeekRows.full(widget.league.rows.length), room);
     final detents = [
+      WeekRows.handle,
       WeekRows.short,
       if (room >= WeekRows.tall) WeekRows.tall,
       if (full > WeekRows.tall) full,
@@ -155,6 +158,11 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
     // The sheet's height as it shows: the rows, or on the way to a caption.
     double shown() => lerpDouble(at.value, WeekRows.caption, _duel.value)!;
     final moving = Listenable.merge([at, _duel]);
+    // 1 with the sheet down at its handle, 0 from two rows up.
+    double down() =>
+        1 -
+        ((at.value - WeekRows.handle) / (WeekRows.short - WeekRows.handle))
+            .clamp(0.0, 1.0);
     final weekLabel = 'Week ${league.week}, choose a week';
     return Stack(
       fit: StackFit.expand,
@@ -170,7 +178,11 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
                 game: game,
                 league: league,
                 clearTop: block + Sizes.labelsClear,
-                clearBottom: tabHeight + at.value + Space.s12,
+                clearBottom:
+                    tabHeight +
+                    at.value +
+                    Space.s12 +
+                    down() * Sizes.filterClear,
                 reduced: widget.reduced,
               ),
             ),
@@ -220,6 +232,8 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
           child: GestureDetector(
             key: const ValueKey('rows-sheet'),
             behavior: HitTestBehavior.opaque,
+            // The handle and the rows speak for themselves.
+            excludeFromSemantics: true,
             onVerticalDragDown: (_) => _drag.down(),
             onVerticalDragUpdate: (drag) => _drag.update(drag.delta.dy),
             onVerticalDragEnd: (drag) => _drag.up(
@@ -232,6 +246,12 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
               scroll: _list,
               physics: const SheetListPhysics(),
               onCity: game.openCity,
+              onHandle: () => rows.rest(
+                rows.target == WeekRows.handle
+                    ? WeekRows.tall
+                    : WeekRows.handle,
+                animate: !widget.reduced,
+              ),
               onPair: (row, at) {
                 // With Reduce Motion the caption does not travel.
                 _duelFrom = widget.reduced ? null : at;
@@ -241,22 +261,31 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
           ),
         ),
         _caption(league, tabHeight),
-        Positioned(
-          top: block + Space.s6,
-          left: Space.s6,
-          child: AnimatedBuilder(
-            animation: _duel,
-            builder: (context, child) => IgnorePointer(
-              ignoring: _duel.value > 0,
-              child: Opacity(opacity: 1 - _duel.value, child: child),
-            ),
-            child: RoundButton(
-              GameIcon.expand,
-              label: 'Globe',
-              size: Sizes.floatingButton,
-              color: Ink.floating,
-              onTap: () => game.setFullGlobe(true),
-            ),
+        // The weather filter, over the globe: only with the sheet down at
+        // its handle.
+        AnimatedBuilder(
+          animation: moving,
+          builder: (context, child) {
+            final shown = down() * (1 - _duel.value);
+            return shown <= 0
+                ? const SizedBox.shrink()
+                : Positioned(
+                    left: Space.screen,
+                    right: Space.screen,
+                    bottom: tabHeight + WeekRows.handle + Space.s12,
+                    child: IgnorePointer(
+                      ignoring: shown < 1,
+                      child: Opacity(opacity: shown, child: child),
+                    ),
+                  );
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IgnorePointer(child: BarLegend(game.filter, across: true)),
+              const Gap.h(Space.s10),
+              MetricSwitch(metric: game.filter, onChanged: game.setFilter),
+            ],
           ),
         ),
         // Behind the guess, under the scores: a tap anywhere else closes
@@ -282,6 +311,10 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
             mine: league.home.score,
             theirs: league.away.score,
             opponent: league.away.name,
+            // A week that ended has a winner, unless it was a tie.
+            winner: !league.past || league.margin.abs() < 0.05
+                ? null
+                : league.margin > 0,
             // The app guesses only about a week that is still in play.
             onTapScores: league.live
                 ? (mine, number) {

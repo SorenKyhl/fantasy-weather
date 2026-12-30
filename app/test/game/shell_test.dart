@@ -88,7 +88,7 @@ void main() {
   void anchor() {
     globe.anchors = const {
       'Buffalo': Offset(90, 360),
-      'Denver': Offset(290, 364),
+      'Bangor': Offset(290, 364),
       'Seattle': Offset(190, 300),
       'Chicago': Offset(345, 298),
     };
@@ -332,10 +332,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.full(7), 0.5));
 
-    // A flick down goes past one detent to the lowest.
+    // A flick down goes past the detents between to the lowest: the
+    // handle alone.
     await tester.flingFrom(const Offset(195, 400), const Offset(0, 120), 2400);
     await tester.pumpAndSettle();
-    expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.short, 0.5));
+    expect(rowsAt(tester), closeTo(844 - 84 - WeekRows.handle, 0.5));
   });
 
   testWidgets('on a short phone the list scrolls only at the highest detent', (
@@ -715,25 +716,135 @@ void main() {
     expect(sheetTop(tester), closeTo(844, 0.01));
   });
 
-  testWidgets('the globe alone has the weather switch and the legend', (
+  testWidgets('every bar has its own weather at the start', (tester) async {
+    await start(tester);
+    // No filter: the globe pins each bar to the weather of its own place.
+    expect(game.filter, isNull);
+    expect(globe.calls, isNot(contains(startsWith('filter'))));
+    // The weather filter is not on the first screen.
+    expect(find.byType(MetricSwitch), findsNothing);
+    expect(find.bySemanticsLabel('Globe'), findsNothing);
+  });
+
+  testWidgets('the sheet goes down to its handle and shows the filter', (
     tester,
   ) async {
     await start(tester);
-    await tester.tap(find.bySemanticsLabel('Globe'));
+    const handle = 844 - 84 - WeekRows.handle;
+    // A long swipe down: the sheet rests at its handle, above the tabs.
+    await tester.fling(
+      find.byKey(const ValueKey('rows-sheet')),
+      const Offset(0, 320),
+      1600,
+    );
     await tester.pumpAndSettle();
-    expect(game.fullGlobe, isTrue);
+    expect(rowsAt(tester), closeTo(handle, 0.5));
+    expect(find.bySemanticsLabel('This week').hitTestable(), findsWidgets);
+    // The filter and its legend are over the globe now.
+    expect(find.byType(MetricSwitch).hitTestable(), findsOneWidget);
+    expect(find.text('Normal'), findsOneWidget);
+    expect(
+      tester.getRect(find.byType(MetricSwitch)).bottom,
+      lessThan(handle - 8),
+    );
     await tester.tap(find.text('Temp'));
     await tester.pumpAndSettle();
+    expect(game.filter, Metric.temperature);
+    expect(globe.calls, contains('filter temperature'));
     expect(globe.metric, Metric.temperature);
-    expect(find.text('Normal'), findsOneWidget);
-    // The rows and the tab bar are out of the way.
-    await tester.tapAt(const Offset(195, 600));
-    expect(globeTaps, 1);
-    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
-    expect(game.fullGlobe, isFalse);
-    // This week gets back its own bars.
-    expect(globe.metric, Metric.snow);
+    expect(game.filter, isNull);
+    expect(
+      globe.calls.where((call) => call.startsWith('filter')).last,
+      'filter all',
+    );
+    // The rest of the globe still takes touches.
+    await tester.tapAt(const Offset(195, 400));
+    expect(globeTaps, 1);
+    // A tap on the handle brings the rows back, and the filter goes.
+    await tester.tap(find.bySemanticsLabel('Cities'));
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(rowsTop, 0.5));
+    expect(find.byType(MetricSwitch), findsNothing);
+    // The handle never left the top edge of the sheet.
+    expect(
+      tester.getRect(find.byType(Grabber).first).top,
+      closeTo(rowsTop, 0.5),
+    );
+  });
+
+  testWidgets('a drag up from the handle lifts the whole sheet', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.bySemanticsLabel('Cities'));
+    await tester.pumpAndSettle();
+    const handle = 844 - 84 - WeekRows.handle;
+    expect(rowsAt(tester), closeTo(handle, 0.5));
+    await tester.dragFrom(
+      const Offset(195, handle + 10),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), lessThan(handle - 100));
+  });
+
+  testWidgets('a week that ended has a crown on the winner’s score', (
+    tester,
+  ) async {
+    await start(tester);
+    bool crowned(bool end) => tester
+        .widget<Crowned>(
+          find.byWidgetPredicate((w) => w is Crowned && w.end == end),
+        )
+        .on;
+    // The week in play has no winner.
+    expect(crowned(true), isFalse);
+    expect(crowned(false), isFalse);
+    // Week 3: I won 51.0 to 42.9. The crown is on my score, on the edge
+    // nearest the centre.
+    await tester.runAsync(() => game.selectWeek(3));
+    await tester.pumpAndSettle();
+    expect(crowned(true), isTrue);
+    expect(crowned(false), isFalse);
+    final crown = tester.getCenter(
+      find
+          .byWidgetPredicate(
+            (w) => w is GameIconView && w.icon == GameIcon.crown,
+          )
+          .first,
+    );
+    expect(crown.dx, closeTo(tester.getRect(find.text('51.0')).right, 16));
+    // Week 2: they won.
+    await tester.runAsync(() => game.selectWeek(2));
+    await tester.pumpAndSettle();
+    expect(crowned(true), isFalse);
+    expect(crowned(false), isTrue);
+    expect(find.text('Final'), findsNothing);
+  });
+
+  testWidgets('My cities and League lie over the live globe, at rest', (
+    tester,
+  ) async {
+    await start(tester);
+    expect(find.byType(BackdropFilter).evaluate().length, 2);
+    expect(globe.sheetEdges, isEmpty);
+    await tab(tester, 'My cities');
+    // The globe is told to rest, once, and no touch gets through to it.
+    expect(globe.sheetEdges, [true]);
+    expect(find.byType(GlobeVeil), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    await tester.tapAt(const Offset(195, 700));
+    await tester.tapAt(const Offset(20, 400));
+    expect(globeTaps, 0);
+    // This week is out from under the veil.
+    expect(find.byType(ScoreBar).hitTestable(), findsNothing);
+    await tab(tester, 'League');
+    expect(globe.sheetEdges, [true]);
+    await tab(tester, 'This week');
+    expect(globe.sheetEdges, [true, false]);
+    expect(find.byType(ScoreBar).hitTestable(), findsOneWidget);
   });
 
   testWidgets('the week chip opens a menu of the weeks that ended', (
@@ -1134,7 +1245,7 @@ void main() {
     expect(game.page, isNull);
   });
 
-  testWidgets('labels show for the top movers and the selection only', (
+  testWidgets('labels show for each team’s best city and the selection', (
     tester,
   ) async {
     await start(tester);
@@ -1148,18 +1259,18 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: labels, matching: find.text('Denver')),
+      find.descendant(of: labels, matching: find.text('Bangor')),
       findsOneWidget,
     );
 
     // A label is a control: it opens its city.
     await tester.tap(
-      find.descendant(of: labels, matching: find.text('Denver')),
+      find.descendant(of: labels, matching: find.text('Bangor')),
     );
     await tester.pumpAndSettle();
-    expect(game.city, 'Denver');
-    // The open city's amount sits at its bar and in the card.
-    expect(find.text('0.0 in'), findsNWidgets(2));
+    expect(game.city, 'Bangor');
+    // The open city's amount sits at its bar.
+    expect(find.byType(BarCallout), findsOneWidget);
   });
 
   testWidgets('with labels on screen the globe still gets taps and pans', (
@@ -1235,7 +1346,7 @@ void main() {
     // Buffalo has a roof right above it and one to its right.
     globe.anchors = {
       'Buffalo': const Offset(200, 350),
-      'Denver': const Offset(335, 384),
+      'Bangor': const Offset(335, 384),
       'Chicago': const Offset(200, 322),
       'Seattle': const Offset(262, 342),
     };
@@ -1245,7 +1356,7 @@ void main() {
     for (final roof in [const Offset(200, 322), const Offset(262, 342)]) {
       expect(label.inflate(8).contains(roof), isFalse, reason: '$label $roof');
     }
-    expect(label.overlaps(pill('Denver')), isFalse);
+    expect(label.overlaps(pill('Bangor')), isFalse);
     expect(label.left, greaterThanOrEqualTo(8));
   });
 
@@ -1260,16 +1371,6 @@ void main() {
   ]) {
     testWidgets('golden: $name', (tester) async {
       Widget? background;
-      await tester.runAsync(() async {
-        // The still globe behind the lists must be decoded before a frame.
-        final element = tester.binding.rootElement;
-        if (element != null) {
-          await precacheImage(
-            const AssetImage('assets/ui/dim-globe.jpg'),
-            element,
-          );
-        }
-      });
       if (renders != null && capture != null) {
         final image = FileImage(File('docs/captures/$capture'));
         await tester.runAsync(() async {

@@ -46,6 +46,12 @@ abstract final class Motion {
   static const warmAfter = Duration(milliseconds: 1500);
   static const warmFor = Duration(milliseconds: 100);
 
+  /// How long a finger stays down on a day's bar before its value shows.
+  static const hold = Duration(milliseconds: 250);
+
+  /// The bars beside the one a finger holds.
+  static const aside = 0.35;
+
   static const ease = Curves.easeOut;
 
   /// A firm stop for a part that moves across the screen or grows.

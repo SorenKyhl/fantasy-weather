@@ -3,11 +3,13 @@ import 'package:flutter/widgets.dart';
 import '../../model.dart';
 import '../design.dart';
 
-/// Solid = this week, outline = normal, in the metric's colour.
+/// Solid = this week, outline = normal. The solid key has the metric's
+/// colour, or white for all of them. [across] puts the two on one line.
 class BarLegend extends StatelessWidget {
-  const BarLegend(this.metric, {super.key});
+  const BarLegend(this.metric, {super.key, this.across = false});
 
-  final Metric metric;
+  final Metric? metric;
+  final bool across;
 
   @override
   Widget build(BuildContext context) {
@@ -20,15 +22,22 @@ class BarLegend extends StatelessWidget {
         Text(text, style: Txt.captionBold),
       ],
     );
-    return Column(
+    final metric = this.metric;
+    return Flex(
+      direction: across ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: across
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       children: [
         row(
-          BoxDecoration(color: Ink.metric(metric), borderRadius: corner),
+          BoxDecoration(
+            color: metric == null ? Ink.text : Ink.metric(metric),
+            borderRadius: corner,
+          ),
           'This week',
         ),
-        const SizedBox(height: 6),
+        SizedBox(width: across ? 14 : 0, height: across ? 0 : 6),
         row(
           BoxDecoration(
             border: Border.all(color: Ink.text, width: 2),

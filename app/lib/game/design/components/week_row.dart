@@ -126,7 +126,7 @@ class WeekRow extends StatelessWidget {
         ];
         return Expanded(
           child: target(
-            '${city.name}, ${show(value)} points',
+            '${city.name}, ${started ? spoken(value) : '0.0 points'}',
             onRow == null ? () => onCity(city.name) : null,
             SizedBox(
               height: height,
@@ -144,7 +144,8 @@ class WeekRow extends StatelessWidget {
     }
 
     return target(
-      '${mine.name} ${show(a)}, ${theirs.name} ${show(b)}',
+      '${mine.name} ${started ? spoken(a) : '0.0'}, '
+      '${theirs.name} ${started ? spoken(b) : '0.0'}',
       onScores == null ? onRow : null,
       Container(
         height: height,

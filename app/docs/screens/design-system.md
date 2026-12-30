@@ -142,7 +142,10 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`ColumnLabel`** ([column_label.dart](../../lib/game/design/components/column_label.dart)): A small heading over a column of numbers.
 - **`CountText`** ([count_text.dart](../../lib/game/design/components/count_text.dart)): A number that rolls to a new value digit by digit, up when it grows and down when it falls. Its colour and its width move with it. With Reduce Motion the digits cross-fade.
 - **`DayBars`** ([day_bars.dart](../../lib/game/design/components/day_bars.dart)): Monday to Sunday.
-- **`DimGlobe`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): The still, dim globe behind My cities and League.
+- **`Crowned`** ([crowned.dart](../../lib/game/design/components/crowned.dart)): A small crown balanced on a top corner of its child: the winner's score of a week that ended.
+- **`DayBar`** ([day_bar.dart](../../lib/game/design/components/day_bar.dart)): One day of `DayBars`: a bar, a flat line for a zero, a dashed outline for no report.
+- **`GlobeVeil`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): The live globe behind My cities and League: dim, with a slight blur.
+- **`Hold`** ([tap.dart](../../lib/game/design/components/tap.dart)): A finger that stays down on a part and can slide over it. It ticks when the hold starts.
 - **`FactRow`** ([fact_row.dart](../../lib/game/design/components/fact_row.dart)): One fact between two hairlines: a label and its value, or one sentence.
 - **`FreeCityHead`** ([free_city_head.dart](../../lib/game/design/components/free_city_head.dart)): The head of the swap sheet: a free city and the app's guess for it.
 - **`FreeRow`** ([free_row.dart](../../lib/game/design/components/free_row.dart)): A city in a list of all cities: one line under its name, the app's guess, and an action when it is free.
@@ -156,7 +159,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`InfoCard`** ([info_card.dart](../../lib/game/design/components/info_card.dart)): A heading and a short paragraph on a card.
 - **`LeagueTitle`** ([league_title.dart](../../lib/game/design/components/league_title.dart)): The league mark and name, at the top of League.
 - **`LinkRow`** ([link_row.dart](../../lib/game/design/components/link_row.dart)): A full-width row that opens something: text, then a chevron.
-- **`MetricSwitch`** ([metric_switch.dart](../../lib/game/design/components/metric_switch.dart)): Rain / Snow / Temp: chooses what the globe's bars measure.
+- **`MetricSwitch`** ([metric_switch.dart](../../lib/game/design/components/metric_switch.dart)): All / Rain / Snow / Temp: chooses what the globe's bars measure. "All" is each bar in the weather of its own place.
 - **`NoticeLine`** ([notice_line.dart](../../lib/game/design/components/notice_line.dart)): Why the last tap changed nothing, in the notice colour.
 - **`PickChip`** ([pick_chip.dart](../../lib/game/design/components/pick_chip.dart)): A city the manager picked, in the draft's strip.
 - **`PickRow`** ([pick_row.dart](../../lib/game/design/components/pick_row.dart)): A city that can be picked in the draft: its best weather type and what it usually scores in a week.
@@ -164,7 +167,7 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`PillButton`** ([pill_button.dart](../../lib/game/design/components/pill_button.dart)): A 54-point pill: teal for the one action, slate for the other.
 - **`Readout`** ([callouts.dart](../../lib/game/design/components/callouts.dart)): A readout of a measurement, for review.
 - **`ReasonLine`** ([reason_line.dart](../../lib/game/design/components/reason_line.dart)): One sentence that explains, with room for a second line.
-- **`RoundButton`** ([round_button.dart](../../lib/game/design/components/round_button.dart)): A round button with one icon: back, expand, add.
+- **`RoundButton`** ([round_button.dart](../../lib/game/design/components/round_button.dart)): A round button with one icon: back, add.
 - **`ScoreShade`** ([surfaces.dart](../../lib/game/design/components/surfaces.dart)): The shade behind the scores, so type stays readable on a bright globe.
 - **`ScoreBar`** ([score_bar.dart](../../lib/game/design/components/score_bar.dart)): The header of This week in two lines: "You", the week chip and the other team's name, then the two scores with the lead and a hairline bar of the shares.
 - **`ScreenTitle`** ([screen_title.dart](../../lib/game/design/components/screen_title.dart)): The title of a tab, one line under it, and a "Saved" mark at its end.
@@ -200,7 +203,7 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `CapsPill` | Plain and accent | ![CapsPill](../../test/game/goldens/components/capspill-plain-and-accent.png) |
 | `PillButton` | Primary | ![PillButton](../../test/game/goldens/components/pillbutton-primary.png) |
 | `PillButton` | Slate and small | ![PillButton](../../test/game/goldens/components/pillbutton-slate-and-small.png) |
-| `RoundButton` | Back, globe, add | ![RoundButton](../../test/game/goldens/components/roundbutton-back-globe-add.png) |
+| `RoundButton` | Back, add | ![RoundButton](../../test/game/goldens/components/roundbutton-back-add.png) |
 | `GameIconView` | Every icon | ![GameIconView](../../test/game/goldens/components/gameiconview-every-icon.png) |
 | `LinkRow` | One row | ![LinkRow](../../test/game/goldens/components/linkrow-one-row.png) |
 | `ColumnLabel` | One label | ![ColumnLabel](../../test/game/goldens/components/columnlabel-one-label.png) |
@@ -246,17 +249,22 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `BottomBar` | One action | ![BottomBar](../../test/game/goldens/components/bottombar-one-action.png) |
 | `MetricSwitch` | Snow chosen, with the legend | ![MetricSwitch](../../test/game/goldens/components/metricswitch-snow-chosen-with-the-legend.png) |
 | `BarLegend` | Every weather type | ![BarLegend](../../test/game/goldens/components/barlegend-every-weather-type.png) |
-| `CityLabel` | Mine and theirs | ![CityLabel](../../test/game/goldens/components/citylabel-mine-and-theirs.png) |
+| `CityLabel` | Mine, theirs, and no points | ![CityLabel](../../test/game/goldens/components/citylabel-mine-theirs-and-no-points.png) |
 | `BarCallout` | Mine and theirs | ![BarCallout](../../test/game/goldens/components/barcallout-mine-and-theirs.png) |
 | `Readout` | A measurement | ![Readout](../../test/game/goldens/components/readout-a-measurement.png) |
 | `GameTabBar` | Solid, My cities open | ![GameTabBar](../../test/game/goldens/components/gametabbar-solid-my-cities-open.png) |
 | `GameTabBar` | Glass, This week open | ![GameTabBar](../../test/game/goldens/components/gametabbar-glass-this-week-open.png) |
 | `SubPage` | A title, Back and a link | ![SubPage](../../test/game/goldens/components/subpage-a-title-back-and-a-link.png) |
-| `Glass` | Over the still globe | ![Glass](../../test/game/goldens/components/glass-over-the-still-globe.png) |
+| `Glass` | Over a bright ground | ![Glass](../../test/game/goldens/components/glass-over-a-bright-ground.png) |
 | `SheetSurface` | With its shadow | ![SheetSurface](../../test/game/goldens/components/sheetsurface-with-its-shadow.png) |
 | `Scrim` | Light and deep | ![Scrim](../../test/game/goldens/components/scrim-light-and-deep.png) |
 | `ScoreShade` | Over a bright ground | ![ScoreShade](../../test/game/goldens/components/scoreshade-over-a-bright-ground.png) |
-| `DimGlobe` | The still globe | ![DimGlobe](../../test/game/goldens/components/dimglobe-the-still-globe.png) |
+| `GlobeVeil` | Over a bright ground | ![GlobeVeil](../../test/game/goldens/components/globeveil-over-a-bright-ground.png) |
+| `Crowned` | On each corner, and off | ![Crowned](../../test/game/goldens/components/crowned-on-each-corner-and-off.png) |
+| `MetricSwitch` | All chosen, under the legend on one line | ![MetricSwitch](../../test/game/goldens/components/metricswitch-all-chosen-under-the-legend-on-one-line.png) |
+| `DayBars` | A temperature day held | ![DayBars](../../test/game/goldens/components/daybars-a-temperature-day-held.png) |
+| `DayBars` | No report yet | ![DayBars](../../test/game/goldens/components/daybars-no-report-yet.png) |
+| `CityHead` | No points yet | ![CityHead](../../test/game/goldens/components/cityhead-no-points-yet.png) |
 | `ChipButton` | The week in play, and a week that ended | ![ChipButton](../../test/game/goldens/components/chipbutton-the-week-in-play-and-a-week-that-ended.png) |
 | `WeekMenu` | The week in play chosen | ![WeekMenu](../../test/game/goldens/components/weekmenu-the-week-in-play-chosen.png) |
 | `WeekRow` | The caption of a duel | ![WeekRow](../../test/game/goldens/components/weekrow-the-caption-of-a-duel.png) |
@@ -266,8 +274,8 @@ In the app: League, Settings, Components. It shows every component in every stat
 | `ScoreBar` | Ahead | ![ScoreBar](../../test/game/goldens/components/scorebar-ahead.png) |
 | `ScoreBar` | Behind | ![ScoreBar](../../test/game/goldens/components/scorebar-behind.png) |
 | `ScoreBar` | Tied on Monday | ![ScoreBar](../../test/game/goldens/components/scorebar-tied-on-monday.png) |
-| `ScoreBar` | A past week | ![ScoreBar](../../test/game/goldens/components/scorebar-a-past-week.png) |
-| `ScoreBar` | A long name in a past week | ![ScoreBar](../../test/game/goldens/components/scorebar-a-long-name-in-a-past-week.png) |
+| `ScoreBar` | A past week that I won | ![ScoreBar](../../test/game/goldens/components/scorebar-a-past-week-that-i-won.png) |
+| `ScoreBar` | A long name in a past week that they won | ![ScoreBar](../../test/game/goldens/components/scorebar-a-long-name-in-a-past-week-that-they-won.png) |
 
 ## The rules, and what each one catches
 
@@ -314,7 +322,7 @@ One vocabulary, in [haptics.dart](../../lib/game/design/haptics.dart). One owner
 
 Each value and each size that changes has a move: scores and guesses roll (`CountText`), the lead and the share bar move with them, a banner and a notice grow into the list (`Appear`), a row of My cities slides to its new place (`Moves`), another city in an open card cross-fades, a sheet goes to a detent with a spring. [motion_test.dart](../../test/game/motion_test.dart) stops in the middle of each of these changes and reads the frame: the value must be between the old one and the new one.
 
-The shell also draws once what a first page open would pay for (`WarmUp` in [warm_up.dart](../../lib/game/design/layout/warm_up.dart)): the still globe, the wave and the result's glyphs, almost clear, for 100 ms, 1.5 s after the app is ready and only with This week at rest.
+The shell also draws once what a first page open would pay for (`WarmUp` in [warm_up.dart](../../lib/game/design/layout/warm_up.dart)): the wave and the result's glyphs, almost clear, for 100 ms, 1.5 s after the app is ready and only with This week at rest.
 
 ### What the rules cannot catch
 

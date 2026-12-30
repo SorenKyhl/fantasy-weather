@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../../model.dart';
 import '../design.dart';
 
-/// Rain / Snow / Temp: chooses what the globe's bars measure.
+/// All / Rain / Snow / Temp: chooses what the globe's bars measure. "All"
+/// is no choice: each bar shows the weather of its city's own place.
 class MetricSwitch extends StatelessWidget {
   const MetricSwitch({
     super.key,
@@ -11,11 +12,13 @@ class MetricSwitch extends StatelessWidget {
     required this.onChanged,
   });
 
-  final Metric metric;
-  final ValueChanged<Metric> onChanged;
+  /// Null is "All".
+  final Metric? metric;
+  final ValueChanged<Metric?> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    Color fill(Metric? item) => item == null ? Ink.text : Ink.metric(item);
     final time = Duration(
       milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
     );
@@ -32,11 +35,11 @@ class MetricSwitch extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final item in Metric.values)
+            for (final item in <Metric?>[null, ...Metric.values])
               Semantics(
                 button: true,
                 selected: item == metric,
-                label: item.label,
+                label: item?.label ?? 'All',
                 excludeSemantics: true,
                 child: Tap(
                   onTap: () => onChanged(item),
@@ -47,21 +50,21 @@ class MetricSwitch extends StatelessWidget {
                     child: Center(
                       widthFactor: 1,
                       child: AnimatedContainer(
-                        key: ValueKey('metric-${item.name}'),
+                        key: ValueKey('metric-${item?.name ?? 'all'}'),
                         duration: time,
                         curve: Curves.easeOut,
                         height: 40,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         decoration: BoxDecoration(
                           color: item == metric
-                              ? Ink.metric(item)
-                              : Ink.metric(item).withValues(alpha: 0),
+                              ? fill(item)
+                              : fill(item).withValues(alpha: 0),
                           borderRadius: Corners.pill,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (item == metric) ...[
+                            if (item != null && item == metric) ...[
                               GameIconView(switch (item) {
                                 Metric.rain => GameIcon.drop,
                                 Metric.snow => GameIcon.snowflake,
@@ -70,7 +73,7 @@ class MetricSwitch extends StatelessWidget {
                               const SizedBox(width: 6),
                             ],
                             Text(
-                              item.label,
+                              item?.label ?? 'All',
                               style:
                                   (item == metric ? Txt.smallBlack : Txt.small)
                                       .tint(

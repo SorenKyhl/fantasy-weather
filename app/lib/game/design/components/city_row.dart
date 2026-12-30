@@ -30,7 +30,7 @@ class CityRow extends StatelessWidget {
     label:
         '$name, ${slot.label}'
         '${hint == null ? '' : ', ${hint!.text}'}'
-        ', ${points(guess)}',
+        '${guess == null ? '' : ', ${points(guess)}'}',
     excludeSemantics: true,
     child: Tap(
       onTap: onTap,

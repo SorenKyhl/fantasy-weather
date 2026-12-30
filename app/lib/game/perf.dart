@@ -318,6 +318,26 @@ Future<void> runRoute(
         game.show(tab);
         await pause(900);
       }
+    case 'lists':
+      // My cities and League over the live globe: each list goes up and
+      // down under a finger, then back to This week.
+      for (final tab in [GameTab.cities, GameTab.league]) {
+        game.show(tab);
+        await pause(900);
+        for (var i = 0; i < 2; i++) {
+          const slow = Duration(milliseconds: 500);
+          final up = ScriptedFinger(Offset(w / 2, size.height * 0.7))..down();
+          await up.move(Offset(w / 2, size.height * 0.3), slow);
+          up.up();
+          await pause(700);
+          final down = ScriptedFinger(Offset(w / 2, size.height * 0.3))..down();
+          await down.move(Offset(w / 2, size.height * 0.7), slow);
+          down.up();
+          await pause(700);
+        }
+      }
+      game.show(GameTab.week);
+      await pause(900);
     default:
       await pause(12000);
   }

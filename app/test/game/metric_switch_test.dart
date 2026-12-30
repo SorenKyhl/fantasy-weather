@@ -9,9 +9,9 @@ import 'support.dart';
 void main() {
   setUpAll(loadFonts);
 
-  Color fill(WidgetTester tester, Metric metric) {
+  Color fill(WidgetTester tester, Metric? metric) {
     final box = tester.widget<AnimatedContainer>(
-      find.byKey(ValueKey('metric-${metric.name}')),
+      find.byKey(ValueKey('metric-${metric?.name ?? 'all'}')),
     );
     return (box.decoration! as BoxDecoration).color!;
   }
@@ -28,32 +28,32 @@ void main() {
           builder: (context, _) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              MetricSwitch(metric: game.metric, onChanged: game.setMetric),
-              BarLegend(game.metric),
+              MetricSwitch(metric: game.filter, onChanged: game.setFilter),
+              BarLegend(game.filter),
             ],
           ),
         ),
       ),
     );
-    // The league arrives and the bars take the weather of my best city.
+    // The league arrives with no filter: "All" is chosen.
     await tester.pumpAndSettle();
     expect(globe.calls, ['league week 4 day 6 at once', 'metric snow']);
-    expect(fill(tester, Metric.snow), Ink.metric(Metric.snow));
-    expect(fill(tester, Metric.rain).a, 0);
+    expect(fill(tester, null), Ink.text);
+    expect(fill(tester, Metric.snow).a, 0);
     globe.calls.clear();
 
     await tester.tap(find.text('Rain'));
     await tester.pumpAndSettle();
-    expect(globe.calls, ['metric rain']);
+    expect(globe.calls, ['filter rain']);
     expect(fill(tester, Metric.rain), Ink.metric(Metric.rain));
-    expect(fill(tester, Metric.snow).a, 0);
+    expect(fill(tester, null).a, 0);
 
     await tester.tap(find.text('Temp'));
     await tester.pumpAndSettle();
-    expect(globe.calls, ['metric rain', 'metric temperature']);
+    expect(globe.calls, ['filter rain', 'filter temperature']);
     expect(fill(tester, Metric.temperature), const Color(0xffff8e6b));
 
-    // The same metric again asks nothing of the globe.
+    // The same choice again asks nothing of the globe.
     await tester.tap(find.text('Temp'));
     await tester.pump();
     expect(globe.calls, hasLength(2));
@@ -63,31 +63,12 @@ void main() {
     final top = tester.getRect(find.byType(MetricSwitch)).top;
     await tester.tapAt(Offset(tester.getCenter(find.text('Rain')).dx, top + 1));
     await tester.pumpAndSettle();
-    expect(globe.calls.last, 'metric rain');
+    expect(globe.calls.last, 'filter rain');
     await tester.tapAt(
       Offset(tester.getCenter(find.text('Snow')).dx, top + 47),
     );
     await tester.pumpAndSettle();
-    expect(globe.calls.last, 'metric snow');
-    game.dispose();
-  });
-
-  testWidgets('follows a metric the globe reports', (tester) async {
-    final globe = FakeGlobe();
-    final game = GameController(repository: sampleRepository(), globe: globe);
-    await tester.pumpWidget(
-      inApp(
-        ListenableBuilder(
-          listenable: game,
-          builder: (context, _) =>
-              MetricSwitch(metric: game.metric, onChanged: game.setMetric),
-        ),
-      ),
-    );
-    globe.metric = Metric.temperature;
-    globe.tap(null);
-    await tester.pumpAndSettle();
-    expect(fill(tester, Metric.temperature), Ink.metric(Metric.temperature));
+    expect(globe.calls.last, 'filter snow');
     game.dispose();
   });
 }

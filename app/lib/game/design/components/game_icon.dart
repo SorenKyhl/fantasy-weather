@@ -10,12 +10,12 @@ enum GameIcon {
   back(20, 2.2),
   check(16, 2.4),
   forward(20, 2.2),
-  expand(16, 1.8),
   plus(16, 2.2),
   upDown(14, 1.8, width: 10),
   drop(14, 0, width: 12),
   snowflake(14, 1.8),
-  thermometer(14, 0, width: 8);
+  thermometer(14, 0, width: 8),
+  crown(14, 0, width: 18);
 
   const GameIcon(this.box, this.stroke, {double? width}) : width = width ?? box;
 
@@ -25,6 +25,19 @@ enum GameIcon {
   Path get path {
     final p = Path();
     switch (this) {
+      case crown:
+        p
+          ..moveTo(1, 3)
+          ..lineTo(5.4, 6.8)
+          ..lineTo(9, 1)
+          ..lineTo(12.6, 6.8)
+          ..lineTo(17, 3)
+          ..lineTo(15.4, 11)
+          ..lineTo(2.6, 11)
+          ..close()
+          ..addRRect(
+            RRect.fromLTRBR(2.6, 12.2, 15.4, 14, const Radius.circular(0.9)),
+          );
       case globe:
         p
           ..addOval(Rect.fromCircle(center: const Offset(12, 12), radius: 9))
@@ -94,18 +107,6 @@ enum GameIcon {
           ..moveTo(8, 4.5)
           ..lineTo(13.5, 10)
           ..lineTo(8, 15.5);
-      case expand:
-        p
-          ..moveTo(9.5, 2.5)
-          ..relativeLineTo(4, 0)
-          ..relativeLineTo(0, 4)
-          ..moveTo(6.5, 13.5)
-          ..relativeLineTo(-4, 0)
-          ..relativeLineTo(0, -4)
-          ..moveTo(13.5, 2.5)
-          ..lineTo(9, 7)
-          ..moveTo(2.5, 13.5)
-          ..lineTo(7, 9);
       case upDown:
         p
           ..moveTo(1.5, 5)

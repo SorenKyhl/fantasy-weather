@@ -64,9 +64,6 @@ class GameController extends ChangeNotifier {
   /// The city whose card is open, by name.
   String? city;
 
-  /// The globe alone, with its weather switch.
-  bool fullGlobe = false;
-
   /// "The app's guess" is open under the scores.
   bool guessOpen = false;
 
@@ -118,8 +115,19 @@ class GameController extends ChangeNotifier {
   void _frame() {
     final now = shown;
     if (now == null) return;
-    _weekMetric = now.barMetric;
-    if (city == null && !fullGlobe) globe.setMetric(_weekMetric);
+    _weekMetric = filter ?? now.barMetric;
+    if (city == null) globe.setMetric(_weekMetric);
+  }
+
+  /// The weather type that every bar shows, or null for "All": each city
+  /// in the colour of its own place. All at each start.
+  Metric? get filter => globe.filter;
+
+  void setFilter(Metric? next) {
+    if (next == filter) return;
+    globe.setFilter(next);
+    _frame();
+    notifyListeners();
   }
 
   // The sheets that move now. The globe hears only the first and the last.
@@ -131,6 +139,14 @@ class GameController extends ChangeNotifier {
     final before = _moving.isNotEmpty;
     active ? _moving.add(who) : _moving.remove(who);
     if (_moving.isNotEmpty != before) globe.sheetActive(!before);
+  }
+
+  /// The globe rests behind My cities, League and their pages, as it does
+  /// under a sheet that moves.
+  @override
+  void notifyListeners() {
+    sheetMoves(#lists, tab != GameTab.week || page != null);
+    super.notifyListeners();
   }
 
   // ---- Duel --------------------------------------------------------------
@@ -211,7 +227,6 @@ class GameController extends ChangeNotifier {
     if (city != null) closeCity();
     tab = next;
     page = null;
-    fullGlobe = false;
     guessOpen = false;
     weekMenu = false;
     if (duel != null) closeDuel();
@@ -263,20 +278,6 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setFullGlobe(bool full) {
-    if (fullGlobe == full) return;
-    fullGlobe = full;
-    guessOpen = false;
-    if (!full) globe.setMetric(_weekMetric);
-    notifyListeners();
-  }
-
-  void setMetric(Metric next) {
-    if (next == metric) return;
-    globe.setMetric(next);
-    notifyListeners();
-  }
-
   int _pairExits = 0;
 
   void _globeChanged() {
@@ -325,7 +326,7 @@ class GameController extends ChangeNotifier {
     if (city == null) return;
     city = null;
     globe.release();
-    if (!fullGlobe) globe.setMetric(_weekMetric);
+    globe.setMetric(_weekMetric);
     // Back under the card is the pair it was opened from.
     _sendPair();
     notifyListeners();
@@ -440,7 +441,6 @@ class GameController extends ChangeNotifier {
     tab = GameTab.week;
     past = null;
     page = state == 'monday' ? GamePage.result : null;
-    fullGlobe = false;
     guessOpen = false;
     sample.show(state);
     notifyListeners();

@@ -16,6 +16,8 @@ export 'components/city_label.dart';
 export 'components/city_row.dart';
 export 'components/column_label.dart';
 export 'components/count_text.dart';
+export 'components/crowned.dart';
+export 'components/day_bar.dart';
 export 'components/day_bars.dart';
 export 'components/fact_row.dart';
 export 'components/free_city_head.dart';

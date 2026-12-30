@@ -174,8 +174,13 @@ class SheetMotion {
   /// positive, as Flutter reports it.
   void release(double velocity, {bool animate = true}) {
     _held = false;
-    // A touch that moved nothing on a sheet at rest: a tap on its content.
-    if (!_moved && position.value == _target) return _rest();
+    // A touch that moved nothing: a tap on the sheet's content. A sheet at
+    // rest stays. One that the touch stopped on its way goes on to where
+    // it was going, and so does one that the tap itself just sent.
+    if (!_moved) {
+      if (position.value == _target) return _rest();
+      return _go(_target, 0, animate);
+    }
     final up = -velocity;
     // Where the finger's momentum would carry the sheet in about 180 ms.
     final projected = _finger + up * 0.18;

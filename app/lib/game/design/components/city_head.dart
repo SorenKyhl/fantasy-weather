@@ -69,23 +69,25 @@ class CityHead extends StatelessWidget {
           ],
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              points(score),
-              style: Txt.numCity.tint(
-                owner == null ? Ink.accentBright : Ink.text,
+      // A city without points has no number here: its line says why.
+      if (score != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                points(score),
+                style: Txt.numCity.tint(
+                  owner == null ? Ink.accentBright : Ink.text,
+                ),
               ),
-            ),
-            const SizedBox(width: 5),
-            Text('pts', style: Txt.small.tint(Ink.soft)),
-          ],
+              const SizedBox(width: 5),
+              Text('pts', style: Txt.small.tint(Ink.soft)),
+            ],
+          ),
         ),
-      ),
     ],
   );
 }

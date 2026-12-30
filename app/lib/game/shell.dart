@@ -9,9 +9,8 @@ import 'city_sheet.dart';
 import 'design/design.dart';
 import 'draft.dart';
 import 'format.dart';
-import 'gallery.dart';
+import 'gallery_page.dart';
 import 'game_controller.dart';
-import 'label_layer.dart';
 import 'league_page.dart';
 import 'model.dart';
 import 'my_cities.dart';
@@ -22,7 +21,7 @@ import 'week_layer.dart';
 /// The game above the globe. [background] is the live Earth: on This week it
 /// fills the screen behind the scores and the rows, and every touch that does
 /// not land on a real control falls through to it. My cities and League put
-/// a still, dim globe over it.
+/// a dim veil over it.
 class GameShell extends StatefulWidget {
   const GameShell({
     super.key,
@@ -154,8 +153,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final double covered;
     if (game.city != null) {
       covered = sheet.height;
-    } else if (game.fullGlobe) {
-      covered = Sizes.globeClear;
     } else {
       // The globe moves once, when the finger lets go. It gives no more
       // room than the five rows take: above that the rows cover it.
@@ -214,6 +211,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ('Measure city fly-to', 'fly'),
       ('Measure duel', 'duel'),
       ('Measure tab change', 'tabs'),
+      ('Measure the lists over the globe', 'lists'),
       ('Measure the first view of a win', 'win'),
     ])
       (
@@ -281,19 +279,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final pagePadding = EdgeInsets.only(top: top, bottom: tabHeight);
     final page = league == null ? null : _page(pagePadding, bottom);
     final week = game.tab == GameTab.week && game.page == null;
-    final bar = game.page != GamePage.draft && !game.fullGlobe;
+    final bar = game.page != GamePage.draft;
     return PopScope(
-      canPop:
-          game.city == null &&
-          game.page == null &&
-          !game.fullGlobe &&
-          game.duel == null,
+      canPop: game.city == null && game.page == null && game.duel == null,
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
         if (game.city != null) {
           game.closeCity();
-        } else if (game.fullGlobe) {
-          game.setFullGlobe(false);
         } else if (game.duel != null) {
           game.closeDuel();
         } else {
@@ -331,8 +323,10 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             SheetFade(
               sheet: sheet,
               shownWhenOpen: false,
+              // The veil of the other tabs is not opaque: This week goes
+              // out under it.
               child: Shown(
-                shown: !game.fullGlobe,
+                shown: week,
                 time: quick,
                 child: WeekLayer(
                   game: game,
@@ -345,52 +339,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                     _rowsRest = shown;
                     _place();
                   },
-                ),
-              ),
-            ),
-            // The globe alone: back, the weather switch and the legend.
-            SheetFade(
-              sheet: sheet,
-              shownWhenOpen: false,
-              child: Shown(
-                shown: game.fullGlobe,
-                time: quick,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (game.fullGlobe)
-                      LabelLayer(
-                        game: game,
-                        league: league,
-                        clearTop: top + Sizes.underHeader,
-                        clearBottom: bottom + Sizes.switchClear,
-                        reduced: _reduced,
-                      ),
-                    Positioned(
-                      top: top,
-                      left: Space.s12,
-                      child: RoundButton(
-                        GameIcon.back,
-                        label: 'Back',
-                        onTap: () => game.setFullGlobe(false),
-                      ),
-                    ),
-                    Positioned(
-                      left: Space.screen,
-                      right: Space.screen,
-                      bottom: bottom + Space.s16,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          MetricSwitch(
-                            metric: game.metric,
-                            onChanged: game.setMetric,
-                          ),
-                          IgnorePointer(child: BarLegend(game.metric)),
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -417,7 +365,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             if (_warm)
               const WarmUp(
                 children: [
-                  DimGlobe(),
                   Align(
                     alignment: Alignment.topCenter,
                     child: SizedBox(
@@ -430,43 +377,43 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                   Text('0123456789. to', style: Txt.numResult),
                 ],
               ),
-            // My cities, League and the pages above them: opaque, with the
-            // still globe behind.
+            // My cities, League and the pages above them, over the live
+            // globe under its veil. The veil is no part of the fade: a blur
+            // of what is behind cannot fade with its own layer.
             IgnorePointer(
               ignoring: week,
-              child: AnimatedOpacity(
-                opacity: week ? 0 : 1,
-                duration: quick,
-                curve: Curves.easeOut,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const DimGlobe(),
-                    // Both tab pages stay laid out, so a tab change never
-                    // pays for a first build.
-                    for (final (tab, base) in [
-                      (
-                        GameTab.cities,
-                        MyCitiesPage(game: game, padding: pagePadding),
-                      ),
-                      (
-                        GameTab.league,
-                        LeaguePage(game: game, padding: pagePadding),
-                      ),
-                    ])
-                      Offstage(
-                        offstage: game.tab != tab || game.page != null,
-                        child: base,
-                      ),
-                    AnimatedSwitcher(
-                      duration: quick,
-                      child: KeyedSubtree(
-                        key: ValueKey(game.page),
-                        child: page ?? const SizedBox.shrink(),
-                      ),
+              child: GlobeVeil(shown: !week, time: quick),
+            ),
+            Shown(
+              shown: !week,
+              time: quick,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Both tab pages stay laid out, so a tab change never
+                  // pays for a first build.
+                  for (final (tab, base) in [
+                    (
+                      GameTab.cities,
+                      MyCitiesPage(game: game, padding: pagePadding),
                     ),
-                  ],
-                ),
+                    (
+                      GameTab.league,
+                      LeaguePage(game: game, padding: pagePadding),
+                    ),
+                  ])
+                    Offstage(
+                      offstage: game.tab != tab || game.page != null,
+                      child: base,
+                    ),
+                  AnimatedSwitcher(
+                    duration: quick,
+                    child: KeyedSubtree(
+                      key: ValueKey(game.page),
+                      child: page ?? const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
               ),
             ),
             AnimatedBuilder(
@@ -538,13 +485,16 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final at = city == null ? null : game.globe.anchors?[city.name];
     if (city == null || at == null) return const [];
     final metric = city.metricFor(game.metric);
+    final actual = city.weather(metric)?.actual;
+    // No report: no amount to show beside the bar.
+    if (actual == null) return const [];
     return [
       Anchored(
         at: at,
         width: _size.width,
         child: IgnorePointer(
           child: BarCallout(
-            amount(metric, city.weather(metric)?.actual),
+            amount(metric, actual),
             mine: game.isMine(city.name),
           ),
         ),

@@ -105,13 +105,65 @@ void main() {
     await show(tester, 'Miami');
     expect(find.text('SITS OUT'), findsOneWidget);
     expect(find.text('Sits out this week'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
+    // No number and no dash stands in for points that do not exist.
+    expect(find.text('pts'), findsNothing);
+    expect(find.text('—'), findsNothing);
     expect(find.text('The app’s guess'), findsNothing);
   });
 
-  testWidgets('before the first report it says so', (tester) async {
+  testWidgets('before the first report it says so, with no dash', (
+    tester,
+  ) async {
     await show(tester, 'Buffalo', state: 'monday');
     expect(find.text('No reports yet'), findsOneWidget);
+    // One calm state: no number, no cells, and the seven days as outlines.
+    expect(find.text('—'), findsNothing);
+    expect(find.text('pts'), findsNothing);
+    expect(find.text('This week'), findsNothing);
+    expect(find.byType(DayBar), findsNWidgets(7));
+    expect(find.text('The app’s guess'), findsOneWidget);
+  });
+
+  testWidgets('a held day shows its value, follows the finger and goes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      inApp(
+        const SizedBox(
+          width: 350,
+          child: DayBars(
+            metric: Metric.temperature,
+            daily: [41.2, 47.3, 39.8, 35.1, 36, 44.4, null],
+            normal: 41.2,
+            today: 6,
+          ),
+        ),
+      ),
+    );
+    final at = tester.getRect(find.byType(DayBars));
+    Offset day(int i) =>
+        Offset(at.left + at.width * (i + 0.5) / 7, at.center.dy);
+    // A tap shows nothing.
+    await tester.tapAt(day(1));
+    await tester.pump();
+    expect(find.textContaining('°F'), findsNothing);
+    final finger = await tester.startGesture(day(1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Tue  47.3°F'), findsOneWidget);
+    expect(find.text('6.1°F warmer'), findsOneWidget);
+    await finger.moveTo(day(3));
+    await tester.pump();
+    expect(find.text('Thu  35.1°F'), findsOneWidget);
+    expect(find.text('6.1°F colder'), findsOneWidget);
+    await finger.moveTo(day(0));
+    await tester.pump();
+    expect(find.text('at normal'), findsOneWidget);
+    await finger.moveTo(day(6));
+    await tester.pump();
+    expect(find.text('Sun  No report'), findsOneWidget);
+    await finger.up();
+    await tester.pump();
+    expect(find.textContaining('No report'), findsNothing);
   });
 
   testWidgets('day bars: a bar, a flat line, a dashed outline', (tester) async {

@@ -7,19 +7,22 @@ class CityLabel extends StatelessWidget {
   const CityLabel({
     super.key,
     required this.name,
-    required this.value,
+    this.value,
     this.mine = true,
     this.onTap,
   });
 
-  final String name, value;
+  final String name;
+
+  /// Its points. Without them the label is the name alone.
+  final String? value;
   final bool mine;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: '$name, $value points',
+    label: value == null ? name : '$name, $value points',
     excludeSemantics: true,
     child: Tap(
       onTap: onTap,
@@ -37,13 +40,15 @@ class CityLabel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(name, maxLines: 1, style: Txt.captionBold),
-              const SizedBox(width: 6),
-              Text(
-                value,
-                maxLines: 1,
-                // The opponent is a neutral, never coral.
-                style: Txt.numLabel.tint(mine ? Ink.accentBright : Ink.text),
-              ),
+              if (value case final value?) ...[
+                const SizedBox(width: 6),
+                Text(
+                  value,
+                  maxLines: 1,
+                  // The opponent is a neutral, never coral.
+                  style: Txt.numLabel.tint(mine ? Ink.accentBright : Ink.text),
+                ),
+              ],
             ],
           ),
         ),

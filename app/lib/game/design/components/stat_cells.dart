@@ -4,7 +4,8 @@ import '../../format.dart';
 import '../../model.dart';
 import '../design.dart';
 
-/// This week, normal, and one against the other.
+/// This week, normal, and one against the other. A cell without a value
+/// is left out, and with no value at all the card is not there.
 class StatCells extends StatelessWidget {
   const StatCells({super.key, required this.metric, required this.weather});
 
@@ -19,14 +20,14 @@ class StatCells extends StatelessWidget {
       final off = actual == null || normal == null ? null : actual - normal;
       third = (
         off == null
-            ? '—'
+            ? ''
             : '${off < 0 ? '−' : '+'}${off.abs().toStringAsFixed(1)}°F',
         'vs normal',
       );
     } else {
       third = (
         actual == null || normal == null || normal <= 0
-            ? '—'
+            ? ''
             : (actual / normal).toStringAsFixed(1),
         '× normal',
       );
@@ -45,6 +46,15 @@ class StatCells extends StatelessWidget {
         ),
       ),
     );
+    final cells = [
+      for (final (value, label) in [
+        (amount(metric, actual), 'This week'),
+        (amount(metric, normal), 'Normal'),
+        third,
+      ])
+        if (value.isNotEmpty) cell(value, label),
+    ];
+    if (cells.isEmpty) return const SizedBox.shrink();
     return Container(
       height: 68,
       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -52,13 +62,7 @@ class StatCells extends StatelessWidget {
         color: Ink.card,
         borderRadius: Corners.r16,
       ),
-      child: Row(
-        children: [
-          cell(amount(metric, actual), 'This week'),
-          cell(amount(metric, normal), 'Normal'),
-          cell(third.$1, third.$2),
-        ],
-      ),
+      child: Row(children: cells),
     );
   }
 }
