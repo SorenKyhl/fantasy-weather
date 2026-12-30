@@ -30,6 +30,7 @@ final class GlobeScene {
     private var lastView: Projection?
     private var lastRoll: Float = 0
     private var lastArc: DuelLine?
+    private var lastLabels: DuelLabelFrame?
     private var lastDots: Float = 1
     private var velocity = DuelVelocity()
     private var anchorEvents = AnchorEvents()
@@ -315,7 +316,9 @@ final class GlobeScene {
         tapOrigin = nil
         lastTap = nil
         duel = DuelSession(request,cities: cities,from: initial,bars: visibleBars,arc: lastArc,
-                           velocity: velocity,reduced: reducedMotion || !look.on("flight"),dots: lastDots,roll: lastRoll)
+                           velocity: velocity,reduced: reducedMotion || !look.on("flight"),dots: lastDots,roll: lastRoll,
+                           previousLabels: lastLabels)
+        renderer?.duelInk.prepare(duel?.words)
         anchorEvents.request()
         if request.animate && look.on("haptics") { haptic?(0.52) }
     }
@@ -328,7 +331,9 @@ final class GlobeScene {
         previousTouch = nil
         duel = DuelSession(pair.request,cities: cities,from: lastView ?? base,
                            bars: visibleBars,arc: lastArc,velocity: velocity,
-                           reduced: reducedMotion || !look.on("flight"),dots: lastDots,returningTo: (base,list),roll: lastRoll)
+                           reduced: reducedMotion || !look.on("flight"),dots: lastDots,returningTo: (base,list),roll: lastRoll,
+                           previousLabels: lastLabels)
+        renderer?.duelInk.prepare(nil)
         anchorEvents.request()
     }
 
@@ -866,6 +871,7 @@ final class GlobeScene {
         lastView = p
         lastRoll = pair?.pose.roll ?? 0
         lastArc = pair?.arc
+        lastLabels = pair?.labels
         lastDots = pair?.dots ?? 1
         lastBarFrame = animationTime
         if let event = duel?.takeEvent(cities: cities) {
@@ -943,7 +949,7 @@ final class GlobeScene {
                       look: active, quality: quality, view: p, pose: pose, now: look.fixedUTC ?? utc,
                       seconds: seconds, markers: markers(view: p,weight: lastDots),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
-                      arc: pair?.arc,comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
+                      arc: pair?.arc,labels: lastLabels,comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
                       local: local,sample: sample,probe: probe,shared: shared,viewport: viewport)
     }
 

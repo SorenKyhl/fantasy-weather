@@ -34,6 +34,8 @@ private struct FrameUniforms {
 final class GlobeRenderer {
     let store: TextureStore
     let cast: CastStage
+    let duelInk: DuelInk
+    private let lettering: MTLRenderPipelineState
     private let commands: MTLCommandQueue
     private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
@@ -97,6 +99,7 @@ final class GlobeRenderer {
         }
         store = TextureStore(device: device, queue: uploads, assets: assets)
         cast = CastStage(store: store,display: display)
+        duelInk = DuelInk(device: device,assets: assets,display: display)
         var source = try ["Earth", "CityBars", "CityWeather"].map {
             String(decoding: try assets.load("shaders/\($0).metal"), as: UTF8.self)
         }.joined(separator: "\n")
@@ -198,6 +201,7 @@ final class GlobeRenderer {
         testDepth = try depthState(.lessEqual, write: true)
         readDepth = try depthState(.lessEqual, write: false)
         finish = try pipeline("finish", Self.outputFormat)
+        lettering = try pipeline("duelTextFragment",Self.outputFormat,vertex: "duelTextVertex")
         flow = try pipeline("windFragment", .rgba16Float, vertex: "windVertex")
         marker = try pipeline("cityFragment", Self.outputFormat, vertex: "cityVertex")
         extract = try pipeline("extractBloom", .rgba16Float)
@@ -441,7 +445,8 @@ final class GlobeRenderer {
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
               quality: AdaptiveQuality, view: Projection, pose: Pose, now: Date, seconds: Float,
-              markers: [Marker], bars: [CityBar], arc: DuelLine?, comparison: Float, dissolve: DuelDissolve,
+              markers: [Marker], bars: [CityBar], arc: DuelLine?, labels: DuelLabelFrame?,
+              comparison: Float, dissolve: DuelDissolve,
               local: CityWeather, sample: FrameSample?, probe: FrameProbe?, shared: Bool, viewport: Float) {
         guard slots.wait(timeout: .now()) == .success else { return }
         sample?.drawableRequest = CACurrentMediaTime()
@@ -676,6 +681,9 @@ final class GlobeRenderer {
                 encoder.setVertexBytes(points, length: MemoryLayout<V4>.stride*points.count, index: 1)
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: points.count)
+            }
+            if pipeline === finish, let labels {
+                duelInk.encode(encoder,pipeline: lettering,labels: labels,pixels: V2(Float(w),Float(h)))
             }
             if pipeline === finish, opacity > 0, let prior, prior.width == w && prior.height == h {
                 var opacity = opacity

@@ -213,6 +213,7 @@ void main() {
         'insets': [8.0, 210.0, 14.0, 190.0],
         'elevation': 13.0,
         'aid': 'arc',
+        'labels': true,
         'animate': true,
       });
       expect(globe.pair, isNull);
@@ -221,11 +222,13 @@ void main() {
         right: a,
         insets: inset,
         aid: DuelAid.plain,
+        labels: false,
         elevation: 24,
         animate: false,
       );
       expect(calls.last.arguments['left']['id'], 'bangor');
       expect(calls.last.arguments['aid'], 'plain');
+      expect(calls.last.arguments['labels'], isFalse);
       expect(calls.last.arguments['elevation'], 24.0);
       expect(calls.last.arguments['animate'], isFalse);
       Future<void> event(String method, [Object? args]) async {

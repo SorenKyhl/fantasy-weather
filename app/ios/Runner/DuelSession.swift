@@ -17,6 +17,7 @@ struct DuelFrame {
     let bars: [CityBar]
     var arc: DuelLine?
     var weather: DuelWeather?
+    var labels: DuelLabelFrame?
     var dots: Float = 0
     var dissolve: DuelDissolve = .none
 }
@@ -26,6 +27,9 @@ struct DuelFrame {
 final class DuelSession {
     let request: DuelRequest
     let returning: Bool
+    let words: DuelWords?
+    private let previousLabels: DuelLabelFrame?
+    private let lead: Double
     private let path: DuelFlight
     private let morph: DuelMorph
     private let oldBars: [CityBar]
@@ -47,7 +51,8 @@ final class DuelSession {
 
     init(_ request: DuelRequest, cities: [CityPoint], from view: Projection, bars: [CityBar],
          arc: DuelLine?, velocity: DuelVelocity, reduced: Bool, dots: Float = 1,
-         returningTo saved: (view: Projection,bars: [CityBar])? = nil, roll: Float = 0) {
+         returningTo saved: (view: Projection,bars: [CityBar])? = nil, roll: Float = 0,
+         previousLabels: DuelLabelFrame? = nil) {
         self.request = request
         size = view.size
         oldBars = bars
@@ -56,6 +61,12 @@ final class DuelSession {
         let target = DuelLayout(request,cities: cities,size: view.size)
         layout = target
         returning = saved != nil
+        words = request.labels && saved == nil ? DuelWords(request,cities: cities) : nil
+        self.previousLabels = previousLabels
+        let stationary = abs(velocity.logDistance)+abs(velocity.roll)+abs(velocity.elevation) < 0.001
+        // Fade at rest before leaving. When a pinch hands us a moving
+        // camera, keep its velocity and fade over the very first frames.
+        lead = previousLabels != nil && stationary && !reduced && request.animate ? 0.12 : 0
         let dest = saved.map { DuelPose($0.view) } ?? target.camera
         path = DuelFlight(from: DuelPose(view,roll: roll),to: dest,velocity: velocity,returning: returning)
         pitch = CameraAxis(Double(target.camera.elevation))
@@ -94,18 +105,22 @@ final class DuelSession {
         if start == nil {
             start = now
             if dissolve {
-                return DuelFrame(pose: path.from,bars: oldBars,arc: oldArc,
+                return DuelFrame(pose: path.from,bars: oldBars,arc: oldArc,labels: previousLabels,
                                  dots: oldDots,dissolve: .save)
             }
         }
         lens.step(dt)
-        let elapsed = now-(start ?? now)
+        let age = now-(start ?? now)
+        let elapsed = max(0,age-lead)
         let t = duration > 0 ? clamp(Float(elapsed/duration)) : 1
         settled = t >= 1
         let fade: DuelDissolve = dissolve && !settled ? .blend(1-ramp(0,1,t)) : .none
         animating = !settled
         if !settled && !dissolve {
+            var retiring = age < 0.12 ? previousLabels : nil
+            retiring?.alpha *= 1-ramp(0,0.12,Float(age))
             let pose = lens.apply(path.sample(elapsed),window: layout.window,size: base.size)
+            if age < lead { return DuelFrame(pose: pose,bars: oldBars,arc: oldArc,labels: retiring,dots: oldDots) }
             let view = pose.projection(base.size)
             var arc = oldArc
             // Keep the old guide anchored at both ends as it fades. Never
@@ -113,7 +128,7 @@ final class DuelSession {
             arc?.style.z *= 1-ramp(0,0.084,t)
             if arc?.style.z == 0 { arc = nil }
             let dots = returning ? oldDots+(1-oldDots)*ramp(0.58,1,t) : oldDots*(1-ramp(0,0.19,t))
-            return DuelFrame(pose: pose,bars: morph.sample(t,view: view),arc: arc,dots: dots)
+            return DuelFrame(pose: pose,bars: morph.sample(t,view: view),arc: arc,labels: retiring,dots: dots)
         }
         if returning {
             return DuelFrame(pose: DuelPose(base),bars: list,dots: 1,dissolve: fade)
@@ -136,7 +151,16 @@ final class DuelSession {
         let weather = request.aid == .weather
             ? DuelWeather(leader: request.leader.id,other: request.other.id,unit: layout.weatherUnit) : nil
         let pose = lens.apply(layout.camera,window: layout.window,size: size)
-        return DuelFrame(pose: pose,bars: layout.bars,arc: line,weather: weather,dissolve: fade)
+        var labels: DuelLabelFrame?
+        if let words, settled || dissolve {
+            // With Reduce Motion the whole new picture, lettering included,
+            // already fades in under the outgoing one in the post pass.
+            let opacity = request.animate && !dissolve ? ramp(0,0.22,Float(elapsed-duration)) : 1
+            labels = DuelLabelFrame(words: words,view: pose.projection(size),window: layout.window,
+                                    bars: layout.bars,arc: layout.arc,alpha: opacity)
+            animating = animating || opacity < 1
+        }
+        return DuelFrame(pose: pose,bars: layout.bars,arc: line,weather: weather,labels: labels,dissolve: fade)
     }
 }
 

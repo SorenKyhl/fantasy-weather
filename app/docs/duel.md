@@ -1,6 +1,6 @@
 # Comparing two cities
 
-Use **the altitude arc at 13°**, with your city left and the opponent right. The header and the single row below the planet give the names and exact points. Team rings keep their meaning even when the two scores came from different weather types. [Channel and example](globe-channel.md#two-city-duel)
+Use **the altitude arc at 13°**, with your city left and the opponent right. Each team’s city name sits under its ring and its points appear beside the roof. The row below the planet keeps the head-to-head result visible throughout the flight. Team rings keep their meaning even when the two scores came from different weather types. [Channel and example](globe-channel.md#two-city-duel)
 
 ## What changed after looking
 
@@ -29,6 +29,14 @@ The cap moves toward the lens with increasing radial height. To put it H points 
 The leader can use 63.4% of the unobscured height. Start with the feet at 21% and 79% of free width. If a full leader on either side would clip, bring the feet inward together, as far as 29.8% and 70.2%, then reduce the shared scale. The fit includes headroom for the roof, works for either winner and preserves the real outward lean. A tiny positive score gets a 6 pt minimum. Zero gets a 3 pt unlit stub. Equal values give level tops. Missing scores stay in the list.
 
 **Catalog check.** A local Swift sweep compiled the app's solver with coordinates exported from [globeCities](../lib/globe/city.dart). All 5,112 ordered pairs × 3 elevations × 5 viewports (320 × 568 to 834 × 1194) retained both feet and cleared the guides. The test used 19.4 against 14.4, top 210 and bottom 190 pt. Maximum height error was 0.00284 pt and maximum baseline or symmetry error was 0.00312 pt. At 402 × 874 and 13°, leader heights ranged from 84.4 to 300.5 pt. Buffalo–Rochester spans 0.794°, Caribou–Honolulu 74.559°. In the latter case a 6° request rises to 8.57°. See `media/globe/duel/catalog.txt`. The [native tests](../ios/RunnerTests/RunnerTests.swift) exercise the near and far pairs, reversed order, a narrow win, zero, asymmetric safe areas and a 36.5 to 0.5 margin.
+
+## City and value labels
+
+Four noninteractive pills share the display frame with the towers. [DuelInk](../ios/Runner/DuelInk.swift) shapes the words once on a worker with Nunito 800 and Inter 800 from the Flutter bundle. A single draw after tone mapping uses the same 26 pt height, 10 pt padding, navy surface, teal score and white opponent as the weekly view. The city name is below the ground ring. The higher score clears the projected altitude guide. The lower score moves to the inside of the shorter cap to avoid the faint extension. For small differences both sit above the arc. The solver reserves headroom for its spherical crown on short screens.
+
+After settle the pills fade up over 220 ms. The outgoing row fades for 120 ms before leaving a stationary frame. An active pinch keeps its velocity. Reduce Motion uses the whole-picture dissolve. The `labels` option defaults to true. Flutter still owns the caption, taps and accessibility descriptions.
+
+The simulator study used real gestures on the full game. A separate geometry sweep supplied all 5,112 ordered pairs with three elevations, six screens, a mix of ten margins, four pinch and roll combinations and two assumed label widths (53 and 149 pt). In 736,128 layouts the tests found no overlaps with the arc, the extension or another pill, with 5 pt minimum clearance to the inset rectangle. The numeric-only captions fit at full size. Very long study labels may compress horizontally when a narrow pair is pinched down. The native tests also use measured text widths and the actual font files.
 
 ## Motion
 

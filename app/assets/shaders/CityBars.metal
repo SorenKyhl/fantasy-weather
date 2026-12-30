@@ -277,3 +277,26 @@ fragment half4 levelFragment(DuelVertex v [[stage_in]]) {
     alpha *= end*v.strength.y;
     return half4(half3(float3(0.74f,0.94f,1.14f)*alpha),half(alpha));
 }
+
+
+// Composited after tone mapping. Only the four tight rectangles are
+// sampled. Their letterforms stay at display resolution during motion.
+struct DuelQuad { float4 rect, uv; };
+struct DuelText {
+    float4 pos [[position]];
+    float2 uv;
+};
+
+vertex DuelText duelTextVertex(uint vid [[vertex_id]], uint row [[instance_id]],
+                                constant DuelQuad *quads [[buffer(1)]]) {
+    DuelQuad q = quads[row];
+    float2 st = float2(vid&1u,vid>>1);
+    float2 p = q.rect.xy+st*q.rect.zw;
+    return {float4((p-.5f)*float2(2,-2),0,1),q.uv.xy+st*q.uv.zw};
+}
+
+fragment half4 duelTextFragment(DuelText v [[stage_in]], texture2d<half> ink [[texture(0)]],
+                                constant float &alpha [[buffer(1)]]) {
+    constexpr sampler linear(filter::linear,address::clamp_to_edge);
+    return ink.sample(linear,v.uv)*half(alpha);
+}

@@ -28,7 +28,7 @@ struct DuelRequest {
     let aid: DuelAid
     let insets: V4 // left, top, right, bottom in logical points
     let elevation: Float
-    let animate: Bool
+    let animate, labels: Bool
 
     init?(_ input: Any?, cities: [CityPoint]) {
         guard let data = input as? [String:Any],
@@ -38,7 +38,8 @@ struct DuelRequest {
               let edges = data["insets"] as? [Any], edges.count == 4,
               let aid = DuelAid(rawValue: (data["aid"] ?? "arc") as? String ?? ""),
               let degrees = BarWeek.number(data["elevation"] ?? 13), (0...45).contains(degrees),
-              let animate = BarWeek.flag(data["animate"] ?? true) else { return nil }
+              let animate = BarWeek.flag(data["animate"] ?? true),
+              let labels = BarWeek.flag(data["labels"] ?? true) else { return nil }
         // A repeated location or an antipodal pair has no unique tangent
         // frame. All pairs in the league catalog are comfortably inside.
         let p = cities[a.id].target.normal, q = cities[b.id].target.normal
@@ -51,6 +52,7 @@ struct DuelRequest {
         elevation = degrees*radians
         self.aid = aid
         self.animate = animate
+        self.labels = labels
     }
 
     var leader: DuelSide { left.points >= right.points ? left : right }
@@ -136,11 +138,14 @@ struct DuelLayout {
         let short = min(width,free)
         let halfWidth = min(14,0.031*short)
         let margin = max(4.05*halfWidth,0.105*width)
-        let desired = free*0.634
+        // On a short screen, reserve the capsule height, the roof's
+        // projection and spring travel before solving the shared scale.
+        let clearance = request.labels ? min(55,free*0.36) : 0
+        let desired = min(free*0.634,free-2*clearance)
         // Fit both hypothetical leaders. Do not change the camera when the
         // score changes hands. The widest pairs use more space above the
         // feet than below them. Preserve a distinct gap at ground level.
-        var halfGap = 0.29*width
+        var halfGap = min(0.29*width,0.62*free)
         let minimum = min(halfGap,max(0.202*width,3.95*halfWidth))
         // The shortest lens occurs at the widest starting gap. A little
         // extra clearance keeps the foot visible even with spring travel.
@@ -167,21 +172,35 @@ struct DuelLayout {
             }
             halfGap = lo
         }
-        let leaderHeight = min(desired,(outer-halfGap)/slope(halfGap))
+        var leaderHeight = min(desired,(outer-halfGap)/slope(halfGap))
         let baseDepth = f*q/halfGap
         let d = baseDepth-(1-c)*s
-        let baseline = e.y*ky + free*0.512 + (request.leader.points > 0 ? 0.5*leaderHeight : 0.08*free)
+        let arch = f*k*(1-c)/baseDepth
+        let motion = 0.054*halfGap+0.052*free
+        let headroom = request.labels ? min(0.332*free,36+motion+0.5*halfWidth) : 0
+        let footroom = request.labels ? min(0.33*free,38+motion+2.1*halfWidth*s) : 0
+        // Invert the projection at the crown of a hypothetical guide.
+        // Its highest pixel can sit well above both equal-altitude ends.
+        // Reserve that vertical room for either score order and near ties.
+        let freeRise = max(0,free-headroom-footroom-arch)
+        let maxH = d*freeRise/(f*k+freeRise*s)
+        let maxPixels = c*maxH*f*d*k/(baseDepth*(baseDepth-c*maxH*s))
+        leaderHeight = min(leaderHeight,max(0.12*free,maxPixels))
+        let maximum = request.leader.points
+        func radialHeight(_ y: Float) -> Float {
+            y*baseDepth*baseDepth / (c*(f*d*k + y*baseDepth*s))
+        }
+        let top = radialHeight(leaderHeight)
+        let rise = arch+top*f*k/(d-top*s)
+        let resting = free*0.512+0.5*leaderHeight
+        let centered = clamp(resting,headroom+rise,free-footroom)
+        let baseline = e.y*ky + (maximum > 0 ? centered : 0.592*free)
         let center = V2(e.x*kx + width*0.5,baseline - f*k*(1-c)/baseDepth)
         camera = DuelPose(normal: m,right: x,elevation: angle,distance: d,center: center/size)
         height = leaderHeight
 
-        // Projection is rational in radius. Equal lengths in world units
-        // would exaggerate the leader because its roof is nearer the lens.
-        func radialHeight(_ y: Float) -> Float {
-            y*baseDepth*baseDepth / (c*(f*d*k + y*baseDepth*s))
-        }
-        let maximum = request.leader.points
-        let top = radialHeight(leaderHeight)
+        // Equal world lengths would exaggerate the leader because its
+        // roof is nearer the lens. Fit screen heights in the same projection.
         let unit = halfWidth*baseDepth/f
         weatherUnit = unit*2.14
         func column(_ item: DuelSide) -> CityBar {

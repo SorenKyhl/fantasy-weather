@@ -1340,6 +1340,91 @@ struct DuelTests {
         #expect(!move(100))
     }
 
+    @Test func labelsAreOptionalAndRetireBeforeTheReturn() throws {
+        let source = input("buffalo","cleveland",points:(36.5,0.5),aid:"arc")
+        let request = try #require(DuelRequest(source,cities:cities))
+        #expect(request.labels)
+        let base = Projection(pose:CityBars.orbit,size:phone,tilt:true)
+        let session = DuelSession(request,cities:cities,from:base,bars:[],arc:nil,
+                                  velocity:DuelVelocity(),reduced:false)
+        func frame(_ t: Double) -> DuelFrame { session.frame(at:t,cities:cities,base:base,list:[]) }
+        #expect(frame(0).labels == nil)
+        var t = 0.0
+        while !session.settled && t < 1.2 { t += 1/120.0; _ = frame(t) }
+        let entering = try #require(frame(t+0.1).labels)
+        #expect(entering.alpha > 0.3 && entering.alpha < 0.6)
+        let visible = frame(t+0.6)
+        let ink = try #require(visible.labels)
+        #expect(ink.alpha == 1)
+        #expect(ink.words.lines.map { $0[0].text } == ["Buffalo","Cleveland","36.5","0.5"])
+        #expect(ink.words.lines[2][0].mine && !ink.words.lines[3][0].mine)
+        let back = DuelSession(request,cities:cities,from:ink.view,bars:visible.bars,arc:visible.arc,
+                               velocity:DuelVelocity(),reduced:false,returningTo:(base,[]),previousLabels:ink)
+        _ = back.frame(at:0,cities:cities,base:base,list:[])
+        let fading = back.frame(at:0.06,cities:cities,base:base,list:[])
+        #expect(abs((fading.labels?.alpha ?? 0)-0.5)<0.01)
+        #expect(abs(fading.pose.distance-visible.pose.distance)<0.0001)
+        #expect(back.frame(at:0.13,cities:cities,base:base,list:[]).labels == nil)
+        var hidden = source
+        hidden["labels"] = false
+        let noLabels = try #require(DuelRequest(hidden,cities:cities))
+        let clean = DuelSession(noLabels,cities:cities,from:base,bars:[],arc:nil,
+                                velocity:DuelVelocity(),reduced:false)
+        _ = clean.frame(at:0,cities:cities,base:base,list:[])
+        let end = clean.frame(at:2,cities:cities,base:base,list:[])
+        #expect(end.labels == nil && end.arc != nil && clean.words == nil)
+        hidden["labels"] = 1
+        #expect(DuelRequest(hidden,cities:cities) == nil)
+    }
+
+    @Test func measuredPillsStayClearOfTheGuideAndItsExtension() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        for (a,b) in [(0,1),(2,3),(4,5),(5,4)] {
+            for values: (Float,Float) in [(36.5,0.5),(19.4,14.4),(104.6,106.9),(0,0)] {
+                let request = try #require(DuelRequest(input(cities[a].key,cities[b].key,points:values,
+                                                            aid:"arc"),cities:cities))
+                let words = DuelWords(request,cities:cities)
+                let stamp = try #require(DuelInk.make(words,device:gpu,assets:.bundled))
+                #expect(stamp.widths.count == 4 && stamp.widths.allSatisfy { $0 > 32 && $0 < 120 })
+                for size in [V2(320,568),phone,V2(834,1194)] {
+                    let l = DuelLayout(request,cities:cities,size:size)
+                    let p = l.camera.projection(size)
+                    let frame = DuelLabelFrame(words:words,view:p,window:l.window,bars:l.bars,arc:l.arc,alpha:1)
+                    let boxes = frame.boxes(widths:stamp.widths)
+                    try #require(boxes.count == 4)
+                    for (i,v) in boxes.enumerated() {
+                        #expect(v.x >= 6 && v.y >= 214 && v.x+v.z <= size.x-6 && v.y+v.w <= size.y-194)
+                        for b in boxes.prefix(i) {
+                            let clear = v.x+v.z <= b.x || v.x >= b.x+b.z || v.y+v.w <= b.y || v.y >= b.y+b.w
+                            #expect(clear)
+                        }
+                        if let arc = l.arc {
+                            let m = V3(arc.summit.x,arc.summit.y,arc.summit.z)
+                            let x = V3(arc.tangent.x,arc.tangent.y,arc.tangent.z)
+                            let base = V3(arc.extensionBase.x,arc.extensionBase.y,arc.extensionBase.z)
+                            func misses(_ point: V2, _ pad: Float) -> Bool {
+                                point.x < v.x-pad || point.x > v.x+v.z+pad
+                                    || point.y < v.y-2 || point.y > v.y+v.w+2
+                            }
+                            var clear = true
+                            for j in 0...32 {
+                                let t = Float(j)/32
+                                let a = arc.tangent.w*(2*t-1)
+                                let n = (m*cos(a)+x*sin(a))*(1+arc.summit.w)
+                                let h = arc.extensionBase.w+t*(arc.summit.w-arc.extensionBase.w)
+                                let u = try #require(p.project(n))
+                                let w = try #require(p.project(base*(1+h)))
+                                let radius = arc.style.y*p.focal/dot(base-p.eye,p.forward)
+                                clear = clear && misses(u,2) && misses(w,radius)
+                            }
+                            #expect(clear)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test func validateTheWholeDuelBeforeAFlight() throws {
         let valid = input("honolulu","bangor")
         let pair = try #require(DuelRequest(valid,cities:cities))
