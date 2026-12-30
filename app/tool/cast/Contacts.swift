@@ -86,6 +86,56 @@ private struct Clearance {
         count = 0
         return pass
     }
+
+    // A correct grip alone is insufficient. During a blend an outgoing
+    // wave can cross a ruler as it appears, or a new fist can cross it
+    // while it disappears. Sample both directions on the display clock.
+    mutating func checkTransitions(_ move: CastInteraction, hands: CastHands) -> Bool {
+        func player(_ clip: CastClip) -> CastAnimator {
+            var p = CastAnimator(clip,at: 0)
+            p.sockets = rig
+            p.hands = hands
+            p.value = 0.73
+            return p
+        }
+        var active = player(.wave)
+        active.interact(move,at: 0,reduced: false)
+        active.beginPlayback(at: 0)
+        for clip in CastClip.allCases {
+            for t in [0.31,0.91,1.52] {
+                var p = player(clip)
+                p.interact(move,at: t,reduced: false)
+                for i in 1...30 {
+                    let instant = p.started+Double(i)/120
+                    check(p.pose(at: instant,reduced: false),at: Float(instant))
+                }
+            }
+            for t in [0.168,Double(move.keyTime),Double(move.duration)-0.056] {
+                var p = active
+                p.play(clip,at: t,reduced: false)
+                for i in 1...29 {
+                    let instant = p.started+Double(i)/120
+                    check(p.pose(at: instant,reduced: false),at: Float(instant))
+                }
+            }
+        }
+        var ok = result(move.rawValue+" entry/exit")
+        // Interrupt on every 120 Hz frame. Probe the return path at seven
+        // phases and the new gesture at four points in the crossfade.
+        for i in 0...Int(120*move.duration) {
+            var p = active
+            let t = Double(i)/120
+            p.interact(move == .spin ? .lean : .spin,at: t,reduced: false)
+            for u in [0,0.137,0.273,0.497,0.711,0.859,0.987] {
+                check(p.pose(at: t+(p.started-t)*u,reduced: false),at: Float(t))
+            }
+            for dt in [0.05,0.115,0.180,0.241] {
+                check(p.pose(at: p.started+dt,reduced: false),at: Float(t))
+            }
+        }
+        if !result(move.rawValue+" interrupt") { ok = false }
+        return ok
+    }
 }
 
 @main enum Contacts {
@@ -121,6 +171,7 @@ private struct Clearance {
                 test.check(player.pose(at: when+dt,reduced: false),at: move.keyTime+Float(dt))
             }
             if !test.result(move.rawValue) { ok = false }
+            if !test.checkTransitions(move,hands: hands) { ok = false }
         }
         for name in ["bear","bolt","cactus","drop","penguin","snowman","sun","yeti"] {
             let actor = try mesh(name+"Avatar")

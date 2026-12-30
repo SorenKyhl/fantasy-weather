@@ -2726,6 +2726,27 @@ struct CastInteractionTests {
         }
     }
 
+    @Test func heldLeanClearsTheGaugeBeforeTheNextGesture() throws {
+        let actor = try mesh("mascot")
+        let gauge = try mesh("snowGauge")
+        let hands = try #require(CastHands(actor))
+        let sockets = try #require(GaugeSockets(gauge.joints))
+        var animator = CastAnimator(.cheer,at: 7)
+        animator.hands = hands
+        animator.sockets = sockets
+        for cue in CastReel.cues where cue.time >= 8.1 && cue.time <= 10.35 {
+            animator.play(cue.clip,at: cue.time,reduced: false)
+            if cue.clip == .gauge {
+                #expect(animator.pose(at: cue.time+1,reduced: false).prop != nil)
+            } else if cue.clip == .wait {
+                #expect(animator.pose(at: cue.time,reduced: false).prop != nil)
+                #expect(animator.pose(at: cue.time+0.9,reduced: false).prop == nil)
+            } else {
+                #expect(animator.pose(at: cue.time,reduced: false).prop == nil)
+            }
+        }
+    }
+
     @Test func interruptionsKeepTheIncomingMotionAndReduceMotionHoldsOnePose() throws {
         let actor = try mesh("mascot")
         let gauge = try mesh("snowGauge")

@@ -84,7 +84,9 @@ struct CastRelease {
         (from,speed) = Self.travel(old,origin)
         to = origin < commit ? 0 : Self.travel(old,old.duration).0
         start = now
-        let pace: Float = old == .lean ? 3.09 : old == .spin ? 3.42 : 3.75
+        // Leaving the held lean only requires lifting the palm and
+        // lowering the elbow. Give the next cue its own readable hold.
+        let pace: Float = held ? 5.72 : old == .lean ? 3.09 : old == .spin ? 3.42 : 3.75
         end = now+Double(0.092+abs(to-from)/pace)
         action = old
         self.held = held

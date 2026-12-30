@@ -52,8 +52,19 @@ struct CastProp {
 
     static func blend(_ a: Self?, _ b: Self?, _ u: Float) -> Self? {
         guard var x = a ?? b, var y = b ?? a else { return nil }
-        if a == nil { x.model.size = .zero; x.shadow = 0 }
-        if b == nil { y.model.size = .zero; y.shadow = 0 }
+        // Keep the ruler outside the arc of a waving mitt until the
+        // actor has stepped aside. Travel with the bank and its shadow.
+        // A change of grip on an existing ruler never moves this origin.
+        func parked(_ p: Self) -> Self {
+            var q = p
+            q.model.shift.x += 0.51
+            q.floor.x += 0.51
+            q.model.size = .zero
+            q.shadow = 0
+            return q
+        }
+        if a == nil { x = parked(x) }
+        if b == nil { y = parked(y) }
         x.model = x.model.blended(to: y.model,u)
         guard x.model.size.x > 0.00001 else { return nil }
         x.joints = CastTransform.blend(x.joints,y.joints,u)
