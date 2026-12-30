@@ -10,7 +10,16 @@ All commands run from the waves worktree. Use `source labs/android/env.sh` for t
 | Host CMake 3.31.6 and Ninja 1.11.1.4 | `~/Library/Android/fantasy/venv` | New private Python environment |
 | Host glslc 2026.4 and Vulkan headers/loader | `/opt/homebrew` | Already installed |
 
-The Android SDK packages are requested explicitly, so this does not update existing packages. The installer needs Michael to review the Android SDK license before it can install them. Do not pipe answers into it.
+The Android SDK packages are requested explicitly, so this does not update existing packages. Michael accepted the Android SDK license himself on December 30. All remaining installs ran with stdin closed.
+
+| New package | Location relative to `~/Library/Android/sdk` |
+| --- | --- |
+| Platform tools 37.0.3 including adb | `platform-tools` |
+| Android API 36 rev 2 and build tools 36.0.0 | `platforms/android-36`, `build-tools/36.0.0` |
+| NDK r28c, including glslc | `ndk/28.2.13676358` |
+| Android CMake 3.22.1 | `cmake/3.22.1` |
+| Emulator 37.3.10 | `emulator` |
+| AOSP API 36 rev 2 arm64-v8a | `system-images/android-36/default/arm64-v8a` |
 
 ```sh
 source labs/android/env.sh
@@ -23,3 +32,20 @@ Generated products, local.properties, caches, the AVD and captures stay off the 
 For the development pass, `~/Library/Android/fantasy/deps/MoltenVK` contains the new macOS-only 1.4.2 runtime from Khronos. The archive SHA-256 is `f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e`. The existing Vulkan loader finds it through a process-local `VK_DRIVER_FILES`. The private venv also has clang-format 20.1.8. CMake pins the public source archives of lzfse, astcenc, stb_image and nlohmann/json by digest. The same archives are cached in the private deps folder for host builds. Gradle 9.5.0 downloaded to the new Gradle user cache via the Flutter template wrapper.
 
 `labs/android/build-study.sh` uses a separate project copy under `~/Library/Android/fantasy/study-ios` or `study-android`. The test main and fixture files do not ship in the ordinary build. The iOS reference device for this lane is the existing iPhone 17 simulator. Do not use the other lanes' simulators.
+
+## Dedicated test device
+
+The Snowfall AVD lives under `~/Library/Android/fantasy/avd`. Create it once with `avdmanager create avd --name Snowfall --package 'system-images;android-36;default;arm64-v8a' --device pixel_8`. Its `Snowfall.avd/config.ini` overrides are below.
+
+```ini
+hw.lcd.width=1206
+hw.lcd.height=2622
+hw.lcd.density=480
+hw.ramSize=6144M
+disk.dataPartition.size=8G
+hw.camera.back=none
+hw.camera.front=none
+hw.audioInput=no
+```
+
+`bash labs/android/emulator.sh` starts only this AVD, headless, on port 5562 with Vulkan enabled, host graphics and no snapshots, metrics, microphone or camera. The script records its PID under `$GLOBE_TOOLS/emulator.pid`. Select it explicitly with `adb -s emulator-5562`. Confirm `ro.kernel.qemu`, `wm size`, `wm density`, `pm list features` and `cmd gpu vkjson` before a run. The initial AVD reports Vulkan 1.3 and ASTC LDR. It is a compatibility and visual target. Frame rate needs a physical Android phone.
