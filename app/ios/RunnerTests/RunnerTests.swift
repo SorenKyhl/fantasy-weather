@@ -2405,6 +2405,35 @@ struct CastLifetimeTests {
 }
 
 struct CastPreviewTests {
+    @Test func aCityPreviewClearsTheSelectedBarAsTheCameraFliesIn() {
+        let preview = CastPreview()
+        for size in [V2(320,568),V2(402,874),V2(874,402)] {
+            var previous: V2?
+            for step in 0...120 {
+                let zoom = 1.92 + Float(step)/120*(3.7-1.92)
+                let view = Projection(pose: Pose(28,-81,zoom),size: size,tilt: true)
+                let toy = preview.anchor(in: view,for: .cityCincinnati)
+                let point = toy.coordinate*size
+                let bounds = CastModel.cityCincinnati.fit.rect(at: point,height: toy.height)
+                #expect(toy.plane == .card)
+                #expect(bounds.minX > 0 && bounds.minY > 0)
+                if let previous {
+                    #expect(point.x <= previous.x+0.001)
+                    #expect(simd_distance(point,previous) < 4)
+                }
+                if step == 0 {
+                    let original = preview.anchor(in: view,for: .mascot)
+                    #expect(original.plane == .globe)
+                    #expect(toy.coordinate == original.coordinate && toy.height == original.height)
+                } else if step == 120 {
+                    #expect(bounds.maxX < CGFloat(size.x*0.42))
+                    if size.x < size.y { #expect(bounds.minY > 140) }
+                }
+                previous = point
+            }
+        }
+    }
+
     @Test func loopsAllMovesIncludingBothDancesAndOneLandingPerPass() {
         let preview = CastPreview()
         var player = CastAnimator(.welcome,at: 3)

@@ -307,7 +307,7 @@ final class CastStage {
         var flat = [CastStill]()
         var triangles = 0
         for a in actors {
-            let anchor = a.preview?.anchor(in: view) ?? a.anchor, h = anchor.height
+            let anchor = a.preview?.anchor(in: view,for: a.model) ?? a.anchor, h = anchor.height
             guard let p = anchor.resolve(view) else { continue }
             if hot || fallback.contains(a.model) || reel?.flat == true ||
                 (a.paired && fallback.contains(.snowGauge)) {

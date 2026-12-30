@@ -147,10 +147,21 @@ final class CastPreview {
         }
     }
 
-    func anchor(in view: Projection) -> CastAnchor {
+    func anchor(in view: Projection, for model: CastModel) -> CastAnchor {
         let wide = view.size.x > view.size.y
         let foot = wide ? V2(0.30,0.55) : V2(0.50,0.435)
         let height = min(174,view.size.x*0.415,view.size.y*(wide ? 0.25 : 0.196))
+        if model.isCity {
+            // The sample can be unrelated to the bar under the finger. Keep
+            // it in the foreground and ease out of the center during focus.
+            // Distance is continuous for flight, pinch and the return trip.
+            let t = ramp(1.16,0.66,view.distance)
+            let small = min(height*0.68,view.size.x*0.28)
+            let y = wide ? 0.50 : max(0.34,(145+small*1.08)/view.size.y)
+            let corner = V2(0.235,y)
+            return CastAnchor(plane: .card,coordinate: foot+(corner-foot)*t,
+                              height: height+(small-height)*t)
+        }
         return CastAnchor(plane: .globe,coordinate: foot,height: height)
     }
 }
