@@ -62,7 +62,7 @@ The 16-second test visits every clip and both dances. It fixes UTC, weather, cam
 
 ## Production mascot on the simulator
 
-D351 ran the on/off sequence twice on December 29, 2026. Both trials requested 60 Hz at 1206 × 2622. Both kept all 13 cue labels in order. The on traces draw 27,734 triangles on every submitted frame. No frame switched to a fallback, skipped submission or exceeded the requested GPU budget.
+On December 29, 2026 the iPhone 18 Pro simulator D351 requested 60 Hz at 1206 × 2622. All three pairs kept the 13 cue labels in order. No callback switched to a fallback, skipped submission or exceeded the requested GPU budget. The initial and repeat traces used 27,734 triangles. The final pair on `586921f` used 29,858, including the new snow and rain details. Each figure uses a single indexed draw, with inactive attachments clipped in the vertex stage.
 
 | Trial | Model | Thermal | Frames | Draw Hz | Median / p95 / max interval, ms | Median / p95 GPU, ms |
 | --- | --- | --- | ---: | ---: | --- | --- |
@@ -70,11 +70,15 @@ D351 ran the on/off sequence twice on December 29, 2026. Both trials requested 6
 | Initial | On | nominal | 957 | 59.75 | 16.664 / 18.264 / 78.583 | 0.305 / 0.548 |
 | Repeat | Off | nominal | 960 | 60.00 | 16.666 / 18.240 / 18.683 | 0.220 / 0.319 |
 | Repeat | On | nominal | 960 | 60.01 | 16.663 / 18.245 / 18.639 | 0.418 / 0.551 |
+| Final | Off | nominal | 959 | 59.99 | 16.663 / 18.244 / 18.648 | 0.292 / 0.530 |
+| Final | On | nominal | 960 | 60.00 | 16.658 / 18.214 / 18.653 | 0.432 / 0.554 |
 
-At 12.97 s in the first dance trace the simulator delayed the next display callback by 78.584 ms. The preceding frame took 0.707 ms to commit and 0.210 ms in the GPU proxy. The next frame took 0.680 and 0.273 ms respectively. The trace establishes where the delay occurred. It cannot identify the host cause. The second pair had no comparable gap. Zero presentation timestamps were available on the simulator.
+In the final pair, CPU time to commit at p95 was 1.074 ms off and 1.716 ms on, both nominal. Dance and shuffle accounted for 105 and 108 frames respectively, with GPU p95 of 0.550 ms and 0.542 ms at nominal. The highest GPU time was 2.615 ms in snow. The control window had one fewer display callback. Neither side had a draw interval longer than 1.5 requested frames.
+
+At 12.97 s in the first dance trace the simulator delayed the next display callback by 78.584 ms. The preceding frame took 0.707 ms to commit and 0.210 ms in the GPU proxy. The next frame took 0.680 and 0.273 ms respectively. The trace establishes where the delay occurred. It cannot identify the host cause. The repeat and final pairs had no comparable gap. Zero presentation timestamps were available on the simulator.
 
 The [local review gallery](../tool/preview.html) serves the reel, turntable, dance studies and all nine reference pairs at `/#cast` with the external archive present. Run `npm start` from `app/` as described in the [project guide](../README.md).
 
-The underlying CSVs and JSON are in the project's local `media/cast/mascot/trial-a/` and `sim-timing/` directories. `reel/simulator.mp4` shows the GPU-rendered clips on the planet in sequence. `touch/` records a UIKit drag starting on the mascot and a real bar tap which opened Buffalo. The selection column passes in front of the model.
+The underlying CSVs and JSON are in the project's local `media/cast/mascot/` folder under `trial-a/`, `sim-timing/` and `fit-sim-586921f/`. `reel/simulator.mp4` shows the GPU-rendered clips on the planet in sequence. `touch/` records a UIKit drag starting on the mascot and a real bar tap which opened Buffalo. The selection column passes in front of the model. The final touch sequence is `castV2.png`, `castV2Pan.png` and `castV2Tap.png`.
 
 In `checks/`, the two Reduce Motion dance captures at 0.4 and 1.1 seconds agree pixel-for-pixel across the upper 795 rows. The forced missing-model and forced flat-path captures also agree there. The flat-path test does not heat the phone. Other stills cover the day and night studio lighting, snow interaction and a foreground rain pose.
