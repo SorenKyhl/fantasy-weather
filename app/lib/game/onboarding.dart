@@ -222,15 +222,28 @@ class _YouPageState extends State<YouPage> {
       children: [
         const Headline(['Who’s', 'playing?']),
         const Gap.h(Space.s20),
-        Center(child: AvatarDot(session.character, size: Sizes.mascotSmall)),
-        const Gap.h(Space.s14),
+        Center(
+          child: AvatarDot(
+            session.character,
+            size: Sizes.mascotSmall,
+            // A new photo in the same file is a new picture.
+            photo: switch (session.photo) {
+              final file? => MemoryImage(file.readAsBytesSync()),
+              null => null,
+            },
+            onTap: session.pickPhoto == null ? null : session.choosePhoto,
+          ),
+        ),
+        if (session.pickPhoto != null)
+          Center(child: TextLink('Choose a photo', onTap: session.choosePhoto)),
+        const Gap.h(Space.s6),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             for (final model in AvatarDot.characters.take(6))
               AvatarDot(
                 model,
-                selected: model == session.character,
+                selected: model == session.character && session.photo == null,
                 onTap: () => session.choose(model),
               ),
           ],

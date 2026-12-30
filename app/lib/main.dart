@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import 'dart:async';
+import 'dart:io';
 
 import 'game/backend/api.dart';
 import 'game/backend/firebase_source.dart';
@@ -16,8 +17,14 @@ import 'game/onboarding.dart';
 import 'game/repository.dart';
 import 'game/shell.dart';
 import 'globe/chrome.dart';
+
+import 'package:image_picker/image_picker.dart';
+
 import 'globe/city.dart';
 import 'globe/controller.dart';
+
+const _photoEdge = 512.0;
+const _photoQuality = 85;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,6 +69,18 @@ Future<void> main() async {
       ),
       seen: SeenResults.onDevice(),
       tracker: tracker,
+      // The system's own picker: it asks for no permission, and gives the
+      // app only the photo that the person chose.
+      pickPhoto: () async => (await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: _photoEdge,
+        maxHeight: _photoEdge,
+        imageQuality: _photoQuality,
+      ))?.path,
+      photoFile: File(
+        '${Directory.systemTemp.parent.path}'
+        '/Library/Application Support/profile-photo.jpg',
+      ),
     );
     unawaited(session.begin());
   } else {

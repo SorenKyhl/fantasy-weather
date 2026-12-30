@@ -3,8 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../../../globe/cast.dart';
 import '../design.dart';
 
-/// A character as a profile picture: its bust in a circle. The chosen one
-/// has a teal ring.
+/// A profile picture in a circle: a character's bust, or the person's own
+/// [photo]. The chosen one has a teal ring.
 class AvatarDot extends StatelessWidget {
   const AvatarDot(
     this.model, {
@@ -12,12 +12,16 @@ class AvatarDot extends StatelessWidget {
     this.size = 44,
     this.selected = false,
     this.onTap,
+    this.photo,
   });
 
   final CastModel model;
   final double size;
   final bool selected;
   final VoidCallback? onTap;
+
+  /// The person's own photo, in place of the character.
+  final ImageProvider? photo;
 
   /// The eight characters, in the order of the boards.
   static const characters = [
@@ -51,12 +55,20 @@ class AvatarDot extends StatelessWidget {
           color: selected ? Ink.accent : Ink.line,
         ),
       ),
-      child: CastArt(model, size: size),
+      child: photo == null
+          ? CastArt(model, size: size)
+          : Image(
+              image: photo!,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+            ),
     );
     return Semantics(
       button: onTap != null,
       selected: selected,
-      label: nameOf(model),
+      label: photo == null ? nameOf(model) : 'Your photo',
       excludeSemantics: true,
       child: onTap == null ? dot : Tap(onTap: onTap, child: dot),
     );

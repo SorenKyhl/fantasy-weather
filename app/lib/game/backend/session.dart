@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -54,6 +55,8 @@ class Session extends ChangeNotifier {
     required this.source,
     required this.api,
     this.seen,
+    this.pickPhoto,
+    this.photoFile,
     Tracker? tracker,
   }) : tracker = tracker ?? DebugTracker();
 
@@ -85,6 +88,36 @@ class Session extends ChangeNotifier {
 
   void choose(CastModel next) {
     character = next;
+    // A character takes the place of a photo.
+    try {
+      if (photoFile?.existsSync() ?? false) photoFile!.deleteSync();
+    } on FileSystemException {
+      // The photo stays on the phone and is not shown.
+    }
+    notifyListeners();
+  }
+
+  /// Opens the phone's photo library and gives the path of a small copy of
+  /// the chosen photo, or null when the person closed it.
+  final Future<String?> Function()? pickPhoto;
+
+  /// Where the person's photo is kept. On this phone only: the backend has
+  /// no place for a picture yet.
+  final File? photoFile;
+
+  /// The person's photo, or null.
+  File? get photo => photoFile?.existsSync() ?? false ? photoFile : null;
+
+  Future<void> choosePhoto() async {
+    final picked = await pickPhoto?.call();
+    final keep = photoFile;
+    if (picked == null || keep == null) return;
+    try {
+      keep.parent.createSync(recursive: true);
+      File(picked).copySync(keep.path);
+    } on FileSystemException {
+      // No photo: the character stays.
+    }
     notifyListeners();
   }
 
