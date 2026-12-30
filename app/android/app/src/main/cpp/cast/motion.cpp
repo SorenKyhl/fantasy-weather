@@ -46,12 +46,21 @@ Quat Transform::rotation() const {
     if (axis) return *axis;
     return Quat(turn.z, V3{0, 0, 1}) * Quat(turn.y, V3{0, 1, 0}) * Quat(turn.x, V3{1, 0, 0});
 }
-Mat Transform::matrix(V3 p) const {
+Mat Transform::matrix(V3 p, const Mat* basis) const {
+    if (basis && !axis && !length2(turn) && !length2(size - splat(1)) && !length2(shift)) return {};
     Mat m = Mat::rotation(rotation());
     m.x *= size.x;
     m.y *= size.y;
     m.z *= size.z;
-    m.p = vec4(shift + p + m.vector(-p), 1);
+    if (basis) {
+        // Tilted mechanical parts rotate and translate about their own
+        // authored axes. The inverse bind and pivot remain in mesh space.
+        Mat transpose{vec4(basis->transposeVector({1, 0, 0}), 0), vec4(basis->transposeVector({0, 1, 0}), 0),
+                      vec4(basis->transposeVector({0, 0, 1}), 0)};
+        m = *basis * m * transpose;
+        m.p = vec4(p + basis->vector(shift) - m.vector(p), 1);
+    } else
+        m.p = vec4(shift + p + m.vector(-p), 1);
     return m;
 }
 
@@ -143,7 +152,9 @@ vector<Mat> Pose::matrices(const Rig& rig) const {
     result.reserve(rig.size());
     for (auto& joint : rig) {
         auto& part = (*this)[joint.name];
-        auto m = length2(part.size) == 0 ? Mat::zero() : part.matrix(joint.pivot);
+        auto m = length2(part.size) == 0
+                     ? Mat::zero()
+                     : part.matrix(joint.pivot, joint.motionBasis ? &*joint.motionBasis : nullptr);
         result.push_back(joint.parent >= 0 ? result[joint.parent] * m : m);
     }
     return result;

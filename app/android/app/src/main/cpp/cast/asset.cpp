@@ -154,6 +154,17 @@ Mesh::Mesh(Data glb) {
         std::memcpy(&bind, matrices.data() + 64 * i + 48, 16);
         validate(length(bind - vec4(-pivot, 1)) < .00001f);
         joints.push_back({key, parent[i], pivot});
+        if (node.contains("extras") && node.at("extras").contains("motionBasis")) {
+            auto& b = node.at("extras").at("motionBasis");
+            validate(b.is_array() && b.size() == 9);
+            auto column = [&](int i) {
+                return V3{number(b.at(i)), number(b.at(i + 1)), number(b.at(i + 2))};
+            };
+            auto x = column(0), y = column(3), z = column(6);
+            validate(abs(length2(x) - 1) < .00001f && abs(length2(y) - 1) < .00001f &&
+                     abs(dot(x, y)) < .00001f && length(cross(x, y) - z) < .00001f);
+            joints.back().motionBasis = Mat{vec4(x, 0), vec4(y, 0), vec4(z, 0)};
+        }
     }
     auto targets = part.value("targets", Json::array());
     auto names = extras.value("targetNames", vector<string>{});

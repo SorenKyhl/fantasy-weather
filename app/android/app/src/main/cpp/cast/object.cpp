@@ -70,8 +70,10 @@ void Pose::city(const Rig& bones, float time) {
             local.turn.z = .032f * sin(2 * a);
         } else if (key == "strum")
             local.turn.z = .148f * sin(4 * a);
-        else if (key == "reel0" || key == "reel1" || key == "disc" || key == "funnel")
+        else if (key == "reel0" || key == "reel1" || key == "disc")
             local.turn.z = -a;
+        else if (key == "funnel")
+            local.turn.y = -a;
         else if (key == "claw0" || key == "claw1") {
             bool right = key == "claw1";
             float up = max(0, sin(2 * a + (right ? pi : 0)));
@@ -130,6 +132,10 @@ void Pose::city(const Rig& bones, float time) {
             local.turn.z = .218f * sin(2 * a - .8f);
         else if (key == "spray")
             local.size.y = .841f + .249f * sin(2 * a - 1.1f);
+        else if (key == "beam" || key == "rod")
+            local.turn.z = (key == "beam" ? .16f : -.16f) * sin(2 * a);
+        else if (key == "husk0" || key == "husk1")
+            local.turn.z = (key == "husk1" ? .067f : -.067f) * sin(2 * a - .24f);
     }
 }
 void Pose::instrument(const Rig& rig, string_view model, float t, Pulse hit) {

@@ -51,7 +51,7 @@ def cast_models():
     ids=[key for _,key in models if key]
     pool=[city['id'] for city in catalog()]
     packets={p.stem for p in (ROOT/'app/assets/cast').glob('*.cast')}
-    if (not ids or ids!=pool[:len(ids)] or len(names)!=len(packets) or
+    if (ids!=pool or len(names)!=len(packets) or
             set(names)!=packets or len(names)-len(ids)!=14):
         raise ValueError('CastModel, the city pool and assets disagree')
     return names

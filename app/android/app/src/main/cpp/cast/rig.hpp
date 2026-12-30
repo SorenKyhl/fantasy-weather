@@ -89,6 +89,7 @@ struct Joint {
     string name;
     int parent;
     V3 pivot;
+    optional<Mat> motionBasis;
 };
 using Rig = vector<Joint>;
 struct Mesh {
@@ -176,7 +177,7 @@ struct Transform {
     V3 shift{}, turn{}, size{1, 1, 1};
     optional<Quat> axis;
     Quat rotation() const;
-    Mat matrix(V3 p = {}) const;
+    Mat matrix(V3 p = {}, const Mat* basis = nullptr) const;
     Transform blended(const Transform& end, float t, const Arc* arc = nullptr) const;
 };
 using Parts = std::map<string, Transform>;
