@@ -158,9 +158,6 @@ def sample(tag, joint, base, rough, x, y, rng):
 
 
 def unwrap_and_bake(m, size, destination):
-    if hasattr(m, "facades"):
-        from city_paint import bake_island
-        return bake_island(m,size,destination)
     slots = pack(m,size)
     rng = np.random.default_rng(28073)
     albedo = np.full((size,size,4),255,dtype=np.uint8)

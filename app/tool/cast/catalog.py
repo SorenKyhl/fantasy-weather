@@ -5,12 +5,10 @@ import sys
 
 import meter_guides
 import avatar_guides
-import island_guides
 
 GROUPS = {
     "gauges": meter_guides,
     "avatars": avatar_guides,
-    "islands": island_guides,
 }
 
 

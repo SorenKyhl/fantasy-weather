@@ -68,16 +68,14 @@ test('only the review, stills and seekable video are available', async t => {
   assert.equal([...links].filter(url => url.startsWith('/cast/mascot/') && url.endsWith('-pair.png')).length, 9)
   assert.ok(links.has('/cast/mascot/checks/day.png'))
   assert.ok(links.has('/cast/turnaround/mascot.png'))
-  for (const shelf of ['gauges','avatars','islands']) {
+  for (const shelf of ['gauges','avatars','city-objects']) {
     assert.ok(links.has('/cast/' + shelf + '/proof.png'))
   }
-  assert.ok(html.includes('id="islands"'))
-  for (const item of ['buffaloIsland', 'chicagoIsland', 'denverIsland', 'miamiIsland', 'nolaIsland', 'phoenixIsland', 'sanantonioIsland', 'seattleIsland']) {
-    assert.ok(links.has('/cast/turnaround/' + item + '.png'))
-    for (const file of ['pair.png', 'turntable.mp4', 'glimmer.mp4']) {
-      assert.ok(links.has('/cast/' + item + '/' + file))
-    }
+  assert.ok(html.includes('id="cities"'))
+  for (const file of ['CIBison', 'CITrumpet', 'CIPick']) {
+    assert.ok(links.has('/cast/city-objects/simulator/' + file + '.png'))
   }
+  assert.equal((await get('/cast/city-objects/private.png')).status, 404)
   assert.ok(html.includes('id="avatars"'))
   for (const item of ['bearAvatar', 'boltAvatar', 'cactusAvatar', 'dropAvatar', 'penguinAvatar', 'snowmanAvatar', 'sunAvatar', 'yetiAvatar']) {
     assert.ok(links.has('/cast/turnaround/' + item + '.png'))

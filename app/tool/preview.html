@@ -158,6 +158,10 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 .cast-shelf img { height:auto; margin-bottom:10px }
 .cast-shelf article > a { display:block; border-radius:14px }
 .cast-shelf .film-links { margin:0 }
+#cities .pair { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:740px; margin:20px auto 0 }
+#cities .pair figure { margin:0 }
+#cities .pair figcaption { font-size:.86rem; color:#b9c7d8; text-align:center }
+#cities .object-proof { display:block; margin-top:18px }
 #cast .showcase img { height:auto }
 #cast figure { text-align:center }
 #cast details { margin-top:18px }
@@ -178,7 +182,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Find the look controls in League settings. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#islands">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -364,84 +368,15 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     </div>
   </section>
 
-  <section class="cast-shelf" id="islands">
-    <div class="eyebrow">Paper artwork &nbsp; / &nbsp; 3D model</div>
-    <h2>City medallions</h2>
-    <p>Turntable shows the far shore. Glimmer shows the weather, street life and brief sparkle when a city scores. Try the models under Layers → Camera → Preview a city.</p>
-    <a class="in-app" href="/cast/islands/proof.png">See all eight cities on the globe</a>
-    <div class="pairs">
-      <article>
-        <h3>Buffalo</h3>
-        <a href="/cast/buffaloIsland/pair.png"><img loading="lazy" src="/cast/buffaloIsland/pair.png" width="1440" height="720" alt="Snow falling on City Hall, houses and a bison. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="Buffalo">
-          <a href="/cast/buffaloIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/buffaloIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/buffaloIsland.png">4 views</a>
-        </div>
-      </article>
-      <article>
-        <h3>Chicago</h3>
-        <a href="/cast/chicagoIsland/pair.png"><img loading="lazy" src="/cast/chicagoIsland/pair.png" width="1440" height="720" alt="A train passing the skyline and Cloud Gate beside the lake. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="Chicago">
-          <a href="/cast/chicagoIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/chicagoIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/chicagoIsland.png">4 views</a>
-        </div>
-      </article>
-      <article>
-        <h3>Denver</h3>
-        <a href="/cast/denverIsland/pair.png"><img loading="lazy" src="/cast/denverIsland/pair.png" width="1440" height="720" alt="A bowstring bridge and snowy peaks behind the capitol dome. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="Denver">
-          <a href="/cast/denverIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/denverIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/denverIsland.png">4 views</a>
-        </div>
-      </article>
-      <article>
-        <h3>Miami</h3>
-        <a href="/cast/miamiIsland/pair.png"><img loading="lazy" src="/cast/miamiIsland/pair.png" width="1440" height="720" alt="Pastel hotels and palms above turquoise water. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="Miami">
-          <a href="/cast/miamiIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/miamiIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/miamiIsland.png">4 views</a>
-        </div>
-      </article>
-      <article>
-        <h3>New Orleans</h3>
-        <a href="/cast/nolaIsland/pair.png"><img loading="lazy" src="/cast/nolaIsland/pair.png" width="1440" height="720" alt="A streetcar passing iron balconies in the rain. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="New Orleans">
-          <a href="/cast/nolaIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/nolaIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/nolaIsland.png">4 views</a>
-        </div>
-      </article>
-      <article>
-        <h3>Phoenix</h3>
-        <a href="/cast/phoenixIsland/pair.png"><img loading="lazy" src="/cast/phoenixIsland/pair.png" width="1440" height="720" alt="A saguaro against adobe walls and a glowing sun. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="Phoenix">
-          <a href="/cast/phoenixIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/phoenixIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/phoenixIsland.png">4 views</a>
-        </div>
-      </article>
-      <article>
-        <h3>San Antonio</h3>
-        <a href="/cast/sanantonioIsland/pair.png"><img loading="lazy" src="/cast/sanantonioIsland/pair.png" width="1440" height="720" alt="The mission and a boat on the River Walk. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="San Antonio">
-          <a href="/cast/sanantonioIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/sanantonioIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/sanantonioIsland.png">4 views</a>
-        </div>
-      </article>
-      <article>
-        <h3>Seattle</h3>
-        <a href="/cast/seattleIsland/pair.png"><img loading="lazy" src="/cast/seattleIsland/pair.png" width="1440" height="720" alt="Rain over the Space Needle, wheel and ferry. Original at left, Metal at right."></a>
-        <div class="film-links" role="group" aria-label="Seattle">
-          <a href="/cast/seattleIsland/turntable.mp4">Turntable</a>
-          <a href="/cast/seattleIsland/glimmer.mp4">Glimmer</a>
-          <a href="/cast/turnaround/seattleIsland.png">4 views</a>
-        </div>
-      </article>
+  <section class="cast-shelf" id="cities">
+    <div class="eyebrow">City objects · Blender and Metal</div>
+    <h2>One toy for each city</h2>
+    <p>These are the models from the app. Compare the silhouettes at 96, 44 and 28 points, then see them above the globe.</p>
+    <a class="object-proof" href="/cast/city-objects/proof.png"><img loading="lazy" src="/cast/city-objects/proof.png" width="1258" height="741" alt="City objects on navy, shown at three list sizes"></a>
+    <div class="pair">
+      <figure><a href="/cast/city-objects/simulator/CIBison.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CIBison.png" alt="Blue bison with yellow horns and snow on its back"></a><figcaption>Buffalo</figcaption></figure>
+      <figure><a href="/cast/city-objects/simulator/CITrumpet.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CITrumpet.png" alt="Brass trumpet above the globe"></a><figcaption>New Orleans</figcaption></figure>
+      <figure><a href="/cast/city-objects/simulator/CIPick.png"><img loading="lazy" width="1206" height="2622" src="/cast/city-objects/simulator/CIPick.png" alt="City names and toys in the iOS chooser"></a><figcaption>City picker</figcaption></figure>
     </div>
   </section>
 

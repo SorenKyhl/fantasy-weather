@@ -78,6 +78,9 @@ def visibility(m, obj, v, points, remap):
     mesh = obj.data
     faces = np.array([p.vertices[:] for p in mesh.polygons])
     mask = np.isin(v['JOINTS_0'][points,0],sorted(active))
+    if hasattr(m, "pigments"):
+        # City's moving details stay in contact with the parent solid.
+        mask[:] = True
     mask &= v['_SURFACE'][points,2] != 27  # clear tube, no shadow baked into its contents
     mask &= v['_SURFACE'][points,2] != 39  # blush is flushed into the vinyl
     if not mask.any():
@@ -130,6 +133,9 @@ def visibility(m, obj, v, points, remap):
     a,b = np.r_[a,b],np.r_[b,a]
     for _ in range(2):
         visibility = .5*visibility+.5*np.bincount(a,visibility[b])/np.maximum(1,np.bincount(a))
+    if getattr(m, "cap_vertices", None):
+        ids = remap[m.cap_vertices]
+        visibility[ids] = np.maximum(.964, visibility[ids])
     cavity = np.clip(visibility[remap],.43,1)
     v['_SURFACE'][:,3] = np.rint(cavity*v['_SURFACE'][:,3])
     ao = mesh.attributes.new('Cavity','FLOAT','POINT')
@@ -207,20 +213,26 @@ def material(obj, images, dst):
 def build(name, source, target):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     target.mkdir(parents=True,exist_ok=True)
-    guide = json.loads(source.read_text())
+    guide = json.loads(source.read_text()) if source else {}
     if name == 'mascot':
         m = cloud.model(guide)
         size = 1024
+    elif name.startswith("city"):
+        import city_catalog
+        m = city_catalog.model(name)
+        size = 128
     else:
         if name.endswith("Avatar"):
             import avatars as builder
-        elif name.endswith("Island"):
-            import islands as builder
         else:
             import meters as builder
         m = builder.model(guide)
         size = 512
-    images = bake.unwrap_and_bake(m,size,target)
+    if hasattr(m, "pigments"):
+        from city_toy import bake_palette
+        images = bake_palette(m,size,target)
+    else:
+        images = bake.unwrap_and_bake(m,size,target)
     obj,base,points,remap = retopology(m)
     visibility(m,obj,base,points,remap)
     rig(m,obj,base,points)
@@ -234,4 +246,8 @@ def build(name, source, target):
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index('--')+1:]
-    build(args[0],Path(args[1]),Path(args[2]))
+    if args[0] == "cities":
+        for name in args[2:]:
+            build(name, None, Path(args[1])/name)
+    else:
+        build(args[0],Path(args[1]),Path(args[2]))

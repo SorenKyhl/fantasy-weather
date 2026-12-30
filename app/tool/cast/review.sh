@@ -66,10 +66,6 @@ for name in $names; do
     GROUND=$ground pair wave 0 "$size" "$cx" "$foot" "$yaw" "$source" pair
     angles=(0 90 180 36)
     still=.397 spin=.396 event=.404 anchor=.90
-    if [[ $source == c_* ]]; then
-      # Wide islands need side clearance during the turn.
-      still=.367 spin=.367 event=.367 anchor=.873
-    fi
     for i in 0 1 2 3; do
       view wave 0 "$still" .50 "$anchor" "${angles[i]}" "angle$i"
     done

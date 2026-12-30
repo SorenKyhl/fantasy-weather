@@ -50,8 +50,14 @@ enum CastModel: String, CaseIterable {
     case snowGauge, rainGauge, heatGauge, coldGauge, lightning
     case bearAvatar, boltAvatar, cactusAvatar, dropAvatar
     case penguinAvatar, snowmanAvatar, sunAvatar, yetiAvatar
-    case buffaloIsland, chicagoIsland, denverIsland, miamiIsland
-    case nolaIsland, phoenixIsland, sanantonioIsland, seattleIsland
+    // City models
+    case cityBuffalo, citySeattle, cityPhoenix, citySanAntonio
+    case cityMiami, cityDenver, cityChicago, cityNewOrleans
+    case cityPortland, cityOrlando, cityCleveland, cityReno
+    case cityKansasCity, citySiouxFalls, cityBangor, cityLosAngeles
+    // End city models
+
+    var isCity: Bool { rawValue.hasPrefix("city") }
 
     // Calibrated from the square Paper plates. Keep this small table
     // independent of the optional geometry, even if it fails to load.
@@ -88,14 +94,9 @@ enum CastModel: String, CaseIterable {
         case .snowmanAvatar:    return Fit(0.5,1,0.46924,0,0.483)
         case .sunAvatar:        return Fit(0.5,1,0.48730,0,0.423)
         case .yetiAvatar:       return Fit(0.5,1,0.48828,0,0.491)
-        case .buffaloIsland:    return Fit(0.5,0.95215,0.43457,9,0.569)
-        case .chicagoIsland:    return Fit(0.5,0.92090,0.43994,9,0.553)
-        case .denverIsland:     return Fit(0.5,0.91113,0.37793,10,0.638)
-        case .miamiIsland:      return Fit(0.5,0.92578,0.44141,9,0.521)
-        case .nolaIsland:       return Fit(0.5,0.91113,0.43408,10,0.571)
-        case .phoenixIsland:    return Fit(0.5,0.90234,0.41992,11,0.561)
-        case .sanantonioIsland: return Fit(0.5,0.91699,0.41455,13,0.594)
-        case .seattleIsland:    return Fit(0.5,0.93262,0.44727,9,0.542)
+        // The city camera and three list sizes share one square in
+        // build_cities.py. Use the 96 pt plate for degraded rendering.
+        default: return Fit(0.5,0.934,0.433,5,0.431)
         }
     }
 }

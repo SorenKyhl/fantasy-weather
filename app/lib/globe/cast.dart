@@ -15,14 +15,44 @@ enum CastModel {
   snowmanAvatar,
   sunAvatar,
   yetiAvatar,
-  buffaloIsland,
-  chicagoIsland,
-  denverIsland,
-  miamiIsland,
-  nolaIsland,
-  phoenixIsland,
-  sanantonioIsland,
-  seattleIsland,
+  // City models
+  cityBuffalo('buffalo'),
+  citySeattle('seattle'),
+  cityPhoenix('phoenix'),
+  citySanAntonio('san-antonio'),
+  cityMiami('miami'),
+  cityDenver('denver'),
+  cityChicago('chicago'),
+  cityNewOrleans('new-orleans'),
+  cityPortland('portland'),
+  cityOrlando('orlando'),
+  cityCleveland('cleveland'),
+  cityReno('reno'),
+  cityKansasCity('kansas-city'),
+  citySiouxFalls('sioux-falls'),
+  cityBangor('bangor'),
+  cityLosAngeles('los-angeles');
+
+  // End city models
+
+  const CastModel([this.cityId]);
+
+  /// Public scorer ID, such as 'new-orleans'. Missing for non-city models.
+  final String? cityId;
+
+  static final _byCity = {for (final model in values) ?model.cityId: model};
+
+  static CastModel? forCity(String id) => _byCity[id];
+
+  /// A bundled 3× plate for a row or a full-size thermal fallback.
+  String art({double points = 96}) {
+    final suffix = cityId == null || points > 44
+        ? ''
+        : points > 28
+        ? '-44'
+        : '-28';
+    return 'assets/cast/$name$suffix.webp';
+  }
 }
 
 enum CastClip {

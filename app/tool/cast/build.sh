@@ -9,6 +9,9 @@ media=${CAST_MEDIA:-"$HOME/orchestrate/fantasy-weather/media/cast"}
 out=${CAST_OUTPUT:-assets/cast}
 python=${CAST_PYTHON:-python3}
 blender=${BLENDER:-blender}
+case "${1:-mascot}" in
+  cities|league|city*) exec "$python" tool/cast/build_cities.py "$@" ;;
+esac
 names=$("$python" tool/cast/catalog.py list "${1:-mascot}")
 mkdir -p "$root/guide" "$media/turnaround" "$out"
 xcrun swiftc -O -late tool/pack-astc.swift tool/cast/Pack.swift -o "$root/pack"
@@ -26,3 +29,4 @@ for name in $names; do
   tool/cast/fallback.sh "$name"
 done
 if [[ ${CAST_REVIEW:-1} == 1 ]]; then tool/cast/review.sh "${1:-mascot}"; fi
+if [[ ${1:-mascot} == all ]]; then "$python" tool/cast/build_cities.py cities; fi

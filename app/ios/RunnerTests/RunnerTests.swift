@@ -2479,8 +2479,9 @@ struct GaugeTests {
             #expect(asset.albedo.pixelFormat == .astc_4x4_srgb)
             #expect(asset.surface.pixelFormat == .astc_4x4_ldr)
             for map in [asset.albedo,asset.surface] {
-                #expect(map.width == 512 && map.height == 512)
-                #expect(map.mipmapLevelCount == 10)
+                let side = model.isCity ? 128 : 512
+                #expect(map.width == side && map.height == side)
+                #expect(map.mipmapLevelCount == side.trailingZeroBitCount + 1)
             }
             for f in [Float(0),0.5,1] {
                 let a = CastPose.object(mesh.joints,fill: f,at: 1,still: true)
@@ -2598,42 +2599,42 @@ struct PortraitTests {
     }
 }
 
-struct MedallionTests {
-    @Test func theTerrainStaysFixedWhileTheLandmarksMove() throws {
+struct CityObjectTests {
+    @Test func everyCityHasThreeTransparentPlatesAndAContinuousIdle() throws {
         let gpu = try #require(MTLCreateSystemDefaultDevice())
-        let scenery: [CastModel: Set<String>] = [
-            .buffaloIsland: ["bison"],
-            .chicagoIsland: ["tram","wheel"],
-            .denverIsland: ["storm"],
-            .miamiIsland: ["storm","palm"],
-            .nolaIsland: ["streetcar"],
-            .phoenixIsland: ["sunset"],
-            .sanantonioIsland: ["ferry","sunset"],
-            .seattleIsland: ["storm","ferry","wheel"],
-        ]
-        #expect(Set(CastModel.allCases.filter { $0.rawValue.hasSuffix("Island") }) == Set(scenery.keys))
-        for (model,parts) in scenery {
-            let raw = try Assets.bundled.load("cast/\(model.rawValue).cast")
-            let mesh = try CastAsset(device: gpu,package: raw).mesh
-            let rig = mesh.joints
-            #expect(rig.first?.name == "base")
-            #expect(Set(rig.dropFirst().map(\.name)) == parts)
-            func sample(_ t: Float, still: Bool = false) -> [CastMatrix] {
-                CastPose.object(rig,fill: 1,at: t,still: still).matrices(rig)
+        let ids = CastModel.allCases.filter(\.isCity)
+        #expect(ids.count == 16)
+        for model in ids {
+            let key = model.rawValue
+            for (suffix, pixels) in [("-28",84),("-44",132),("",288)] {
+                let data = try Assets.bundled.load("cast/\(key)\(suffix).webp")
+                let image = try #require(UIImage(data: data)?.cgImage)
+                #expect(image.width == pixels && image.height == pixels)
+                #expect(image.alphaInfo != .none && image.alphaInfo != .noneSkipLast)
             }
-            let a = sample(0.12), b = sample(1.24)
-            #expect(a[0] == matrix_identity_float4x4 && b[0] == a[0])
-            for i in rig.indices.dropFirst() {
-                #expect(rig[i].parent == 0)
-                #expect(a[i] != b[i])
-                if rig[i].name == "wheel" {
-                    let pivot = V4(rig[i].pivot,1)
-                    #expect(simd_length(a[i]*pivot-b[i]*pivot) < 0.00001)
+            let raw = try Assets.bundled.load("cast/\(key).cast")
+            let mesh = try CastAsset(device: gpu,package: raw).mesh
+            #expect(mesh.joints.first?.name == "base")
+            #expect(mesh.indices.count / 6 < 15_000)
+            var pigments = Set<Data>()
+            for offset in stride(from: 40, to: mesh.vertices.count, by: CastMesh.stride) {
+                pigments.insert(mesh.vertices.subdata(in: offset..<(offset+3)))
+            }
+            #expect((1...3).contains(pigments.count))
+            func pose(_ t: Float, still: Bool = false) -> [CastMatrix] {
+                CastPose.object(mesh.joints,fill: 1,at: t,still: still,model: key).matrices(mesh.joints)
+            }
+            let a = pose(0.09), b = pose(1.27)
+            #expect(a[0] != b[0])
+            #expect(pose(0,still: true) == pose(3.2,still: true))
+            #expect(pose(0) == pose(6))
+            #expect(pose(0) == pose(600))
+            let end = pose(5.999), start = pose(0.001)
+            for i in end.indices {
+                for col in 0..<4 {
+                    #expect(simd_length(end[i][col]-start[i][col]) < 0.01)
                 }
             }
-            #expect(sample(2,still: true) == sample(4,still: true))
-            #expect(model.fit.pitch > 0 && model.fit.pitch < 15*radians)
-            #expect(model.fit.shadow >= 0.5)
         }
     }
 }

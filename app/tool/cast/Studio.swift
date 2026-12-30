@@ -77,7 +77,11 @@ import MetalKit
             d.storageMode = mode
             return device.makeTexture(descriptor: d)!
         }
-        let depth = target(side,.depth32Float)
+        // Single-sample coverage for opaque list art. Keep the alpha channel
+        // in the HDR pass available for bloom, and resolve the silhouette only
+        // after shading. A high-resolution plate supplies edge coverage.
+        let coverage = env["OPAQUE_CUTOUT"] == "1"
+        let depth = target(side,.depth32Float,coverage ? .shared : .private)
         let scene = target(side,.rgba16Float)
         let mask = target(side/4,.rgba16Float)
         let blur = target(side/4,.rgba16Float)
@@ -185,7 +189,7 @@ import MetalKit
                         pass.depthAttachment.texture = depth
                         pass.depthAttachment.loadAction = .clear
                         pass.depthAttachment.clearDepth = 1
-                        pass.depthAttachment.storeAction = .dontCare
+                        pass.depthAttachment.storeAction = coverage ? .store : .dontCare
                     }
                     let e = command.makeRenderCommandEncoder(descriptor: pass)!
                     e.setFragmentBytes(f,length: f.count*16,index: 0)
@@ -242,6 +246,16 @@ import MetalKit
                 rgba.withUnsafeMutableBytes {
                     output.getBytes($0.baseAddress!,bytesPerRow: side*4,from: MTLRegionMake2D(0,0,side,side),
                                     mipmapLevel: 0)
+                }
+                if coverage {
+                    var z = [Float](repeating: 1,count: side*side)
+                    depth.getBytes(&z,bytesPerRow: side*4,from: MTLRegionMake2D(0,0,side,side),mipmapLevel: 0)
+                    rgba.withUnsafeMutableBytes { ptr in
+                        let pixels = ptr.bindMemory(to: UInt32.self)
+                        for i in z.indices {
+                            pixels[i] = z[i] < 1 ? pixels[i] | 0xff000000 : 0
+                        }
+                    }
                 }
                 try sink.write(contentsOf: rgba)
             }

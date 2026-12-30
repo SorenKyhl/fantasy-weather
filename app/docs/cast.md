@@ -128,35 +128,11 @@ await controller.cast.clear(slot: 'captain'); // On leaving the screen.
 
 The local gallery at `/#avatars` has each original beside the rendered model, the finished four views, a six-second turn and a four-second score study. The local archive uses `media/cast/<model>/` and `media/cast/turnaround/`. The simulator images are in `media/cast/avatars/simulator/`. Both the Reduce Motion pair and forced still versus failed load matched pixel for pixel. The regular game test in `media/cast/avatars/picker/` shows a UIKit pan through the yeti, a tap on Buffalo and the return to the game. At the closer angle the front bar passes in front of the bust.
 
-### City medallions
+### City objects
 
-Use **League → Settings → Look development controls → Layers → Camera → Preview a city**. Pick a miniature skyline. The preview plays the score glint once, then continues its local movement. The **Hide model** action and **Back to the game** remove it. Dragging on the miniature pans the globe underneath. The city selection gesture still reaches the bars.
+Use **League → Settings → Look development controls → Layers → Camera → Preview a city**. Choose a city to see its toy above the globe. The bison nods, trumpet keys move in sequence and film reels turn. A six-second loop runs on the display clock. Reduce Motion holds the model at rest.
 
-| CastModel | Scene and idle movement |
-|---|---|
-| `buffaloIsland` | Snow falls on City Hall and the bison nods. |
-| `chicagoIsland` | The train moves past the skyline and the observation wheel turns. |
-| `denverIsland` | Clouds drift beside the peaks above the Capitol and bridge. |
-| `miamiIsland` | A palm bends under a shower above the hotels and reef. |
-| `nolaIsland` | The streetcar travels along the diagonal tracks in the rain. |
-| `phoenixIsland` | The sun moves behind a mesa, adobe houses and a cactus. |
-| `sanantonioIsland` | A boat moves on the River Walk in front of the mission. |
-| `seattleIsland` | The ferry, wheel, rain and cloud move independently. |
-
-These scenes use the weather in the supplied illustrations. They are decorative and independent of live conditions, scores and lineups. Each model sits on a circular base. Allow about 1.3 times the nominal height for its width, especially for Denver. The model includes its own camera elevation. Launching the game does not automatically add a medallion to a city.
-
-```dart
-await controller.cast.prepare(CastModel.seattleIsland);
-await controller.cast.place(
-  slot: 'reward',
-  model: CastModel.seattleIsland,
-  anchor: const CastAnchor.card(x: .5, y: .48, height: 168),
-);
-await controller.cast.score(slot: 'reward'); // When the score arrives.
-await controller.cast.clear(slot: 'reward'); // On dismissal.
-```
-
-The gallery at `/#islands` has the source pairs, turntables, score films and a contact sheet of all eight on the globe. The local archive is `media/cast/islands/` for the simulator and `media/cast/<model>/` for the studio. Under `picker/`, a UIKit drag starting on Seattle moved the globe, a real tap selected Buffalo and the column passed in front of the model. Returning to the game cleared the preview. Under `simulator/`, the two Reduce Motion captures of Seattle 980 ms apart matched exactly across the frame. A forced failure to load Denver and the flat rendering path produced identical frames too.
+The [inventory and code sample](city-objects.md) cover the scorer IDs, display sizes and fallback. Call `CastModel.forCity(id)` for the model and `model.art(points: 44)` for a transparent list image. See the comparison at `/#cities` or `media/cast/city-objects/proof.png`. Earlier timing tables describe the retired skyline build.
 
 ### Anchors
 
@@ -272,7 +248,7 @@ The iPhone 18 Pro simulator D351 ran the paired 16 s route at nominal thermal st
 
 The 85.350 ms outlier occurred with the stage empty. All four runs had zero reported skipped submissions, zero GPU overruns and no fallbacks. The GPU p95 changes were +0.007 ms for the yeti and +0.047 ms for the rain gauge. These are single pairs. The traces do not isolate the cause of callback jitter.
 
-## City cost on the simulator
+## Earlier city islands on the simulator (retired)
 
 On December 29, 2026 the same iPhone 18 Pro simulator D351 ran a 16 s off/on pair for Miami, which has the most triangles, and Seattle, which has the largest package and independent rain, cloud, ferry and wheel motion. All four traces were nominal and requested 60 Hz under Automatic quality. This is draw timing on the simulator. It cannot verify 120 Hz on hardware.
 

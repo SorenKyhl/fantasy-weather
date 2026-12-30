@@ -140,39 +140,51 @@ extension CastPose {
             pose.instrument(bones,model: model,at: time,hit: response)
             return pose
         }
-        for joint in bones {
-            let key = joint.name
-            if key == "wheel" {
-                pose[key].turn.z = -.pi*time/12
-            } else if key == "storm" {
-                pose[key].shift = V3(0.019*sin(1.3*time),0.009*sin(1.57*time),0)
-            } else if key == "ferry" {
-                pose[key].shift = V3(0.056*sin(1.3*time),0.004*sin(3.14*time),0)
-                pose[key].turn.z = 0.021*sin(2.7*time)
-            } else if key == "tram" {
-                pose[key].shift = V3(0.072*sin(1.34*time),0,0)
-            } else if key == "streetcar" {
-                let travel = 0.087*sin(1.34*time)
-                pose[key].shift = V3(cos(34*radians)*travel,0,-sin(34*radians)*travel)
-            } else if key == "palm" {
-                pose[key].turn.z = 0.035*sin(1.65*time)
-            } else if key == "bison" {
-                pose[key].turn.z = 0.079*sin(1.64*time)
-            } else if key == "sunset" {
-                pose[key].shift.y = 0.016*sin(1.2*time)
-            } else if key.hasPrefix("flake") {
-                let a = 1.68*time+5*joint.pivot.y
-                pose[key].turn.z = 0.115*sin(a)
-                pose[key].shift.y = 0.021*cos(a)
-            } else if key.hasPrefix("drip") {
-                let a = 2.57*time+8*joint.pivot.x
-                pose[key].shift.y = 0.019*sin(a)
-                pose[key].size.y = 1+0.047*cos(a)
-            } else if key == "sun" {
-                pose[key].turn.z = 0.115*sin(1.4*time)
-            }
+        if model.hasPrefix("city") {
+            pose.city(bones, at: time)
         }
         return pose
+    }
+
+    // A six-second loop divides the display clock's 600-second wrap.
+    // Keep the silhouette steady. Articulated details lead or lag the body.
+    private mutating func city(_ bones: [CastMesh.Joint], at time: Float) {
+        let a = CastBeat.tau*time.truncatingRemainder(dividingBy: 6)/6
+        let lift = 0.5-0.5*cos(2*a)
+        self["base"].turn = V3(0.024*sin(2*a),0.126*sin(a),0.017*sin(2*a))
+        self["base"].shift.y = 0.043*lift
+        shadow = 0.89-0.12*lift
+        shadowWidth = 0.96-0.05*lift
+        studio = 0.82*sin(a)
+        for part in bones.dropFirst() {
+            let key = part.name
+            switch key {
+            case "nod":
+                self[key].turn.z = 0.088*pow(max(0,sin(a)),4)
+            case "tail":
+                self[key].turn.x = 0.36*sin(3*a)
+            case "lookout":
+                self[key].turn.y = 0.19*sin(a)
+            case "crown", "sprig", "bloom":
+                self[key].turn.z = 0.091*sin(2*a-0.42)+0.034*sin(a)
+            case "tip0", "tip1":
+                self[key].turn.z = 0.069*sin(3*a)*(key == "tip0" ? 1 : -1)
+            case "badge":
+                self[key].turn.z = 0.093*sin(2*a)
+            case "key0", "key1", "key2":
+                let index = Float(key.last?.wholeNumberValue ?? 0)
+                let push = max(0,sin(3*a-index*1.74))
+                self[key].shift.y = -0.084*push*push*push*push
+            case "jet", "foam":
+                self[key].size.y = 1+0.112*sin(3*a)
+                self[key].turn.z = 0.032*sin(2*a)
+            case "strum":
+                self[key].turn.z = 0.148*sin(4*a)
+            case "reel0", "reel1":
+                self[key].turn.z = -a
+            default: break
+            }
+        }
     }
 
     private mutating func instrument(_ rig: [CastMesh.Joint], model: String,

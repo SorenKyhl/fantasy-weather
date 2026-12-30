@@ -258,6 +258,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('city models map stable scorer IDs to three row sizes', () {
+    for (final city in sampleDraft) {
+      final model = CastModel.forCity(city.id)!;
+      expect(model.cityId, city.id);
+      expect(model.art(points: 28), 'assets/cast/${model.name}-28.webp');
+      expect(model.art(points: 36), 'assets/cast/${model.name}-44.webp');
+      expect(model.art(points: 44), 'assets/cast/${model.name}-44.webp');
+      expect(model.art(points: 96), 'assets/cast/${model.name}.webp');
+    }
+    expect(CastModel.forCity('new-orleans'), CastModel.cityNewOrleans);
+    expect(CastModel.forCity('kansas-city'), CastModel.cityKansasCity);
+    expect(CastModel.forCity('../mascot'), isNull);
+    expect(CastModel.forCity(''), isNull);
+    expect(CastModel.sunAvatar.art(points: 28), 'assets/cast/sunAvatar.webp');
+  });
+
   testWidgets('a city can be previewed without league or weather data', (
     tester,
   ) async {
@@ -272,13 +288,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Preview a city'));
     await tester.pumpAndSettle();
-    expect(find.text('City medallions'), findsOneWidget);
+    expect(find.text('City objects'), findsOneWidget);
     expect(find.text('New Orleans'), findsOneWidget);
     await tester.ensureVisible(find.text('Seattle'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Seattle'));
     await tester.pumpAndSettle();
-    expect(globe.previewModel, CastModel.seattleIsland);
+    expect(globe.previewModel, CastModel.citySeattle);
     expect(globe.effects, before);
     expect(globe.panel, ControlPanel.hidden);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 
 import 'bar_sample.dart';
 import 'cast.dart';
+import 'city.dart';
 import 'controller.dart';
 import 'controls.dart';
 
@@ -48,7 +49,7 @@ List<CastExample> gaugeExamples(BarSample? sample) {
 enum CastShelf {
   gauges('Preview a gauge', 'Weather gauges', CupertinoIcons.thermometer),
   avatars('Preview an avatar', 'Avatars', CupertinoIcons.person_2),
-  islands('Preview a city', 'City medallions', CupertinoIcons.building_2_fill);
+  cities('Preview a city', 'City objects', CupertinoIcons.building_2_fill);
 
   const CastShelf(this.button, this.title, this.icon);
   final String button, title;
@@ -66,15 +67,8 @@ enum CastShelf {
       CastModel.sunAvatar: 'Sun',
       CastModel.yetiAvatar: 'Yeti',
     }),
-    islands => _entries(const {
-      CastModel.buffaloIsland: 'Buffalo',
-      CastModel.chicagoIsland: 'Chicago',
-      CastModel.denverIsland: 'Denver',
-      CastModel.miamiIsland: 'Miami',
-      CastModel.nolaIsland: 'New Orleans',
-      CastModel.phoenixIsland: 'Phoenix',
-      CastModel.sanantonioIsland: 'San Antonio',
-      CastModel.seattleIsland: 'Seattle',
+    cities => _entries({
+      for (final city in globeCities) ?CastModel.forCity(city.id): city.name,
     }),
   };
 
@@ -115,7 +109,7 @@ class CastPicker extends StatelessWidget {
                           SizedBox.square(
                             dimension: 34,
                             child: Image.asset(
-                              'assets/cast/${row.model.name}.webp',
+                              row.model.art(points: 34),
                               cacheWidth: 102,
                               excludeFromSemantics: true,
                               errorBuilder: (_, _, _) =>
