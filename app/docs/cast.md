@@ -46,6 +46,14 @@ Normal draws share the planet's sun, analytic sphere depth, night texture, light
 
 A missing or malformed resource, a memory warning or serious/critical thermal pressure switches to the local transparent WebP. The fallback is noninteractive. Normal thermal recovery reuses a loaded model. After a memory warning call `prepare` for each model to reload. The still stays in place until that model is ready, and the animation clock continues through recovery. Clearing the cast also invalidates pending loads, so a late result cannot restore an old screen. Reduce Motion holds one representative pose and suppresses the entrance, dance, confetti and glint. Clear actors before leaving the screen.
 
+## Replay on the phone
+
+In the normal game open **League → Settings → Look development controls → Layers → Camera → Play mascot reel**. Layers is the stack icon at the upper right. The menu closes and the cloud appears by the upper limb. The reel repeats every 16.5 seconds. Both dances lead into a single landing per pass. With Reduce Motion enabled, **Show mascot** displays the still pose.
+
+Use the same menu to stop playback, or tap **Back to the game**. The reel uses its own actor, leaving the controller's named slots, current camera and weather settings intact. Pan and tap city bars during the preview. The internal replay resets the landing gate between passes. Normal placements still play their landing once.
+
+The iPhone timing build `0278c8e` runs the test sequence via launch arguments. The menu came after those traces. The recording in `media/cast/mascot/look-preview1/preview.mp4` shows the simulator crossing into the next pass in the menu version. The stills alongside it show the UIKit pan, Buffalo tap and return to the game.
+
 ## Reproduce the short reel
 
 The capture harness is opt-in. Set `GLOBE_CAST_DEMO=on` with `GLOBE_MODE=capture` to play the sequence or add `GLOBE_CAST_CLIP=wave` to hold one clip. Set `GLOBE_CAST_TIME=0` for a fixed pose. Use `GLOBE_CAST_REDUCED=1` for a motion-free rehearsal, or `GLOBE_CAST_DEMO=fault` to exercise the missing-model fallback. `GLOBE_CAST_AT=0.5,0.32,150` changes the anchor. With `simctl` prefix these names with `SIMCTL_CHILD_`.

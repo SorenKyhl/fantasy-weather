@@ -29,7 +29,7 @@ The [1024 px marketing icon](ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-
 
 ## Explore
 
-Long-press the league mark to open the globe controls in the game. The [globe channel](docs/globe-channel.md) supports a tilted North American home view, city label positions, a return flight and a signal for moving sheets. All 16 stations fit above the metric switch. The globe button in the look controls returns to a separate whole-Earth view.
+Open **League → Settings → Look development controls** in the game. To watch the cloud on the globe, tap the Layers icon, **Camera → Play mascot reel**. **Back to the game** ends the preview. The [globe channel](docs/globe-channel.md) supports a tilted North American home view, city label positions, a return flight and a signal for moving sheets. All 16 stations fit above the metric switch. The globe button in the look controls returns to a separate whole-Earth view.
 
 - **Drag or pinch** to rotate and zoom about the midpoint. Let go to coast, or touch again to catch the motion. Close views lean toward the horizon. Stretch past either zoom limit and release for one light tap and a damped return. [See the camera recording and iPhone measurements](docs/camera-motion.md).
 - **Double-tap** the ground to fly toward it. Six double-taps from orbit reach 100×. The next double-tap pulls back. Use the bottom-right globe to return home.

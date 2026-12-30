@@ -65,6 +65,7 @@ private final class CastActor {
     let model: CastModel
     var anchor: CastAnchor
     var motion: CastAnimator
+    var preview: CastPreview?
     private var from, target: Float
     private var began: Double
     var currentClip: CastClip { motion.clip }
@@ -169,6 +170,21 @@ final class CastStage {
         switch command {
         case .prepare(let name):
             request(name,retry: true)
+        case .preview(let enabled):
+            // Empty slot names are reserved on the native side. Previewing
+            // never overwrites a Flutter placement or a measured launch.
+            guard reel == nil else { return false }
+            if enabled {
+                if find("") != nil { return true }
+                guard actors.count < 16 else { return false }
+                let a = CastActor(.mascot,slot: "",anchor: .hero,clip: .welcome,fill: 0,now: now)
+                a.preview = CastPreview()
+                actors.append(a)
+                request(.mascot)
+            } else {
+                actors.removeAll { $0.preview != nil }
+                if actors.isEmpty { releaseModels() }
+            }
         case .place(let slot,let name,let anchor,let clip,let fill):
             if let a = find(slot), a.model == name {
                 a.anchor = anchor
@@ -230,7 +246,7 @@ final class CastStage {
         var flat = [CastStill]()
         var triangles = 0
         for a in actors {
-            let anchor = a.anchor, h = anchor.height
+            let anchor = a.preview?.anchor(in: view) ?? a.anchor, h = anchor.height
             guard let p = anchor.resolve(view) else { continue }
             if hot || fallback.contains(a.model) || reel?.flat == true {
                 // The untrimmed Paper square includes ~18% transparent margin.
@@ -241,6 +257,7 @@ final class CastStage {
                 continue
             }
             guard let figure = residents[a.model] else { continue }
+            a.preview?.advance(&a.motion,at: time,reduced: quiet)
             let pose = a.motion.pose(at: time,reduced: quiet)
             let angle = !quiet ? reel?.angle ?? 0 : 0
             var frame = CastFrame(model: anchor.model(view,foot: p,rise: pose.rise,angle: angle))

@@ -148,6 +148,32 @@ void main() {
     return globe;
   }
 
+  testWidgets('the mascot reel stays inside the look controls', (tester) async {
+    final globe = await mount(tester, const Size(320, 568));
+    globe.ready = true;
+    final before = {...globe.effects};
+    Future<void> toggle(String text) async {
+      globe.show(ControlPanel.layers);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camera'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+      expect(globe.panel, ControlPanel.hidden);
+      expect(globe.effects, before);
+    }
+
+    await toggle('Play mascot reel');
+    expect(globe.castPreview, isTrue);
+    await toggle('Stop mascot reel');
+    expect(globe.castPreview, isFalse);
+    await toggle('Play mascot reel');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(globe.castPreview, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in const [
     Size(390, 844),
     Size(320, 568),

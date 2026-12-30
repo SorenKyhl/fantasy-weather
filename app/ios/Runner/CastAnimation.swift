@@ -109,6 +109,12 @@ struct CastAnimator {
         started = t
     }
 
+    /// Re-arm the single jump only in a new pass of the review reel.
+    mutating func repeatPreview(at t: Double) {
+        celebrated = false
+        play(.welcome,at: t,reduced: false)
+    }
+
     mutating func score(at t: Double) { scoring = t }
 
     func shine(at t: Double, reduced: Bool) -> Float {

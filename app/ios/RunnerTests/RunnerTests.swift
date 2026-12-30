@@ -2164,3 +2164,32 @@ struct CastLifetimeTests {
         }
     }
 }
+
+struct CastPreviewTests {
+    @Test func loopsAllMovesIncludingBothDancesAndOneLandingPerPass() {
+        let preview = CastPreview()
+        var player = CastAnimator(.welcome,at: 3)
+        for cycle in 0..<3 {
+            for cue in CastReel.cues {
+                let stamp = 3.0+16.5*Double(cycle)+cue.time
+                preview.advance(&player,at: stamp+0.001,reduced: false)
+                #expect(player.clip == cue.clip)
+                #expect(abs(player.started-stamp)<0.0001)
+                #expect(player.celebrated == (cue.clip == .landing))
+            }
+        }
+    }
+
+    @Test func aStillRehearsalCannotTriggerADance() {
+        let preview = CastPreview()
+        var player = CastAnimator(.welcome,at: 1)
+        for t in [1.0,12.9,14.2,15.92,29.92,62.41] {
+            preview.advance(&player,at: t,reduced: true)
+            #expect(player.clip == .welcome)
+            #expect(!player.celebrated)
+        }
+        #expect(CastCommand.read(["action":"preview","value":1]) == nil)
+        #expect(CastCommand.read(["action":"preview","value":true]) != nil)
+        #expect(CastCommand.read(["action":"play","slot":"","clip":"cheer"]) == nil)
+    }
+}

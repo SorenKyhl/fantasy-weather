@@ -64,3 +64,43 @@ final class CastReel {
         return start+t
     }
 }
+
+
+/// Clock for the opt-in look-development reel. Do not drive the benchmark
+/// clock or re-place the model at the seam. Its last pose crossfades into
+/// the next greeting even when the display pauses for several cycles.
+final class CastPreview {
+    private var start: Double?
+    private var next = 1
+    private static let duration = 16.5
+
+    func advance(_ motion: inout CastAnimator, at now: Double, reduced: Bool) {
+        guard !reduced else { return }
+        // Use the timestamp of the placement, independent of how late
+        // the first display callback happens to be.
+        var origin = start ?? motion.started
+        start = origin
+        let cycles = floor(max(0,now-origin)/Self.duration)
+        if cycles > 0 {
+            origin += cycles*Self.duration
+            start = origin
+            next = 1
+            motion.repeatPreview(at: origin)
+        }
+        while next < CastReel.cues.count {
+            let cue = CastReel.cues[next]
+            let when = origin+cue.time
+            guard now >= when else { break }
+            motion.play(cue.clip,at: when,reduced: false)
+            if cue.clip == .cheer || cue.clip == .shuffle { motion.score(at: when) }
+            next += 1
+        }
+    }
+
+    func anchor(in view: Projection) -> CastAnchor {
+        let wide = view.size.x > view.size.y
+        let foot = wide ? V2(0.30,0.55) : V2(0.50,0.435)
+        let height = min(174,view.size.x*0.415,view.size.y*(wide ? 0.25 : 0.196))
+        return CastAnchor(plane: .globe,coordinate: foot,height: height)
+    }
+}

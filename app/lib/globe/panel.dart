@@ -290,6 +290,34 @@ class _Effects extends StatelessWidget {
             ],
           ),
         if (section == Section.camera) ...[
+          if (globe.ready && globe.mode.isEmpty)
+            CupertinoButton(
+              onPressed: () => globe.setCastPreview(!globe.castPreview),
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 48),
+              child: Row(
+                children: [
+                  Icon(
+                    globe.castPreview
+                        ? CupertinoIcons.stop_circle
+                        : CupertinoIcons.play_circle,
+                    size: 22,
+                    color: mint,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      globe.castPreview
+                          ? 'Stop mascot reel'
+                          : reduced
+                          ? 'Show mascot'
+                          : 'Play mascot reel',
+                      style: label(15, color: mint),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 5),
           Text('Rendering quality', style: label(15)),
           const SizedBox(height: 10),

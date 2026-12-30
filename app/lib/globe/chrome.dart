@@ -33,6 +33,11 @@ class _GlobeChromeState extends State<GlobeChrome> {
   void dispose() {
     final globe = widget.globe;
     globe.centerForControls(null);
+    if (globe.castPreview) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => globe.setCastPreview(false),
+      );
+    }
     if (globe.weatherReplay) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => globe.setWeatherReplay(false),

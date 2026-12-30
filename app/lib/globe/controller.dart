@@ -34,6 +34,18 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   StationWeather? _stations;
   StationBatch stationReports = const {};
   bool weatherReplay = false;
+  bool castPreview = false;
+
+  /// The native renderer runs the whole reel. One command starts it and
+  /// another stops it, even when the user exits through the game header.
+  void setCastPreview(bool on) {
+    if (_disposed || !ready || mode.isNotEmpty || castPreview == on) return;
+    castPreview = on;
+    unawaited(
+      _channel?.invokeMethod<void>('cast', {'action': 'preview', 'value': on}),
+    );
+    closePanel();
+  }
 
   /// The dated preview belongs only to look development. The game always
   /// returns to the latest station observations on leaving those controls.

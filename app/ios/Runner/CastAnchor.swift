@@ -49,6 +49,7 @@ enum CastModel: String, CaseIterable {
 
 enum CastCommand {
     case prepare(CastModel)
+    case preview(Bool)
     case place(String,CastModel,CastAnchor,CastClip,Float)
     case play(String,CastClip)
     case fill(String,Float)
@@ -57,6 +58,11 @@ enum CastCommand {
 
     static func read(_ data: Any?) -> Self? {
         guard let args = data as? [String:Any],let operation = args["action"] as? String else { return nil }
+        if operation == "preview" {
+            guard let value = args["value"] as? NSNumber,
+                  CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+            return .preview(value.boolValue)
+        }
         let key = args["slot"] as? String
         if operation == "clear" && args["slot"] == nil { return .clear(nil) }
         let model = CastModel(rawValue: args["model"] as? String ?? "")
