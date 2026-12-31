@@ -19,6 +19,37 @@ struct RunnerTests {
         #expect(session.categoryOptions.subtracting(.mixWithOthers).isEmpty)
     }
 
+    @MainActor @Test func labAudioOnlyDeactivatesOnAValidRelease() {
+        #expect(LabAudio.channel == "fantasy_weather/audio")
+        var changes: [Bool] = []
+        func send(_ method: String, _ args: Any? = nil) -> Any? {
+            LabAudio.response(to: FlutterMethodCall(methodName: method, arguments: args)) {
+                changes.append($0)
+            }
+        }
+        let unknown = send("activate")
+        #expect(unknown as AnyObject? === FlutterMethodNotImplemented)
+        let invalid = send("release", true)
+        #expect((invalid as? FlutterError)?.code == "audio_arguments")
+        #expect(changes.isEmpty)
+        #expect(send("release") == nil)
+        #expect(send("release", NSNull()) == nil)
+        #expect(changes == [false, false])
+    }
+
+    @MainActor @Test func labAudioReportsFailureWithoutRetryOrErrorText() throws {
+        var changes: [Bool] = []
+        let call = FlutterMethodCall(methodName: "release", arguments: nil)
+        let result = LabAudio.response(to: call) { active in
+            changes.append(active)
+            throw NSError(domain: "private", code: 17)
+        }
+        let failure = try #require(result as? FlutterError)
+        #expect(failure.code == "audio_release")
+        #expect(failure.details as? Int == 17)
+        #expect(changes == [false])
+    }
+
     @MainActor @Test func engineDeviceChannelOnlyReportsTheFiveContextFields() throws {
         #expect(DeviceContext.channel == "fantasy_weather/device")
         let call = FlutterMethodCall(methodName: "info",arguments: nil)

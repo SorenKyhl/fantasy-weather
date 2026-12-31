@@ -27,6 +27,34 @@ import UIKit
     WeatherRequest.register(with: registrar)
     ResultShare.register(with: registrar)
     DeviceContext.register(with: registrar)
+    LabAudio.register(with: registrar)
+  }
+}
+
+/// The lab stops its players before releasing the shared iOS session.
+/// Complete the request inline so a delayed release cannot mute a new lab.
+enum LabAudio {
+  static let channel = "fantasy_weather/audio"
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let audio = FlutterMethodChannel(name: channel, binaryMessenger: registrar.messenger())
+    audio.setMethodCallHandler { call, reply in
+      reply(response(to: call) { try AVAudioSession.sharedInstance().setActive($0) })
+    }
+  }
+
+  static func response(to call: FlutterMethodCall, setActive: (Bool) throws -> Void) -> Any? {
+    guard call.method == "release" else { return FlutterMethodNotImplemented }
+    guard call.arguments == nil || call.arguments is NSNull else {
+      return FlutterError(code: "audio_arguments", message: "Expected null", details: nil)
+    }
+    do {
+      try setActive(false)
+      return nil
+    } catch {
+      return FlutterError(code: "audio_release", message: "Could not release audio",
+                          details: (error as NSError).code)
+    }
   }
 }
 
