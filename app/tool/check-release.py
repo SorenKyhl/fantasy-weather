@@ -9,6 +9,31 @@ import subprocess
 from pathlib import Path
 
 
+DATA_KEY = "NSPrivacyCollectedDataType"
+APP_DATA = {DATA_KEY + name for name in (
+    "EmailAddress", "Name", "UserID", "PhotosorVideos", "ProductInteraction",
+)}
+APP_PURPOSES = {DATA_KEY + "PurposeAppFunctionality", DATA_KEY + "PurposeAnalytics"}
+
+# Resource bundles for the linked iOS targets, including the native implementations
+# of the Flutter plugins. A package being present in the lockfile is insufficient.
+SDK_BUNDLES = (
+    "AppAuth_AppAuth", "AppAuth_AppAuthCore", "Firebase_FirebaseAuth",
+    "Firebase_FirebaseCore", "Firebase_FirebaseCoreExtension", "Firebase_FirebaseCoreInternal",
+    "Firebase_FirebaseFirestore", "Firebase_FirebaseInstallations", "GTMAppAuth_GTMAppAuth",
+    "GTMSessionFetcher_GTMSessionFetcherCore", "GoogleSignIn_GoogleSignIn",
+    "GoogleUtilities_GoogleUtilities-AppDelegateSwizzler", "GoogleUtilities_GoogleUtilities-Environment",
+    "GoogleUtilities_GoogleUtilities-Logger", "GoogleUtilities_GoogleUtilities-NSData",
+    "GoogleUtilities_GoogleUtilities-Network", "GoogleUtilities_GoogleUtilities-Reachability",
+    "GoogleUtilities_GoogleUtilities-UserDefaults", "Promises_FBLPromises",
+    "google_sign_in_ios_google_sign_in_ios", "image_picker_ios_image_picker_ios",
+    "leveldb_leveldb", "nanopb_nanopb", "path_provider_foundation_path_provider_foundation",
+    "Frameworks/FirebaseFirestoreInternal.framework/FirebaseFirestoreInternal_Privacy",
+    "Frameworks/absl.framework/xcprivacy", "Frameworks/grpc.framework/grpc",
+    "Frameworks/grpcpp.framework/grpcpp", "Frameworks/openssl_grpc.framework/openssl_grpc",
+)
+
+
 def require(condition, message):
     if not condition:
         raise SystemExit("Release check failed: " + message)
@@ -22,6 +47,31 @@ def run(*args):
 
 def plist(path):
     return plistlib.loads(path.read_bytes())
+
+
+def check_app_privacy(manifest):
+    require(manifest.get("NSPrivacyTracking") is False, "app tracking")
+    require(manifest.get("NSPrivacyTrackingDomains") == [], "app tracking domains")
+    rows = manifest.get(DATA_KEY + "s")
+    require(isinstance(rows, list) and len(rows) == len(APP_DATA), "app data type count")
+    seen = set()
+    for row in rows:
+        require(isinstance(row, dict), "app data declaration")
+        kind = row.get(DATA_KEY)
+        require(isinstance(kind, str) and kind in APP_DATA and kind not in seen, "app data types")
+        seen.add(kind)
+        require(row.get(DATA_KEY + "Linked") is True, f"{kind} must be linked")
+        require(row.get(DATA_KEY + "Tracking") is False, f"{kind} tracking")
+        purposes = row.get(DATA_KEY + "Purposes")
+        require(isinstance(purposes, list) and len(purposes) == len(APP_PURPOSES)
+                and all(isinstance(p, str) for p in purposes) and set(purposes) == APP_PURPOSES,
+                f"{kind} purposes")
+
+
+def check_sdk_coverage(bundle):
+    missing = [name for name in SDK_BUNDLES
+               if not (bundle / (name + ".bundle/PrivacyInfo.xcprivacy")).is_file()]
+    require(not missing, "missing SDK privacy manifest: " + ", ".join(missing))
 
 
 def check_audio_and_sdks(bundle, info):
@@ -64,6 +114,7 @@ def check_bundle(bundle, identity, version, build):
     print(f"{info['CFBundleDisplayName']} {version} ({build}), iPhoneOS, arm64, minimum iOS {info['MinimumOSVersion']}")
     print("Usage descriptions:", sorted(k for k in info if k.endswith("UsageDescription")))
     check_audio_and_sdks(bundle, info)
+    check_sdk_coverage(bundle)
     entries = json.loads(run("xcrun", "assetutil", "--info", bundle / "Assets.car"))
     icons = [i for i in entries if i.get("Name") == "AppIcon" and i.get("AssetType") == "Icon Image"]
     require(any(i["PixelWidth"] == i["PixelHeight"] == 1024 for i in icons), "1024 px marketing icon")
@@ -71,12 +122,15 @@ def check_bundle(bundle, identity, version, build):
     for root in [bundle, bundle / "Frameworks/Flutter.framework"]:
         manifest = plist(root / "PrivacyInfo.xcprivacy")
         require(manifest.get("NSPrivacyTracking") is False, "review tracking")
-        require(not manifest.get("NSPrivacyCollectedDataTypes"), "review data collection")
+        if root == bundle:
+            check_app_privacy(manifest)
+        else:
+            require(not manifest.get("NSPrivacyCollectedDataTypes"), "review Flutter data collection")
         reasons = {row["NSPrivacyAccessedAPIType"]: row["NSPrivacyAccessedAPITypeReasons"]
                    for row in manifest["NSPrivacyAccessedAPITypes"]}
         require("C617.1" in reasons.get("NSPrivacyAccessedAPICategoryFileTimestamp", []),
                 "container file access")
-    print("Opaque icons including 1024 px, app and Flutter privacy manifests, encryption flag false")
+    print("Opaque icons including 1024 px, five linked app data types, SDK manifests, encryption flag false")
     return bundle / info["CFBundleExecutable"]
 
 

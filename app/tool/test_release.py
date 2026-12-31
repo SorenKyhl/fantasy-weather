@@ -5,13 +5,65 @@ import runpy
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from copy import deepcopy
 from pathlib import Path
 
 
-check = runpy.run_path(str(Path(__file__).with_name("check-release.py")))["check_audio_and_sdks"]
+release = runpy.run_path(str(Path(__file__).with_name("check-release.py")))
+check = release["check_audio_and_sdks"]
+privacy = release["check_app_privacy"]
+key = "NSPrivacyCollectedDataType"
+app_manifest = plistlib.loads(
+    (Path(__file__).resolve().parents[1] / "ios/Runner/PrivacyInfo.xcprivacy").read_bytes()
+)
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_exact_app_disclosures(self):
+        manifest = deepcopy(app_manifest)
+        rows = manifest[key + "s"]
+        self.assertCountEqual([row[key] for row in rows], [
+            key + kind for kind in ("EmailAddress", "Name", "UserID", "PhotosorVideos", "ProductInteraction")
+        ])
+        privacy(manifest)
+        rows.reverse()
+        rows[0][key + "Purposes"].reverse()
+        privacy(manifest)
+
+    def test_wrong_app_data_or_purpose_stops_release(self):
+        for change in (
+            {key: key + "DeviceID"}, {key + "Linked": False}, {key + "Tracking": True},
+            {key + "Purposes": [key + "PurposeAnalytics"]},
+            {key + "Purposes": [key + "PurposeAnalytics"] * 2},
+            {key + "Purposes": [key + "PurposeAnalytics", key + "PurposeThirdPartyAdvertising"]},
+        ):
+            manifest = deepcopy(app_manifest)
+            manifest[key + "s"][0].update(change)
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                privacy(manifest)
+        rows = app_manifest[key + "s"]
+        for change in (
+            {key + "s": []}, {key + "s": rows[1:]}, {key + "s": rows + rows[:1]},
+            {key + "s": rows[1:] + rows[1:2]}, {"NSPrivacyTracking": True},
+            {"NSPrivacyTrackingDomains": ["example.org"]},
+        ):
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                privacy({**app_manifest, **change})
+
+    def test_path_provider_needs_its_own_sdk_manifest(self):
+        with tempfile.TemporaryDirectory() as root:
+            bundle = Path(root)
+            for name in release["SDK_BUNDLES"]:
+                path = bundle / (name + ".bundle/PrivacyInfo.xcprivacy")
+                path.parent.mkdir(parents=True)
+                path.write_bytes(plistlib.dumps({"NSPrivacyTracking": False}))
+            coverage = release["check_sdk_coverage"]
+            coverage(bundle)
+            provider = bundle / "path_provider_foundation_path_provider_foundation.bundle"
+            provider.rename(bundle / "Unrelated.bundle")
+            with self.assertRaisesRegex(SystemExit, "path_provider_foundation"):
+                coverage(bundle)
+
     def test_incidental_sound_requires_no_recording_or_background_access(self):
         for info in ({"NSMicrophoneUsageDescription": ""}, {"UIBackgroundModes": ["audio"]}):
             with self.subTest(info=info), self.assertRaises(SystemExit):
