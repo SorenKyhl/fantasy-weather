@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Check the paired artifacts against the current channel and build a local evidence index."""
+import argparse
+from collections import defaultdict
+import csv
+import json
+from pathlib import Path
+import re
+
+import numpy as np
+from PIL import Image
+
+from checks import need, verify_pair
+from parity import MEDIA, ROOT, cast_models, fixtures, reusable, srgb, verify
+from proof import sources
+
+APP=ROOT/'app'
+
+
+def contract():
+    scene=(APP/'ios/Runner/GlobeScene.swift').read_text().rsplit('switch call.method {',1)[1]
+    methods=set(re.findall(r'^        case "(\w+)":',scene,re.M))
+    doc=(APP/'docs/globe-channel.md').read_text()
+    documented=set(re.findall(r'^\| \x60(\w+)\x60 \|',doc.split('## Flutter to native')[1].split('## ')[0],re.M))
+    need(documented and documented<=methods, f'Undiscovered methods {documented-methods}')
+    controller=(APP/'lib/globe/controller.dart').read_text()
+    events=set(re.findall(r"call\.method == '(\w+)'",controller))
+    cast=(APP/'ios/Runner/CastAnchor.swift').read_text().split('enum CastCommand {',1)[1]
+    actions=set(re.findall(r'(?:operation == |case )"(\w+)"',cast))
+    dart=(APP/'lib/globe/cast.dart').read_text()
+    def names(enum):
+        body=dart.split('enum '+enum+' {')[1].split('}')[0]
+        return set(re.findall(r'^  (\w+),',body,re.M))
+    return dict(method=methods, event=events, action=actions, model=set(cast_models()),
+                clip=names('CastClip'), interaction=names('CastInteraction'))
+
+
+def coverage(specs,events=None):
+    cases=defaultdict(list)
+    for s in specs:
+        if s.get('game'):
+            continue
+        def add(kind,name):
+            group=cases[kind,name]
+            if s not in group:
+                group.append(s)
+        add('method','attach')
+        for c in s['commands']:
+            if len(c)>2 or c[0] in ('wait','touch'):
+                continue
+            add('method',c[0])
+            if c[0]!='cast':
+                continue
+            op=c[1]
+            add('action',op['action'])
+            if op['action']=='play': add('clip',op['clip'])
+            if op['action']=='interact': add('interaction',op['move'])
+        if s['group'] in ('models','city-objects'): add('model',s['env']['CAST_MODEL'])
+        if s['group']=='clips': add('still-clip',s['env']['CAST_CLIP'])
+        if s['group']=='interact': add('still-interaction',s['env']['CAST_ACTION'])
+        if events:
+            for event in events[s['id']]: add('event',event)
+    full=contract()
+    for kind,names in full.items():
+        if kind=='event' and events is None: continue
+        need(names,f'Empty contract for {kind}')
+        for name in names:
+            need((kind,name) in cases,f'No successful pair for {kind} {name}')
+            if kind in ('clip','interaction'):
+                need(('still-'+kind,name) in cases,f'Missing fixed pose for {name}')
+    need(('method','shareResult') in cases,'Missing native share action')
+    return full,cases
+
+
+def order_changes(out):
+    # The two platforms can only agree on a layering change if the subjects
+    # really intersect. Measure both policy variants on each platform.
+    counts={}
+    for key in ('draft','caption','column','prop'):
+        values={}
+        for side in ('ios','android'):
+            images=[np.asarray(srgb(out/'ordering'/(key+'-'+suffix)/(side+'.png')),
+                               dtype=np.int16) for suffix in ('front','overlap')]
+            n=int(np.count_nonzero(np.max(np.abs(images[0]-images[1]),axis=2)>16))
+            need(n>100, f'{side} {key} does not exercise city occlusion')
+            values[side]=n
+        counts[key]=values
+    return counts
+
+
+def audit(out,specs):
+    results=[]
+    events={}
+    groups=defaultdict(list)
+    for s in specs:
+        key=s['id']
+        group=s['group']
+        folder=out/group/key
+        need(reusable(folder,s),f'Missing, stale or failed pair {key}')
+        saved=json.loads((folder/'spec.json').read_text())
+        row=json.loads((folder/'android-diff.json').read_text())
+        need(row['id']==key and row['platform']=='android',f'Incorrect study ID {key}')
+        both=[]
+        for side in ('ios','android'):
+            data=json.loads((folder/(side+'.json')).read_text())
+            verify(data,saved)
+            both.append({r['type'] for r in data['events']})
+            with Image.open(folder/(side+'.png')) as im:
+                need(im.size==(1206,2622),f'Wrong capture dimensions for {key}')
+        events[key]=both[0]&both[1]
+        verify_pair(folder,saved,row)
+        groups[group].append(row)
+        with Image.open(folder/'android-pair.png') as pair:
+            need(pair.size==(698,805),f'Wrong pair geometry for {key}')
+        results.append(dict(group=group,case=key,scope=row.get('contextOnly','numeric'),
+                            **row['whole'],detailMAE=row.get('detail',{}).get('mae'),
+                            anchorMaxPoints=row['anchorMaxPoints'],sha256=row['capture'],
+                            image=f'{group}/{key}/android-pair.png'))
+    full,cases=coverage(specs,events)
+    changes=order_changes(out)
+    body=['# Metal and Vulkan comparison', '',
+          'Emulator captures verify appearance and behavior. Frame rate requires a physical Android phone.',
+          'The [full table](pairs.csv) includes 8-bit RGB errors for every pair. '
+          'System controls and independently sampled touch paths have contextual image errors and separate behavior checks.',
+          '', '| Contact sheet | Pairs | Numeric checks | Highest gated mean error |',
+          '| --- | ---: | ---: | ---: |']
+    for group,rows in groups.items():
+        current=json.loads((out/group/'android-metrics.json').read_text())
+        need(current==rows,f'Rebuild the contact sheet for {group} using parity.py --read')
+        with Image.open(out/group/'android-sheet.png') as sheet:
+            columns=2 if len(rows)==4 else min(3,len(rows))
+            need(sheet.size==(columns*698,805*((len(rows)+columns-1)//columns)),f'Bad sheet for {group}')
+            sheet.verify()
+        gates=[r['whole']['mae'] for r in rows if 'limits' in r]
+        worst=f'{max(gates):.4f}' if gates else '—'
+        body.append(f'| [{group}]({group}/android-sheet.png) | {len(rows)} | {len(gates)} | {worst} |')
+    for kind,names in full.items():
+        body+=['','## '+kind.capitalize()+' coverage','']
+        for name in sorted(names):
+            choices=cases.get(('still-'+kind,name),[])+cases[kind,name]
+            links=[f"[{s['id']}]({s['group']}/{s['id']}/android-pair.png)" for s in choices[:4]]
+            body.append(f'- **{name}** · '+', '.join(links))
+    summary=dict(source=sources(),pairs=len(results),groups=len(groups),coverage={k:len(v) for k,v in full.items()},
+                 numeric=sum(r['scope']=='numeric' for r in results),orderPixels=changes)
+    with (out/'pairs.csv').open('w',newline='') as f:
+        writer=csv.DictWriter(f,fieldnames=list(results[0]))
+        writer.writeheader()
+        writer.writerows(results)
+    (out/'contract.md').write_text('\n'.join(body)+'\n')
+    (out/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+    print(json.dumps(summary,indent=2))
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--out',type=Path,default=MEDIA)
+    parser.add_argument('--inventory',action='store_true',help='Check the case plan without claiming any captures')
+    args=parser.parse_args()
+    specs=list(fixtures())
+    need(len(specs)==len({s['id'] for s in specs}),'Repeated case name')
+    if args.inventory:
+        full,_=coverage(specs)
+        print('Planned pairs',len(specs),{k:len(v) for k,v in full.items()})
+    else:
+        audit(args.out,specs)
