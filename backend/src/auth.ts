@@ -1,15 +1,21 @@
 import {OAuth2Client} from 'google-auth-library'
-import type {Config} from './config.ts'
+import type {Config, PasswordSignIn} from './config.ts'
 import {AppError} from './errors.ts'
 import type {Logger} from './log.ts'
 
 export const bearerToken = (authorization: string | undefined) => /^Bearer (.+)$/.exec(authorization ?? '')?.[1]
 
+// The claim on an email and password account that we made (make debug-account-dev). A
+// person cannot give it to an account they signed up themselves: only the project's
+// admin API sets claims.
+export const DEBUG_ACCOUNT_CLAIM = 'debug_account'
+
 // People sign in with Google. Email and password is for debugging and agents, where the
 // config allows it. An anonymous account can look at the sample league and nothing else.
-export function assertMayPlay(provider: string, allowPasswordSignIn: boolean): void {
-  if (provider === 'google.com' || (provider === 'password' && allowPasswordSignIn)) return
-  throw new AppError(403, 'auth/google_required', 'Sign in with Google to create or join a league.', {sign_in_provider: provider})
+export function assertMayPlay(provider: string, isDebugAccount: boolean, passwordSignIn: PasswordSignIn): void {
+  if (provider === 'google.com') return
+  if (provider === 'password' && (passwordSignIn === 'open' || (passwordSignIn === 'our_accounts' && isDebugAccount))) return
+  throw new AppError(403, 'auth/google_required', 'Sign in with Google to create or join a league.', {sign_in_provider: provider, password_sign_in: passwordSignIn, debug_account: isDebugAccount})
 }
 
 // Cloud Scheduler calls the scheduler routes with an OIDC token for its service account.

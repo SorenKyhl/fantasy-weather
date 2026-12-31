@@ -4,7 +4,8 @@
 import {test, before, after} from 'node:test'
 import assert from 'node:assert/strict'
 import {SLOT_KEYS, slotsFromRoster} from '../../src/game.ts'
-import {anonymousUser, clearEmulators, emailUser, labelsOf, startApi} from './support.ts'
+import {DEBUG_ACCOUNT_CLAIM} from '../../src/auth.ts'
+import {anonymousUser, clearEmulators, emailUser, labelsOf, signIn, startApi} from './support.ts'
 import type {LeagueDoc} from '../../src/model.ts'
 import type {TestApi, TestUser} from './support.ts'
 
@@ -78,12 +79,33 @@ test('an anonymous account cannot create or join a league: that needs Google', a
 })
 
 test('email and password sign-in is refused where the config does not allow it (a release)', async () => {
-  const release = await startApi('2026-12-01T15:00:00Z', c => ({...c, allowPasswordSignIn: false}))
+  const release = await startApi('2026-12-01T15:00:00Z', c => ({...c, passwordSignIn: 'off'}))
   try {
     const res = await release.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2})
     assert.deepEqual([res.status, res.body.code], [403, 'auth/google_required'])
   } finally {
     await release.close()
+  }
+})
+
+test('with sign-up closed, only an email account that we marked may play', async () => {
+  // In the cloud anyone with the app's API key can make an email and password account.
+  // The mark is a claim in the token, which only the project's admin API can set.
+  const closed = await startApi('2026-12-01T15:00:00Z', c => ({...c, passwordSignIn: 'our_accounts'}))
+  try {
+    const create = (token: string) => closed.call('POST', '/leagues', token, {name: `Closed ${++n}`, team_name: 'B', size: 2})
+    const stranger = await emailUser('stranger@example.test')
+    const refused = await create(stranger.token)
+    assert.deepEqual([refused.status, refused.body.code], [403, 'auth/google_required'])
+    // The log line says why, so "I cannot sign in" is answered from the logs alone.
+    const line = closed.logs.find(l => labelsOf(l).error_ref === refused.body.ref)!
+    assert.deepEqual([line.password_sign_in, line.debug_account], ['our_accounts', false])
+
+    await closed.deps.auth.setCustomUserClaims(stranger.uid, {[DEBUG_ACCOUNT_CLAIM]: true})
+    const marked = await signIn('stranger@example.test')
+    assert.equal((await create(marked.token)).status, 201)
+  } finally {
+    await closed.close()
   }
 })
 
@@ -487,7 +509,7 @@ test('a result that a person has looked at stays looked at, on every phone', asy
   assert.deepEqual((await seen(1)).body, {league_id: l.id, week: 1, last_seen_result_week: 2})
   assert.equal(await stored(), 2)
   await assertRefused(await seen(3), 400, 'seen/week_not_final') // week 3 is in play
-  const event = (await api.events()).filter(e => e.event === 'server.result.seen' && e.league_id === l.id).at(-1)!
+  const event = (await api.events()).find(e => e.event === 'server.result.seen' && e.league_id === l.id && e.week === 1)!
   assert.deepEqual([event.user_id, event.week, event.properties.last_seen_result_week], [owner.uid, 1, 2])
   // This league was moved to week 3 by hand and has no lineups there: take it back, so a later score run does not fail on it.
   await api.deps.db.doc(`leagues/${l.id}`).update({current_week: 0})

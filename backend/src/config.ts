@@ -4,12 +4,25 @@
 
 export const EMULATOR_PROJECT_ID = 'demo-fantasy-snowfall'
 
+export const PASSWORD_SIGN_IN = ['open', 'our_accounts', 'off'] as const
+export type PasswordSignIn = (typeof PASSWORD_SIGN_IN)[number]
+
+// Unset is off: a deploy that forgets the setting must not open a way in.
+function passwordSignIn(value: string | undefined): PasswordSignIn {
+  if (!value) return 'off'
+  if (!PASSWORD_SIGN_IN.includes(value as PasswordSignIn)) throw Error(`PASSWORD_SIGN_IN must be ${PASSWORD_SIGN_IN.join(', ')} (got "${value}")`)
+  return value as PasswordSignIn
+}
+
 export interface Config {
   runtimeEnv: 'emulator' | 'dev'
   projectId: string
   port: number
   // Email and password sign-in is for debugging and agents. Never on in a release.
-  allowPasswordSignIn: boolean
+  //   open          any email and password account may play (the emulator; dev while only we use it)
+  //   our_accounts  only an account that carries the claim debug_account, which only we can set
+  //   off           none
+  passwordSignIn: PasswordSignIn
   ingestSource: 'fixtures' | 'live'
   // Local file that stands in for Mixpanel on the emulator.
   eventSinkPath: string | null
@@ -39,14 +52,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     need('FIRESTORE_EMULATOR_HOST')
     need('FIREBASE_AUTH_EMULATOR_HOST')
     forbid('MIXPANEL_TOKEN', 'the emulator must never send events to Mixpanel')
-    return {runtimeEnv, projectId, port, allowPasswordSignIn: true, ingestSource, eventSinkPath: need('EVENT_SINK_PATH'), mixpanelToken: null, scheduler: null}
+    return {runtimeEnv, projectId, port, passwordSignIn: 'open', ingestSource, eventSinkPath: need('EVENT_SINK_PATH'), mixpanelToken: null, scheduler: null}
   }
   if (runtimeEnv === 'dev') {
     if (projectId.startsWith('demo-')) throw Error('RUNTIME_ENV=dev needs a real project id')
     forbid('FIRESTORE_EMULATOR_HOST', 'RUNTIME_ENV=dev talks to the cloud project')
     forbid('FIREBASE_AUTH_EMULATOR_HOST', 'RUNTIME_ENV=dev talks to the cloud project')
     return {
-      runtimeEnv, projectId, port, allowPasswordSignIn: env.ALLOW_PASSWORD_SIGN_IN === 'true', ingestSource,
+      runtimeEnv, projectId, port, passwordSignIn: passwordSignIn(env.PASSWORD_SIGN_IN), ingestSource,
       // No Mixpanel project exists yet (ruling of December 30). Without a token, events go
       // to Firestore and the log only, and the start line api.mixpanel.off says so.
       eventSinkPath: null, mixpanelToken: env.MIXPANEL_TOKEN || null,

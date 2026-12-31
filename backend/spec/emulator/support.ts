@@ -73,8 +73,8 @@ export interface TestUser {
   token: string
 }
 
-async function signUp(body: object): Promise<TestUser> {
-  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=emulator`, {
+async function signUp(body: object, method = 'signUp'): Promise<TestUser> {
+  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:${method}?key=emulator`, {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...body, returnSecureToken: true}),
   })
   if (!res.ok) throw Error(`Auth emulator sign-up failed: ${res.status} ${await res.text()}`)
@@ -84,6 +84,8 @@ async function signUp(body: object): Promise<TestUser> {
 
 // The debug sign-in: email and password, as agents and the emulator use.
 export const emailUser = (email: string) => signUp({email, password: 'emulator-only'})
+// A new token for an account that exists, for example after its claims changed.
+export const signIn = (email: string) => signUp({email, password: 'emulator-only'}, 'signInWithPassword')
 export const anonymousUser = () => signUp({})
 
 // Every test file starts from empty emulators.

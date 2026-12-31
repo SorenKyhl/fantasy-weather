@@ -21,7 +21,7 @@ const dev = {
 
 test('the emulator config has no scheduler identity and no Mixpanel token', () => {
   const config = loadConfig(emulator)
-  assert.deepEqual([config.scheduler, config.mixpanelToken, config.allowPasswordSignIn], [null, null, true])
+  assert.deepEqual([config.scheduler, config.mixpanelToken, config.passwordSignIn], [null, null, 'open'])
 })
 
 test('the emulator refuses a real project id, a missing emulator host and a Mixpanel token', () => {
@@ -33,7 +33,9 @@ test('the emulator refuses a real project id, a missing emulator host and a Mixp
 
 test('dev refuses emulator hosts and needs the scheduler identity and the Mixpanel token', () => {
   assert.equal(loadConfig(dev).scheduler!.serviceAccount, dev.SCHEDULER_SERVICE_ACCOUNT)
-  assert.equal(loadConfig(dev).allowPasswordSignIn, false) // off unless asked for
+  assert.equal(loadConfig(dev).passwordSignIn, 'off') // off unless asked for
+  assert.equal(loadConfig({...dev, PASSWORD_SIGN_IN: 'our_accounts'}).passwordSignIn, 'our_accounts')
+  assert.throws(() => loadConfig({...dev, PASSWORD_SIGN_IN: 'true'}), /open, our_accounts, off/) // a wrong word must not read as off or on
   assert.throws(() => loadConfig({...dev, FIRESTORE_EMULATOR_HOST: '127.0.0.1:8188'}), /talks to the cloud project/)
   assert.throws(() => loadConfig({...dev, SCHEDULER_AUDIENCE: ''}), /SCHEDULER_AUDIENCE/)
   // Dev may run before a Mixpanel project exists: events still reach Firestore and the log.
@@ -49,11 +51,21 @@ test('unknown environments and sources are refused', () => {
 })
 
 test('people play with Google; email and password only where allowed; anonymous never', () => {
-  assert.doesNotThrow(() => assertMayPlay('google.com', false))
-  assert.doesNotThrow(() => assertMayPlay('password', true))
-  for (const [provider, allowed] of [['password', false], ['anonymous', true], ['apple.com', true]] as const) {
-    assert.throws(() => assertMayPlay(provider, allowed), (e: unknown) => e instanceof AppError && e.code === 'auth/google_required' && e.status === 403)
+  // Anyone who has the app's API key can sign up with an email and a password. "our_accounts"
+  // lets in only the accounts we marked, so that open door leads nowhere.
+  const may = (provider: string, debug: boolean, mode: 'open' | 'our_accounts' | 'off') => {
+    try {
+      assertMayPlay(provider, debug, mode)
+      return true
+    } catch (e) {
+      assert.ok(e instanceof AppError && e.code === 'auth/google_required' && e.status === 403)
+      return false
+    }
   }
+  assert.deepEqual([may('google.com', false, 'off'), may('password', false, 'open'), may('password', true, 'our_accounts')], [true, true, true])
+  assert.deepEqual([may('password', false, 'our_accounts'), may('password', true, 'off'), may('password', false, 'off')], [false, false, false])
+  // The claim opens nothing for another provider.
+  assert.deepEqual([may('anonymous', true, 'open'), may('apple.com', true, 'open')], [false, false])
 })
 
 const record: EventRecord = {

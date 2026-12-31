@@ -4,7 +4,7 @@
 
 import Fastify from 'fastify'
 import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify'
-import {assertMayPlay, bearerToken} from './auth.ts'
+import {DEBUG_ACCOUNT_CLAIM, assertMayPlay, bearerToken} from './auth.ts'
 import type {Actor, Deps} from './deps.ts'
 import {AppError} from './errors.ts'
 import type {ErrorBody} from './errors.ts'
@@ -23,6 +23,7 @@ interface RequestState {
   // Set by the sign-in step of a route that needs one.
   actor: Actor | null
   sign_in_provider: string | null
+  is_debug_account: boolean
   league_id: string | null
   week: number | null
   failure: {ref: string; error: AppError} | null
@@ -48,7 +49,7 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   app.decorateRequest('state')
   app.addHook('onRequest', async request => {
-    request.state = {started_ms: Date.now(), actor: null, sign_in_provider: null, league_id: (request.params as {league_id?: string}).league_id ?? null, week: null, failure: null}
+    request.state = {started_ms: Date.now(), actor: null, sign_in_provider: null, is_debug_account: false, league_id: (request.params as {league_id?: string}).league_id ?? null, week: null, failure: null}
   })
 
   app.setNotFoundHandler(() => {
@@ -100,6 +101,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     try {
       const decoded = await deps.auth.verifyIdToken(token)
       request.state.sign_in_provider = decoded.firebase.sign_in_provider
+      request.state.is_debug_account = decoded[DEBUG_ACCOUNT_CLAIM] === true
       request.state.actor = {uid: decoded.uid, name: (decoded.name as string | undefined) ?? null, request_id: request.id}
     } catch (error) {
       throw new AppError(401, 'auth/invalid_token', 'Your sign-in has expired. Sign in again.', {}, {cause: error})
@@ -108,7 +110,7 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   async function player(request: FastifyRequest): Promise<void> {
     await signedIn(request)
-    assertMayPlay(request.state.sign_in_provider!, deps.config.allowPasswordSignIn)
+    assertMayPlay(request.state.sign_in_provider!, request.state.is_debug_account, deps.config.passwordSignIn)
   }
 
   // A player's action: the service does the work and records it (src/leagues.ts). Its

@@ -3,7 +3,8 @@
 // call with the access token cloud-dev.sh hands over, so the firebase CLI and its own
 // login are never used. Every step is safe to repeat.
 //
-//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app> <project id>
+//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app|debug-account> <project id>
+import {randomBytes} from 'node:crypto'
 import {readFileSync, writeFileSync} from 'node:fs'
 
 const [step, project] = process.argv.slice(2)
@@ -89,6 +90,25 @@ steps['ios-app'] = async () => {
   const config = (await call('GET', `${firebase}/${app.name}/config`)).body
   writeFileSync(out, Buffer.from(config.configFileContents, 'base64'), {mode: 0o600})
   console.error(`iOS app ${app.appId} (${app.bundleId}) → ${out}`)
+}
+
+// Makes an email and password account, or takes the one that exists, and marks it as ours
+// with the claim that fs-api asks for when PASSWORD_SIGN_IN=our_accounts. A new account
+// gets a random password, written to the given file. An account that exists keeps its own.
+//   cloud-rest.mjs debug-account <project id> <email> <password file>
+steps['debug-account'] = async () => {
+  const [email, out] = process.argv.slice(4)
+  if (!email || !out) throw Error('debug-account needs <email> <password file>')
+  const accounts = `https://identitytoolkit.googleapis.com/v1/projects/${project}/accounts`
+  let localId = (await call('POST', `${accounts}:lookup`, {email: [email]})).body.users?.[0]?.localId
+  if (!localId) {
+    const password = randomBytes(18).toString('base64url')
+    localId = (await call('POST', accounts, {email, password})).body.localId
+    writeFileSync(out, `email: ${email}\npassword: ${password}\n`, {mode: 0o600, flag: 'wx'})
+  }
+  // The claim's name is DEBUG_ACCOUNT_CLAIM in src/auth.ts.
+  await call('POST', `${accounts}:update`, {localId, customAttributes: JSON.stringify({debug_account: true})})
+  console.error(`${email} (${localId}) is marked as ours. It must sign in again to get a token with the mark.`)
 }
 
 if (!steps[step]) throw Error(`Unknown step "${step}". One of: ${Object.keys(steps).join(', ')}`)

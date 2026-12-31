@@ -147,4 +147,6 @@ test('a profile picture is for people with an account: read only, and not for th
   await assertFails(getDoc(doc(anonymous(), 'profiles/ann')))
   await assertFails(getDoc(doc(nobody(), 'profiles/ann')))
   await assertFails(setDoc(doc(ann(), 'profiles/ann'), {content_type: 'image/png'}))
+  // A list of every profile would be a list of every person in the game.
+  await assertFails(getDocs(collection(ann(), 'profiles')))
 })

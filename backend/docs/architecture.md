@@ -98,7 +98,7 @@ The rule is Michael's: if a failure cannot be diagnosed from the logs alone, the
 | Scheduler OIDC check | bypassed, and each bypass is logged | enforced |
 | Events | local file | Mixpanel |
 | Weather | recorded fixtures (or live, by choice) | live |
-| Password sign-in | on | on only if `ALLOW_PASSWORD_SIGN_IN=true` |
+| Password sign-in | open | `PASSWORD_SIGN_IN`: `open`, `our_accounts` (only accounts with the claim `debug_account`) or `off`. Unset = off. |
 
 `config.ts` refuses a mix: an emulator run with a real project id or a Mixpanel token does not start, and a dev run with emulator hosts does not start.
 

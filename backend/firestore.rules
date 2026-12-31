@@ -41,8 +41,9 @@ service cloud.firestore {
     }
 
     // A profile picture, set through fs-api. League mates see it; the anonymous look-around does not.
+    // One at a time, by the uid on a team document: nobody lists the people of the game.
     match /profiles/{uid} {
-      allow read: if signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow get: if signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     match /leagues/{leagueId} {

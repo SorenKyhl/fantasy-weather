@@ -6,6 +6,8 @@
 #   scripts/cloud-dev.sh sample    once: the sample league Fisher Hall, played on the emulator and copied over
 #   scripts/cloud-dev.sh ios-app   register the iOS app (once) and write GoogleService-Info.plist to PLIST_OUT;
 #                                  run it again after Google sign-in is on, for a plist with the client id
+#   scripts/cloud-dev.sh debug-account   make (or mark) the email and password account EMAIL as ours; its
+#                                  password goes to PASSWORD_OUT, a new file outside the repository
 #   scripts/cloud-dev.sh release   a new version of fs-api, the Firestore rules and the reference data
 #
 # Inputs (environment): PROJECT_ID, BILLING_ACCOUNT (its id), ACCOUNT, REGION.
@@ -21,11 +23,15 @@
 set -euo pipefail
 
 MODE=${1:-}
-[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app ]] || { echo "Usage: $0 <setup|release|sample|ios-app>   (see the header of this file)" >&2; exit 2; }
+[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app || $MODE == debug-account ]] || { echo "Usage: $0 <setup|release|sample|ios-app|debug-account>   (see the header of this file)" >&2; exit 2; }
 for name in PROJECT_ID BILLING_ACCOUNT ACCOUNT REGION; do
   [[ -n ${!name:-} ]] || { echo "$name is not set." >&2; exit 2; }
 done
 BUDGET_USD=${BUDGET_USD:-25}
+# Who may play with an email and password account: open (anyone who signs up), our_accounts
+# (only accounts made by the debug-account mode), off. It takes effect at the next release.
+PASSWORD_SIGN_IN=${PASSWORD_SIGN_IN:-open}
+[[ $PASSWORD_SIGN_IN == open || $PASSWORD_SIGN_IN == our_accounts || $PASSWORD_SIGN_IN == off ]] || { echo "PASSWORD_SIGN_IN must be open, our_accounts or off." >&2; exit 2; }
 SERVICE=fs-api
 REPO=fs
 API_SA=fs-api@$PROJECT_ID.iam.gserviceaccount.com
@@ -80,7 +86,7 @@ else
   [[ -z $(git -C "$BACKEND" status --porcelain -- .) ]] || { echo "backend/ has changes that are not committed. Commit first: the image is named $VERSION." >&2; exit 2; }
   [[ -n $(gq auth list --filter "account:$ACCOUNT" --format 'value(account)') ]] || { echo "gcloud has no credentials for $ACCOUNT. Only Michael can add them. Stop and tell him." >&2; exit 2; }
 fi
-echo "project=$PROJECT_ID region=$REGION account=$ACCOUNT billing=$BILLING_ACCOUNT version=$VERSION budget_usd=$BUDGET_USD"
+echo "project=$PROJECT_ID region=$REGION account=$ACCOUNT billing=$BILLING_ACCOUNT version=$VERSION budget_usd=$BUDGET_USD password_sign_in=$PASSWORD_SIGN_IN"
 
 # ---- Steps ------------------------------------------------------------------------------
 project_and_apis() {
@@ -145,7 +151,7 @@ release() {
   url=$([[ $DRY ]] || gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2> /dev/null || true)
   g run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --service-account "$API_SA" --allow-unauthenticated \
     --min-instances 0 --max-instances 2 --memory 512Mi --cpu 1 --timeout 300 \
-    --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,ALLOW_PASSWORD_SIGN_IN=true,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA" \
+    --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,PASSWORD_SIGN_IN=$PASSWORD_SIGN_IN,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA" \
     "${mixpanel[@]}"
   if [[ $DRY ]]; then
     SERVICE_URL="<SERVICE_URL>"
@@ -213,6 +219,11 @@ elif [[ $MODE == ios-app ]]; then
   [[ $PLIST_OUT != "$(git -C "$BACKEND" rev-parse --show-toplevel)"/* ]] || { echo "PLIST_OUT must be outside the repository." >&2; exit 2; }
   say "The iOS app ${IOS_BUNDLE_ID:=com.mcmackmedia.fantasysnowfall} and its GoogleService-Info.plist"
   with_token node "$BACKEND/scripts/cloud-rest.mjs" ios-app "$PROJECT_ID" "$IOS_BUNDLE_ID" "Fantasy Snowfall" "$PLIST_OUT"
+elif [[ $MODE == debug-account ]]; then
+  [[ -n ${EMAIL:-} && -n ${PASSWORD_OUT:-} ]] || { echo "EMAIL and PASSWORD_OUT (a file outside the repository) must be set." >&2; exit 2; }
+  [[ $PASSWORD_OUT != "$(git -C "$BACKEND" rev-parse --show-toplevel)"/* ]] || { echo "PASSWORD_OUT must be outside the repository." >&2; exit 2; }
+  say "The debug account $EMAIL, marked as ours"
+  with_token node "$BACKEND/scripts/cloud-rest.mjs" debug-account "$PROJECT_ID" "$EMAIL" "$PASSWORD_OUT"
 elif [[ $MODE == sample ]]; then
   sample_league
 else

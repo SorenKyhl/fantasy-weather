@@ -16,6 +16,7 @@ make deploy-dev PROJECT_ID=fantasy-snowfall-dev BILLING_ACCOUNT=<id> ACCOUNT=<go
 - `deploy-dev` releases a new version of `fs-api`, the Firestore rules, the indexes and the reference data (the 72 cities and the scoring rates in `app_config/mobile`).
 - `ios-app-dev PLIST_OUT=<file outside the repo>` registers the iOS app `com.mcmackmedia.fantasysnowfall` once and writes its `GoogleService-Info.plist`. Run it again after Google sign-in is on: the new file then holds the client id.
 - `sample-dev` plays Fisher Hall on emulators of its own and copies the league to the project, once. It copies no manager: no account, member or user document, so nobody can change the league. The hourly runs then score it and move it on like any league.
+- `debug-account-dev EMAIL=<address> PASSWORD_OUT=<new file outside the repo>` makes an email and password account, or takes the one that exists, and marks it as ours (claim `debug_account`).
 - **All of them print their cloud commands and run none.** To run them, add `RUN=1 CONFIRM=<project id>`.
 - Both call `scripts/cloud-dev.sh`. Optional inputs: `BUDGET_USD` (default 25, 0 = none) and `MIXPANEL_TOKEN_FILE`.
 
@@ -117,3 +118,20 @@ These are in the PSG patterns and are not built here. Each needs a decision firs
 - **Crashlytics** in the Flutter app.
 - **A prod project.** Only when Michael asks.
 - **Event retention.** `/events` grows without limit. A TTL policy on `created_at` would cap it.
+
+## Email and password sign-in: who may play
+
+Anyone who has the app's API key can sign up with an email and a password while that provider is on. Identity Platform has no switch that stops sign-up for one provider: `client.permissions.disabledUserSignup` stops every new account, also the anonymous first launch and a first Google sign-in. So the switch is ours, one setting of the service:
+
+| `PASSWORD_SIGN_IN` | Who may create or join a league with an email and password account |
+| --- | --- |
+| `open` | Anyone who signs up. Today's value in dev. |
+| `our_accounts` | Only accounts made or marked by `make debug-account-dev`. Other accounts get `403 auth/google_required`, and the log line says `password_sign_in` and `debug_account`. |
+| `off` | Nobody. The value for a release, with the provider turned off in the console as well. |
+
+To close sign-up in dev (not done; the orchestrator applies it):
+
+1. Mark each account that must keep working: `make debug-account-dev … EMAIL=<address> PASSWORD_OUT=<file>`. A marked account must sign in again once.
+2. Release with the setting: `make deploy-dev … PASSWORD_SIGN_IN=our_accounts RUN=1 CONFIRM=<project id>`. Give the setting at every later release too: the default is `open`.
+
+What stays possible for an account that is not ours: it exists in the project, and it reads what an anonymous account reads (the sample league, cities, reports), plus one profile at a time if it knows the uid. It cannot list profiles and cannot read a league.
