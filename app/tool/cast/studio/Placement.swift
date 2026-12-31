@@ -205,10 +205,14 @@ private struct Record: Encodable {
         else if model.rawValue.hasSuffix("Avatar") { heights = [44,96,132] }
         else { heights = [44,96,152] }
         var cameras = [V2(320,700),V2(390,844)].flatMap { size in heights.map { Camera(size,$0,model) } }
-        if c.name.hasPrefix("duel") {
+        if c.name.hasPrefix("duel") || c.name == "titleBeat" {
             for w in [V2(320,568),V2(320,700),V2(360,800),V2(375,667),V2(390,844),V2(393,852),
                       V2(402,874),V2(430,932),V2(440,956)] {
-                cameras.append(Camera(w,floor(w.x*0.27),model))
+                if c.name == "titleBeat" {
+                    cameras.append(Camera(w,floor(w.x*0.53),model,at:V2(w.x*0.5,w.y*0.715)))
+                } else {
+                    cameras.append(Camera(w,floor(w.x*0.27),model))
+                }
             }
         }
         if ["pickSmall","pickGood","pickGreat"].contains(c.name) {

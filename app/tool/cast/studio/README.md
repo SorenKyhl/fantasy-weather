@@ -23,6 +23,9 @@ tool/cast/studio/placement.sh              # Commit clocks, anchors, rewards and
 python3 tool/cast/studio/tour.py           # Chaptered reel and 12 moments
 python3 tool/cast/studio/parade.py         # 72 toys in one film
 python3 tool/cast/studio/signature_reel.py # Shared and individual performances
+python3 tool/cast/studio/weather_reel.py   # Weather hits for toy and mascot
+python3 tool/cast/studio/rival_reel.py     # Synchronized duels
+python3 tool/cast/studio/title_reel.py     # 90 frames from the paired brand take
 python3 tool/cast/studio/boards.py         # Proof sheets and the cover
 python3 tool/cast/studio/verify.py --complete
 python3 tool/cast/studio/gallery.py         # Offline library
@@ -79,6 +82,12 @@ The stamp has side pads at ±0.902 units. Its reach solver uses supporting verti
 `Signature.swift` and `SignatureScores.swift` operate on the shipped model names. The seven roster tracks and the four city weather reactions inherit the procedural city details. Each exact-stem cue specifies its own. `ToyFloor` computes the lowest transformed vertex relative to the original contact plane for every 600 Hz sample. `SignatureCheck` replays the packed curves to test the splice, the support and the lobster’s claw separation. The bison uses a mandatory silent `snowPuff` take. The previous `drop` powder is still optional.
 
 For this subset, run `python3 tool/cast/studio/review.py $(cd tool/cast/studio && python3 -c 'from signatures import SIGNATURES; print(*SIGNATURES)')` after baking. Then run `signature_reel.py`, `verify.py --complete` and `gallery.py` as above. The reel at `#signatures` starts both scores at the same moment, 2 s into each group. Only the right contact lights the timer. Each separate film includes a second comparison at half speed. The two samples from the wider pool follow Cheyenne in the table.
+
+## Title beat
+
+Use `tool/cast/build.sh titleGauge` and bake the motions. Run `models.py titleGauge`, `review.py titleBeat titleSet`, then `title_reel.py` from the studio tools. The meter uses the existing icon model. The partner has the enamel wordmark. `title_type.py` uses the local fontTools 4.63.0 to read the bundled Nunito at weight 1000 (SIL Open Font License 1.1, `assets/fonts/Nunito-OFL.txt`). Blender triangulates those outlines in `title_piece.py`. No font files are copied.
+
+`TitleCheck` tests the fixed bank, squash volume, hidden geometry before its entrance, the finished quiet pose and the gold strip between the words at 2.45°. The film uses the actual skins on a 60 fps clock with a camera push, a procedural night sky and snow for the pitch. The exact comparison and quiet plates in `titleBeat/` and `titleSet/` keep the camera fixed. The two tracks share an anchor. Only the meter sends a hit.
 
 ## Rivalry
 

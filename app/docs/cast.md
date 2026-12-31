@@ -54,6 +54,12 @@ Use the full model stem in the catalog to choose the pair of actions. For exampl
 
 In `studio/signatures/film.mp4` the shared and specific scores start together after two seconds of idle. Each illuminated time is the right-hand impact. See the individual tracks in `studio/idleBuffalo/`, `studio/scoredBuffalo/` and the equivalent folders for each toy. The offline check verified 730 native place/play pairs and 719 camera studies on this 156-track catalog. It replayed the signature skins every tick. Maximum measured penetration below the resting plane was 0.0021 model units, under 0.14 pt at a nominal 126 pt height. Boston’s two claws close to 0.0011 units apart.
 
+### First-launch title
+
+The optional launch take uses `snowGauge` with `titleBeat`, `prop: titleGauge` and `propCue: titleSet`. Leave the live gauge reading off. The icon gauge lands at tick 228 (0.380 s), the cap lands at 384 (0.640 s) and the letters spring into place in two rows. Use only the first impact for feedback. The actors hold the finished name at tick 900 (1.50 s) for Reduce Motion.
+
+The title adds 201,697 bytes including its catalog rows and 12,402 triangles for the lettering. The pair draws 35,486 triangles. Try a centred anchor at 71.5% of screen height with a height of floor(0.53 × screen width). All nine measured layouts from 320 × 568 through 440 × 956 retained 28.9 pt or more on either side. The `studio/title/` film shows the pitch with camera movement and background art. See the neutral paired proof at `studio/titleBeat/` and the lettering in `studio/titleGauge/`. Lane feel owns the decision to use it.
+
 ### Rivalry
 
 The two avatars share one anchor at the centre of the stage. The left actor owns the cue. Keep the anchor between beats so both players return to the same opening pose. For Bear on the left and Bolt on the right use the four requests below on `bearAvatar`. Each has one hit. The catalog supplies the partner. Each quiet pose shows both characters.
@@ -101,6 +107,7 @@ Compare off/on at the same camera and brightness. Measure cold load, touch-to-fi
 <!-- Studio index -->
 | Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |
 |---|---:|---:|---:|---:|---:|---|
+| `titleGauge` | 147,046 | 26,334 | +173,380 | 12,402 | 23 | Two enamel name plates, 15 raised Nunito letters, snow caps and a pair of glints. |
 | `snowDump` | 77,042 | 46,066 | +123,108 | 6,260 | 10 | Soft white lobes, blue lip and six little flourishes of powder. |
 | `rainBurst` | 54,739 | 35,722 | +90,461 | 4,140 | 13 | Two twisting sleeves and seven independently bouncing drops. |
 | `heatShimmer` | 82,297 | 34,340 | +116,637 | 6,470 | 6 | A sunglass sun, pinwheel rays and three curling ribbons of heat. |
@@ -124,15 +131,15 @@ Compare off/on at the same camera and brightness. Measure cold load, touch-to-fi
 | `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
 | `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+1,895,225 bytes** against `3dbbcb5`. Studio adds **4,769,572 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
-The full cast directory grew from 12,027,808 to **16,894,596 bytes** (**+4,866,788 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
+Models and fallbacks change the bundle by **+2,068,605 bytes** against `3dbbcb5`. Studio adds **4,971,269 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
+The full cast directory grew from 12,027,808 to **17,096,293 bytes** (**+5,068,485 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
 
 The studio has passed 3 MB. First consider the density and encoding trials below. Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog and both readers before removing files.
 
 Portraits already exceed 3 MB in meshes and stills (3,482,482 bytes). To trim that set, replace the 512 px fallbacks with 384 px after a visual check. A trial with the same encoder settings saved 69,796 bytes.
 Cities already exceed 3 MB in meshes and stills (5,977,278 bytes). To trim that set, drop the separate 28 and 44 pt WebPs (723,508 bytes) only after both readers can downsample the 96 pt plates and pass row scrolling checks.
 
-The 236 motion files use **2,844,309 bytes**. The catalog adds **30,038 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. The rig named `city` covers all 72 toys. A full city stem selects one specific toy.
+The 238 motion files use **2,872,300 bytes**. The catalog adds **30,364 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. The rig named `city` covers all 72 toys. A full city stem selects one specific toy.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -308,6 +315,8 @@ The 236 motion files use **2,844,309 bytes**. The catalog adds **30,038 bytes**.
 | `coldSnapCity` | `coldSnap` | 1.75 | — | 12,345 | 7,480 | Silent partner for bigColdCity. |
 | `bigColdHero` | `mascot` | 1.75 | 0.475 | 43,231 | 27,970 | Hug tight, shiver and break out. |
 | `coldSnapHero` | `coldSnap` | 1.75 | — | 12,170 | 7,480 | Silent partner for bigColdHero. |
+| `titleBeat` | `snowGauge` | 1.5 | 0.38 | 19,143 | 23,084 | Land the original icon gauge at 0.38 s. The snow cap follows. Hold the complete mark. |
+| `titleSet` | `titleGauge` | 1.5 | — | 8,848 | 12,402 | Silent title partner. Lift the upper name plate, set the lower word and catch the powder. |
 | `duelStareBear` | `bearAvatar` | 1.2 | 0.41 | 11,775 | 27,034 | Bear vs Bolt. Lean in and narrow both eyes. The second player cracks first. |
 | `duelFlexBear` | `bearAvatar` | 1.65 | 0.55 | 19,334 | 27,034 | Bear vs Bolt. The winner springs up, flexes and winks. The other player slumps and nods. |
 | `duelSlumpBear` | `bearAvatar` | 1.65 | 0.55 | 14,805 | 27,034 | Bear vs Bolt. The right player flexes, the left player slumps. Same clock and contact. |
@@ -379,6 +388,7 @@ Each pair shares a clock. These totals sum both cue files and both skinned model
 
 | Primary | Companion | Both cues in bytes | Both models in triangles |
 |---|---|---:|---:|
+| `titleBeat` | `titleGauge` · `titleSet` | 27,991 | 35,486 |
 | `scoredBuffalo` | `snowPuff` · `bisonFlurry` | 10,217 | 10,052 |
 | `stamp` | `stamp` · `stampStrike` | 49,622 | 35,962 |
 | `win` | `crown` · `crownLift` | 33,983 | 37,766 |

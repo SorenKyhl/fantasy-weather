@@ -59,6 +59,7 @@ def point_sizes(group, name):
     if name=="lineUp": return (*sizes,42,38,36,34)
     # Extra untrimmed plates match feel_rewards.dart in 12150a9. The ticket
     # uses min(width - 24, 400) on a selection of phone and tablet widths.
+    if name in ("titleGauge","titleSet","titleBeat"): return (*sizes,220,256,320,390,440)
     if name=="weekTrophy": return (*sizes,310)
     if name=="seasonTrophy": return (*sizes,350)
     if name.endswith("Badge"): return (*sizes,86,50)
@@ -78,6 +79,7 @@ class Shot:
 
 
 SHOTS = {
+    "titleBeat": Shot("Fantasy Snowfall","idle",.222,(0,.179,.38,.525,.64,.857,1.079,1.5),foot=.89,pitch=2.45),
     "revealWeek": Shot("Week won","idle",.303,(0,.072,.181,.269,.48,.585,.693,1.05),pitch=5),
     "revealSeason": Shot("Season champion","idle",.287,(0,.121,.315,.476,.754,.85,.987,1.55),pitch=5),
     "revealSnow": Shot("Biggest snow","idle",.37,(0,.079,.16,.213,.375,.44,.622,.9),pitch=5),

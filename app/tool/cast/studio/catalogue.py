@@ -13,7 +13,8 @@ WORK = APP/".cache/cast/studio-tools"
 OUT = Path(os.environ.get("CAST_OUTPUT", APP/"assets/cast"))
 
 
-PAIRS = {"scoredBuffalo": ("snowPuff","bisonFlurry"),
+PAIRS = {"titleBeat": ("titleGauge","titleSet"),
+         "scoredBuffalo": ("snowPuff","bisonFlurry"),
          "stamp": ("stamp","stampStrike"), "win": ("crown","crownLift"),
          "drop": ("snowPuff","puffBurst"),
          "leanClose": ("snowGauge","gaugeLean"), "spinFront": ("snowGauge","gaugeSpin")}
@@ -24,7 +25,7 @@ WEATHER_PAIRS = {"big"+kind+who:(piece,piece+who)
                  for who in ("City","Hero")}
 PAIRS.update(WEATHER_PAIRS)
 PAIRS.update(DUELS)
-PIECES = ["stamp","crown","snowPuff",*PRIZES,*WEATHER]
+PIECES = ["stamp","crown","snowPuff",*PRIZES,*WEATHER,"titleGauge"]
 
 
 def camera(name):

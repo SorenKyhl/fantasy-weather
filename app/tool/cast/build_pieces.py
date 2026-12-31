@@ -63,6 +63,11 @@ def main():
     actors = list(dict.fromkeys(model for key in sys.argv[1:] or ["pieces"] for model in names(key)))
     OUT.mkdir(exist_ok=True,parents=True)
     WORK.mkdir(exist_ok=True,parents=True)
+    if "titleGauge" in actors:
+        from title_type import outlines
+        lettering = WORK/"title-type.json"
+        outlines(ROOT/"assets/fonts/Nunito.ttf",lettering)
+        os.environ["CAST_TITLE_GLYPHS"] = str(lettering)
     run("xcrun","swiftc","-O","-late","tool/pack-astc.swift","tool/cast/Pack.swift","-o",WORK/"pack")
     run("tool/cast/studio/compile.sh","studio")
     run(os.getenv("BLENDER","blender"),"-b","--factory-startup","--disable-autoexec","-t","4",

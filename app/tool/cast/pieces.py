@@ -12,6 +12,7 @@ from surface import lattice, normal_grid
 from mesh import unit
 from awards import AWARDS
 from weather_pieces import WEATHER
+from title_piece import title
 
 
 def stamp(m):
@@ -90,7 +91,7 @@ def powder(m):
             m.ball(WHITE,c+[.144*x,.251+.07*(i%2),.124*z],.045,n=7,rows=4,finish="powder")
 
 
-BUILD = {"stamp": stamp, "crown": crown, "snowPuff": powder, **AWARDS, **WEATHER}
+BUILD = {"stamp": stamp, "crown": crown, "snowPuff": powder, **AWARDS, **WEATHER, "titleGauge":title}
 
 
 def model(name):

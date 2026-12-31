@@ -7,6 +7,8 @@ from signatures import CITIES
 from rivalry import BEATS, DUELS, ROLES
 
 NOTES = {
+    "titleBeat":"Land the original icon gauge at 0.38 s. The snow cap follows. Hold the complete mark.",
+    "titleSet":"Silent title partner. Lift the upper name plate, set the lower word and catch the powder.",
     "revealWeek": "Lift the cup, land and let the snow and handles bounce.",
     "revealSeason": "One full turn, wings flare and the globe coasts to rest.",
     "revealSnow": "A half-roll into the light with trailing ribbons.",
@@ -75,6 +77,7 @@ for key,(piece,partner) in WEATHER_PAIRS.items():
     NOTES[partner] = "Silent partner for "+key+"."
 
 MODELS = {
+    "titleGauge":"Two enamel name plates, 15 raised Nunito letters, snow caps and a pair of glints.",
     "snowDump":"Soft white lobes, blue lip and six little flourishes of powder.",
     "rainBurst":"Two twisting sleeves and seven independently bouncing drops.",
     "heatShimmer":"A sunglass sun, pinwheel rays and three curling ribbons of heat.",

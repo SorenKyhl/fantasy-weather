@@ -8,7 +8,7 @@ from review import (MEDIA, OUT, FPS, SHOTS, SIZES, TABLE, catalog, point_sizes)
 from models import TITLES
 from roster import ACTIONS
 from signatures import CITIES, SIGNATURES
-from inventory import city_costs, weather_costs, duel_costs
+from inventory import addition, city_costs, weather_costs, duel_costs
 from rivalry import DUELS, OPPONENT, BEATS
 
 
@@ -88,7 +88,7 @@ def overview(report):
                "cities/all.mp4":"cities/all.json","pickClock/film.mp4":"pickClock/review.json",
                "framing/film.mp4":"framing/review.json","reward-fit/film.mp4":"reward-fit/review.json"}
     paths = [MEDIA,MEDIA/"cities",MEDIA/"pickClock",MEDIA/"framing",MEDIA/"reward-fit"]
-    for group in ("rivalry","weather","signatures","stage-fit","flow","lab","lab-rewards"):
+    for group in ("title","rivalry","weather","signatures","stage-fit","flow","lab","lab-rewards"):
         if (MEDIA/group/"review.json").exists():
             sources[group+"/film.mp4"] = group+"/review.json"
             paths.append(MEDIA/group)
@@ -129,7 +129,19 @@ def overview(report):
             chapters = info["chapters"]
             assert chapters[0]["start"]==0 and chapters[-1]["end"]==n
             assert all(a["end"] == b["start"] for a,b in zip(chapters,chapters[1:]))
-        if path=="rivalry/film.mp4":
+        if path=="title/film.mp4":
+            cues = catalog()
+            assert info["costs"]==addition(["titleGauge"],["titleBeat","titleSet"])
+            assert info["cue"]=="titleBeat" and info["propCue"]=="titleSet"
+            assert n==90 and len(info["frames"])==n and info["firstContactFrame"]==23
+            assert cues["titleBeat"]["impacts"]==[info["contact"]]==[228]
+            assert cues["titleSet"]["impacts"]==[] and info["snow"]==384
+            for key in ("titleBeat","titleSet"):
+                assert cues[key]["duration"]==cues[key]["still"]==info["still"]==n*10
+            assert all(min(x,y,1170-r,1512-b)>=24 for x,y,r,b in info["frames"])
+            for name in ("reference","contact-sheet","lockup"):
+                assert (MEDIA/"title"/(name+".png")).is_file()
+        elif path=="rivalry/film.mp4":
             assert info["costs"]==duel_costs() and info["opponents"]==OPPONENT
             assert (MEDIA/"rivalry/grips.png").is_file() and (MEDIA/"rivalry/contact-sheet.png").is_file()
             assert all((MEDIA/"rivalry"/(beat+".png")).is_file() for beat in BEATS)

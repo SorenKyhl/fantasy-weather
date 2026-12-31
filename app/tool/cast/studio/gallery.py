@@ -11,10 +11,11 @@ from catalogue import PRIZES, WEATHER, WEATHER_PAIRS
 from roster import ACTIONS
 from rivalry import ROLES, DUELS
 
-SECTIONS = ["Game feel","Mascot","Avatars","Rivalry","City rig","Signatures","Weather","Cities","Gauges","Props","Rewards"]
+SECTIONS = ["Game feel","Title","Mascot","Avatars","Rivalry","City rig","Signatures","Weather","Cities","Gauges","Props","Rewards"]
 
 
 def group(rig):
+    if rig == "titleGauge": return "Title"
     if rig in WEATHER: return "Weather"
     if rig=="mascot": return "Mascot"
     if rig=="city": return "City rig"
@@ -48,6 +49,9 @@ def proof(folder):
     elif "rig" in rec:
         family = group(rec["rig"])
         title = SHOTS[rec["name"]].title
+        if rec["name"] in ("titleBeat","titleSet"):
+            family = "Title"
+            title += " · " + ("Meter" if rec["name"]=="titleBeat" else "Letters")
         if rec["name"] in WEATHER_PAIRS or rec["rig"] in WEATHER:
             family = "Weather"
             title += " · " + ("Mascot" if rec["name"].endswith("Hero") else "Toy")
@@ -133,6 +137,8 @@ def index():
     stages = "stage-fit/film.mp4" in reels
     specials = []
     for key,title,cover,style,description in [
+        ("title","Title beat","lockup","lab",
+         "The icon gauge lands at 380 ms. Its snow cap follows at 640 ms. Only the landing sends a hit. The sky, trees and falling snow are for this pitch."),
         ("rivalry","Rivalry","Shake","lab",
          "Both players share one clock. Each row follows one matchup through the stare, both outcomes and a close finish."),
         ("weather","Weather rewards","Snow","lab",
@@ -143,7 +149,8 @@ def index():
         path = key+"/film.mp4"
         if path in reels:
             length = round(reels[path]/FPS)
-            specials.append([title,f"{length//60}:{length%60:02}",path,key+"/"+cover+".png",description,style])
+            duration = "0:01.5" if key=="title" else f"{length//60}:{length%60:02}"
+            specials.append([title,duration,path,key+"/"+cover+".png",description,style])
             lines.extend([f"[{title}]({path}) · [Contact sheet]({key}/contact-sheet.png) · "
                           f"[Notes and sizes]({key}/index.md)",""])
     if flow:

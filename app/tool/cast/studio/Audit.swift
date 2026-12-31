@@ -55,7 +55,7 @@ import simd
         }
         let prizes = Set(["weekTrophy","seasonTrophy","snowBadge","upsetBadge","lineupBadge","inviteTicket"])
         let weather = Set(["snowDump","rainBurst","heatShimmer","coldSnap"])
-        precondition(Set(catalog.pieces.keys) == prizes.union(["stamp","crown","snowPuff"]).union(weather))
+        precondition(Set(catalog.pieces.keys) == prizes.union(["stamp","crown","snowPuff","titleGauge"]).union(weather))
         for (name,camera) in catalog.pieces {
             precondition(rigs[name]?.first?.pivot == .zero && rigs[name]?.first?.name == "base")
             precondition(camera.center == 0.5 && (0.5...1).contains(camera.foot) &&
@@ -197,6 +197,8 @@ import simd
         PairCheck.verify(sources,mesh: cloud)
         let snow = try CastAsset(device: device,package: data("snowGauge.cast")).mesh
         GaugeCheck.verify(sources,cloud: cloud,gauge: snow)
+        let sign = try CastAsset(device:device,package:data("titleGauge.cast")).mesh
+        TitleCheck.verify(sources,meter:snow,sign:sign)
         print("PASS · \(files.count) CST1 · \(sources.count) motion files · \(total) motion bytes")
     }
 

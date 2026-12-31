@@ -10,7 +10,7 @@ from catalogue import PIECES, catalogue
 TITLES = {
     "stamp": "League stamp", "crown": "Winner’s crown", "snowPuff": "Fresh powder",
     **{name.lower()+"Avatar":name for name in PORTRAITS},
-    "coldGauge":"Cold gauge",
+    "coldGauge":"Cold gauge", "titleGauge":"Title lettering",
     "snowDump":"Snow dump", "rainBurst":"Rain burst", "heatShimmer":"Heat shimmer", "coldSnap":"Cold snap",
     "weekTrophy":"Week won", "seasonTrophy":"Season champion",
     "snowBadge":"Biggest snow", "upsetBadge":"Biggest upset",
@@ -40,7 +40,7 @@ def review_model(model):
         text(draw,(x+162,y+364),f"{i*45}°",30,MINT if i==0 else MUTED,True,"mm")
     sheet.save(path/"contact-sheet.png",optimize=True)
     poses[0].save(path/"key.png",optimize=True)
-    group = "avatar" if model in AVATARS else "gauge" if updated else "prize"
+    group = "avatar" if model in AVATARS else "gauge" if model.endswith("Gauge") else "prize"
     for pt in point_sizes(group, model):
         for m in (1,2,3):
             dest = path/f"{pt}pt@{m}x.png"

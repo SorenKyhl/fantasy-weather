@@ -165,6 +165,7 @@ struct TakeSource {
         }
         sources += try Signature.takes()
         sources += BigWeather.takes
+        sources += Title.takes
         for actor in Portraits.models {
             let skin = try mesh(actor+"Avatar")
             for left in [true,false] {

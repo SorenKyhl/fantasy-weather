@@ -297,6 +297,12 @@ function route(){
     link(links,"Code fit","inviteTicket/code-fit.png")
     link(links,"Wide letters","reward-fit/type.png")
   }
+  if(row.group==="Title"){
+    link(links,"Title beat","#title")
+    link(links,"App icon and poses","title/reference.png")
+    if(d!=="titleGauge")link(links,"Turntable","#titleGauge")
+    if(d==="titleGauge")link(links,"Paired take","#titleBeat")
+  }
   if(row.group==="Rivalry"){
     const left=d.startsWith("duel")?d:row.partner
     const who=left.replace(/^duel(Stare|Flex|Slump|Shake)/,"")
