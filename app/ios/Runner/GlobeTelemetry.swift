@@ -172,23 +172,6 @@ struct GlobeFlight {
     }
 }
 
-/// GPU completion and display callbacks use different queues. Reuse
-/// GPUWindow's existing lock to increment three counters, then drain them
-/// only when an active window closes. Nothing is published per frame.
-struct GlobeGPUCosts {
-    private(set) var samples = 0
-    private(set) var over = 0
-    private var total = 0.0
-    var average: Double { samples > 0 ? total/Double(samples) : 0 }
-
-    mutating func add(_ ms:Double, at hz:Int) {
-        guard hz > 0, ms > 0, ms.isFinite else { return }
-        total += ms
-        samples += 1
-        if ms > 1000/Double(hz) { over += 1 }
-    }
-}
-
 struct GlobeBudget {
     private var previous: Double?
     private var lastRate = 0
