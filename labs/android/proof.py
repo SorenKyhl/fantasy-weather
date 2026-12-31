@@ -22,7 +22,7 @@ def inputs():
         for path in APP.glob(pattern):
             if path.is_file() and not path.name.startswith(('.', 'GeneratedPluginRegistrant')):
                 yield path.relative_to(APP).as_posix(), path
-    for name in ('drive.dart','Pinch.java','study-manifest.xml'):
+    for name in ('drive.dart','matched_layout.dart','Pinch.java','study-manifest.xml'):
         yield 'lab/'+name, LAB/name
 
 
@@ -30,7 +30,7 @@ def inputs():
 def sources():
     parts = {'renderer': {}, 'game': {}}
     for name, path in inputs():
-        game = name.startswith(('lib/game/', 'lib/main.dart', 'lib/app/', 'assets/ui/'))
+        game = name.startswith(('lab/matched_layout.dart', 'lib/game/', 'lib/main.dart', 'lib/app/', 'assets/ui/'))
         parts['game' if game else 'renderer'][name] = sha256(path.read_bytes()).hexdigest()
     # Changes confined to the game cannot invalidate the isolated globe plate.
     def digest(data):
@@ -39,7 +39,7 @@ def sources():
 
 
 def check_copy(root, platform):
-    special = {'lab/drive.dart':'tool/android_evidence.dart'}
+    special = {'lab/drive.dart':'tool/android_evidence.dart', 'lab/matched_layout.dart':'tool/matched_layout.dart'}
     if platform=='android':
         special.update({'lab/Pinch.java':'android/app/src/debug/java/com/mcmackmedia/fantasysnowfall/Pinch.java',
                         'lab/study-manifest.xml':'android/app/src/debug/AndroidManifest.xml'})

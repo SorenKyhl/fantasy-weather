@@ -17,6 +17,7 @@ done
 cp app/pubspec.yaml app/pubspec.lock app/.metadata "$copy/"
 cp app/tool/prepare-bars.sh "$copy/tool/"
 cp labs/android/drive.dart "$copy/tool/android_evidence.dart"
+cp labs/android/matched_layout.dart "$copy/tool/"
 if [[ "$platform" == android ]]; then
     # Test-only instrumentation for two-pointer gestures. It cannot ship
     # in the Android target, even in a regular debug build.

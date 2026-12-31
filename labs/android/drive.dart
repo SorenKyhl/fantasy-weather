@@ -4,10 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:cupertino_ui/cupertino_ui.dart' as apple;
-import 'package:fantasy_weather/game/design/design.dart' show Ink;
 import 'package:fantasy_weather/game/globe_link.dart';
-import 'package:fantasy_weather/game/repository.dart';
 import 'package:fantasy_weather/game/shell.dart';
 import 'package:fantasy_weather/game/week_layer.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
@@ -21,28 +18,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-// An additional controlled layout for numerical comparisons. The actual
-// launches call game.main() and retain each OS's own safe area and bars.
-Future<void> matchedLayout() async {
-  final sample = await SampleLeagueRepository.load();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  const padding = EdgeInsets.only(top: 62, bottom: 34);
-  runApp(
-    apple.CupertinoApp(
-      debugShowCheckedModeBanner: false,
-      theme: const apple.CupertinoThemeData(
-        brightness: Brightness.dark,
-        primaryColor: Ink.accentBright,
-      ),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(padding: padding, viewPadding: padding),
-        child: child!,
-      ),
-      home: game.GameScreen(repository: sample),
-    ),
-  );
-}
+import 'matched_layout.dart';
 
 // Public sample scores, drawn in memory. The same Flutter bytes are used
 // for both share previews. No photo, account or shared directory is needed.
@@ -143,10 +119,11 @@ Future<void> main() async {
   if (spec['game'] == true) {
     // Observe the public controller of the actual game shell. Touch reaches
     // it only through the OS and the ordinary Flutter widget hierarchy.
+    VoidCallback? dispose;
     try {
       final matched = spec['group'] == 'matched';
       if (matched) {
-        await matchedLayout();
+        dispose = await matchedLayout(earthView);
       } else {
         await game.main();
       }
@@ -205,6 +182,8 @@ Future<void> main() async {
       await done();
     } catch (e, stack) {
       reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));
+    } finally {
+      dispose?.call();
     }
     return;
   }
@@ -307,28 +286,29 @@ Future<void> main() async {
     }
   }
 
+  runApp(
+    Directionality(textDirection: TextDirection.ltr, child: earthView(drive)),
+  );
+}
+
+Widget earthView(PlatformViewCreatedCallback created) {
   final params = [for (final c in sampleDraft) c.toMap()];
   final gestures = {
     Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
   };
-  runApp(
-    Directionality(
-      textDirection: TextDirection.ltr,
-      child: Platform.isAndroid
-          ? AndroidView(
-              viewType: 'earth',
-              creationParamsCodec: const StandardMessageCodec(),
-              creationParams: params,
-              gestureRecognizers: gestures,
-              onPlatformViewCreated: drive,
-            )
-          : UiKitView(
-              viewType: 'earth',
-              creationParamsCodec: const StandardMessageCodec(),
-              creationParams: params,
-              gestureRecognizers: gestures,
-              onPlatformViewCreated: drive,
-            ),
-    ),
-  );
+  return Platform.isAndroid
+      ? AndroidView(
+          viewType: 'earth',
+          creationParamsCodec: const StandardMessageCodec(),
+          creationParams: params,
+          gestureRecognizers: gestures,
+          onPlatformViewCreated: created,
+        )
+      : UiKitView(
+          viewType: 'earth',
+          creationParamsCodec: const StandardMessageCodec(),
+          creationParams: params,
+          gestureRecognizers: gestures,
+          onPlatformViewCreated: created,
+        );
 }
