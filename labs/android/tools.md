@@ -58,6 +58,10 @@ hw.audioInput=no
 
 The additional `SnowfallSmall` AVD uses the same image, Pixel 8 profile and private AVD directory. It has a 1080 × 2400 screen at 480 dpi (360 × 800 logical points), 4096 MB RAM and a 6 GB data partition. Camera and audio input are off. I used it for isolated release route and tracker checks on port 5564 so that the paired run on 5562 could keep its fixed geometry. Its PID was saved separately in `$GLOBE_TOOLS/small-emulator.pid`. The release checks use `--emulator emulator-5564`. The matched image runner still requires the 1206 × 2622 AVD. Neither emulator measures phone frame rate.
 
+The dedicated AVDs have the Android full-screen navigation tutorial suppressed (`immersive_mode_confirmations` set to `confirmed` in the test image). The ordinary sample does not use immersive mode. The matched driver needs the entire framebuffer, so it checks the focused window before each input and stops on an overlay. It never taps a permission prompt. No permission is granted by this setup.
+
+The log reader uses the Android clock just before launch and the new process ID. Android can reuse an ID while the previous run's messages are still in logcat. For an ordinary sample that is already running, the reader uses its elapsed process time. Neither path clears the logs.
+
 ## Local reference
 
 Use only the assigned iPhone 17 simulator. For this lane the UUID is `4676E042-A117-4B03-8ABF-8E9F44D53D1E`. The independent reference and Android emulator each have a 1206 × 2622 framebuffer. Check status first. If both the simulator and the private input companion are stopped, run these commands from a shell that stays open.

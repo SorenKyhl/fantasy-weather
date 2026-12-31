@@ -15,6 +15,7 @@ import subprocess as sp
 import time
 import zlib
 
+import device_log
 from proof import phone_source
 
 APP='com.mcmackmedia.fantasysnowfall'
@@ -239,6 +240,7 @@ class Device:
             raise RuntimeError('A previous measurement is still active')
         root.mkdir(parents=True,exist_ok=False)
         before=self.condition()
+        since=device_log.before_launch(self.call)
         self.call('shell','am','start','-W','-n',LAB+'/'+APP+'.MainActivity')
         pid=self.process()
         if not pid:
@@ -253,7 +255,7 @@ class Device:
         while time.monotonic()<deadline:
             tick=time.monotonic()
             # Only read this PID. Never clear logcat or a surface history.
-            log=self.call('logcat','-d','--pid='+str(pid),'-v','raw','-s','flutter:I','Snowfall:I','AndroidRuntime:E')
+            log=device_log.read(self.call,pid,since,'-v','raw','-s','flutter:I','Snowfall:I','AndroidRuntime:E')
             if 'FATAL EXCEPTION' in log or 'Unhandled Exception' in log or 'VUID-' in log:
                 raise RuntimeError('Application or renderer error in route')
             ready=ready or f'SNOW_READY {route} {pid}' in log

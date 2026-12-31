@@ -17,6 +17,7 @@ import re
 import signal
 import subprocess as sp
 import time
+import device_log
 import numpy as np
 from PIL import Image, ImageDraw, ImageCms
 from checks import verify_pair
@@ -521,12 +522,15 @@ def android(serial, spec, folder):
           'code_cache/earth-input.txt','code_cache/earth-finished.txt')
     adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
     local('cp','cache/earth-spec.json','code_cache/earth-spec.json')
+    since=device_log.before_launch(adb)
     if any(c[0]=='touch' and c[1] in ('spring','pinch','exit') for c in spec['commands']):
         adb('shell','am','instrument',APP+'/.Pinch')
     else:
         adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')
     pid = int(until(lambda:adb('shell','pidof',APP).strip(),'No Android app PID'))
     (folder/'android.pid').write_text(str(pid))
+    def trace():
+        return device_log.read(adb,pid,since,'-v','threadtime')
     try:
         android_actions(spec,folder,APP,adb,local,until)
         log = until(lambda:json.loads(local('cat','code_cache/earth-result.json')),str(folder))
@@ -534,7 +538,7 @@ def android(serial, spec, folder):
         verify(log,spec)
         if 'skinned' in spec:
             def models():
-                lines = adb('logcat','-d','--pid='+str(pid)).decode(errors='replace')
+                lines = trace().decode(errors='replace')
                 matches = re.findall(r'Cast (\d+) skinned, (\d+) still, (\d+) triangles',lines)
                 if not matches: return False
                 count,flat,triangles=map(int,matches[-1])
@@ -542,7 +546,7 @@ def android(serial, spec, folder):
             until(models,f'Missing skinned model or still in {folder}',12)
         if spec['group'] in ('tiles','atlas'):
             def pages():
-                lines = adb('logcat','-d','--pid='+str(pid)).decode(errors='replace')
+                lines = trace().decode(errors='replace')
                 matches = re.findall(r'Earth frame settled, (\d+) detail, (\d+) remote',lines)
                 return matches[-1] if matches else None
             local_count,remote_count=until(pages,'Waiting for last requested map fade')
@@ -554,11 +558,10 @@ def android(serial, spec, folder):
         (folder/('android-return.png' if spec['group']=='share' else 'android.png')).write_bytes(png)
         adb('shell','-T','run-as',APP,'sh','-c',"'cat > code_cache/earth-finished.txt'",
             input=spec['id'].encode())
-        until(lambda:renderer_stopped(pid,adb('logcat','-d','--pid='+str(pid),'-v','threadtime'),
-                                       local('ls',f'/proc/{pid}/task')),
+        until(lambda:renderer_stopped(pid,trace(),local('ls',f'/proc/{pid}/task')),
               'Vulkan view disposal and render thread exit',8)
     finally:
-        (folder/'android.log').write_bytes(adb('logcat','-d','--pid='+str(pid)))
+        (folder/'android.log').write_bytes(trace())
         if local('cat',f'/proc/{pid}/cmdline').split(b'\0')[0] == APP.encode():
             local('kill','-TERM',str(pid))
             until(lambda:sp.run(['adb','-s',serial,'shell','pidof',APP],capture_output=True).returncode, 'Android exit',6)

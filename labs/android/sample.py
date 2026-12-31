@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 import numpy as np
 from PIL import Image
+import device_log
 from parity import APP, MEDIA, ROOT, run
 
 
@@ -105,7 +106,8 @@ def main():
         path = adb('shell','pm','path',APP).decode().splitlines()[0].removeprefix('package:')
         if adb('shell','sha256sum',path).decode().split()[0] != report['apkSHA256']:
             raise ValueError('The installed package differs from the sample APK')
-        logs = adb('logcat','-d','--pid='+str(pid)).decode(errors='replace')
+        since=device_log.running_since(adb,pid)
+        logs = device_log.read(adb,pid,since).decode(errors='replace')
         failed = re.findall(r'^.*(?:Firebase|Firestore|GoogleSignIn|FATAL EXCEPTION|Validation (?:Warning|Error)|MissingPlugin|E Snowfall|E flutter).*$',logs,re.I|re.M)
         if failed:
             raise ValueError('Check sample startup log: '+str(failed[:3]))
@@ -113,10 +115,15 @@ def main():
             raise ValueError('Wait for the sample view')
         png=adb('exec-out','screencap','-p')
         pixels = np.array(Image.open(io.BytesIO(png)).convert('RGB'))
-        if np.std(pixels) < 12 or pixels.shape[:2] != (2622,1206):
+        sizes=re.findall(rb'(\d+)x(\d+)',adb('shell','wm','size'))
+        if not sizes:
+            raise ValueError('No current emulator display size')
+        width,height=map(int,sizes[-1])
+        if np.std(pixels) < 12 or pixels.shape[:2] != (height,width) or height<=width:
             raise ValueError('Missing sample screen or unexpected dimensions')
         (folder/f'{args.variant}-sample.png').write_bytes(png)
-        report.update(screen=f'{args.variant}-sample.png', emulator=args.android, firebaseLogEntries=0)
+        report.update(screen=f'{args.variant}-sample.png', emulator=args.android,
+                      pixels=[width,height],firebaseLogEntries=0)
     print(json.dumps(report,indent=2))
     (folder/f'{args.variant}-sample.json').write_text(json.dumps(report,indent=2))
 

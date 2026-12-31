@@ -80,10 +80,19 @@ def compare_events(left, right, spec):
         if spec['group']=='share':
             need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
                  'Share arguments and busy checks did not complete')
+            kind=spec['id'].removeprefix('share-')
+            need(values(records,'chooser')==[kind] and values(records,'ack:shareResult')==[None],
+                 'Missing share presentation or cancellation')
         if spec['group'] in ('target','matched','menu'):
             need(values(records,'weekHeight')==[320], 'Sample did not start with five rows')
+            touches=[cmd[1] for cmd in spec['commands'] if cmd[0]=='touch']
+            need(values(records,'awaitInput')==values(records,'ack:touch')==touches,
+                 'Sample did not receive the scripted gestures')
             poses=values(records,'anchors')
-            need(poses and poses[0] and all(p['visible'] for p in poses[0]), 'Missing sample roofs')
+            need(len(poses)==len(touches)+1 and len(poses[0])==16 and
+                 {p['index'] for p in poses[0]}==set(range(16)) and
+                 len({p['id'] for p in poses[0]})==16 and all(p['visible'] for p in poses[0]),
+                 'Missing sample roofs or a post-gesture snapshot')
             weather=values(records,'gameWeather')
             need(len(weather)==len(poses) and
                  set(weather[0])=={'clouds','goes','radar','lightning','wind'} and

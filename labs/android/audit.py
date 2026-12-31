@@ -15,6 +15,12 @@ from parity import MEDIA, ROOT, cast_models, fixtures, reusable, srgb, verify
 from proof import sources
 
 APP=ROOT/'app'
+PLATFORM_CASES={
+    'shareResult': ('share-card','share-text'),
+    'Week picker': ('week-menu','week-three'),
+    'Haptic requests': ('roof','fly-pair','pinch-exit','muted'),
+    'Game gestures': ('week-tap','week-pan','matched-city','matched-duel','matched-return'),
+}
 
 
 def contract():
@@ -38,6 +44,9 @@ def contract():
 def coverage(specs,events=None):
     cases=defaultdict(list)
     for s in specs:
+        for action,ids in PLATFORM_CASES.items():
+            if s['id'] in ids:
+                cases['platform',action].append(s)
         if s.get('game'):
             continue
         def add(kind,name):
@@ -69,6 +78,8 @@ def coverage(specs,events=None):
             if kind in ('clip','interaction'):
                 need(('still-'+kind,name) in cases,f'Missing fixed pose for {name}')
     need(('method','shareResult') in cases,'Missing native share action')
+    for action,ids in PLATFORM_CASES.items():
+        need({s['id'] for s in cases['platform',action]}==set(ids),f'Incomplete evidence for {action}')
     return full,cases
 
 
@@ -139,6 +150,12 @@ def audit(out,specs):
         gates=[r['whole']['mae'] for r in rows if 'limits' in r]
         worst=f'{max(gates):.4f}' if gates else '—'
         body.append(f'| [{group}]({group}/android-sheet.png) | {len(rows)} | {len(gates)} | {worst} |')
+    body+=['','## Platform actions and game integration','',
+           'The game uses the Flutter week picker on Android. The chooser tests dismiss both share sheets '
+           'without sending anything. Haptic tests check feedback requests. Physical feel needs a phone.','']
+    for action in PLATFORM_CASES:
+        links=[f"[{s['id']}]({s['group']}/{s['id']}/android-pair.png)" for s in cases['platform',action]]
+        body.append(f'- **{action}** · '+', '.join(links))
     for kind,names in full.items():
         body+=['','## '+kind.capitalize()+' coverage','']
         for name in sorted(names):

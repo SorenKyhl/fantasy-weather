@@ -9,6 +9,7 @@ from PIL import Image
 
 import audit
 import checks
+import device_log
 import parity
 
 
@@ -25,7 +26,8 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn('sheetActive',full['method'])
         self.assertIn('landing',full['clip'])
         self.assertIn(('action','interact'),cases)
-        for omit in ('center','play-all','interact-all','model-cityChicago','move-hug'):
+        for omit in ('center','play-all','interact-all','model-cityChicago','move-hug',
+                     'share-card','share-text','week-three','muted','matched-return'):
             with self.assertRaises(ValueError):
                 audit.coverage([f for f in fixtures if f['id']!=omit])
 
@@ -36,6 +38,22 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(parity.renderer_stopped(29558,log,b''))
         self.assertFalse(parity.renderer_stopped(1558,log,b'1558 29884\n'))
         self.assertFalse(parity.renderer_stopped(29558,b'',b'29558\n'))
+
+    def test_recycled_pid_logs_are_bounded_by_the_android_clock(self):
+        def adb(*args):
+            if args==('shell','date','+%s.%N'):
+                return b'1798680100.123456789\r\n'
+            if args==('shell','ps','-p','18931','-o','ELAPSED='):
+                return '   00:09\n'
+            self.assertEqual(args,('logcat','-d','-T','1798680100.123456789','--pid=18931',
+                                   '-v','threadtime'))
+            return b'current launch'
+        since=device_log.before_launch(adb)
+        self.assertEqual(device_log.read(adb,18931,since,'-v','threadtime'),b'current launch')
+        self.assertEqual(device_log.running_since(adb,18931),'1798680090.000000000')
+        for stamp in ('','1798680100','1798680100.%N'):
+            with self.assertRaises(ValueError):
+                device_log.before_launch(lambda *args:stamp)
 
     @patch('parity.sources',return_value=dict(renderer='current',game='app'))
     def test_capture_digest(self,_):
@@ -92,16 +110,34 @@ class EvidenceTest(unittest.TestCase):
     def test_matched_game_requires_the_same_dated_maps(self):
         spec=parity.case('target','week')
         weather=dict.fromkeys(('clouds','goes','lightning','wind','radar'),'sample time')
+        anchors=[dict(id=str(i),index=i,x=100,y=50,visible=True) for i in range(16)]
         def log(frame):
             return [dict(type=name,args=data) for name,data in [
                 ('weekHeight',320),('gameWeather',frame),('gameWeek',4),
-                ('anchors',[dict(id='test',index=0,x=100,y=50,visible=True)])]]
+                ('anchors',anchors)]]
         self.assertEqual(checks.compare_events(log(weather),log(weather),spec),0)
         for other in (dict(weather,goes='new time'),{}):
             with self.assertRaises(ValueError):
                 checks.compare_events(log(weather),log(other),spec)
         with self.assertRaises(ValueError):
             checks.compare_events(log({}),log({}),spec)
+        with self.assertRaises(ValueError):
+            checks.compare_events(log(weather),log(weather),dict(spec,commands=[['touch','game-pick']]))
+        anchors[0]=anchors[1]
+        with self.assertRaises(ValueError):
+            checks.compare_events(log(weather),log(weather),spec)
+
+    def test_both_sides_must_present_and_cancel_the_requested_share(self):
+        spec=parity.case('share','share-card',commands=[['shareResult','card']])
+        log=[dict(type='shareError',args=reason)
+             for reason in ['share_arguments']*3+['share_busy']]
+        log.extend([dict(type='chooser',args='card'),dict(type='ack:shareResult',args=None)])
+        checks.compare_events(log,log,spec)
+        for missing in (log[:-1],log[:-2]+log[-1:]):
+            with self.assertRaises(ValueError):
+                checks.compare_events(missing,missing,spec)
+        with self.assertRaises(ValueError):
+            checks.compare_events(log,log,dict(spec,id='share-text'))
 
     def test_mobile_pages_cover_every_subject_once(self):
         rows=[(dict(id=i),Image.new('RGB',(8,8),(i,0,0))) for i in range(14)]
