@@ -119,7 +119,7 @@ func recoverTerrain(_ map: Raster) -> [UInt8] {
 
 // A mip-safe skirt also gives each tile valid samples across the date line.
 // Skip empty ocean. The resident map already contains exactly that color.
-func tiles() {
+func tiles() throws {
     let size = 1024, skirt = 8, edge = size + 2 * skirt
     let map = Raster("day.jpg", width: size * 12)
     let terrain = recoverTerrain(map)
@@ -149,6 +149,10 @@ func tiles() {
             }
         }
     }
+    // A missing ocean pair is normal. Keep it distinct from a
+    // damaged or missing asset at a location we intended to ship.
+    let coverage = output.appendingPathComponent("tiles/coverage.json")
+    try JSONEncoder().encode(ids).write(to:coverage,options:.atomic)
     print("Packed \(ids.count) local tiles")
 }
 
@@ -221,7 +225,7 @@ extension Raster {
 @main enum PackTextures {
     static func main() throws {
         try autoreleasepool { try baseMaps() }
-        autoreleasepool { tiles() }
+        try autoreleasepool { try tiles() }
         detailMap()
     }
 }

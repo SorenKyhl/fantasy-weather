@@ -35,6 +35,8 @@ A fair phone can continue to request 120 Hz. Under repeated pressure the [govern
 
 ## Simulator checks
 
+On the iPhone 18 Pro simulator (iOS 27.2, Metal validation, nominal), two 16-second, 16-city runs with **simulated** pressure reduced the sky first, then distant ground. Both submitted every callback. The first had 956 draws (59.75 fps), a 76.499 ms maximum draw interval and two false local tile failures. With the generated ocean coverage index, the repeat had 960 draws (59.99 fps), a maximum of 18.666 ms and no load failures. The separate active budget window includes startup before the route CSV begins and reported a 28.161 ms maximum with one estimated miss on the repeat. Neither window reported a GPU overrun. The timing difference cannot be attributed to the index. See `globe/quality/dcdebb0-replay/` and `globe/quality/0f1e38f-coverage/` in the media folder for both traces and all four fade endpoints per run. The hardware result below still stands.
+
 Use `bash tool/capture-quality.sh "$SIM"` on the iPhone 18 Pro simulator. Compare the original PNG frames in the command output. The [media folder](captures/README.md#media-folder) under `globe/quality/` contains the full-size JPEGs with credit intact. The current pairs include [cloud, light and texture changes](photographic-detail.md), with the two earlier sets under `globe/quality/before-astc/` and `globe/quality/before-distance-fade/`. On `92c1392` the 100× pairs finished with 148 pages per frame in both modes. The 4.9× and 5.4× bar scenes loaded 148 pages in Full and zero in Efficient. No requested page was unavailable.
 
 | Full and Efficient at the same pose | Mean absolute RGB difference on 0–255 scale | 99th percentile |

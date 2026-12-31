@@ -1,3 +1,4 @@
+import Foundation
 import simd
 import Metal
 import QuartzCore
@@ -19,7 +20,10 @@ final class DetailTiles {
     private var resident = [Int: Tile]()
     var textureBytes: Int { resident.values.reduce(0) { $0+$1.map.allocatedSize } }
     private var unavailable = Set<Int>()
-    var loadFailed: ((GlobeLoadFailures.Source,GlobeLoadReason) -> Void)?
+    private let covered: Set<Int>?
+    var loadFailed: ((GlobeLoadFailures.Source,GlobeLoadReason) -> Void)? {
+        didSet { if covered == nil { loadFailed?(.bundled,.invalid) } }
+    }
     private var pending = false
     private var requested = [Int]()
     private var focus = V2(-1,-1)
@@ -34,15 +38,29 @@ final class DetailTiles {
         self.display = display
         self.store = store
         self.fallback = fallback
+        covered = Self.coverage(try? store.assets.load("tiles/coverage.json"))
     }
 
-    static func keys(near uv: V2) -> [Int] {
+    // The packer leaves open water on the base map. Skip those cells
+    // before choosing the nearest six. A damaged index falls back to
+    // independent lookups, so any intact land pairs can still load.
+    static func coverage(_ data: Data?) -> Set<Int>? {
+        guard let data, data.count <= 1024,
+              let ids = try? JSONDecoder().decode([Int].self,from:data),
+              !ids.isEmpty, ids.allSatisfy({ (0..<72).contains($0) }),
+              Set(ids).count == ids.count else { return nil }
+        return Set(ids)
+    }
+
+    static func keys(near uv: V2, covered: Set<Int>? = nil) -> [Int] {
         var keys = [(Int,Float)]()
         let x = Int(floor(uv.x)), y = Int(floor(uv.y))
         for row in (y-1)...(y+1) where (0..<6).contains(row) {
             for col in (x-1)...(x+1) {
+                let key = row*12+(col+12)%12
+                if let covered, !covered.contains(key) { continue }
                 let offset = V2(Float(col)+0.5,Float(row)+0.5)-uv
-                keys.append((row*12+(col+12)%12, simd_length_squared(offset)))
+                keys.append((key,simd_length_squared(offset)))
             }
         }
         return keys.sorted { $0.1 < $1.1 }.map { $0.0 }
@@ -69,7 +87,7 @@ final class DetailTiles {
         let position = V2(6+pose.longitude*(6/Float.pi),3-pose.latitude*(6/Float.pi))
         if simd_length_squared(position-focus) > 0.0036 {
             focus = position
-            requested = Self.keys(near: position).filter { !unavailable.contains($0) }
+            requested = Self.keys(near: position,covered: covered).filter { !unavailable.contains($0) }
         }
         guard !pending else { return }
         let wanted = requested.prefix(Self.capacity)

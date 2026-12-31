@@ -350,6 +350,27 @@ struct RunnerTests {
         #expect(DetailTiles.edgeWeights(35,weights: weights) == V4(0,1,0,0))
     }
 
+    @Test func localCoverageMatchesEveryBundledPairAndSkipsOceanBeforeLoading() throws {
+        let assets = Assets.bundled
+        let bytes = try assets.load("tiles/coverage.json")
+        let covered = try #require(DetailTiles.coverage(bytes))
+        #expect(covered.count == 63)
+        for id in 0..<72 {
+            let day = FileManager.default.fileExists(atPath:assets.url("tiles/\(id).jpg").path)
+            let night = FileManager.default.fileExists(atPath:assets.url("tiles/n\(id).jpg").path)
+            #expect(day == covered.contains(id) && night == day)
+            let uv = V2(Float(id%12)+0.5,Float(id/12)+0.5)
+            let geographic = DetailTiles.keys(near:uv)
+            let selected = DetailTiles.keys(near:uv,covered:covered)
+            #expect(selected == geographic.filter { covered.contains($0) })
+        }
+        #expect(!covered.contains(25) && !covered.contains(35))
+        #expect(DetailTiles.coverage(nil) == nil)
+        for text in ["[]","[1,1]","[72]","[-1]","bad"] {
+            #expect(DetailTiles.coverage(Data(text.utf8)) == nil)
+        }
+    }
+
     @Test func packingPreservesColor() {
         var lights = Pixels(grayWidth: 2, height: 1)
         lights.bytes = [0, 241]
