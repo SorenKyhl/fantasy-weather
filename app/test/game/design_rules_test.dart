@@ -1,6 +1,7 @@
 // The design system's rules, as tests that read the source. They are
 // absolute: there is no baseline, so one violation fails. Each rule says
 // what to do in its place. See docs/screens/design-system.md.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -635,27 +636,33 @@ void main() {
             for (final (_, text) in source.strings)
               if (event.matchAsPrefix(text)?.end == text.length) text,
       };
-      // The native globe's names: each one is in the native code, as the
-      // last part that it gives to its `telemetry` call.
-      final nativeCode = [
-        for (final folder in ['ios/Runner', 'android/app/src'])
-          for (final entry in Directory(folder).listSync(recursive: true))
-            if (entry is File &&
-                RegExp(r'\.(swift|kt|cpp|hpp|mm|h)$').hasMatch(entry.path))
-              entry.readAsStringSync(),
-      ].join('\n');
+      // The native globe's names: the list that lane globe makes from its
+      // Swift, C++ and Kotlin emitters (docs/globe-events.json, checked by
+      // its own test). The catalog's table names exactly these.
+      final emitted = {
+        for (final name in jsonDecode(
+          File('docs/globe-events.json').readAsStringSync(),
+        ) as List<dynamic>)
+          name as String,
+      };
       final fromGlobe = named(native, event);
-      expect(fromGlobe, isNotEmpty);
+      expect(emitted, isNotEmpty);
       expect(
-        [
-          for (final name in fromGlobe)
-            if (!nativeCode.contains('"${name.split('.').last}"')) name,
-        ],
+        fromGlobe.difference(emitted),
         isEmpty,
         reason:
             'The catalog names a globe event that no native code makes. '
             'Take the row out, or add the native code.',
       );
+      expect(
+        emitted.difference(fromGlobe),
+        isEmpty,
+        reason:
+            'The native code makes a globe event that the catalog does '
+            'not name: add its row to "From the native globe".',
+      );
+      // The app's own two events about the globe are not native ones.
+      expect(emitted.intersection(listed), isEmpty);
       expect(
         // The app may name a globe event to act on it: it does not make it.
         made.difference(listed).difference(fromGlobe),
