@@ -129,6 +129,7 @@ class WeatherRepository {
   final DateTime Function() clock;
   final _active = <WeatherLayer>{};
   final _pending = <WeatherLayer>{};
+  final _unreported = <WeatherLayer>{};
   final _listenerFailures = <WeatherLayer>{};
   final _retry = <WeatherLayer, (Uri?, DateTime)>{};
   final _schedule = <WeatherLayer, DateTime>{};
@@ -176,7 +177,7 @@ class WeatherRepository {
   // never time of receipt. The 64-byte prefix is the manifest's hex digest.
   File _picture(WeatherLayer layer) => _file(layer, '${layer.encoding}.map');
 
-  Future<void> _loadSaved(WeatherLayer layer) async {
+  Future<Observation?> _loadSaved(WeatherLayer layer) async {
     final candidates = <({File file, bool ready, DateTime time})>[];
     for (final ready in [if (manifests != null) true, false]) {
       final file = ready ? _picture(layer) : _file(layer, 'map');
@@ -198,21 +199,21 @@ class WeatherRepository {
           bytes = Uint8List.sublistView(bytes, 64);
           await WeatherPicture.verify(bytes, hash);
         }
-        if (_stopped) return;
+        if (_stopped) return null;
         await (item.ready ? uploadReady! : upload)(layer, bytes, item.time);
         final fresh = layer.isFresh(item.time, clock().toUtc());
-        _observations[layer] = Observation(
+        return Observation(
           layer,
           item.time,
           fresh ? SourceState.current : SourceState.saved,
         );
-        return;
       } catch (error) {
         if (!_stopped && weatherFailureReason(error) != null) {
           onFailure?.call(layer.name, 'cache');
         }
       }
     }
+    return null;
   }
 
   Future<void> _save(
@@ -337,15 +338,22 @@ class WeatherRepository {
     final now = clock().toUtc();
     void report(Observation value) {
       _observations[layer] = value;
-      if (!_stopped) publish(value);
+      // A map already sent to Metal can finish while the app is inactive.
+      // Deliver the accepted time on resume without transferring it again.
+      if (_stopped) {
+        _unreported.add(layer);
+      } else {
+        publish(value);
+      }
     }
 
     try {
       final check = _file(layer, 'check');
       if (!_observations.containsKey(layer)) {
+        Observation? saved;
         try {
           await directory.create(recursive: true);
-          await _loadSaved(layer);
+          saved = await _loadSaved(layer);
           if (await check.exists()) {
             final last = (await check.lastModified()).toUtc();
             if (!last.isAfter(now)) _schedule[layer] = last.add(layer.refresh);
@@ -356,8 +364,10 @@ class WeatherRepository {
             onFailure?.call(layer.name, 'cache');
           }
         }
-        if (_stopped) return;
-        report(_observations[layer] ?? Observation.sample(layer));
+        if (_stopped && saved == null) return;
+        report(saved ?? Observation.sample(layer));
+      } else if (_unreported.remove(layer)) {
+        publish(_observations[layer]!);
       }
       if (_stopped) return;
       final prior = _observations[layer]!;
@@ -384,6 +394,7 @@ class WeatherRepository {
         // The in-memory limit is still in force.
       }
 
+      if (_stopped) return;
       final time = layer == WeatherLayer.wind
           ? WindGrid.validAt(now)
           : await _parseTime(

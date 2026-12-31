@@ -35,6 +35,8 @@ At 16:00 UTC the open app received three updates. Radar advanced to 15:58:02 (39
 
 The shared emulator initially labeled the 27 December wind fixture with the server clock. The grid decoder refused it and left the bundled field in place. Once backend revision `938ebbc` published the file’s actual valid time (27 December, 18:00 UTC), the running listener recovered wind alone. A clean run against Firestore on 8188 and the file service on 8090 then transferred all five once, 1,312,121 bytes total. All five appeared as saved, with zero new transfers on relaunch.
 
+A separate dev run kept the default fallback enabled. The 16:05 UTC job changed only MRMS. The app fetched the new 39,725-byte radar image and made no direct NOAA map request. Replacing the native view under a running controller also restored all five textures with zero extra downloads. If an upload completes during a pause, Flutter reports its timestamp once on resume.
+
 The bundled NOAA radar original was 363,402 bytes. The server sample was 45,564 bytes, with zero differences across 2,097,152 intensity values and 95,452 nonzero pixels. Both the server test and iOS test pin the plane's [SHA-256](../../backend/docs/weather-maps.md#r8_png-for-radar).
 
 The [local evidence folder](captures/README.md#media-folder) under `media/globe/weather-maps/` holds the simulator trace, cache sizes and digest prefixes before and after the live change, and a still. A wind enable first installs the bundled grid, then the verified forecast. These two native accepts represent a single network request on cold start and none on relaunch.

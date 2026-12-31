@@ -911,6 +911,36 @@ void manifestTests() {
     expect(raw, isEmpty);
   });
 
+  test(
+    'a native upload finishing in background reports once on resume',
+    () async {
+      final submitted = Completer<void>();
+      final finished = Completer<void>();
+      final store = client(
+        accept: (_, _, time) async {
+          submitted.complete();
+          await finished.future;
+          ready.add(time);
+        },
+      );
+      send(first);
+      final task = read(store);
+      await submitted.future;
+      store.pause();
+      finished.complete();
+      await task;
+      expect(reports.single.source, SourceState.sample);
+      store.watch(() {});
+      send(first);
+      await read(store);
+      await read(store);
+      expect(reports.length, 2);
+      expect(reports.last.time, initial);
+      expect(ready, [initial]);
+      expect(downloads.length, 1);
+    },
+  );
+
   test('a paused or disposed listener cannot install a late picture', () async {
     final request = Completer<Uint8List>();
     final started = Completer<void>();
