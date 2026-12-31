@@ -54,75 +54,80 @@ class MyCitiesPage extends StatelessWidget {
         onTap: () => game.pick(entry.$1),
       ),
     );
-    return ListView(
-      padding: padding,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.s24),
-          child: ScreenTitle(
-            'Next week',
-            note: 'Choose by ${deadlineLabel(league.deadline)}',
-            saved: game.saved,
+    // The list starts under the top inset: a row that scrolls up goes out
+    // of sight there, not behind the system's status bar.
+    return Padding(
+      padding: EdgeInsets.only(top: padding.top),
+      child: ListView(
+        padding: padding.copyWith(top: 0),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.s24),
+            child: ScreenTitle(
+              'Next week',
+              note: 'Choose by ${deadlineLabel(league.deadline)}',
+              saved: game.saved,
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(
-            left: Space.screen,
-            top: Space.s6,
-            right: Space.screen,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // A banner and a notice grow into the list and make their
-              // own room: the rows under them move, they do not jump.
-              Appear(
-                child: switch ((game.swapped, best)) {
-                  (final swap?, _) => ActionBanner(
-                    key: const ValueKey('undo'),
-                    id: 'cities.undo',
-                    text: swap,
-                    action: 'Undo',
-                    primary: false,
-                    onTap: game.undo,
-                  ),
-                  (_, final best?) => ActionBanner(
-                    key: const ValueKey('best'),
-                    id: 'cities.use_best',
-                    lead: 'Best lineup: ',
-                    text: describe(league, best),
-                    action: 'Use it',
-                    onTap: game.useBest,
-                  ),
-                  _ => null,
-                },
-              ),
-              Appear(
-                child: switch (game.notice) {
-                  final notice? => NoticeLine(key: ValueKey(notice), notice),
-                  null => null,
-                },
-              ),
-              const Gap.h(Space.s12),
-              GroupTitle('Counts next week (${counts.length})', 'Projected'),
-              for (final entry in counts) row(entry),
-              const Gap.h(Space.s8),
-              GroupTitle('Sits out (${sits.length})', null),
-              for (final entry in sits) row(entry),
-              const Gap.h(Space.s8),
-              LinkRow(
-                id: 'cities.free',
-                label: 'Free cities',
-                onTap: () => game.open(GamePage.free),
-                child: Text(
-                  'Free cities (${game.free.length})',
-                  style: Txt.body,
+          Padding(
+            padding: const EdgeInsets.only(
+              left: Space.screen,
+              top: Space.s6,
+              right: Space.screen,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // A banner and a notice grow into the list and make their
+                // own room: the rows under them move, they do not jump.
+                Appear(
+                  child: switch ((game.swapped, best)) {
+                    (final swap?, _) => ActionBanner(
+                      key: const ValueKey('undo'),
+                      id: 'cities.undo',
+                      text: swap,
+                      action: 'Undo',
+                      primary: false,
+                      onTap: game.undo,
+                    ),
+                    (_, final best?) => ActionBanner(
+                      key: const ValueKey('best'),
+                      id: 'cities.use_best',
+                      lead: 'Best lineup: ',
+                      text: describe(league, best),
+                      action: 'Use it',
+                      onTap: game.useBest,
+                    ),
+                    _ => null,
+                  },
                 ),
-              ),
-            ],
+                Appear(
+                  child: switch (game.notice) {
+                    final notice? => NoticeLine(key: ValueKey(notice), notice),
+                    null => null,
+                  },
+                ),
+                const Gap.h(Space.s12),
+                GroupTitle('Counts next week (${counts.length})', 'Projected'),
+                for (final entry in counts) row(entry),
+                const Gap.h(Space.s8),
+                GroupTitle('Sits out (${sits.length})', null),
+                for (final entry in sits) row(entry),
+                const Gap.h(Space.s8),
+                LinkRow(
+                  id: 'cities.free',
+                  label: 'Free cities',
+                  onTap: () => game.open(GamePage.free),
+                  child: Text(
+                    'Free cities (${game.free.length})',
+                    style: Txt.body,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

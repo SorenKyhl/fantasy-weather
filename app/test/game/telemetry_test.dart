@@ -4,6 +4,7 @@
 // week, seq, the phone) is tested in session_test.dart.
 import 'package:fantasy_weather/game/backend/api.dart';
 import 'package:fantasy_weather/game/backend/session.dart';
+import 'package:fantasy_weather/game/backend/source.dart';
 import 'package:fantasy_weather/game/backend/tracker.dart';
 import 'package:fantasy_weather/game/design/design.dart';
 import 'package:fantasy_weather/game/gallery.dart';
@@ -243,6 +244,139 @@ void main() {
         expect(pressed, isNotEmpty);
       });
     }
+  });
+
+  group('every tap makes one event, in a league that forms', () {
+    // The lobby and the draft of a league of two, as the backend gives
+    // them: the first screens of a new person's own league.
+    Future<void> league(
+      WidgetTester tester, {
+      required String status,
+      bool second = false,
+      Future<void> Function()? then,
+    }) async {
+      usePhone(tester);
+      final source = FakeSource()
+        ..who = const Account(uid: 'anonymous-1', anonymous: false);
+      source.docs['leagues/porch'] = {
+        'name': 'Porch',
+        'size': 2,
+        'status': status,
+        'invite_code': 'K7M2QX',
+        'created_by_uid': 'anonymous-1',
+        'season_start_date': '2027-01-04',
+        'city_ids': ['buffalo', 'denver', 'miami', 'seattle'],
+        'draft_picks': <Object>[],
+        'current_week': 0,
+      };
+      source.docs['leagues/porch/teams/team-1'] = {
+        'name': 'Mob',
+        'seat': 0,
+        'owner_uid': 'anonymous-1',
+      };
+      if (second) {
+        source.docs['leagues/porch/teams/team-2'] = {'name': 'Line', 'seat': 1};
+      }
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'porch': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      final session = Session(
+        source: source,
+        api: ApiClient(
+          base: Uri.parse('http://api.test'),
+          token: source.token,
+          client: MockClient((_) async => http.Response('{}', 200)),
+        ),
+      );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: UniqueKey(),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(
+              data: MediaQueryData.fromView(tester.view),
+              child: ListenableBuilder(
+                listenable: session,
+                builder: (context, _) =>
+                    OnboardingPage(session: session, share: (_) {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await session.begin();
+      await tester.pumpAndSettle();
+      await then?.call();
+    }
+
+    testWidgets('the lobby, alone in the league', (tester) async {
+      final pressed = await pressAll(
+        tester,
+        () => league(tester, status: 'forming'),
+      );
+      expect(
+        pressed,
+        containsAll(['invite.copy', 'invite.share', 'lobby.leave']),
+      );
+    });
+
+    testWidgets('the lobby, with every seat taken', (tester) async {
+      final pressed = await pressAll(
+        tester,
+        () => league(tester, status: 'forming', second: true),
+      );
+      expect(
+        pressed,
+        containsAll([
+          'lobby.start_draft',
+          'invite.copy',
+          'invite.share',
+          'lobby.leave',
+        ]),
+      );
+    });
+
+    testWidgets('the lobby, the delete question', (tester) async {
+      final pressed = await pressAll(
+        tester,
+        () => league(
+          tester,
+          status: 'forming',
+          then: () async {
+            await tester.tap(find.text('Leave league'));
+            await tester.pumpAndSettle();
+          },
+        ),
+      );
+      expect(pressed, containsAll(['lobby.delete', 'lobby.delete_cancel']));
+    });
+
+    testWidgets('the draft, my turn', (tester) async {
+      final pressed = await pressAll(
+        tester,
+        () => league(tester, status: 'drafting', second: true),
+      );
+      expect(pressed, contains('draft.city'));
+    });
+
+    testWidgets('the draft, with a city chosen', (tester) async {
+      final pressed = await pressAll(
+        tester,
+        () => league(
+          tester,
+          status: 'drafting',
+          second: true,
+          then: () async {
+            await tester.tap(find.byType(PickRow).first);
+            await tester.pumpAndSettle();
+          },
+        ),
+      );
+      expect(pressed, containsAll(['draft.city', 'draft.pick']));
+    });
   });
 
   group('what is not a tap', () {

@@ -967,6 +967,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a list that scrolls stays under the top inset', (tester) async {
+    // A small Android phone: 360 x 800, where My cities is longer than
+    // the screen.
+    await start(tester, size: const Size(360, 800));
+    final inset = MediaQueryData.fromView(tester.view).padding.top;
+    for (final label in ['My cities', 'League']) {
+      await tab(tester, label);
+      await tester.dragFrom(const Offset(180, 500), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      // What scrolls up goes out of sight at the top of the list, and
+      // the list starts under the status bar.
+      final list = tester.getRect(find.byType(ListView).hitTestable().first);
+      expect(list.top, greaterThanOrEqualTo(inset), reason: label);
+    }
+    await tab(tester, 'My cities');
+    await tester.dragFrom(const Offset(180, 500), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    // What can still be hit is inside the list, never above it.
+    final list = tester.getRect(find.byType(ListView).hitTestable().first);
+    for (final banner in find.text('Use it').hitTestable().evaluate()) {
+      final box = banner.renderObject! as RenderBox;
+      expect(
+        box.localToGlobal(box.size.center(Offset.zero)).dy,
+        greaterThan(list.top),
+      );
+    }
+  });
+
   testWidgets('Android’s navigation bar covers no part of a tab', (
     tester,
   ) async {

@@ -22,53 +22,60 @@ class LeaguePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final league = game.league!;
     final last = league.lastWeek;
-    return ListView(
-      padding: padding + const EdgeInsets.symmetric(horizontal: Space.s16),
-      children: [
-        LeagueTitle(league),
-        const Gap.h(Space.s6),
-        if (last != null)
-          SummaryCard(
-            lead: 'Last week: ',
-            text: 'You ${last.result.toLowerCase()} ',
-            number: '${points(last.score)}–${points(last.against)}',
-            label:
-                'Last week: You ${last.result.toLowerCase()} '
-                '${points(last.score)} to ${points(last.against)}',
-            onTap: () => game.open(GamePage.result),
+    // The list starts under the top inset: a row that scrolls up goes out
+    // of sight there, not behind the system's status bar.
+    return Padding(
+      padding: EdgeInsets.only(top: padding.top),
+      child: ListView(
+        padding:
+            padding.copyWith(top: 0) +
+            const EdgeInsets.symmetric(horizontal: Space.s16),
+        children: [
+          LeagueTitle(league),
+          const Gap.h(Space.s6),
+          if (last != null)
+            SummaryCard(
+              lead: 'Last week: ',
+              text: 'You ${last.result.toLowerCase()} ',
+              number: '${points(last.score)}–${points(last.against)}',
+              label:
+                  'Last week: You ${last.result.toLowerCase()} '
+                  '${points(last.score)} to ${points(last.against)}',
+              onTap: () => game.open(GamePage.result),
+            ),
+          const Gap.h(Space.s8),
+          const TableHead(),
+          for (final (i, row) in league.table.indexed)
+            StandingRow(
+              place: i + 1,
+              row: row,
+              you: row.id == league.you,
+              picture: game.pictures[row.id]?.call(Sizes.tablePicture),
+            ),
+          const Gap.h(Space.s12),
+          // A league of two has no other game.
+          if (league.games.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(Space.s2, Space.s6, Space.s2, 0),
+              child: GroupTitle('This week’s other games', null),
+            ),
+          for (final sides in league.games)
+            GameRow(sides.first, sides.last, started: league.day > 0),
+          const Gap.h(Space.s14),
+          LinkRow(
+            id: 'league.scoring',
+            label: 'How scoring works',
+            onTap: () => game.open(GamePage.scoring),
+            child: const Text('How scoring works', style: Txt.body),
           ),
-        const Gap.h(Space.s8),
-        const TableHead(),
-        for (final (i, row) in league.table.indexed)
-          StandingRow(
-            place: i + 1,
-            row: row,
-            you: row.id == league.you,
-            picture: game.pictures[row.id]?.call(Sizes.tablePicture),
+          LinkRow(
+            id: 'league.settings',
+            label: 'Settings',
+            onTap: () => game.open(GamePage.settings),
+            child: const Text('Settings', style: Txt.body),
           ),
-        const Gap.h(Space.s12),
-        // A league of two has no other game.
-        if (league.games.isNotEmpty)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(Space.s2, Space.s6, Space.s2, 0),
-            child: GroupTitle('This week’s other games', null),
-          ),
-        for (final sides in league.games)
-          GameRow(sides.first, sides.last, started: league.day > 0),
-        const Gap.h(Space.s14),
-        LinkRow(
-          id: 'league.scoring',
-          label: 'How scoring works',
-          onTap: () => game.open(GamePage.scoring),
-          child: const Text('How scoring works', style: Txt.body),
-        ),
-        LinkRow(
-          id: 'league.settings',
-          label: 'Settings',
-          onTap: () => game.open(GamePage.settings),
-          child: const Text('Settings', style: Txt.body),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
