@@ -17,4 +17,5 @@ if [[ ${CAST_REVIEW:-1} == 1 ]]; then
   "${CAST_PYTHON:-python3}" tool/cast/studio/framing.py
   "${CAST_PYTHON:-python3}" tool/cast/studio/reward_fit.py
   "${CAST_PYTHON:-python3}" tool/cast/studio/stage_fit.py
+  "${CAST_PYTHON:-python3}" tool/cast/studio/headroom.py
 fi

@@ -150,7 +150,7 @@ def overview(report):
             root = MEDIA/"flow"
             shots = info["shots"]
             sources = json.loads((root/"sources.json").read_text())
-            assert [row["source"] for row in shots]==[1,2,3,5,6,7,8]
+            assert [row["source"] for row in shots]==list(range(1,9))
             clock = 0
             cues = catalog()
             for shot in shots:
@@ -174,10 +174,20 @@ def overview(report):
                     assert actor["contacts"]==[actor["startTick"]+v for v in c["impacts"]]
                     assert actor["endTick"]==actor["startTick"]+c["duration"]
             assert clock==n
-            assert [a["contacts"][0] for a in shots[4]["actors"]]==[132,312]
-            assert [a["startTick"] for a in shots[5]["actors"][1:]]==[i*36 for i in range(8)]
+            assert shots[3]["actors"][0]["contacts"]==[120]
+            assert [a["contacts"][0] for a in shots[5]["actors"]]==[132,312]
+            assert [a["startTick"] for a in shots[6]["actors"][1:]]==[i*36 for i in range(8)]
         if path=="stage-fit/film.mp4":
-            assert info["studies"]==4*len(TABLE)+13 and n==600
+            assert info["studies"]==4*len(TABLE)+21 and n==600
+            assert info["cameraCount"]==(info["studies"]+len(TABLE))*18
+            assert info["current"]=="7cedf90"
+            titles = json.loads((MEDIA/"stage-fit/headroom.json").read_text())
+            assert len(titles["cases"])==9 and len(titles["pictures"])==3
+            for case in titles["cases"]:
+                assert min(case["horizontalGap"],case["swapGap"],case["edge"])>=10
+                assert all(r["after"]>=8 for r in case["titles"].values())
+            assert all(p["coveragePt2"][1]==0 for p in titles["pictures"])
+            assert (MEDIA/"stage-fit/headroom.png").is_file()
             assert len(info["views"])==len(info["checks"])==6
             for row,check in zip(info["views"],info["checks"],strict=True):
                 assert check["width"]==row["width"] and bool(check["option"])==row["compact"]

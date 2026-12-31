@@ -163,10 +163,11 @@ private struct Record: Encodable {
     }
 
     private static func stageViews(_ model: CastModel, _ cue: String) -> [Camera] {
-        // d2919ad. Each real stand is followed by a compact option. The
+        // Each d2919ad stand is followed by the 7cedf90 placement. The
         // two end slots bound the most oblique views in the eight-toy row.
         var cameras = [Camera]()
-        for size in [V2(320,700),V2(390,844),V2(440,956)] {
+        for size in [V2(320,700),V2(360,800),V2(375,667),V2(390,844),V2(393,852),
+                     V2(402,874),V2(430,932),V2(440,956),V2(320,568)] {
             let w = size.x
             func add(_ x: Float,_ y: Float,_ h: Float) {
                 cameras.append(Camera(size,h,model,at:V2(x*w,y*size.y),card:true))
@@ -191,6 +192,7 @@ private struct Record: Encodable {
                 }
             default:
                 add(0.5,0.62,164)
+                add(0.5,0.62,w < 360 ? 132 : 164)
             }
         }
         return cameras
@@ -269,7 +271,8 @@ private struct Record: Encodable {
         var records = [Record]()
         var plays = 0
         for (name,entry) in book.cues.sorted(by: { $0.key < $1.key }) {
-            if stages && !stageCues.contains(name) && !name.hasPrefix("picked") { continue }
+            if stages && !stageCues.contains(name) &&
+                !name.hasPrefix("picked") && !name.hasPrefix("arrive") { continue }
             let actors = CastModel.allCases.filter { entry.rig == "city" ? $0.isCity : entry.rig == $0.rawValue }
             precondition(!actors.isEmpty)
             for model in actors {

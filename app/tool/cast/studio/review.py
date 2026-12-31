@@ -37,16 +37,23 @@ SIZES = {"mascot": (220,164,148,132,44), "city": (126,96,64,44,28),
          "avatar": (132,126,96,44,24), "gauge": (152,96,44), "prize": (220,164,132,96,64,44,28)}
 
 
+def draft_sizes(sizes,maximum,ratio):
+    # d2919ad was fixed size. 7cedf90 fits each card stand to the phone.
+    widths = (320,360,375,390,393,402,430,440)
+    heights = [min(maximum,int(w*ratio)) for w in widths]
+    return tuple(dict.fromkeys((*sizes,maximum,*heights)))
+
+
 def point_sizes(group, name):
     sizes = SIZES.get(group, SIZES["prize"])
     # Compare the lab's anchor and the smaller anchor within the corner
     # window. These icons use the same quiet pose as the rest of the set.
     if name in ("pickGreat", "pickGood", "pickSmall"):
-        return (*sizes,150,112,88)
+        return draft_sizes((*sizes,112,88),150,.32)
     # The live draft uses two stands, a centre stage and eight city slots.
-    if name.startswith("picked"): return (*sizes,164)
-    if name=="sitOut": return (*sizes,150)
-    if name in ("drop","backIn"): return (*sizes,120)
+    if name.startswith(("picked","arrive")): return (*sizes,164)
+    if name=="sitOut": return draft_sizes(sizes,150,.38)
+    if name in ("drop","backIn"): return draft_sizes(sizes,120,.26)
     if name=="lineUp": return (*sizes,42,38,36,34)
     # Extra untrimmed plates match feel_rewards.dart in 12150a9. The ticket
     # uses min(width - 24, 400) on a selection of phone and tablet widths.

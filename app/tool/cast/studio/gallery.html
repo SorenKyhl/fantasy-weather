@@ -151,8 +151,8 @@ const reels=[
   ["Three pick reactions","0:02","pickClock/film.mp4","pickClock/contact-sheet.png","Compare 112 pt and 88 pt inside a 150 × 170 pt slot. All three hit at 1.00 s on a continuous clock.","tall"],
   ["Reward fit","0:26","reward-fit/film.mp4","reward-fit/revealSeason-390.png","Three phone widths. The left column uses the still sizes. Smaller anchors at right keep the turn, wing flare and code inside the guides."]
 ]
-if(data.flow) reels.splice(3,0,["In the game","0:13","flow/film.mp4","flow/pick.png","The iOS simulator is on the left. The same takes play independently on the right. Launch uses 5 fps samples and a separate wave still. Each shot ends on a labelled freeze."])
-if(data.stages) reels.push(["Draft widths","0:10","stage-fit/film.mp4","stage-fit/contact-sheet.png","Great pick and a lineup swap at 320, 390 and 440 pt. The right side shows proposed anchors with more space at the edges."])
+if(data.flow) reels.splice(3,0,["In the game","0:14","flow/film.mp4","flow/pick.png","The iOS simulator is on the left. The same takes play independently on the right. Launch uses 5 fps samples and a separate wave still. Each shot ends on a labelled freeze."])
+if(data.stages) reels.push(["Draft widths","0:10","stage-fit/film.mp4","stage-fit/contact-sheet.png","Great pick and a lineup swap at 320, 390 and 440 pt. The right side uses the width adjustment in 7cedf90."])
 if(data.lab) reels.push(["12 simulator scenes","0:34","lab/film.mp4","lab/pick.png","Play table on the iPhone Air simulator at left. Independent Metal takes at right. Scene time pauses on contact. Elapsed time keeps running.","lab"])
 if(data.rewards) reels.push(["4 reward scenes","0:17","lab-rewards/film.mp4","lab-rewards/trophy.png","The lab marks the start of a reward with a whoosh. The Metal take on the right calls out the later contact.","lab"])
 function play(index,time=0,start=true){
@@ -193,6 +193,7 @@ if(data.flow) {
 }
 if(data.stages) {
   sheets["Draft widths"]="stage-fit/contact-sheet"
+  sheets["Headline fit"]="stage-fit/headroom"
   link(document.querySelector("footer"),"Draft anchors","stage-fit/index.md")
 }
 if(data.native) sheets["iOS pairs"]="simulator/contact-sheet"
@@ -293,7 +294,8 @@ function route(){
   if(row.group==="Rewards")link(links,"Screen fit","#reward-fit")
   if(["pickSmall","pickGood","pickGreat"].includes(d))link(links,"All strengths","#pickClock")
   if(data.stages&&["pickSmall","pickGood","pickGreat","sitOut","backIn","lineUp","drop"].includes(d))link(links,"Draft widths","#stage-fit")
-  if(data.flow&&["enter","pickedPenguin","stamp","yourTurn","drop","pickGreat","cheerBig","lineUp","sitOut","backIn"].includes(d))link(links,"In the game","#flow")
+  if(data.stages&&d==="stamp")link(links,"Headline fit","stage-fit/headroom.png")
+  if(data.flow&&["enter","pickedPenguin","arriveSnowman","stamp","yourTurn","drop","pickGreat","cheerBig","lineUp","sitOut","backIn"].includes(d))link(links,"In the game","#flow")
   if(d==="sitOut")link(links,"Return","#backIn")
   if(d==="drop")link(links,"With powder","#cities/cityBuffalo/drop")
   const size=by("size"), scale=by("scale")

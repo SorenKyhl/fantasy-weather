@@ -37,15 +37,15 @@ def stand(rows, cue, w, option, stem="mascot"):
 
 def read():
     data = json.loads((DEST/"points.json").read_text())
-    assert len(data)==len(TABLE)*4+13
+    assert len(data)==len(TABLE)*4+21
     return {(r["cue"],r["model"]):r for r in data}
 
 
 def sheet(rows):
     board = Image.new("RGB",(1584,1580),BG)
     d = header(board,"Great pick","DRAFT","Widest reach   /   825 ms into the take")
-    text(d,(438,215),"Live stands",37,PAPER,True,"mm")
-    text(d,(1176,215),"Sized to the phone",37,MINT,True,"mm")
+    text(d,(438,215),"Earlier stands",37,PAPER,True,"mm")
+    text(d,(1176,215),"Current fit",37,MINT,True,"mm")
     checks = []
     for i,w in enumerate(WIDTHS):
         for option,x in enumerate((438,1176)):
@@ -124,7 +124,7 @@ def layers(rows, cue, stem, w, opt, ticks, top):
 
 def movie(rows, reports):
     size = (1170,940)
-    labels = ("Live stands","Sized to the phone")
+    labels = ("Earlier stands","Current fit")
     def frames():
         for w in WIDTHS:
             top = round(stand(rows,"pickGreat",w,0)["foot"][1])-351
@@ -180,24 +180,24 @@ def main():
     checks = sheet(rows)
     reports = measure(rows)
     film = movie(rows,reports)
-    report = dict(source="d2919ad",film=film,studies=len(rows),cameraCount=sum(len(r["views"]) for r in rows.values()),
+    report = dict(source="d2919ad",current="7cedf90",film=film,studies=len(rows),cameraCount=sum(len(r["views"]) for r in rows.values()),
                   checks=checks,views=reports)
     (DEST/"review.json").write_text(json.dumps(report,indent=2)+"\n")
     lines = ["# The draft at three widths","",
              "[Compare both stands](film.mp4) · [Widest reach](contact-sheet.png) · [Bounds](review.json)","",
-             "Each left panel uses the actual d2919ad anchors. The right panel is a layout suggestion. "
+             "Each left panel uses the actual d2919ad anchors. The right panel matches the 7cedf90 layout. "
              "The camera, takes, hit times and screen sizes match within each pair. At the widest reach the "
              "confetti, part of the mascot rig, extends farther than its body. Both cuts use Mac Metal.","",
              "| Width | Placement | Left edge at reach | Small gap | Good gap | Great gap | Swap gap | Eight slots |",
              "|---|---|---|---|---|---|---|---|"]
     for check,row in zip(checks,reports,strict=True):
-        layout = "Sized" if row["compact"] else "Live"
+        layout = "7cedf90" if row["compact"] else "d2919ad"
         gap = " | ".join(f"{n:.1f}" for n in row["gaps"].values())
         lines.append(f'| {row["width"]} | {layout} | {check["leftMetal"]:.1f} | {gap} | {row["bounds"]["lineUp"]["required"]:g} |')
     lines += ["","Widths and gaps in points. Each gap compares the outermost vertices of two independent "
               "sweeps at 120 Hz plus the marked hits and still. Negative gaps warn of possible crowding. "
               "Actors can reach their extremes at different times or heights. The edge column uses actual Metal pixels.","",
-              "For width w, set left x to .31 and right x to .76. Use the smaller of the current size and "
+              "For width w, 7cedf90 sets left x to .31 and right x to .76. Use the smaller of the current size and "
               "floor(.32w) for the mascot, floor(.38w) for sitOut and floor(.26w) for the right toy. "
               "Keep the same y. Use min(42,(w−16)/8) for row pitch and four points less for height. "
               "The line study places end slots at y .71, close to the captured sheet on the Max. "

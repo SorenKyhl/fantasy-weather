@@ -98,7 +98,7 @@ def index():
         "[Review the cast offline](index.html) · [12 moments](game-feel.mp4) · [Full reel](film.mp4)",
         "","The paired shots show the earlier clip or neutral pose on the left and the new motion on the right. "
         "The isolated prop appears on the left of paired prop studies. Grid shots use the new motion on all models. "
-        "The seat rim in the join shot is an example mask. The game owns the actual rim, confetti and dust ring.",
+        "The seat rim in the join shot is an example mask. The game can draw its own ring or use the paired snow puff.",
         "","[12 poses](contact-sheet.png) · [Portraits](portraits.png) · [Rewards](collection.png) · "
         "[Live fill](coldGauge/readings/film.mp4) · [Invite code fitting](inviteTicket/code-fit.png)",
         "","[72 toys](cities/contact-sheet.png) · [All seven actions](cities/all.mp4) · "
@@ -120,11 +120,11 @@ def index():
     flow = "flow/film.mp4" in reels
     stages = "stage-fit/film.mp4" in reels
     if flow:
-        lines.extend(["[Seven simulator moments beside Metal](flow/film.mp4) · [Captured pairs](flow/contact-sheet.png) · "
+        lines.extend(["[Eight simulator moments beside Metal](flow/film.mp4) · [Captured pairs](flow/contact-sheet.png) · "
                       "[Recording windows](flow/index.md). The launch uses seven 5 fps pictures and a separate still.",""])
     if stages:
         lines.extend(["[Draft widths](stage-fit/film.mp4) · [Widest pose](stage-fit/contact-sheet.png) · "
-                      "[Actor clearances](stage-fit/index.md). The right side is a sizing proposal.",""])
+                      "[Actor clearances](stage-fit/index.md). The right side uses 7cedf90. [Title clearance](stage-fit/headroom.png).",""])
     platforms = {}
     if "platforms" in report:
         matches = load("platforms/review.json")["poses"]

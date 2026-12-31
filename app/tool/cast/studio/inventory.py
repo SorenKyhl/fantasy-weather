@@ -18,7 +18,7 @@ NOTES = {
     "gaugeSpin": "Silent snowGauge partner. The bank stays on the ground.",
     "win": "Full turn and a wink, then hold the hero pose. Pair with crownLift.",
     "crownLift": "Silent partner. The lining settles onto the upturned palm.",
-    "puffBurst": "Six short powder arcs. Optional partner for standalone drop only.",
+    "puffBurst": "Six short powder arcs. Optional partner on a city drop.",
     "enter": "Tucked drop, closed-eye landing, open wave and wink.",
     "cheerBig": "Final pick. Fists and feet spread at 0.35 s. One landing. The interface owns confetti.",
     "idleBreath": "A light inhale and trailing band. Loop.",
@@ -38,7 +38,7 @@ NOTES = {
     "weatherCold": "Tucks the mitts in, shivers and shakes off the frost.",
     "idleTap": "Lean onto the left foot and tap a syncopated beat. Loop.",
     "lineupNudge": "A sidelong glance, two taps at the empty slot and a wink.",
-    "drop": "Fall 1.5 nominal heights, compress to 72% and bounce once. The interface owns the dust ring.",
+    "drop": "Fall 1.5 nominal heights, compress to 72% and bounce once. Add powder unless the interface supplies the ring.",
     "lineUp": "One hop. Start the next slot 60 ms later.",
     "sitOut": "Lean, exhale and hold at 85% height.",
     "backIn": "Starts on the exact bench hold, then springs upright.",
@@ -131,7 +131,7 @@ def costs(meshes, motion_bytes):
     rows += [f'The full cast directory grew from {audit["baseline"]:,} to **{audit["total"]:,} bytes** '
              f'(**{audit["net"]:+,} bytes**) before store compression. Films, PNGs and Blender files stay outside the app.',
              "",f'At a 3,000,000 byte limit, the first optional cut would be the standalone snow puff, its still and its cue '
-             f'({audit["powder"]:,} bytes before catalog edits). Keep the dry landing with the interface dust ring. '
+             f'({audit["powder"]:,} bytes before catalog edits). First switch the draft to the dry landing with a UI dust ring. '
              "Coordinate the catalog and both readers before removing files.",""]
     small = sum(f.stat().st_size for pt in (28,44) for f in OUT.glob(f"city*-{pt}.webp"))
     for suffix,title,plan in (("Avatar","Portraits","replace the 512 px fallbacks with 384 px after a visual check. "

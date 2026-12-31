@@ -1,6 +1,6 @@
 """Review the simulator's live draft against native takes in the same framing.
 
-The seven scenes use the d2919ad review from the screens lane. These are
+The eight scenes use the d2919ad and 04cbed5 reviews from the screens lane. These are
 visual comparisons. No simulator command, playback callback or haptic log
 is inferred from the frame timestamps. The footage has no timing glyph.
 """
@@ -27,8 +27,9 @@ TAKES = [
     ("launch","Arrival",1,0,0,73,405,"Land, rebound, wave"),
     ("penguin","My character",2,1230,1,28,108,"Half turn and open arms"),
     ("stamp","League created",3,1305,2,59,252,"Two grips, one contact"),
-    ("turn","Your turn",5,1245,3,27,180,"Point toward the player"),
-    ("pick","Great pick",6,1250,1,81,312,"The toy lands first"),
+    ("friend","A friend joins",4,1595,8,25,120,"Pop up and wave"),
+    ("turn","Your turn",5,1430,7,23,180,"Point toward the player"),
+    ("pick","Great pick",6,1235,1,81,312,"The toy lands first"),
     ("eight","Eight cities",7,1705,1,69,210,"Hold the apex over the wave"),
     ("swap","Choose seven",8,2220,1,25,192,"One sits out, one jumps in"),
 ]
@@ -36,7 +37,7 @@ TAKES = [
 # recording until the action, source windows and privacy crop are rechecked.
 FINGERPRINTS = {
     1:"5ce9ef3a666dd192",2:"09fa5ac501b8eb16",3:"66dfaebbe44c0ca5",
-    5:"e4c3fc86a6d70269",6:"aec219ad8a5c31a0",7:"19319a089be2e667",8:"5daa634659a19d29"
+    4:"b7aacb904a34ab1e",5:"64eededf93d61f21",6:"a6d99675d7c2c0b6",7:"19319a089be2e667",8:"5daa634659a19d29"
 }
 CITIES = ("Buffalo","Seattle","Portland","SaltLakeCity","Atlanta","Boston","Denver","Minneapolis")
 
@@ -128,6 +129,7 @@ def actors(name, rows):
         return [("enter","mascot",0,view(164,220,539),False)]
     if name=="penguin": return [stage("pickedPenguin","penguinAvatar")]
     if name=="stamp": return [stage("stamp")]
+    if name=="friend": return [stage("arriveSnowman","snowmanAvatar")]
     if name=="turn": return [stage("yourTurn")]
     if name=="pick": return [stage("drop","cityBuffalo"),stage("pickGreat",at=48)]
     if name=="eight":
@@ -170,17 +172,16 @@ def samples(name, step, source, rows):
 
 def caption(line):
     primary = line[0]
-    text_hit = lambda t: f"{1000*t/600:.0f}"
     key = primary["cue"]
     if key=="drop": return "drop at 220 ms     /     pickGreat at 520 ms"
     if key=="cheerBig": return "cheerBig at 700 ms     /     8 hops, 60 ms apart"
     if key=="sitOut": return "sitOut at 267 ms     /     backIn at 320 ms"
-    return key+"    /    Contact at "+text_hit(primary["contacts"][0])+" ms"
+    return key+"    /    Contact at "+str(round(1000*primary["contacts"][0]/600))+" ms"
 
 
 def panel(name, title, note, index):
     template = Image.new("RGB",SIZE,BG)
-    d = header(template,title,f"{index:02d}   /   07","Onboarding   •   440 pt")
+    d = header(template,title,f"{index:02d}   /   {len(TAKES):02d}","Onboarding   •   440 pt")
     text(d,(859,209),"Metal   /   Authored",32,MINT,True,"mm")
     text(d,(585,895),note,34,PAPER,True,"mm")
     def step(tick,actual,test,hold,actors_on_screen):
@@ -225,38 +226,33 @@ def review():
                             liveFrames=last-first,actors=actors_on_screen))
             start+=frames
     film = encode(DEST/"film.mp4",movie(),SIZE)
-    report = dict(film=film,shots=log,source="d2919ad",holdFrames=HOLD,cropY=TOP,crop=CROP)
+    report = dict(film=film,shots=log,source=["d2919ad","04cbed5"],holdFrames=HOLD,cropY=TOP,crop=CROP)
     (DEST/"review.json").write_text(json.dumps(report,indent=2)+"\n")
-    board = Image.new("RGB",(1610,2150),BG)
-    pen = header(board,"From the draft","PLAYBACK","iOS simulator   /   Mac Metal")
+    board = Image.new("RGB",(1610,2200),BG)
+    pen = header(board,"Into the league","PLAYBACK","iOS simulator   /   Mac Metal")
     for i,(title,tick,a,b) in enumerate(pictures):
         x,y = 45+(i%2)*783,183+(i//2)*490
         text(pen,(x,y+22),title,36,PAPER,True)
         text(pen,(x+724,y+22),f"{round(tick*1000/600)} ms",28,MUTED,False,"rm")
         for j,pic in enumerate((a,b)):
             board.paste(pic.resize((356,392),LARGE),(x+j*366,y+62))
-    text(pen,(847,1740),"Reading the pairs",39,MINT,True)
-    for j,line in enumerate(["Recorded on the left. Authored on the right.",
-                             "Times follow the authored actor clock.",
-                             "The welcome wave is a separate screenshot.",
-                             "Other stills use the nearest recorded frame.",
-                             "Each pair uses the same 440 pt viewport."]):
-        text(pen,(847,1810+j*54),line,30,MUTED)
+    text(pen,(805,2152),"Left, simulator capture   /   Right, independent Metal pose   /   The wave on arrival is a separate still",
+         27,MUTED,False,"mm")
     board.save(DEST/"contact-sheet.png")
     lines = ["# Onboarding on the simulator","",
-        "[Compare the seven scenes](film.mp4) · [One pose each](contact-sheet.png) · [Source clocks](sources.json)","",
-        "The simulator recording from d2919ad is on the left. The right panel plays the shipping assets "
+        "[Compare the eight scenes](film.mp4) · [One pose each](contact-sheet.png) · [Source clocks](sources.json)","",
+        "The simulator recordings from d2919ad and 04cbed5 are on the left. The right panel plays the shipping assets "
         "independently through the native Mac camera, with the same actor heights and stands. Each side "
         "shows rows 220–703 of a 440 × 956 pt screen. Each shot plays once and then pauses for one second "
         "on a labelled pose study. Draft completion uses the replay route.","",
         "The launch uses seven [5 fps pictures](launch-samples.png) saved from the original startup "
         "movie around 4.9–6.1 s. The lab later replaced that recording. The high resolution wave is a "
-        "separate screenshot. The other six cuts sample the nearest recorded picture using its presentation "
+        "separate screenshot. The other seven cuts sample the nearest recorded picture using its presentation "
         "timestamp. Matching pose changes gives approximate start times. These pictures cannot prove "
         "frame pacing or the delivery time of feedback. The inspector rounds milliseconds for display. "
         "Use the integer 600 Hz ticks in [review.json](review.json) for exact contacts.","",
         "Before each hop the right panel shows the toy's start pose in the reserved slot. The game "
-        "uses its fallback picture. The lobby seat fill is a UI event without an authored cast take.","",
+        "uses its fallback picture. A friend now joins as the Snowman with a 200 ms wave. The new size rules in 7cedf90 follow these recordings. See the [draft widths](../stage-fit/index.md).","",
         "| Shot | Scene | Cues | Approximate movie origin |","|---|---|---|---|"]
     for entry,(_,title,num,zero,*_) in zip(log,TAKES,strict=True):
         launch = "5 fps strip" if num==1 else f"{zero/1000:.3f} s"
