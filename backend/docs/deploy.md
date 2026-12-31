@@ -58,6 +58,15 @@ The iOS app is registered (`make ios-app-dev`, December 30). Its plist is fetche
 | 12 | Firestore rules, one field index, 72 `cities` documents, `app_config/mobile` | | Yes |
 | 13 | 3 Cloud Scheduler jobs, hourly | `fs-week-close-dev` (:00), `fs-ingest-dev` (:05), `fs-score-dev` (:20) | Yes |
 
+Two role bindings that Google adds by itself were removed on December 30, after an IAM read-out: `roles/editor` on the default compute service account, and the builder role on the old Cloud Build account (`<project number>@cloudbuild.gserviceaccount.com`). Nothing of ours runs as either. In a new project, remove them after `setup-dev`:
+
+```
+gcloud --account <account> --project <project id> projects remove-iam-policy-binding <project id> --member=serviceAccount:<project number>-compute@developer.gserviceaccount.com --role=roles/editor --condition=None
+gcloud --account <account> --project <project id> projects remove-iam-policy-binding <project id> --member=serviceAccount:<project number>@cloudbuild.gserviceaccount.com --role=roles/cloudbuild.builds.builder --condition=None
+```
+
+A release was run after the removal to prove that it needs neither.
+
 `fs-api` is public because the app calls it. It checks a Firebase ID token on every player route, and on the three `/internal/*` routes it checks the scheduler's OIDC token itself: signed by Google, audience = the service URL, email = `fs-scheduler@…`.
 
 Nothing is created in Mixpanel. No custom domain, no VPC, no load balancer, no always-on instance.
