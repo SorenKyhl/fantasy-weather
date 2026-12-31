@@ -7,8 +7,8 @@ import {readFile} from 'node:fs/promises'
 import {CITIES} from './cities.ts'
 import type {Deps} from './deps.ts'
 import {AppError} from './errors.ts'
-import {newErrorRef} from './ids.ts'
 import {refs} from './model.ts'
+import {recordProblem} from './problems.ts'
 import {run} from './run.ts'
 import {addDays, chicagoDate} from './time.ts'
 
@@ -87,7 +87,7 @@ async function ingest(deps: Deps, request_id: string, range?: {from_date: string
       reports = await deps.climateSource.fetchDay(date)
     } catch (error) {
       summary.days_failed++
-      deps.log.error('ingest.day.failed', {request_id, error_ref: newErrorRef(), date, source: deps.climateSource.name, error})
+      await recordProblem(deps, 'error', 'ingest.day.failed', {request_id}, {date, source: deps.climateSource.name, error})
       continue
     }
     const byStation = new Map(reports.filter(r => r.valid === date).map(r => [r.station, r]))

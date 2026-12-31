@@ -224,12 +224,13 @@ Append-only. UUIDv7. Nobody reads it through the client SDK.
 | `event` | string | `client.<feature>.<action>` or `server.<feature>.<action>` |
 | `source` | string | `client` or `server` |
 | `user_id` | string \| null | Always set on client events. |
-| `session_id` | string \| null | Client only. |
+| `session_id` | string \| null | The app's session. On a client event from its body; on a server event from the `X-Session-Id` header of the request. Null for a scheduler run. |
 | `league_id`, `week` | string, number \| null | |
 | `request_id` | string \| null | Server only. Joins the event to its log lines. |
-| `platform`, `app_version` | string | Client only. |
+| `platform`, `app_version`, `app_build` | string | Which app sent the event or the request (headers `X-Platform`, `X-App-Version`, `X-App-Build`). Left out when unknown. |
+| `seq`, `client_ts`, `screen`, `os_version`, `device_model`, `account`, `looking`, `past` | number, number, string, string, string, string, boolean, boolean | Client only, each left out when the app did not send it. See [flutter-contract.md](flutter-contract.md). |
 | `properties` | map | Flat: strings, numbers, booleans. |
-| `created_at` | Timestamp | A client must send the server timestamp. |
+| `created_at` | Timestamp | Server time. For a client event: when the batch arrived. |
 
 ## Indexes
 

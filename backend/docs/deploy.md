@@ -35,7 +35,7 @@ Other work on this Mac depends on the active gcloud account and on the applicati
 | # | Needed | Status |
 | --- | --- | --- |
 | 1 | `ACCOUNT` with credentials in gcloud, and the billing account id | Done. |
-| 2 | A Mixpanel project token, in a file outside the repo (`MIXPANEL_TOKEN_FILE=/path`) | Not yet. Until it is given, no secret is made and `fs-api` runs with Mixpanel off: events go to Firestore and the log, and the start line `api.mixpanel.off` says so (ruling of December 30). Run `make setup-dev` again with the file to turn it on. |
+| 2 | A Mixpanel project token, in a file outside the repo (`MIXPANEL_TOKEN_FILE=/path`) | Given on December 30 (dev). Without it no secret is made and `fs-api` runs with Mixpanel off: events go to Firestore and the log, and the start line `api.mixpanel.off` says so. Run `make setup-dev` again with the file to turn it on. `fs-api` sends events to `api.mixpanel.com/track` and people's profiles (email, name, leagues) to `api.mixpanel.com/engage`: a project with EU residency needs the `api-eu` host, which the code does not use now. |
 | 3 | The support email for the Google sign-in screen | Open: the console step after setup. |
 
 The iOS app is registered (`make ios-app-dev`, December 30). Its plist is fetched to a file outside the repository.

@@ -33,6 +33,10 @@ export interface TestApi {
   events(): Promise<StoredEvent[]>
   // Events the analytics sink received (the local stand-in for Mixpanel).
   sinkEvents(): StoredEvent[]
+  // The profiles the sink received, oldest first.
+  sinkProfiles(): {profile_of: string; set: Record<string, unknown>; set_once: Record<string, string>}[]
+  // Every registered route, as `METHOD /url`.
+  routes: string[]
   close(): Promise<void>
 }
 
@@ -48,8 +52,9 @@ export async function startApi(startAt: string, configure: (config: Config) => C
   const app = buildApp(deps)
   await app.listen({host: '127.0.0.1', port: 0})
   const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
+  const sinkLines = () => existsSync(sinkPath) ? readFileSync(sinkPath, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []
   return {
-    deps, logs,
+    deps, logs, routes: app.routeList,
     setNow: iso => { now = new Date(iso) },
     async call(method, path, token, body, headers) {
       const res = await fetch(base + path, {
@@ -63,7 +68,8 @@ export async function startApi(startAt: string, configure: (config: Config) => C
       const snap = await deps.db.collection('events').orderBy('__name__').get()
       return snap.docs.map(d => ({...d.data(), event_id: d.id}) as StoredEvent)
     },
-    sinkEvents: () => existsSync(sinkPath) ? readFileSync(sinkPath, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [],
+    sinkEvents: () => sinkLines().filter(l => !l.profile_of),
+    sinkProfiles: () => sinkLines().filter(l => l.profile_of),
     close: () => app.close(),
   }
 }

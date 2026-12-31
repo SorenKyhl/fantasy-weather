@@ -7,8 +7,8 @@ import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify'
 import {DEBUG_ACCOUNT_CLAIM, assertMayPlay, bearerToken} from './auth.ts'
 import type {Actor, Deps} from './deps.ts'
 import {limiter} from './limit.ts'
-import {requestClient} from './track.ts'
-import type {ClientContext, ClientEvent, EventProperties} from './track.ts'
+import {flatProperties, requestClient} from './track.ts'
+import type {ClientContext, ClientEvent} from './track.ts'
 import {AppError} from './errors.ts'
 import type {ErrorBody} from './errors.ts'
 import {SLOT_KEYS} from './game.ts'
@@ -17,6 +17,7 @@ import {CLIENT_REF_PATTERN, ERROR_REF_PATTERN, newErrorRef, uuidv7} from './ids.
 import {runIngest} from './ingest.ts'
 import type {CreateLeagueInput} from './leagues.ts'
 import {createLeague, draftPick, joinLeague, leaveLeague, markResultSeen, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setCharacter, setPhoto, startDraft, swapCity} from './leagues.ts'
+import {refreshProfile} from './profile.ts'
 import {runScore} from './score.ts'
 import {runWeekClose} from './week_close.ts'
 
@@ -38,18 +39,11 @@ interface RequestState {
 const CLIENT_HEADERS: [keyof ClientContext, string][] = [['session_id', 'x-session-id'], ['platform', 'x-platform'], ['app_version', 'x-app-version'], ['app_build', 'x-app-build']]
 const CLIENT_HEADER_VALUE = /^[\w.+-]{1,64}$/
 
-// The details of a refusal that an event can carry: its flat values, cut to a sane size.
-function flatDetails(details: Record<string, unknown>): EventProperties {
-  const out: EventProperties = {}
-  for (const [key, value] of Object.entries(details).slice(0, 20)) {
-    if (['ref', 'code', 'status', 'method', 'route'].includes(key)) continue
-    if (typeof value === 'number' || typeof value === 'boolean') out[key] = value
-    else if (typeof value === 'string') out[key] = value.slice(0, 300)
-  }
-  return out
-}
-
 declare module 'fastify' {
+  interface FastifyInstance {
+    // Every route as `METHOD /url`. A test goes through it to prove that each leaves its records.
+    routeList: string[]
+  }
   interface FastifyRequest {
     state: RequestState
   }
@@ -66,6 +60,10 @@ export function buildApp(deps: Deps): FastifyInstance {
     // A request that does not fit its schema is refused, not quietly trimmed or converted.
     ajv: {customOptions: {removeAdditional: false, coerceTypes: false}},
   })
+
+  const routeList: string[] = []
+  app.decorate('routeList', routeList)
+  app.addHook('onRoute', route => { routeList.push(`${String(route.method)} ${route.url}`) })
 
   app.decorateRequest('state')
   app.addHook('onRequest', (request, _reply, done) => {
@@ -98,7 +96,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     if (known.status >= 500 || failureEventAllowed(actor?.uid ?? 'no-sign-in')) {
       const week = request.state.week ?? (typeof known.details.week === 'number' ? known.details.week : null)
       await deps.track('server.request.failed', {user_id: actor?.uid, league_id, week, request_id: request.id},
-        {...flatDetails(known.details), ref, code: known.code, status: known.status, method: request.method, route: request.routeOptions.url ?? null,
+        {...flatProperties(known.details), ref, code: known.code, status: known.status, method: request.method, route: request.routeOptions.url ?? null,
           sign_in_provider: request.state.sign_in_provider})
     }
     const answer: ErrorBody = {code: known.code, userMessage: known.userMessage, ref}
@@ -145,6 +143,13 @@ export function buildApp(deps: Deps): FastifyInstance {
   const eventsAllowed = limiter(3000, 600_000, deps.now)
   // Refusals that become events, for each account. Callers with no sign-in share one count.
   const failureEvents = limiter(60, 600_000, deps.now), anonymousFailureEvents = limiter(300, 600_000, deps.now)
+  // The analytics profile: once an hour for each account, and after what changes it.
+  const profileDue = limiter(1, 3_600_000, deps.now)
+  const CHANGES_PROFILE = new Set(['/me', '/leagues', '/leagues/join', '/leagues/:league_id/membership', '/leagues/:league_id/team'])
+  async function keepProfile(request: FastifyRequest): Promise<void> {
+    const {uid} = request.state.actor!
+    if (profileDue(uid) || CHANGES_PROFILE.has(request.routeOptions.url!)) await refreshProfile(deps, uid, request.id)
+  }
   const failureEventAllowed = (key: string) => key === 'no-sign-in' ? anonymousFailureEvents(key) : failureEvents(key)
 
   async function player(request: FastifyRequest): Promise<void> {
@@ -159,6 +164,7 @@ export function buildApp(deps: Deps): FastifyInstance {
       const answer = await call(request.state.actor!, request.body as B, request.state.league_id!)
       request.state.league_id = answer.league_id ?? null
       request.state.week = answer.week ?? null
+      await keepProfile(request)
       return reply.status(status).send(answer)
     }})
   }
@@ -224,7 +230,9 @@ export function buildApp(deps: Deps): FastifyInstance {
     const actor = request.state.actor!
     const {events} = request.body as {events: ClientEvent[]}
     if (!eventsAllowed(actor.uid, events.length)) throw new AppError(429, 'events/too_many', 'Too many events. Try again later.', {events_dropped: events.length})
-    return reply.status(202).send(await deps.recordClientEvents(actor.uid, request.id, events))
+    const answer = await deps.recordClientEvents(actor.uid, request.id, events)
+    await keepProfile(request)
+    return reply.status(202).send(answer)
   })
 
   // Cloud Scheduler only.

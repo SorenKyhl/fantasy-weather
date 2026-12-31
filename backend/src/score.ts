@@ -12,6 +12,7 @@ import {STARTER_POSITIONS, teamId} from './game.ts'
 import {INGEST_DAYS} from './ingest.ts'
 import {refs} from './model.ts'
 import type {BenchSlot, League, LeagueDoc, LineupDoc, MatchupDoc, MatchupSlot, StandingsRow} from './model.ts'
+import {recordProblem} from './problems.ts'
 import {eachLeague, run} from './run.ts'
 import {DEFAULT_MARGIN_ERROR, expectedPoints, marginError, projectedPoints, winChance} from './projection.ts'
 import {round, scoreSlot, teamTotal} from './scoring.ts'
@@ -152,7 +153,7 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
       return false
     })
     if (stale) {
-      deps.log.warn('score.league.skipped', {request_id, league_id: id, week: data.current_week, reason: 'the league moved to another week during the run'})
+      await recordProblem(deps, 'warn', 'score.league.skipped', {request_id, league_id: id, week: data.current_week}, {reason: 'the league moved to another week during the run'})
       return NOTHING
     }
   }

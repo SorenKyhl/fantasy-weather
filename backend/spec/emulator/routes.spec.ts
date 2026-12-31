@@ -45,18 +45,18 @@ async function league(drafted = true) {
   return {id, pool, free: pool.slice(16), roster, invite_code: created.invite_code as string}
 }
 
-// The refusal reached the client, the log and the event log under one ref. A caller who
-// is not signed in gets the log line only: `event` is false for those.
-async function assertRefused(res: {status: number; body: {code: string; userMessage: string; ref: string}}, status: number, code: string, event = true) {
+// The refusal reached the client, the log and the event log under one ref. `event` is
+// false only past the cap on refusal events.
+async function assertRefused(res: {status: number; body: {code: string; userMessage: string; ref: string}}, status: number, code: string, event = true, on: TestApi = api) {
   assert.deepEqual([res.status, res.body.code], [status, code], JSON.stringify(res.body))
   assert.deepEqual(Object.keys(res.body).sort(), ['code', 'ref', 'userMessage'])
   assert.match(res.body.ref, /^R-[2-9A-HJ-NP-Z]{8}$/)
   assert.ok(res.body.userMessage.length > 0)
-  const line = api.logs.find(l => labelsOf(l).error_ref === res.body.ref)
+  const line = on.logs.find(l => labelsOf(l).error_ref === res.body.ref)
   assert.ok(line, `no log line carries ${res.body.ref}`)
   assert.deepEqual([line.message, line.code, line.status], ['api.request.failed', code, status])
   assert.equal(line.severity, status >= 500 ? 'ERROR' : 'WARNING')
-  const found = (await api.events()).find(e => e.properties.ref === res.body.ref)
+  const found = (await on.events()).find(e => e.properties.ref === res.body.ref)
   assert.equal(Boolean(found), event, `event for ${res.body.ref}`)
   if (found) assert.deepEqual([found.event, found.properties.code, found.request_id], ['server.request.failed', code, labelsOf(line).request_id])
   return line
@@ -455,6 +455,10 @@ test('one league with bad data fails loud and does not stop the other leagues', 
     assert.deepEqual(failed.map(m => [m.severity, labelsOf(m).league_id, labelsOf(m).week]), [['ERROR', bad.id, '1']])
     assert.match(String(failed[0]!.error_message), /atlantis/)
     assert.match(labelsOf(failed[0]!).error_ref!, /^R-/)
+    // The failure is an event too, under the ref of its log line.
+    const problem = (await api.events()).find(e => e.properties.ref === labelsOf(failed[0]!).error_ref)!
+    assert.deepEqual([problem.event, problem.league_id, problem.week, problem.properties.name, problem.properties.severity], ['server.problem.recorded', bad.id, 1, 'score.league.failed', 'error'])
+    assert.match(String(problem.properties.error_message), /atlantis/)
     // The good league was scored in the same run, and the run still left its summary.
     assert.equal((await api.deps.db.doc(`leagues/${good.id}/weeks/1/matchups/m1`).get()).data()!.status, 'live')
     assert.ok(api.logs.slice(before).some(m => m.message === 'server.score.completed' && m.leagues_failed === 1))
@@ -740,4 +744,105 @@ test('the app sends its events to the API, which stores each one once and keeps 
   assert.equal(line.events_dropped, 2)
   assert.equal((await api.events()).find(e => e.properties.ref === dropped.body.ref)!.properties.events_dropped, 2)
   assert.equal((await send([event(11)])).status, 202) // another account is not affected
+})
+
+test('the analytics tool knows who a person is: a profile under the same id as their events', async () => {
+  // An event says what happened. To answer "who had this problem" Michael needs the
+  // person's email and name beside it, and what they play.
+  const ann = await emailUser('ann-profile@example.test')
+  const mine = () => api.sinkProfiles().filter(p => p.profile_of === ann.uid)
+  await api.call('PUT', '/me', ann.token, {display_name: 'Ann P'})
+  assert.deepEqual(mine().at(-1), {profile_of: ann.uid,
+    set: {$email: 'ann-profile@example.test', $name: 'Ann P', sign_in_provider: 'password', leagues_count: 0, league_ids: [], team_names: []},
+    set_once: {$created: mine().at(-1)!.set_once.$created}})
+  assert.match(mine().at(-1)!.set_once.$created!, /^20\d\d-\d\d-\d\dT/)
+
+  // What changes the profile sends it again at once; a tap does not, within the hour.
+  const created = (await api.call('POST', '/leagues', ann.token, {name: 'Profile League', team_name: 'Ann Team', size: 2})).body
+  assert.deepEqual([mine().at(-1)!.set.league_ids, mine().at(-1)!.set.team_names], [[created.league_id], ['Ann Team']])
+  const sent = mine().length
+  await api.call('POST', '/events', ann.token, {events: [{event_id: '019b0000-0000-7000-8000-0000000004aa', event: 'client.ui.tapped', session_id: 's', properties: {}}]})
+  assert.equal(mine().length, sent)
+  assert.ok(api.logs.some(l => l.message === 'profile.refreshed' && labelsOf(l).user_id === ann.uid))
+
+  // An anonymous person gets a profile too, on their first batch of events: no email, no name.
+  const anon = await anonymousUser()
+  await api.call('POST', '/events', anon.token, {events: [{event_id: '019b0000-0000-7000-8000-0000000004ab', event: 'client.page.viewed', session_id: 's', properties: {}}]})
+  assert.deepEqual(api.sinkProfiles().find(p => p.profile_of === anon.uid)!.set, {sign_in_provider: 'anonymous', leagues_count: 0, league_ids: [], team_names: []})
+  // Never in a profile: the invite code.
+  assert.equal(JSON.stringify(mine()).includes(created.invite_code), false)
+})
+
+test('every route leaves an event and a log line, when it works and when it refuses', async () => {
+  // Michael's rule: every action is recorded, for debugging. A new route that forgets its
+  // event, or a refusal that only the log knows, fails here: the list of routes comes from
+  // the server itself, and a route with no case in the table below is a failure.
+  const stranger = await emailUser('cover-stranger@example.test')
+  const l = await league(false), spare = await league(false)
+  const at = `/leagues/${l.id}`
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64')
+  const clientEvent = {event_id: '019b0000-0000-7000-8000-0000000003aa', event: 'client.ui.tapped', session_id: 's-cover', properties: {control: 'tab.week'}}
+  const cloud = await startApi('2026-12-01T15:00:00Z', c => ({...c, scheduler: {audience: 'https://fs-api.example', serviceAccount: 'fs-scheduler@example.iam.gserviceaccount.com'}}))
+  type Res = Awaited<ReturnType<TestApi['call']>>
+  // A refusal: a stranger who sends nothing useful. `not_member` where the route takes no body.
+  const invalid = (method: string, path: string) => ({refused: () => api.call(method, path, stranger.token, {}), refusal: [400, 'request/invalid'] as const})
+  const notMember = (method: string, path: string) => ({refused: () => api.call(method, path, stranger.token), refusal: [403, 'league/not_member'] as const})
+  const scheduler = (path: string, event: string) => ({ok: () => api.call('POST', path), event, refused: () => cloud.call('POST', path), refusal: [401, 'auth/missing_token'] as const, on: cloud})
+
+  // In the order a season runs, because each step needs the one before it.
+  const cases: Record<string, {ok: () => Promise<Res>; event: string | null; refused?: () => Promise<Res>; refusal?: readonly [number, string]; on?: TestApi; before?: () => Promise<unknown>; after?: () => Promise<unknown>}> = {
+    // A health check is asked for by machines, many times a minute: a log line, no event.
+    'GET /health': {ok: () => api.call('GET', '/health'), event: null},
+    'POST /leagues': {ok: () => api.call('POST', '/leagues', owner.token, {name: 'Cover', team_name: 'One', size: 2}), event: 'server.league.created', ...invalid('POST', '/leagues')},
+    'POST /leagues/join': {ok: () => api.call('POST', '/leagues/join', outsider.token, {invite_code: spare.invite_code, team_name: 'Three'}), event: 'server.league.joined', ...invalid('POST', '/leagues/join'),
+      before: () => api.call('DELETE', `/leagues/${spare.id}/membership`, friend.token)},
+    'DELETE /leagues/:league_id/membership': {ok: () => api.call('DELETE', `/leagues/${spare.id}/membership`, outsider.token), event: 'server.league.left', ...notMember('DELETE', `${at}/membership`)},
+    'PUT /leagues/:league_id/team': {ok: () => api.call('PUT', `${at}/team`, owner.token, {name: 'Cover One'}), event: 'server.team.renamed', ...invalid('PUT', `${at}/team`)},
+    'POST /leagues/:league_id/draft/start': {ok: () => api.call('POST', `${at}/draft/start`, owner.token), event: 'server.draft.started', ...notMember('POST', `${at}/draft/start`)},
+    'POST /leagues/:league_id/draft/picks': {ok: () => api.call('POST', `${at}/draft/picks`, owner.token, {city_id: l.pool[0]}), event: 'server.draft.picked', ...invalid('POST', `${at}/draft/picks`),
+      after: async () => { for (let i = 1; i < 16; i++) await api.call('POST', `${at}/draft/picks`, [owner, friend, friend, owner][i % 4]!.token, {city_id: l.pool[i]}) }},
+    'PUT /leagues/:league_id/lineup': {ok: async () => api.call('PUT', `${at}/lineup`, owner.token, {slots: slotsFromRoster(await l.roster('team-1'))}), event: 'server.lineup.saved', ...invalid('PUT', `${at}/lineup`)},
+    'POST /leagues/:league_id/swaps': {ok: async () => api.call('POST', `${at}/swaps`, owner.token, {drop_city_id: (await l.roster('team-1'))[0], add_city_id: l.free[0]}), event: 'server.swap.made', ...invalid('POST', `${at}/swaps`)},
+    // A week is final only after week-close. The league is put in week 3 by hand for this call and taken back.
+    'PUT /leagues/:league_id/seen': {ok: () => api.call('PUT', `${at}/seen`, owner.token, {week: 2}), event: 'server.result.seen', ...invalid('PUT', `${at}/seen`),
+      before: () => api.deps.db.doc(`leagues/${l.id}`).update({current_week: 3}), after: () => api.deps.db.doc(`leagues/${l.id}`).update({current_week: 0})},
+    'PUT /me': {ok: () => api.call('PUT', '/me', owner.token, {display_name: 'Owner'}), event: 'server.user.renamed', ...invalid('PUT', '/me')},
+    'PUT /me/character': {ok: () => api.call('PUT', '/me/character', owner.token, {character: 'yeti'}), event: 'server.user.character_set', ...invalid('PUT', '/me/character')},
+    'PUT /me/photo': {ok: () => api.call('PUT', '/me/photo', owner.token, {image_base64: jpeg}), event: 'server.user.photo_set', ...invalid('PUT', '/me/photo')},
+    'DELETE /me/photo': {ok: () => api.call('DELETE', '/me/photo', owner.token), event: 'server.user.photo_removed', refused: () => api.call('DELETE', '/me/photo', 'not-a-token'), refusal: [401, 'auth/invalid_token']},
+    'POST /client-problems': {ok: () => api.call('POST', '/client-problems', owner.token, {ref: 'C-CQVR2345', kind: 'crash', message: 'It stopped'}), event: 'server.client_problem.received', ...invalid('POST', '/client-problems')},
+    'POST /events': {ok: () => api.call('POST', '/events', owner.token, {events: [clientEvent]}), event: 'client.ui.tapped', ...invalid('POST', '/events')},
+    'POST /internal/ingest': {...scheduler('/internal/ingest', 'server.ingest.completed'), before: async () => api.setNow('2026-12-10T15:00:00Z')},
+    'POST /internal/score': scheduler('/internal/score', 'server.score.completed'),
+    'POST /internal/week-close': scheduler('/internal/week-close', 'server.week_close.completed'),
+  }
+  try {
+    assert.deepEqual(Object.keys(cases).sort(), api.routes.filter(r => !r.startsWith('HEAD ')).sort())
+
+    for (const [route, c] of Object.entries(cases)) {
+      const [method, url] = route.split(' ') as [string, string]
+      await c.before?.()
+      const res = await c.ok()
+      assert.ok(res.status >= 200 && res.status < 300, `${route}: ${JSON.stringify(res.body)}`)
+      const line = api.logs.findLast(m => m.message === 'api.request.completed' && m.method === method && m.route === url)
+      assert.ok(line, `${route}: no api.request.completed line`)
+      if (c.event) {
+        // The event and the request line carry one request id: from either you find the other.
+        const request_id = labelsOf(line).request_id
+        assert.ok((await api.events()).some(e => e.event === c.event && e.request_id === request_id), `${route}: no ${c.event} event for the request`)
+        assert.ok(api.logs.some(m => m.message === c.event && labelsOf(m).request_id === request_id), `${route}: no log line for ${c.event}`)
+      }
+      await c.after?.()
+
+      if (c.refused) {
+        const refusedLine = await assertRefused(await c.refused(), c.refusal![0], c.refusal![1], true, c.on)
+        assert.equal(refusedLine.route, url, route)
+      }
+    }
+    // A path that is no route is recorded too.
+    await assertRefused(await api.call('POST', '/nothing-here', stranger.token, {}), 404, 'request/not_found')
+  } finally {
+    await cloud.close()
+    api.setNow('2026-12-01T15:00:00Z')
+  }
 })

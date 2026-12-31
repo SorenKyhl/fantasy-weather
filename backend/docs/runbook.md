@@ -120,6 +120,20 @@ What the line tells you:
 - `code` is the stable reason (`lineup/locked`, `draft/not_your_turn`, …). [flutter-contract.md](flutter-contract.md) lists them.
 - The details of that reason are on the same line: `locks_at`, `turn_team_id`, `pick_number`, `league_status`, `validation`.
 - A 5xx line has `error_stack`.
+- `session_id`, `platform`, `app_version` and `app_build` say which app sent the request.
+
+## Find what a person did
+
+Everything a person did, in order, with the server's side between the taps:
+
+```
+grep '"user_id":"<uid>"' .local/mixpanel.jsonl             # on this Mac: every event of the person
+grep '"session_id":"<session_id>"' .local/mixpanel.jsonl   # one session: taps (client.*) and what the server did (server.*)
+```
+
+In the cloud: Mixpanel, the person's profile (search by email or name; the profile's id is the uid), then their activity feed. Client events are in the order of `client_ts` and numbered by `seq`: a gap in `seq` says that the app lost events. In Logs Explorer: `labels.user_id="<uid>"`, or `jsonPayload.session_id="<session_id>"`.
+
+A refusal is there too, for every caller: event `server.request.failed` with `code`, `route` and the details. A failure that did not stop the request or the run is `server.problem.recorded`, with the name of its log line in `name`.
 
 ## Find out why a city has no points
 

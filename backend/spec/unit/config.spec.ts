@@ -99,13 +99,12 @@ test('the Mixpanel sink sends the event with its id for de-duplication, and fail
   assert.equal(await time(at + 60_000), at) // the future
   assert.equal(await time(at - 6 * 86_400_000), at) // older than Mixpanel takes
 
-  // The person's profile, under the same id as their events: one request, one operation each.
-  await mixpanelSink('token', answer(ok)).profile('u1', {set: {$email: 'a@example.test', $name: 'Ann'}, set_once: {$created: '2026-12-01T15:00:00.000Z'}, union: {team_names: ['One']}})
+  // The person's profile, under the same id as their events: one request.
+  await mixpanelSink('token', answer(ok)).profile('u1', {set: {$email: 'a@example.test', $name: 'Ann', team_names: ['One']}, set_once: {$created: '2026-12-01T15:00:00.000Z'}})
   assert.equal(sent.at(-1)!.url, 'https://api.mixpanel.com/engage?verbose=1&ip=0')
   assert.deepEqual(sent.at(-1)!.body, [
-    {$token: 'token', $distinct_id: 'u1', $set: {$email: 'a@example.test', $name: 'Ann'}},
+    {$token: 'token', $distinct_id: 'u1', $set: {$email: 'a@example.test', $name: 'Ann', team_names: ['One']}},
     {$token: 'token', $distinct_id: 'u1', $set_once: {$created: '2026-12-01T15:00:00.000Z'}},
-    {$token: 'token', $distinct_id: 'u1', $union: {team_names: ['One']}},
   ])
 })
 

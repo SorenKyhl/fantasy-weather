@@ -8,9 +8,9 @@ import type {Actor, Deps} from './deps.ts'
 import {AppError} from './errors.ts'
 import {LEAGUE_SIZES, ROSTER_SIZE, SLOT_KEYS, WEEKS_COUNT, cleanName, draftTurn, newInviteCode, pairings, poolCityIds, readInviteCode, slotsFromRoster, teamId} from './game.ts'
 import type {Slots} from './game.ts'
-import {newErrorRef} from './ids.ts'
 import {newLineup, refs} from './model.ts'
 import type {LeagueDoc, LeagueRefs, LineupDoc, MemberDoc, TeamDoc} from './model.ts'
+import {recordProblem} from './problems.ts'
 import {projectWeek} from './score.ts'
 import {isMonday, nextSeasonStart, noonCentral, weekLocksAt, weekStartDate} from './time.ts'
 import type {EventProperties} from './track.ts'
@@ -40,7 +40,7 @@ async function transact<T>(deps: Deps, actor: Actor, event: string, context: {le
       // Nothing was written. A new transaction, after a short random wait, usually goes
       // through; if not, the person is told to try again.
       if (attempt === RACE_ATTEMPTS) throw new AppError(409, 'request/busy', 'That did not go through. Try again.', {...context, attempts: attempt})
-      deps.log.warn('api.transaction.retried', {request_id: actor.request_id, user_id: actor.uid, ...context, event, attempt, error_message: (error as Error).message})
+      await recordProblem(deps, 'warn', 'api.transaction.retried', {request_id: actor.request_id, user_id: actor.uid, ...context}, {action: event, attempt, error})
       await new Promise(resolve => setTimeout(resolve, 100 + Math.random() * 400))
     }
   }
@@ -289,7 +289,7 @@ async function refreshProjection(deps: Deps, actor: Actor, league_id: string, we
   try {
     await projectWeek(deps, league_id, week)
   } catch (error) {
-    deps.log.error('projection.refresh.failed', {request_id: actor.request_id, user_id: actor.uid, league_id, week, error_ref: newErrorRef(), error})
+    await recordProblem(deps, 'error', 'projection.refresh.failed', {request_id: actor.request_id, user_id: actor.uid, league_id, week}, {error})
   }
 }
 

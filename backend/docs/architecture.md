@@ -10,7 +10,7 @@ Fantasy Snowfall's backend is one HTTP service, `fs-api`, in front of Firebase A
 | Firebase Auth | Anonymous on first launch, linked to Google when a person creates or joins a league. Email and password only for debugging and agents. |
 | Firestore | The default database. The app reads it directly with listeners. [data-model.md](data-model.md) |
 | Cloud Scheduler (later) | Calls three routes with an OIDC token: ingest, score and week-close, each hourly. The week turns on Monday at 12:00 America/Chicago; the week-close run does nothing at any other hour. |
-| Mixpanel (later) | Receives every event. On the emulator a local file stands in for it. |
+| Mixpanel | Receives every event, and a profile for each person. On the emulator a local file stands in for it. |
 
 There are no Cloud Functions, no triggers and no second deploy unit.
 
@@ -43,6 +43,7 @@ All of it is in `backend/src`.
 | `week_close.ts` | Moves leagues to the next week at Monday noon Central. |
 | `game.ts`, `time.ts` | League rules and the calendar, with no database. |
 | `log.ts`, `track.ts`, `errors.ts`, `ids.ts` | Log lines, events, error refs, UUIDv7. |
+| `problems.ts`, `profile.ts`, `limit.ts` | A failure that does not end a request or a run, as a log line and an event. The person's profile for the analytics tool. The caps for each account. |
 | `seed.ts` | The sample league "Fisher Hall" on the emulator. |
 
 ## A week
@@ -86,7 +87,12 @@ The rule is Michael's: if a failure cannot be diagnosed from the logs alone, the
 - **One request line per request**, in Cloud Logging's JSON shape: `api.request.completed` or `api.request.failed`. Labels carry `user_id`, `league_id`, `week`, `request_id` and `error_ref`.
 - **One log line and one event per scheduler run**, plus a line per day ingested and per league scored.
 - **Every change a person makes** leaves a `server.*` event. Every event goes to both Firestore `/events/{uuidv7}` and the analytics sink, and `track()` writes a log line of the same name first. So a request that changes something leaves its request line and one line per event.
-- **Every error** gets a ref `R-XXXXXXXX`. The client receives `{code, userMessage, ref}`. The log line carries the same ref, and so does a `server.request.failed` event when the caller was signed in with Google or a password, or the fault was ours.
+- **Every error** gets a ref `R-XXXXXXXX`. The client receives `{code, userMessage, ref}`. The log line carries the same ref, and so does a `server.request.failed` event, for every caller (up to a cap for each account; a fault of ours is always an event).
+- **Every tap and gesture in the app** is a `client.*` event, sent in batches to `POST /events`. Each carries the session, a sequence number, the time of the tap, the screen, the app's version and build, and the phone.
+- **The app says who it is on every request** (headers for session, platform, version and build), so a server event sits in the same session as the taps before it.
+- **A failure that does not end a request or a run** (a league that a run failed on, a day of weather that did not load, a retried transaction) is a log line and a `server.problem.recorded` event under one ref.
+- **Each person has a profile in Mixpanel** under the uid of their events: email, name, sign-in provider, leagues and team names.
+- **A test goes through every registered route** and fails when one leaves no event or no log line, on success or on refusal (`spec/emulator/routes.spec.ts`, "every route leaves an event and a log line").
 - **Client problems** arrive at `POST /client-problems` with the client's own `C-` ref, and leave a log line and an event under that ref.
 
 ## Environments

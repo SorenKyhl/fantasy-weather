@@ -60,12 +60,20 @@ export interface EventRecord {
   looking?: boolean
 }
 
-// What Mixpanel keeps about a person, by uid. `set` replaces, `set_once` keeps the first
-// value, `union` adds to a list.
+// What Mixpanel keeps about a person, by uid. `set` replaces; `set_once` keeps the first value.
 export interface Profile {
-  set: Record<string, string | number | boolean>
-  set_once?: Record<string, string | number | boolean>
-  union?: Record<string, string[]>
+  set: Record<string, string | number | boolean | string[]>
+  set_once: Record<string, string>
+}
+
+// The values an event can carry out of a log line's fields: the flat ones, cut to a sane size.
+export function flatProperties(fields: Record<string, unknown>): EventProperties {
+  const out: EventProperties = {}
+  for (const [key, value] of Object.entries(fields).slice(0, 20)) {
+    if (typeof value === 'number' || typeof value === 'boolean') out[key] = value
+    else if (typeof value === 'string') out[key] = value.slice(0, 300)
+  }
+  return out
 }
 
 export interface EventSink {
@@ -100,7 +108,8 @@ export function mixpanelSink(token: string, fetchFn: typeof fetch = fetch): Even
       method: 'POST',
       headers: {'Content-Type': 'application/json', Accept: 'application/json'},
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000),
+      // Short: the request that made the event waits for this.
+      signal: AbortSignal.timeout(3000),
     })
     const text = await res.text()
     let status: unknown
@@ -108,16 +117,30 @@ export function mixpanelSink(token: string, fetchFn: typeof fetch = fetch): Even
     if (!res.ok || String(status) !== '1') throw Error(`Mixpanel refused ${path}: HTTP ${res.status} ${text.slice(0, 200)}`)
   }
   return {
+    // The record's own fields win over a property of the same name (`source` of an ingest run).
     async send(record) {
       const {event_id, event, created_at, properties, user_id, client_ts, ...rest} = record
       const at = created_at.getTime()
       const time = client_ts !== undefined && client_ts <= at && at - client_ts < CLIENT_TIME_PAST_MS ? client_ts : at
-      await post('track', [{event, properties: {token, distinct_id: user_id ?? 'server', time, $insert_id: event_id, received_at: at, ...rest, ...properties}}])
+      await post('track', [{event, properties: {token, distinct_id: user_id ?? 'server', time, $insert_id: event_id, received_at: at, ...properties, ...rest}}])
     },
-    async profile(user_id, {set, set_once, union}) {
+    async profile(user_id, {set, set_once}) {
       const of = {$token: token, $distinct_id: user_id}
-      await post('engage', [{...of, $set: set}, ...(set_once ? [{...of, $set_once: set_once}] : []), ...(union ? [{...of, $union: union}] : [])])
+      await post('engage', [{...of, $set: set}, {...of, $set_once: set_once}])
     },
+  }
+}
+
+export type SendProfile = (user_id: string, request_id: string, profile: Profile) => Promise<void>
+
+// A profile that Mixpanel did not take must not fail the request that caused it. It is loud.
+export function createProfiler(sink: EventSink, log: Logger): SendProfile {
+  return async (user_id, request_id, profile) => {
+    try {
+      await sink.profile(user_id, profile)
+    } catch (error) {
+      log.error('track.failed', {user_id, request_id, error_ref: newErrorRef(), event: 'profile', target: 'sink', error})
+    }
   }
 }
 

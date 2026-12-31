@@ -75,6 +75,19 @@ The app writes nothing to Firestore. Events and renames go through the API.
 
 JSON in, JSON out. A body must match exactly: an unknown field or a wrong type is a 400, never ignored.
 
+### Headers on every call
+
+Send these four on every request to fs-api (one place: the API client). The server puts them on every event and log line of the request, so a server event (`server.lineup.saved`, `server.request.failed`) sits in the same session as the taps before it, and a failure names its build.
+
+| Header | Value | Example |
+| --- | --- | --- |
+| `X-Session-Id` | The tracker's `session_id` | `019b3a5e-…` |
+| `X-Platform` | `ios` or `android` | `ios` |
+| `X-App-Version` | The version, without the build | `1.2.0` |
+| `X-App-Build` | The build number | `57` |
+
+Each is at most 64 characters of letters, digits, `.`, `_`, `+`, `-`. A value that is not is left out, not refused. A request without them works; its events lack the fields.
+
 | Call | Body | Answer |
 | --- | --- | --- |
 | `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, size, season_start_date, invite_code}` |
@@ -103,7 +116,7 @@ Notes:
 - **Profile picture.** Crop to a square and shrink to 192 × 192 before upload (JPEG quality about 80 is 5 to 15 KB). The server stores it in `profiles/{uid}`: `{photo: Blob, content_type, updated_at}`. Read that document for the owner of each team (`teams/{id}.owner_uid`); no document = no picture, so show the Google account picture or initials. Listen to it, or cache by `updated_at`. Only accounts that are not anonymous may read a profile: in the anonymous look-around do not ask, and show the sample's characters. A person finishes onboarding without a picture.
 - **Character.** `PUT /me/character` stores it in `profiles/{uid}.character`, beside the picture. Show the picture if `photo` is there, else the character, else initials. Removing the picture keeps the character.
 - **Seen results.** When the person has looked at a final week's result, send `PUT /leagues/{id}/seen`. Read `leagues/{id}/members/{own uid}.last_seen_result_week` (absent = none): a final week above it is new. It only moves forward, so a late call from another phone is harmless.
-- **Problem reports.** A report from an anonymous account leaves the log line and no event.
+- **Problem reports.** A report from any account, an anonymous one too, leaves the log line and an event. The cap is 20 in ten minutes for one account.
 - **Debug sign-in.** Email and password is for agents and debugging. In dev it may be limited to accounts that backend made (`make debug-account-dev`); another account then gets `403 auth/google_required` on every route that changes something. Ask lane backend for an account.
 - **Leave a league.** `DELETE /leagues/{id}/membership` works while the league is `forming` (the lobby). The seat is free again and the invite code works for it. If the owner leaves, the member who joined first becomes owner (`new_owner_uid`; their `members` document and `users/{uid}.leagues` entry change, so a listener sees it). The last person to leave removes the league and its code (`league_deleted: true`): expect the league document to disappear under a listener. After the draft starts the answer is `409 league/leave_after_draft`.
 - **More than one league.** A person may be in many leagues. Each entry of `users/{uid}.leagues` has `joined_at` (entries made before December 30 have none: treat as oldest). Open the newest, or offer a choice.
@@ -152,7 +165,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `photo/too_large` | 413 | More than 40 KB. Shrink it and send again. |
 | `league/too_many_leagues` | 409 | The person is in 5 leagues already (made or joined). Leaving one makes room. |
 | `photo/too_many` | 429 | More than 10 picture changes in ten minutes. |
-| `events/too_many` | 429 | More than 120 event batches in ten minutes from one account. Drop the batch. |
+| `events/too_many` | 429 | More than 3,000 events in ten minutes from one account. Keep the batch and send it again after 60 seconds. |
 | `problem/too_many` | 429 | More than 20 problem reports in ten minutes from one account. Drop the report; do not retry in a loop. |
 | `league/leave_after_draft` | 409 | The draft has started; a team is part of the schedule. |
 | `request/busy` | 409 | Several people changed the same league at the same instant and Firestore gave up, also after the server's own three tries. Nothing was written. Send the same request again. |
@@ -202,16 +215,27 @@ class DebugTracker implements Tracker { final List<TrackedEvent> events = []; �
   "session_id": "…",                  // one id per app launch, new after reset(); at most 64
   "league_id": "…",                   // optional, at most 64
   "week": 5,                          // optional, an integer
-  "platform": "ios",                  // optional, at most 32
-  "app_version": "1.0.0+12",          // optional, at most 32
+  "seq": 41,                          // rises by one for each event of a session; a gap says events were lost
+  "client_ts": 1798675200123,         // when the app made the event, milliseconds since 1970 UTC
+  "screen": "week+city",              // where the person was; at most 64
+  "platform": "ios",                  // at most 32; default: the X-Platform header
+  "app_version": "1.2.0",             // the version alone; at most 32; default: the X-App-Version header
+  "app_build": "57",                  // at most 32; default: the X-App-Build header
+  "os_version": "26.2",               // at most 32
+  "device_model": "iPhone17,1",       // at most 64
+  "account": "google",                // anonymous, google or password
+  "looking": false,                   // a look around the sample league
+  "past": false,                      // the week on screen has ended (week is that week)
   "properties": {"slot": "flex"}      // at most 30 keys of at most 64 characters; text (at most 1,000), numbers, true/false
 }]}
 ```
 
-- 1 to 20 events in a batch. Leave an optional field out; do not send null. Any other field is refused (`400 request/invalid`), and one bad event refuses the whole batch.
+- 1 to 20 events in a batch. Only `event_id`, `event`, `session_id` and `properties` are required: send the others on every event when the app knows them. Leave a field out; do not send null. Any other field is refused (`400 request/invalid`), and one bad event refuses the whole batch.
 - Collect events and send a batch every few seconds, when 20 wait, and when the app goes to the background. Keep a batch until the 202 arrives, and send it again with the same ids after a failure: nothing is stored twice.
-- The cap is 120 batches in ten minutes for one account, then `429 events/too_many`: drop the batch, do not retry in a loop.
-- The server sets the time (`created_at`) and the `user_id`. The app cannot read events back.
+- The cap counts events, not batches: 3,000 in ten minutes for one account (five a second without a pause), then `429 events/too_many`. A refused batch is not counted: keep it and send it again after 60 seconds. The refusal is an event and a log line with `events_dropped`.
+- `client_ts` becomes the event's time in Mixpanel, so order and gaps inside a batch survive. An old `client_ts` (a queue kept on disk across a kill) is never refused: older than five days or in the future, Mixpanel gets the receive time, and the event keeps `client_ts` as a property.
+- The server sets its own time (`created_at`, and `received_at` in Mixpanel) and the `user_id`. The app cannot read events back.
+- The server keeps a Mixpanel profile for each account, by uid: email, name, sign-in provider, created time, league ids and team names. The app does nothing for it.
 
 A direct write to Firestore `/events` is refused since December 30 (the rules allow no client access there).
 
