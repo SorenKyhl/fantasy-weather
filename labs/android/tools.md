@@ -56,6 +56,8 @@ hw.audioInput=no
 
 `bash labs/android/emulator.sh` starts only this AVD, headless, on port 5562 with Vulkan enabled, host graphics and no snapshots, metrics, microphone or camera. The script records its PID under `$GLOBE_TOOLS/emulator.pid`. Select it explicitly with `adb -s emulator-5562`. Confirm `ro.kernel.qemu`, `wm size`, `wm density`, `pm list features` and `cmd gpu vkjson` before a run. The initial AVD reports Vulkan 1.3 and ASTC LDR. It is a compatibility and visual target. Frame rate needs a physical Android phone.
 
+The additional `SnowfallSmall` AVD uses the same image, Pixel 8 profile and private AVD directory. It has a 1080 × 2400 screen at 480 dpi (360 × 800 logical points), 4096 MB RAM and a 6 GB data partition. Camera and audio input are off. I used it for isolated release route and tracker checks on port 5564 so that the paired run on 5562 could keep its fixed geometry. Its PID was saved separately in `$GLOBE_TOOLS/small-emulator.pid`. The release checks use `--emulator emulator-5564`. The matched image runner still requires the 1206 × 2622 AVD. Neither emulator measures phone frame rate.
+
 ## Local reference
 
 Use only the assigned iPhone 17 simulator. For this lane the UUID is `4676E042-A117-4B03-8ABF-8E9F44D53D1E`. The independent reference and Android emulator each have a 1206 × 2622 framebuffer. Check status first. If both the simulator and the private input companion are stopped, run these commands from a shell that stays open.

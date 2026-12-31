@@ -111,6 +111,16 @@ def renderer_info(log):
     return dict(gpu=gpu,surfaceSizes=sizes,astc=astc=='1',signedWind=wind=='1')
 
 
+def check_device_context(actual,device,manifest):
+    # Compare with adb and aapt, independent of the Flutter channel. Exact
+    # map equality rejects any extra properties, including device IDs.
+    expected=dict(platform='android',os_version=device['androidVersion'],
+                  device_model=device['model'],app_build=manifest['appBuild'],
+                  app_version=manifest['appVersion']+'+'+manifest['appBuild'])
+    if actual!=expected or not all(isinstance(s,str) and s for s in expected.values()):
+        raise ValueError('Unexpected device context from fantasy_weather/device')
+
+
 def check_route(route,seen):
     # A dropped tap can still produce a perfectly complete timing report.
     # Check what the actual screen and platform view observed.
@@ -217,8 +227,12 @@ class Device:
         manifest=sp.check_output([aapt,'dump','badging',apk],text=True)
         if not manifest.startswith("package: name='"+LAB+"' ") or 'application-debuggable' in manifest:
             raise RuntimeError('Expected the isolated, non-debuggable measurement APK')
+        version=re.search(r"versionCode='(\d+)' versionName='([^']+)'",manifest.splitlines()[0])
+        if not version:
+            raise RuntimeError('Missing APK build information')
         if 'Success' not in self.call('install','-r',apk):
             raise RuntimeError('The device did not install the measurement app')
+        return dict(appVersion=version[2],appBuild=version[1])
 
     def run(self,root,route,info):
         if self.process() is not None:
@@ -265,6 +279,7 @@ class Device:
             time.sleep(.25)
         if self.process() is not None:
             raise RuntimeError('The test app did not exit')
+        check_device_context(data.get('device'),self.info,info)
         return finish(root,data,route,records,self.emulator)
 
 
@@ -287,8 +302,7 @@ def main():
     if not digest or not seal.exists() or seal.read_text().split()!=[phone_source(),digest]:
         parser.error(f'Build this revision first with bash labs/android/build-phone.sh {route}')
     device=Device(args.emulator or args.phone,bool(args.emulator))
-    info={'apkSHA256':digest}
-    device.install(apk)
+    info={'apkSHA256':digest,**device.install(apk)}
     print('Local results',base,flush=True)
     for i in range(count):
         result=device.run(base/str(i+1),route,info)

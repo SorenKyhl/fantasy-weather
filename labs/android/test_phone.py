@@ -11,6 +11,18 @@ import phone
 
 
 class ReaderTest(unittest.TestCase):
+    def test_tracker_metadata_matches_device_and_apk_without_identifiers(self):
+        device=dict(androidVersion='16',model='Sample model')
+        apk=dict(appVersion='2.7.1',appBuild='923')
+        context=dict(platform='android',os_version='16',device_model='Sample model',
+                     app_version='2.7.1+923',app_build='923')
+        phone.check_device_context(context,device,apk)
+        for bad in [None,{},dict(context,platform='ios'),dict(context,app_build=923),
+                    dict(context,app_version='2.7.1'),dict(context,os_version='36'),
+                    dict(context,device_model='wrong'),dict(context,device_id='forbidden')]:
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                phone.check_device_context(bad,device,apk)
+
     def test_only_one_measurement_layer(self):
         layer=f'71 SurfaceView[{phone.LAB}/{phone.APP}.MainActivity](BLAST)#123'
         text=(f'Background for {layer}\nBounds for {layer}\n'

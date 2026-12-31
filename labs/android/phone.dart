@@ -10,6 +10,8 @@ import 'package:fantasy_weather/game/league_page.dart';
 import 'package:fantasy_weather/game/my_cities.dart';
 import 'package:fantasy_weather/game/shell.dart';
 import 'package:fantasy_weather/main.dart' as game;
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 GameShellState? findGame() {
@@ -144,6 +146,9 @@ Future<void> main() async {
         const String.fromEnvironment('BACKEND_EMULATOR').isNotEmpty) {
       throw StateError('This build is for the offline sample only');
     }
+    WidgetsFlutterBinding.ensureInitialized();
+    const device = MethodChannel('fantasy_weather/device');
+    final info = await device.invokeMapMethod<String, String>('info');
     await game.main();
     await Future<void>.delayed(const Duration(seconds: 6));
     final state = findGame();
@@ -157,7 +162,12 @@ Future<void> main() async {
     }
     print('SNOW_READY $route $startedPid');
     await Future<void>.delayed(const Duration(seconds: 2));
-    publish(await observe(state, route));
+    final data = await observe(state, route);
+    final attached = await device.invokeMapMethod<String, String>('info');
+    if (info == null || !mapEquals(info, attached)) {
+      throw StateError('Device context changed after globe creation');
+    }
+    publish({...data, 'device': info});
   } catch (error) {
     print('SNOW_FAILED ${error.runtimeType}');
   } finally {

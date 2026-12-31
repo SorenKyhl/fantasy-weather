@@ -3,8 +3,10 @@ package com.mcmackmedia.fantasysnowfall
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformViewFactory
 import io.flutter.plugins.flutter_plugin_android_lifecycle.FlutterAndroidLifecyclePlugin
@@ -15,6 +17,7 @@ class MainActivity : FlutterActivity() {
     private val views = mutableSetOf<EarthView>()
     private var active = false
     private var share: ResultShare? = null
+    private var device: MethodChannel? = null
     private var originalRate: Float? = null
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
     private val changes = object : DisplayManager.DisplayListener {
@@ -67,6 +70,21 @@ class MainActivity : FlutterActivity() {
             engine.plugins.add(ImagePickerPlugin())
         }
         val messenger = engine.dartExecutor.binaryMessenger
+        // The tracker starts before the first globe exists. Report only
+        // public model, OS and app versions, never device identifiers.
+        device = MethodChannel(messenger, "fantasy_weather/device").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "info" && call.arguments == null) {
+                    result.success(mapOf(
+                        "platform" to "android",
+                        "os_version" to Build.VERSION.RELEASE,
+                        "device_model" to Build.MODEL,
+                        "app_version" to "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}",
+                        "app_build" to BuildConfig.VERSION_CODE.toString()
+                    ))
+                } else result.notImplemented()
+            }
+        }
         share = ResultShare(this, messenger)
         engine.platformViewsController.registry.registerViewFactory(
             "earth",
@@ -119,6 +137,8 @@ class MainActivity : FlutterActivity() {
         views.toList().forEach { it.dispose() }
         share?.detach()
         share = null
+        device?.setMethodCallHandler(null)
+        device = null
         super.cleanUpFlutterEngine(engine)
     }
 

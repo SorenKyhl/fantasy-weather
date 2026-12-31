@@ -37,6 +37,20 @@ The offline tests use fabricated values in a separate directory and never launch
 
 For live authentication Michael will need the Android registration for this exact package and the SHA-1 fingerprint of each signing certificate in the existing project. For Google sign-in, configure the provider and the matching web client ID. Keep registration files, keys and user data out of git. See [Android Google sign-in setup](https://firebase.google.com/docs/auth/android/google-signin), the [Google Services plugin](https://developers.google.com/android/guides/google-services-plugin) and [Flutter Android integration](https://pub.dev/packages/google_sign_in_android).
 
+### Tracker device context
+
+The engine-wide `MethodChannel('fantasy_weather/device')` is available before a globe is created. Call `info` with null arguments. Android returns exactly five strings.
+
+| Key | Source |
+| --- | --- |
+| `platform` | `android` |
+| `os_version` | Android release string from `Build.VERSION.RELEASE` |
+| `device_model` | Public product model from `Build.MODEL` |
+| `app_version` | Installed version name and numeric build joined by `+` |
+| `app_build` | Version code as a decimal string |
+
+The channel reads no identifier and needs no permission. It makes no network call. The release rehearsal reads the map before app startup and again with the globe attached. It compares both reads to the system properties and the APK manifest. Extra keys fail the test.
+
 ## How a frame reaches the screen
 
 1. Flutter builds the platform view `earth` with the original draft. [EarthView](../android/app/src/main/kotlin/com/mcmackmedia/fantasysnowfall/EarthView.kt) registers `earth/<viewId>`. Every controller request uses the same name and payload on both platforms. The view's render looper orders calls, touch samples, Choreographer ticks and GPU submissions. Image decoding runs on workers. [Scene](../android/app/src/main/cpp/scene.cpp) owns the public state, replies and events.
