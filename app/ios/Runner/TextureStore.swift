@@ -67,6 +67,7 @@ struct TextureStore {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let assets: Assets
+    var health = RenderHealth()
 
     // Load a complete KTX mip chain on the asset worker. Keeping the
     // original blocks in private memory avoids a full RGBA allocation.
@@ -102,19 +103,18 @@ struct TextureStore {
         desc.usage = .shaderRead
         desc.storageMode = .private
         guard let map = device.makeTexture(descriptor: desc),
-              let cmd = queue.makeCommandBuffer(), let blit = cmd.makeBlitCommandEncoder(),
+              let cmd = RenderHealth.command(on: queue,stage: "texture_upload"), let blit = cmd.makeBlitCommandEncoder(),
               let staging = device.makeBuffer(bytes: pixels.bytes, length: pixels.bytes.count)
         else { throw EarthError.gpu(label) }
         map.label = label
+        blit.label = "texture_upload"
         blit.copy(from: staging, sourceOffset: 0, sourceBytesPerRow: pixels.rowBytes,
                   sourceBytesPerImage: pixels.bytes.count,
                   sourceSize: .init(width: pixels.width, height: pixels.height, depth: 1),
                   to: map, destinationSlice: 0, destinationLevel: 0, destinationOrigin: .init())
         blit.generateMipmaps(for: map)
         blit.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        if let error = cmd.error { throw error }
+        try health.finish(cmd,stage: "texture_upload")
         return map
     }
 }

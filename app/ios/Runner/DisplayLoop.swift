@@ -32,6 +32,8 @@ final class DisplayLoop: NSObject {
     private var link: ClockSource?
     private var draw: (() -> Void)?
     private var wakeup: Timer?
+    private var pulse: Timer?
+    var checkHealth: (() -> Void)?
     private var fingerDown = false
     private var receivedMotion = false
     private var pending = false
@@ -70,8 +72,12 @@ final class DisplayLoop: NSObject {
     func start(layer: CAMetalLayer, draw: @escaping () -> Void) {
         let thread = Thread { [self] in
             self.draw = draw
-            let display = makeClock(layer)
-            link = display
+            link = makeClock(layer)
+            let monitor = Timer(fire: .distantFuture,interval: 0.5,repeats: true) { [weak self] _ in
+                self?.checkHealth?()
+            }
+            pulse = monitor
+            RunLoop.current.add(monitor,forMode: .common)
             // A paused link can temporarily remove the last run loop source.
             let wake = Timer(fire: .distantFuture, interval: 3600, repeats: true) { [weak self] _ in
                 guard let self, self.link?.isPaused == false else { return }
@@ -86,7 +92,10 @@ final class DisplayLoop: NSObject {
             waiting.removeAll()
             gate.unlock()
             CFRunLoopRun()
-            display.invalidate()
+            link?.invalidate()
+            monitor.invalidate()
+            pulse = nil
+            checkHealth = nil
             wake.invalidate()
             wakeup = nil
             drawable = nil
@@ -133,8 +142,28 @@ final class DisplayLoop: NSObject {
         didSet { if oldValue != rate { link?.request(rate) } }
     }
 
+    private(set) var simulatedStall = false
+    func loseClockForStudy() {
+        simulatedStall = true
+        link?.invalidate()
+    }
+
+    func retireClock() {
+        pause(true)
+        link?.invalidate()
+        link = nil
+    }
+
+    func renewClock(_ layer: CAMetalLayer) {
+        simulatedStall = false
+        link = makeClock(layer)
+    }
+
     func pause(_ paused: Bool) {
-        link?.isPaused = paused
+        if link?.isPaused != paused {
+            pulse?.fireDate = paused ? .distantFuture : Date(timeIntervalSinceNow: 0.5)
+            link?.isPaused = paused
+        }
         if paused {
             fingerDown = false
             drawable = nil
@@ -162,6 +191,7 @@ final class DisplayLoop: NSObject {
     }
 
     @objc private func frame(_ display: CADisplayLink) {
+        guard display === link, !display.isPaused else { return }
         schedule(deadline: display.targetTimestamp, presentation: display.targetTimestamp, output: nil)
     }
 
@@ -186,6 +216,7 @@ final class DisplayLoop: NSObject {
 @available(iOS 17.0, *)
 extension DisplayLoop: CAMetalDisplayLinkDelegate {
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+        guard link === self.link, !link.isPaused else { return }
         schedule(deadline: update.targetTimestamp, presentation: update.targetPresentationTimestamp,
                  output: update.drawable)
     }

@@ -22,6 +22,35 @@ import 'effect.dart';
 class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   MethodChannel? _channel;
 
+  /// Discrete native events for the game tracker. This bridge owns no
+  /// analytics client. Keep it out of the per-frame widget notification path.
+  void Function(String event, Map<String, Object> properties)? onTelemetry;
+
+  void _telemetry(Object? payload) {
+    if (_disposed || payload is! Map) return;
+    final event = payload['event'];
+    final raw = payload['properties'];
+    if (event is! String ||
+        !RegExp(r'^client\.globe\.[a-z][a-z0-9_]{0,48}$').hasMatch(event) ||
+        raw is! Map ||
+        raw.length > 30)
+      return;
+    final properties = <String, Object>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      final value = entry.value;
+      if (key is! String || key.isEmpty || key.length > 64) return;
+      if (value is bool ||
+          value is num && value.isFinite ||
+          value is String && value.length <= 1000) {
+        properties[key] = value as Object;
+      } else {
+        return;
+      }
+    }
+    onTelemetry?.call(event, Map.unmodifiable(properties));
+  }
+
   late final GlobeCast cast = GlobeCast((payload) async {
     final channel = _channel;
     if (_disposed || !ready || channel == null) {
@@ -421,6 +450,10 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     _sheetActive = false;
     _channel = channel;
     channel.setMethodCallHandler((call) async {
+      if (call.method == 'telemetry') {
+        _telemetry(call.arguments);
+        return;
+      }
       if (call.method == 'bars') {
         _barState(call.arguments as Map);
         if (!_disposed) notifyListeners();
@@ -638,6 +671,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     _timer?.cancel();
     _repository?.close();
     _stations?.close();
+    onTelemetry = null;
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }

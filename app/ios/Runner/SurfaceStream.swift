@@ -222,6 +222,7 @@ final class SurfaceStream {
 
     private func integrate(into atlas: MTLTexture, command: MTLCommandBuffer, time: Double) {
         guard !free.isEmpty, let blit = command.makeBlitCommandEncoder() else { return }
+        blit.label = "tiles"
         while uploaded < 2, let slot = free.last,
               let i = ready.firstIndex(where: { lookup[$0.tile.address] == 0 }) {
             let item = ready.remove(at: i)

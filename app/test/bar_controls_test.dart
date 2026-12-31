@@ -85,6 +85,49 @@ void main() {
     });
 
     test(
+      'native GPU incidents reach the tracker once without a rebuild',
+      () async {
+        final events = <String>[];
+        var notifications = 0;
+        globe.addListener(() => notifications++);
+        globe.onTelemetry = (event, properties) {
+          events.add(event);
+          expect(properties['attempt'], 1);
+        };
+        Future<void> send(String name, Object properties) =>
+            messenger.handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(
+                MethodCall('telemetry', {
+                  'event': name,
+                  'properties': properties,
+                }),
+              ),
+              (_) {},
+            );
+        await send('client.globe.gpu_reset', {
+          'attempt': 1,
+          'simulated': true,
+          'pass': 'scenery',
+          'gpu_code': -4,
+        });
+        await send('client.globe.renderer_recovered', {
+          'attempt': 1,
+          'duration_ms': 400,
+        });
+        await send('client.globe.gpu_reset', {'nested': <Object>[]});
+        await send('client.globe.gpu_reset', {'duration_ms': double.nan});
+        await send('client.user.updated', {'attempt': 2});
+        expect(events, [
+          'client.globe.gpu_reset',
+          'client.globe.renderer_recovered',
+        ]);
+        expect(notifications, 0);
+        expect(calls, isEmpty);
+      },
+    );
+
+    test(
       'each gauge interaction sends one command including a live reading',
       () async {
         final snow = gaugeExamples(sample).first;

@@ -198,6 +198,22 @@ final class CastStage {
         residents.removeAll()
     }
 
+    /// Transfer scene state only. Old requests, meshes and pipelines
+    /// belong to the retired queue. A landing must not start a second time.
+    func resume(from old: CastStage) {
+        actors = old.actors
+        reel = old.reel
+        stills = old.stills
+        old.actors = []
+        old.reel = nil
+        var needed = Set(actors.map(\.model))
+        if actors.contains(where: { $0.paired || ($0.preview != nil && $0.model == .mascot) }) {
+            needed.insert(.snowGauge)
+        }
+        fallback = needed
+        for model in needed { request(model,retry: true) }
+    }
+
     func memoryWarning() {
         releaseModels()
         // Keep the stills on screen even during a retry. Restoring a

@@ -199,3 +199,32 @@ With the game shell at `856357a`, tapping Bangor selected index 14 and placed th
 The fixed capture and benchmark modes bypass the game’s initial offset and City bars. The 16 s route with a simulated thermal transition produced 955, 960 and 960 draw callbacks in three runs. The first had a single 98.290 ms interval at 14.151 s in the season totals flight. Display callbacks were 98.277 ms apart and GPU work on the adjacent frames took 0.262 and 0.389 ms. The cause is unresolved. The next two runs averaged 60.000 Hz with maxima of 18.321 and 17.944 ms. All three CSVs and JSON reports are in `media/globe/teams/` as `guard-bars-first`, `guard-repeat` and `guard-final`.
 
 On the simulator set `GLOBE_TRACE_LABELS=1` to log counts and indices. See `media/globe/teams/anchors.log` for flights and `metrics-and-pan.log` for two metric changes, a period change and one pan. The [media folder](captures/README.md#media-folder) also contains the matching simulator views.
+
+## Native telemetry
+
+On the same platform channel, native calls **telemetry** with a map containing
+an **event** string and **properties**, a flat map of up to 30 bounded string,
+finite number or boolean fields. Subscribe once with
+GlobeController.onTelemetry(event, properties) before attaching the view. The game
+tracker owns transport. These events do not invalidate the widget tree.
+Never include a person's name, a device identifier, a URL, an arbitrary
+exception description, an encoder debug string or a screenshot.
+
+### GPU faults
+
+Both platforms use the following names and signed error field. A reset is
+the app deciding to replace an unusable renderer. Only a platform report
+can identify a hardware reset.
+
+| Event | Properties | When |
+| --- | --- | --- |
+| client.globe.gpu_reset | reason, pass, gpu_code, simulated, attempt, roster_size, bars, foreground_cast, motion, active, thermal | Once per affected renderer, including a second fault during reconstruction. Multiple in-flight failures coalesce. |
+| client.globe.renderer_recovered | attempt, duration_ms, simulated | First successfully completed frame from the replacement. Asset restoration may continue after this frame. |
+| client.globe.renderer_failed | reason, pass, gpu_code, simulated | Retry budget exhausted. A fresh foreground session can try again. |
+
+* **gpu_code** is the signed platform error number. Examples include Metal timeout 2 and Vulkan device lost −4. Zero means there is no platform code.
+* **reason** is one of command_error, no_frame, allocation, encoder, device, initialization or surface_lost. **pass** is an app-owned category. Use display, frame, rebuild, atmosphere, scenery, surface, surface_cast, bloom, composite, markers, masked_markers, weather, tiles, clouds, goes, cloud_mips, texture_upload, storm or sunlight. If the driver omits encoder details, use the known job, usually frame.
+* **attempt** counts rebuild requests in the 30-second retry window, starting at one. A third request is refused. **duration_ms** runs from detection through first frame completion, including any wait for foreground.
+* **roster_size** is −1 for the built-in demo and 0–72 for weekly data. **bars** counts visible columns. **foreground_cast**, **motion** and **active** are booleans. **thermal** is 0 nominal, 1 fair, 2 serious, 3 critical or −1 unknown. **simulated** is true only for a deliberate rehearsal.
+
+See [the black globe investigation](gpu-recovery.md) for device evidence and replay steps.

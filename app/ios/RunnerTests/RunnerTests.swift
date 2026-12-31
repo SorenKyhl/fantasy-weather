@@ -3156,3 +3156,206 @@ struct WeatherTransportTests {
         #expect(!report.permits(received: 131071,next: 2))
     }
 }
+
+struct RenderHealthTests {
+    @Test func aLostFrameOrLinkReportsOnceAndNeverWhileHidden() {
+        let health = RenderHealth()
+        var faults = [RenderFault]()
+        var count = 0
+        health.observe(error: { faults.append($0) },firstFrame: { count += 1 })
+        health.active(true,now: 0)
+        health.completed(now: 1)
+        health.completed(now: 2)
+        health.check(now: 3.9)
+        health.active(false,now: 4)
+        health.check(now: 900)
+        health.active(true,now: 901)
+        health.active(true,now: 902.99) // repeat layout cannot mask a stall
+        #expect(faults.isEmpty && count == 1)
+        health.check(now: 903)
+        health.check(now: 904)
+        health.failed(RenderFault("command_error","frame",code: 2))
+        #expect(faults.map(\.reason) == ["no_frame"])
+        let command = RenderHealth()
+        command.observe(error: { faults.append($0) },firstFrame: { count += 1 })
+        command.failed(RenderFault("command_error","scenery",code: 3))
+        command.failed(RenderFault("command_error","frame",code: 2))
+        command.completed()
+        #expect(faults.map(\.stage) == ["display","scenery"] && count == 1)
+        #expect(faults.last?.properties["gpu_code"] as? Int == 3)
+        #expect(RenderFault("command_error","frame",code: -4).properties["gpu_code"] as? Int == -4)
+    }
+
+    @Test func recoveryHasABoundedRetryWindow() {
+        var budget = RecoveryBudget()
+        #expect(budget.take(at: 1) == 1)
+        #expect(budget.take(at: 2) == 2)
+        #expect(budget.take(at: 3) == nil)
+        #expect(budget.take(at: 30) == nil)
+        #expect(budget.take(at: 32) == 1)
+    }
+
+    @Test func cloudDispatchCoversTheTextureExactlyOnce() {
+        let bands = WeatherMaps.bands(height: 2048)
+        #expect(bands.count == 8)
+        #expect(bands.allSatisfy { $0.count == 256 && $0.lowerBound.isMultiple(of: 8) })
+        #expect(bands.flatMap { $0 } == Array(0..<2048))
+    }
+
+    @Test func bandsMatchWholeCloudDispatchAtEveryMip() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let store = TextureStore(device: gpu,queue: queue,assets: .bundled)
+        let source = try Assets.bundled.load("shaders/Earth.metal")
+        let library = try gpu.makeLibrary(source: String(decoding: source,as: UTF8.self),options: nil)
+        let maps = try WeatherMaps(store: store,library: library)
+        for regional in [false,true] {
+            let ir = try Assets.bundled.load(regional ? "weather/goes.jpg" : "weather/infrared.jpg")
+            let tiled = try maps.clouds(ir,regional: regional)
+            var pixels = try Pixels(data: ir,format: .r8Unorm)
+            if !regional { WeatherMaps.repairDateLine(&pixels) }
+            let input = try store.upload(pixels,label: "test")
+            let spec = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm,
+                width: 4096,height: 2048,mipmapped: true)
+            spec.storageMode = .private
+            spec.usage = [.shaderRead,.shaderWrite]
+            let reference = try #require(gpu.makeTexture(descriptor: spec))
+            let cmd = try #require(queue.makeCommandBuffer())
+            let encoder = try #require(cmd.makeComputeCommandEncoder())
+            var zero: UInt32 = 0
+            let baseline = WeatherMaps.clearSky(pixels) + [regional ? Float(1) : Float(0)]
+            encoder.setComputePipelineState(maps.cloudKernel)
+            encoder.setTexture(input,index: 0)
+            encoder.setTexture(reference,index: 1)
+            encoder.setBytes(baseline,length: baseline.count*4,index: 0)
+            encoder.setBytes(&zero,length: 4,index: 1)
+            encoder.dispatchThreadgroups(.init(width:512,height:256,depth:1),
+                                          threadsPerThreadgroup:.init(width:8,height:8,depth:1))
+            encoder.endEncoding()
+            let blit = try #require(cmd.makeBlitCommandEncoder())
+            blit.generateMipmaps(for: reference)
+            var buffers = [MTLBuffer]()
+            for texture in [tiled,reference] {
+                let data = try #require(gpu.makeBuffer(length: 12*1024*1024,options: .storageModeShared))
+                buffers.append(data)
+                var offset = 0
+                for i in 0..<texture.mipmapLevelCount {
+                    let w = max(1,texture.width>>i), h = max(1,texture.height>>i)
+                    let stride = max(256,w)
+                    blit.copy(from: texture,sourceSlice:0,sourceLevel:i,sourceOrigin:.init(),
+                              sourceSize:.init(width:w,height:h,depth:1),to:data,destinationOffset:offset,
+                              destinationBytesPerRow:stride,destinationBytesPerImage:stride*h)
+                    offset += stride*h
+                }
+            }
+            blit.endEncoding()
+            try store.health.finish(cmd,stage: "cloud_mips")
+            #expect(memcmp(buffers[0].contents(),buffers[1].contents(),buffers[0].length) == 0)
+        }
+    }
+
+    /// Send actual channel messages on the display thread. No real GPU
+    /// fault is manufactured. The replacement queue, clock, frame and
+    /// mesh upload must all be real for this test to finish.
+    @MainActor @Test func reopenEmptyWeekThenLandingSurvivesADeviceReset() async throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let layer = CAMetalLayer()
+        layer.device = device
+        layer.pixelFormat = GlobeRenderer.outputFormat
+        let size = CGSize(width: 384,height: 480)
+        layer.drawableSize = size
+        let display = DisplayLoop()
+        let cities: [CityPoint] = try (0..<16).map { i in
+            let item: [String:Any] = ["id":"test-\(i)","name":"City \(i)",
+                "latitude":32+i/4*4,"longitude":-114+i%4*10,"roster":i<8 ? "mine" : "opponent"]
+            return try #require(CityPoint(item))
+        }
+        var look = Look()
+        look.mode = "offline"
+        look.flags.subtract(["network","rotation","detail"])
+        let scene = GlobeScene(cities: cities,display: display,layer: layer,look: look)
+        var events = [String]()
+        scene.emit = { name, data in
+            if name == "telemetry", let value = data as? [String:Any],
+               let event = value["event"] as? String { events.append(event) }
+        }
+        display.start(layer: layer) { [weak scene] in scene?.draw() }
+        defer { display.stop() }
+        func perform<T>(_ work: @escaping () -> T) async -> T {
+            await withCheckedContinuation { reply in
+                display.post { reply.resume(returning: work()) }
+            }
+        }
+        func call(_ name: String,_ argument: Any?) async -> Bool {
+            await withCheckedContinuation { result in
+                display.post {
+                    scene.command(FlutterMethodCall(methodName: name,arguments: argument)) { response in
+                        result.resume(returning: !(response is FlutterError))
+                    }
+                }
+            }
+        }
+        func eventually(_ condition: @escaping () -> Bool) async -> Bool {
+            for _ in 0..<400 {
+                if await perform(condition) { return true }
+                try? await Task.sleep(nanoseconds: 25_000_000)
+            }
+            return false
+        }
+        await perform {
+            scene.resize(V2(128,160),pixels: size,maximum: 60,visible: true)
+            scene.load(device: device,assets: .bundled)
+        }
+        try #require(await call("attach",[:]))
+        try #require(await call("pose","home"))
+        let empty: [String:Any] = ["cities":[],"animate":false,"liveWeather":false,"bottomInset":0]
+        let rows = cities.enumerated().map { i,city -> [String:Any] in
+            ["id":city.key,"metric":i%2 == 0 ? "rain" : "snow","ring":city.roster.rawValue,
+             "readings":["rain":NSNull(),"snow":NSNull()]]
+        }
+        var full = empty
+        full["cities"] = rows
+        for _ in 0..<3 {
+            try #require(await call("setBarValues",empty))
+            try await Task.sleep(nanoseconds: 60_000_000)
+            try #require(await call("setBarValues",full))
+            try #require(await call("bars",["metric":"rain","period":"week"]))
+            try #require(await call("sheetActive",false))
+            try await Task.sleep(nanoseconds: 60_000_000)
+        }
+        let cast: [String:Any] = ["action":"place","slot":"hero","model":"mascot","clip":"landing",
+                                  "plane":"globe","height":62,"x":0.5,"y":0.65,"fill":0.0]
+        try #require(await call("cast",cast))
+        try #require(await eventually { scene.renderSnapshot.cast })
+        let radar = try Assets.bundled.load("weather/radar.png")
+        try #require(await call("map",["layer":"radar","bytes":FlutterStandardTypedData(bytes:radar)]))
+        await perform { scene.suspend(); scene.resume() }
+        try await Task.sleep(nanoseconds: 750_000_000)
+        let before = await perform { scene.renderSnapshot }
+        let retired = try #require(before.health)
+        #expect(before.lineup.count == 16 && before.bars == 0 && before.cast && before.maps == 1)
+        #expect(await perform { !events.contains("client.globe.gpu_reset") })
+        retired.failed(RenderFault("command_error","surface_cast",code: 2,simulated:true))
+        retired.failed(RenderFault("command_error","markers",code: 2,simulated:true))
+        try #require(await eventually {
+            events.contains("client.globe.renderer_recovered") && scene.renderSnapshot.cast
+        })
+        let after = await perform { scene.renderSnapshot }
+        #expect(after.health != nil && after.health !== retired)
+        #expect(after.lineup == before.lineup && after.bars == 0 && after.maps == 1)
+        #expect(abs(after.pose.zoom-before.pose.zoom) < 0.01)
+        #expect(abs(after.pose.latitude-before.pose.latitude) < 0.01)
+        #expect(abs(after.pose.longitude-before.pose.longitude) < 0.01)
+        try #require(await call("cast",["action":"clear","slot":"hero"]))
+        try #require(await eventually { !scene.renderSnapshot.cast })
+        let incidents = await perform { events.filter { $0.contains("renderer") || $0.contains("gpu_reset") } }
+        #expect(incidents == ["client.globe.gpu_reset","client.globe.renderer_recovered"])
+        await perform { display.loseClockForStudy() }
+        try #require(await eventually {
+            events.filter { $0 == "client.globe.renderer_recovered" }.count == 2
+        })
+        let restored = await perform { scene.renderSnapshot }
+        #expect(restored.health != nil && restored.health !== after.health)
+        #expect(restored.bars == 0 && restored.lineup == before.lineup)
+    }
+}

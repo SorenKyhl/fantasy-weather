@@ -156,7 +156,9 @@ Air scatter(float3 ray, float3 sun, float3 origin, float b, float edge, texture2
 
 kernel void cloudOptics(texture2d<float> ir [[texture(0)]],
                         texture2d<float,access::write> out [[texture(1)]],
-                        constant float *bands [[buffer(0)]], uint2 tid [[thread_position_in_grid]]) {
+                        constant float *bands [[buffer(0)]], constant uint &row [[buffer(1)]],
+                        uint2 tileID [[thread_position_in_grid]]) {
+    uint2 tid = tileID+uint2(0,row);
     constexpr sampler world(filter::linear, s_address::repeat, t_address::clamp_to_edge, mip_filter::linear);
     float2 uv = (float2(tid)+0.5f)/float2(ir.get_width(),ir.get_height());
     float y = clamp(128.f*uv.y-0.5f,0.f,126.999f);

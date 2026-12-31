@@ -33,6 +33,7 @@ private struct FrameUniforms {
 
 final class GlobeRenderer {
     let store: TextureStore
+    var health: RenderHealth { store.health }
     let cast: CastStage
     let duelInk: DuelInk
     private struct Ink {
@@ -92,8 +93,11 @@ final class GlobeRenderer {
     static let outputFormat = MTLPixelFormat.bgra8Unorm_srgb
 
     init(device: MTLDevice, assets: Assets, display: DisplayLoop) throws {
-        guard let queue = device.makeCommandQueue(), let uploads = device.makeCommandQueue()
+        guard let queue = device.makeCommandQueue()
         else { throw EarthError.gpu("queue") }
+        // One ordered stream for frame, mip and weather work. Only the
+        // decoding workers wait for an upload to finish.
+        queue.label = "Earth"
         commands = queue
         let length = Self.airOffset + CityWeather.capacity * MemoryLayout<WeatherInstance>.stride
         instances = try (0..<2).map { _ in
@@ -101,7 +105,7 @@ final class GlobeRenderer {
             else { throw EarthError.gpu("city instances") }
             return buffer
         }
-        store = TextureStore(device: device, queue: uploads, assets: assets)
+        store = TextureStore(device: device, queue: queue, assets: assets)
         cast = CastStage(store: store,display: display)
         duelInk = DuelInk(device: device,assets: assets,display: display)
         var source = try ["Earth", "CityBars", "CityWeather"].map {
@@ -198,7 +202,7 @@ final class GlobeRenderer {
         splashes = try pipeline("splashFragment", .rgba16Float, vertex: "splashVertex", geometry: true)
         frost = try pipeline("frostFragment", .rgba16Float, vertex: "frostVertex", geometry: true)
         lightningBolt = try pipeline("boltFragment", .rgba16Float, vertex: "boltVertex", geometry: true)
-        stormCloud = try Self.makeStormCloud(library: library, queue: uploads)
+        stormCloud = try Self.makeStormCloud(library: library, store: store)
         cloudLight = try pipeline("cloudRayFragment", .rgba16Float, vertex: "cloudRayVertex")
         let atlas = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
             width: 512, height: 384, mipmapped: false)
@@ -226,7 +230,7 @@ final class GlobeRenderer {
         extract = try pipeline("extractBloom", .rgba16Float)
         blurX = try pipeline("bloomX", .rgba16Float)
         blurY = try pipeline("bloomY", .rgba16Float)
-        sunlight = try Self.makeSunlightTable(library: library, queue: uploads)
+        sunlight = try Self.makeSunlightTable(library: library, store: store)
         let spec = MTLSamplerDescriptor()
         spec.sAddressMode = .repeat
         spec.tAddressMode = .clampToEdge
@@ -254,7 +258,8 @@ final class GlobeRenderer {
 
     // A reusable 576 KiB scalar field. Creation and shader compilation
     // are on the asset worker before the display clock starts.
-    private static func makeStormCloud(library: MTLLibrary, queue: MTLCommandQueue) throws -> MTLTexture {
+    private static func makeStormCloud(library: MTLLibrary, store: TextureStore) throws -> MTLTexture {
+        let queue = store.queue
         let spec = MTLTextureDescriptor()
         spec.textureType = .type3D
         spec.pixelFormat = .r8Unorm
@@ -265,7 +270,7 @@ final class GlobeRenderer {
         spec.storageMode = .private
         guard let volume = queue.device.makeTexture(descriptor: spec),
               let kernel = library.makeFunction(name: "buildCloud"),
-              let cmd = queue.makeCommandBuffer(),let work = cmd.makeComputeCommandEncoder()
+              let cmd = RenderHealth.command(on: queue,stage: "storm"),let work = cmd.makeComputeCommandEncoder()
         else { throw EarthError.gpu("local cloud") }
         volume.label = "Local cloud density"
         let pipeline = try queue.device.makeComputePipelineState(function: kernel)
@@ -274,20 +279,19 @@ final class GlobeRenderer {
         work.dispatchThreadgroups(.init(width: 16,height: 12,depth: 12),
                                   threadsPerThreadgroup: .init(width: 8,height: 8,depth: 4))
         work.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        if let error = cmd.error { throw error }
+        try store.health.finish(cmd,stage: "storm")
         return volume
     }
 
-    private static func makeSunlightTable(library: MTLLibrary, queue: MTLCommandQueue) throws -> MTLTexture {
+    private static func makeSunlightTable(library: MTLLibrary, store: TextureStore) throws -> MTLTexture {
+        let queue = store.queue
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float,
             width: 384, height: 96, mipmapped: false)
         desc.storageMode = .private
         desc.usage = [.shaderRead, .shaderWrite]
         guard let table = queue.device.makeTexture(descriptor: desc),
               let fn = library.makeFunction(name: "sunlight"),
-              let cmd = queue.makeCommandBuffer(), let encoder = cmd.makeComputeCommandEncoder()
+              let cmd = RenderHealth.command(on: queue,stage: "sunlight"), let encoder = cmd.makeComputeCommandEncoder()
         else { throw EarthError.gpu("sunlight") }
         table.label = "Sun transmittance"
         let compute = try queue.device.makeComputePipelineState(function: fn)
@@ -296,9 +300,7 @@ final class GlobeRenderer {
         encoder.dispatchThreadgroups(.init(width: 48, height: 12, depth: 1),
                                      threadsPerThreadgroup: .init(width: 8, height: 8, depth: 1))
         encoder.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        if let error = cmd.error { throw error }
+        try store.health.finish(cmd,stage: "sunlight")
         return table
     }
 
@@ -398,7 +400,7 @@ final class GlobeRenderer {
         encoder.setScissorRect(MTLScissorRect(x: 0,y: band.lowerBound,width: columns,height: band.count))
         let pipeline = moving ? prepareScenery :
             (fading ? transitionPipeline : (distant ? landscapePipeline : skyPipeline))
-        encoder.label = pipeline.label
+        encoder.label = distant ? "scenery" : "atmosphere"
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
         encoder.setFragmentSamplerState(sampler,index: 0)
@@ -429,7 +431,7 @@ final class GlobeRenderer {
             indices = SIMD4(repeating: -1)
             return
         }
-        encoder.label = "Local cloud transport"
+        encoder.label = "weather"
         encoder.setRenderPipelineState(cloudLight)
         encoder.setVertexBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
         encoder.setVertexBuffer(instances,offset: 0,index: 1)
@@ -477,10 +479,18 @@ final class GlobeRenderer {
         sample?.drawableRequest = CACurrentMediaTime()
         guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return }
         sample?.drawableReady = CACurrentMediaTime()
-        guard let cmd = commands.makeCommandBuffer() else { slots.signal(); return }
+        guard let cmd = RenderHealth.command(on: commands,stage: "frame") else {
+            slots.signal()
+            health.failed(RenderFault("allocation","frame"))
+            return
+        }
         let w = output.texture.width, h = output.texture.height
         resize(w,h)
-        guard let hdr else { slots.signal(); return }
+        guard let hdr else {
+            slots.signal()
+            health.failed(RenderFault("allocation","surface"))
+            return
+        }
         let p = view.scaled(to: V2(Float(w),Float(h)))
         var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
         // Screen-space light kernels were designed at 3 pixels per point.
@@ -573,6 +583,7 @@ final class GlobeRenderer {
         case .blend(let alpha): opacity = alpha
         case .save: opacity = savedOpacity
         }
+        var incomplete = false
         func pass(_ target: MTLTexture, _ pipeline: MTLRenderPipelineState,
                   _ textures: [MTLTexture]) {
             let d = MTLRenderPassDescriptor()
@@ -591,8 +602,17 @@ final class GlobeRenderer {
             d.colorAttachments[0].texture = target
             d.colorAttachments[0].loadAction = .dontCare
             d.colorAttachments[0].storeAction = .store
-            guard let encoder = cmd.makeRenderCommandEncoder(descriptor: d) else { return }
-            encoder.label = pipeline.label
+            let stage: String
+            if earth { stage = foreground ? "surface_cast" : "surface" }
+            else if pipeline !== finish { stage = "bloom" }
+            else if mask { stage = "masked_markers" }
+            else { stage = markers.isEmpty ? "composite" : "markers" }
+            guard let encoder = cmd.makeRenderCommandEncoder(descriptor: d) else {
+                incomplete = true
+                health.failed(RenderFault("encoder",stage))
+                return
+            }
+            encoder.label = stage
             if earth && prepared {
                 encoder.setViewport(MTLViewport(originX: 0,originY: 0,width: Double(raster.x),height: Double(raster.y),
                                                 znear: 0,zfar: 1))
@@ -772,6 +792,7 @@ final class GlobeRenderer {
         case .blend: savedOpacity = opacity
         }
         pass(output.texture,finish,images)
+        guard !incomplete else { slots.signal(); return }
         #if targetEnvironment(simulator)
         if look.mode == "capture", !announcedCapture, tiles.captureSettled, stream.settled {
             print("Earth detail \(stream.count) pages, \(stream.downloads) fetched, \(stream.diskHits) cached, \(stream.errors) unavailable")
@@ -805,9 +826,13 @@ final class GlobeRenderer {
         }
         cmd.present(output)
         let feedback = gpuLoad
-        cmd.addCompletedHandler { [slots, gpuWindow] buffer in
+        cmd.addCompletedHandler { [slots, gpuWindow, health] buffer in
             slots.signal()
-            if let error = buffer.error { print("Earth frame failed: \(error)"); return }
+            guard buffer.status == .completed, buffer.error == nil else {
+                health.failed(RenderFault(buffer,stage: "frame"))
+                return
+            }
+            health.completed()
             guard sample != nil || feedback != nil else { return }
             let milliseconds = (buffer.gpuEndTime-buffer.gpuStartTime)*1000
             guard milliseconds > 0 else { return }

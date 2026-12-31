@@ -80,25 +80,174 @@ final class GlobeScene {
 
     var castStills: (([CastStill]) -> Void)?
 
+    // Dev launch only. Simulate loss of a completion or clock without
+    // submitting invalid GPU work or exposing a public channel command.
+    private var rehearsal = ProcessInfo.processInfo.environment["GLOBE_RECOVERY_STUDY"]
+    private var studyTime: Double?
+    private var assets: Assets?
+    private var heldCast: CastStage?
+    private var recovery = RecoveryBudget()
+    private var pendingReset: RenderFault?
+    private var recoveringSince: Double?
+    private var attempt = 0
+    private var rebuilding = false
+    private var exhausted = false
+    private let rebuildWorker = DispatchQueue(label: "earth.rebuild",qos: .userInitiated)
+
+    // One compressed copy per successful observation. Redo only GPU work
+    // after a reset, without another download or advancing the weather clock.
+    private struct Observation {
+        let revision: Int
+        let data: Data
+        let stamp: Double?
+    }
+    private var observations: [String:Observation] = [:]
+    private var lastUpload: [String:Int] = [:]
+    private var pendingMaps: [String:(Observation,FlutterResult)] = [:]
+
+    func telemetry(_ name: String, _ properties: [String:Any]) {
+        emit?("telemetry",["event":"client.globe."+name,"properties":properties])
+    }
+
     func load(device: MTLDevice?, assets: Assets) {
         guard let device else { failure("Metal is unavailable"); return }
+        self.assets = assets
+        display.checkHealth = { [weak self] in
+            guard let self, self.waitingForCool == nil,
+                  !self.look.weatherStudy.isFixture || self.attached else { return }
+            self.renderer?.health.check(simulated: self.display.simulatedStall)
+        }
         do {
             let engine = try GlobeRenderer(device: device, assets: assets, display: display)
-            renderer = engine
-            engine.cast.reportStills = castStills
             engine.cast.configure(ProcessInfo.processInfo.environment)
             started = CACurrentMediaTime()
-            interaction.wake(at: started)
-            engine.gpuLoad = { [weak self, display] ms, frequency in
-                display.post {
-                    guard let self, frequency == display.rate else { return }
-                    self.pacing.observe(milliseconds: ms, requestedHz: frequency, at: CACurrentMediaTime())
-                    self.probe?.recordWarmup(ms, hz: frequency, at: CACurrentMediaTime())
-                }
-            }
-            display.pause(!active || !visible)
+            connect(engine)
+        } catch let problem as RenderFault {
+            invalidate(problem)
         } catch {
             failure(String(describing: error))
+        }
+    }
+
+    private func connect(_ engine: GlobeRenderer) {
+        renderer = engine
+        engine.cast.reportStills = castStills
+        if let heldCast {
+            engine.cast.resume(from: heldCast)
+            self.heldCast = nil
+        }
+        engine.duelInk.prepare(duel?.words)
+        interaction.wake(at: CACurrentMediaTime())
+        engine.gpuLoad = { [weak self, weak engine, display] ms, frequency in
+            display.post {
+                guard let self, let engine, self.renderer === engine, frequency == display.rate else { return }
+                self.pacing.observe(milliseconds: ms, requestedHz: frequency, at: CACurrentMediaTime())
+                self.probe?.recordWarmup(ms, hz: frequency, at: CACurrentMediaTime())
+            }
+        }
+        let generation = attempt
+        engine.health.observe(error: { [weak self, weak engine, display] problem in
+            display.post {
+                guard let self, let engine, self.renderer === engine else { return }
+                self.invalidate(problem)
+            }
+        },firstFrame: { [weak self, weak engine, display] in
+            display.post {
+                guard let self, let engine, self.renderer === engine,
+                      let since = self.recoveringSince else { return }
+                let ms = Int((CACurrentMediaTime()-since)*1000)
+                self.recoveringSince = nil
+                let simulated = self.pendingReset?.simulated ?? false
+                self.pendingReset = nil
+                self.exhausted = false
+                self.telemetry("renderer_recovered",["attempt":generation,"duration_ms":ms,"simulated":simulated])
+                print("Earth recovered after \(ms) ms, generation \(generation)")
+                self.restoreMaps(on: engine)
+            }
+        })
+        reconcile()
+    }
+
+    private func reconcile() {
+        let run = visible && active
+        if run && pendingReset != nil && renderer == nil && !rebuilding && !exhausted {
+            rebuild()
+        }
+        renderer?.health.active(run)
+        display.pause(!run || renderer == nil)
+    }
+
+    private func invalidate(_ problem: RenderFault) {
+        let now = CACurrentMediaTime()
+        recoveringSince = recoveringSince ?? now
+        pendingReset = problem
+        var properties = problem.properties
+        properties["attempt"] = recovery.next(at: now)
+        properties["roster_size"] = week?.ids.count ?? -1
+        properties["bars"] = visibleBars.count
+        properties["foreground_cast"] = renderer?.cast.hasForeground == true
+        properties["motion"] = camera.moving
+        properties["active"] = active
+        properties["thermal"] = pacing.heat.rawValue
+        telemetry("gpu_reset",properties)
+        print("Earth reset \(problem.reason) \(problem.stage) code \(problem.code) simulated \(problem.simulated)")
+        display.retireClock()
+        if let engine = renderer {
+            heldCast = engine.cast
+            engine.cast.memoryWarning()
+            engine.stream.releaseForMemoryPressure()
+            engine.tiles.releaseForMemoryPressure()
+        }
+        renderer = nil
+        reconcile()
+    }
+
+    private func rebuild() {
+        guard let assets, let problem = pendingReset else { return }
+        guard let next = recovery.take(at: CACurrentMediaTime()) else {
+            exhausted = true
+            telemetry("renderer_failed",problem.properties)
+            for item in pendingMaps.values {
+                item.1(FlutterError(code:"map",message:"Renderer unavailable",details:nil))
+            }
+            pendingMaps.removeAll()
+            print("Earth paused until next foreground after two rebuilds")
+            return
+        }
+        rebuilding = true
+        attempt = next
+        // Keep Flutter, UIKit, input handling and the display run loop
+        // responsive. No sync wait on work submitted to the lost queue.
+        rebuildWorker.async { [weak self,display,layer] in
+            let result = Result { () throws -> GlobeRenderer in
+                guard let device = MTLCreateSystemDefaultDevice() else {
+                    throw RenderFault("device","rebuild")
+                }
+                return try autoreleasepool {
+                    try GlobeRenderer(device: device,assets: assets,display: display)
+                }
+            }
+            DispatchQueue.main.async {
+                guard self != nil else { return }
+                // Break the old drawable pool even on hardware that returns
+                // the same physical MTLDevice object after the GPU reset.
+                if case .success(let engine) = result {
+                    layer.device = nil
+                    layer.device = engine.store.device
+                }
+                display.post { [weak self] in
+                    guard let self else { return }
+                    self.rebuilding = false
+                    switch result {
+                    case .success(let engine):
+                        display.renewClock(layer)
+                        self.anchorEvents.request()
+                        self.connect(engine)
+                    case .failure(let error):
+                        self.invalidate(error as? RenderFault ?? RenderFault("initialization","rebuild"))
+                    }
+                }
+            }
         }
     }
 
@@ -112,7 +261,7 @@ final class GlobeScene {
         maximumHz = maximum
         drawable = pixels
         self.visible = visible
-        display.pause(!active || !visible || renderer == nil)
+        reconcile()
     }
 
     private var configuration: [String: Any] {
@@ -347,7 +496,7 @@ final class GlobeScene {
         sheetActive = false
         active = false
         wasInteracting = false
-        display.pause(true)
+        reconcile()
         cancelProbe()
         camera.end(at: CACurrentMediaTime(), cancelled: true)
         previousTouch = nil
@@ -359,7 +508,11 @@ final class GlobeScene {
         active = true
         interaction.wake(at: CACurrentMediaTime())
         pacing.updatePower()
-        display.pause(!visible || renderer == nil)
+        if exhausted {
+            exhausted = false
+            recovery = RecoveryBudget()
+        }
+        reconcile()
     }
 
     func powerChanged() {
@@ -600,7 +753,7 @@ final class GlobeScene {
             }
         case "cast":
             guard let operation = CastCommand.read(call.arguments),
-                  renderer?.cast.apply(operation,now: CACurrentMediaTime(),reduced: reducedMotion) == true else {
+                  (renderer?.cast ?? heldCast)?.apply(operation,now: CACurrentMediaTime(),reduced: reducedMotion) == true else {
                 reply(FlutterError(code: "cast", message: "Invalid cast command or inactive slot", details: nil))
                 return
             }
@@ -659,6 +812,12 @@ final class GlobeScene {
                 // Start the game on a single grid rather than switching on
                 // the first expensive frame under the animated sheet.
                 quality = AdaptiveQuality(.efficient,zoom: camera.pose.zoom)
+            }
+            if rehearsal != nil {
+                let empty = next.rows.values.filter { $0.readings.isEmpty }.count
+                let pinned = next.rows.values.filter { $0.metric != nil }.count
+                let live = (call.arguments as? [String:Any])?["liveWeather"] as? Bool == true
+                print("Earth study roster \(next.ids.count), missing \(empty), pinned \(pinned), liveWeather \(live)")
             }
             week = next
             sources.week = next.conditions
@@ -758,58 +917,121 @@ final class GlobeScene {
             reply(nil)
         case "map":
             guard let args = call.arguments as? [String: Any],
-                  let name = args["layer"] as? String, let engine = renderer,
+                  let name = args["layer"] as? String,
+                  ["clouds","goes","radar","wind","lightning"].contains(name),
                   let data = (args["bytes"] as? FlutterStandardTypedData)?.data
-            else { reply(FlutterError(code: "map", message: "Missing map", details: nil)); return }
-            let stamp = (args["observed"] as? NSNumber)?.doubleValue
-            assetWorker.async { [display,sources,cities] in
-                do {
-                    let apply: () -> Void
-                    switch name {
-                    case "clouds":
-                        let cloud = try engine.weatherMaps.clouds(data)
-                        apply = { engine.cover = cloud }
-                    case "goes":
-                        let detail = try engine.weatherMaps.clouds(data, regional: true)
-                        apply = { engine.regional = detail }
-                    case "radar":
-                        let radar = try engine.weatherMaps.radar(data)
-                        apply = { engine.radar = radar }
-                    case "wind":
-                        let grid = try engine.weatherMaps.wind(data)
-                        let vectors = CityWeatherSources.winds(data,cities: cities)
-                        apply = {
-                            engine.wind = grid
-                            sources.wind(vectors,validTime: stamp)
-                        }
-                    case "lightning":
-                        let cells = try engine.weatherMaps.lightning(data)
-                        let nearby = CityWeatherSources.nearbyLightning(cells,cities: cities)
-                        apply = {
-                            engine.lightning = cells
-                            sources.lightning(nearby,observed: stamp)
-                        }
-                    default: throw EarthError.invalidImage
-                    }
-                    display.post {
-                        apply()
-                        print("Updated \(name)")
-                        reply(nil)
-                    }
-                } catch {
-                    DispatchQueue.main.async {
-                        reply(FlutterError(code: "map", message: "Invalid image", details: nil))
-                    }
-                }
-            }
+            else { reply(FlutterError(code: "map",message: "Missing map",details: nil)); return }
+            lastUpload[name,default: 0] += 1
+            let observation = Observation(revision: lastUpload[name]!,data: data,stamp: (args["observed"] as? NSNumber)?.doubleValue)
+            accept(observation,name: name,reply: reply)
         default: reply(FlutterMethodNotImplemented)
         }
+    }
+
+    private func accept(_ observation: Observation, name: String, reply: @escaping FlutterResult) {
+        guard let engine = renderer, recoveringSince == nil else {
+            guard pendingReset != nil, !exhausted else {
+                reply(FlutterError(code:"map",message:"Renderer unavailable",details:nil))
+                return
+            }
+            pendingMaps.updateValue((observation,reply),forKey: name)?.1(nil)
+            return
+        }
+        upload(observation,name: name,on: engine,reply: reply)
+    }
+
+    private func restoreMaps(on engine: GlobeRenderer) {
+        let pending = pendingMaps
+        pendingMaps.removeAll()
+        for (name,observation) in observations where pending[name] == nil {
+            upload(observation,name: name,on: engine,reply: nil)
+        }
+        for (name,item) in pending { upload(item.0,name: name,on: engine,reply: item.1) }
+    }
+
+    private func upload(_ observation: Observation, name: String, on engine: GlobeRenderer,
+                        reply: FlutterResult?) {
+        let data = observation.data
+        let stamp = observation.stamp
+        let maps = engine.weatherMaps
+        assetWorker.async { [weak self,weak engine,display,sources,cities] in
+            let result = Result { () throws -> (GlobeRenderer) -> Void in
+                switch name {
+                case "clouds":
+                    let cloud = try maps.clouds(data)
+                    return { $0.cover = cloud }
+                case "goes":
+                    let detail = try maps.clouds(data,regional: true)
+                    return { $0.regional = detail }
+                case "radar":
+                    let radar = try maps.radar(data)
+                    return { $0.radar = radar }
+                case "wind":
+                    let grid = try maps.wind(data)
+                    let vectors = CityWeatherSources.winds(data,cities: cities)
+                    return {
+                        $0.wind = grid
+                        sources.wind(vectors,validTime: stamp)
+                    }
+                case "lightning":
+                    let cells = try maps.lightning(data)
+                    let nearby = CityWeatherSources.nearbyLightning(cells,cities: cities)
+                    return {
+                        $0.lightning = cells
+                        sources.lightning(nearby,observed: stamp)
+                    }
+                default: throw EarthError.invalidImage
+                }
+            }
+            display.post {
+                guard let self else { return }
+                // A completion on the retired device must never swap a
+                // texture into the replacement or claim its upload succeeded.
+                guard let engine, self.renderer === engine else {
+                    if let reply {
+                        if self.lastUpload[name] == observation.revision {
+                            self.accept(observation,name: name,reply: reply)
+                        } else { reply(nil) }
+                    }
+                    return
+                }
+                switch result {
+                case .success(let apply):
+                    apply(engine)
+                    self.observations[name] = observation
+                    print("Updated \(name)")
+                    reply?(nil)
+                case .failure:
+                    if reply != nil, let prior = self.observations[name],
+                       prior.revision < observation.revision, self.lastUpload[name] == observation.revision {
+                        self.upload(prior,name: name,on: engine,reply: nil)
+                    }
+                    reply?(FlutterError(code:"map",message:"Invalid image",details:nil))
+                }
+            }
+        }
+    }
+
+    var renderSnapshot: (health: RenderHealth?, pose: Pose, lineup: [Int], bars: Int, cast: Bool, maps: Int) {
+        (renderer?.health,camera.pose,lineup,visibleBars.count,renderer?.cast.hasForeground == true,observations.count)
     }
 
     func draw() {
         guard active, visible, let renderer else { return }
         if look.weatherStudy.isFixture && !attached { return }
         let now = CACurrentMediaTime()
+        if let rehearsal, attached {
+            studyTime = studyTime ?? now
+            if now-(studyTime ?? now) > 4 {
+                self.rehearsal = nil
+                print("Earth study before simulation, bars \(visibleBars.count), foreground \(renderer.cast.hasForeground), observations \(observations.count)")
+                if rehearsal == "frame" {
+                    renderer.health.failed(RenderFault("command_error","frame",code: 2,simulated: true))
+                } else if rehearsal == "clock" {
+                    display.loseClockForStudy()
+                }
+            }
+        }
         if let began = waitingForCool {
             if pacing.heat == .nominal { nominalSince = nominalSince ?? now }
             else { nominalSince = nil }

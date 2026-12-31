@@ -20,25 +20,41 @@ struct WeatherMaps {
             width: pixels.width, height: pixels.height, mipmapped: true)
         desc.storageMode = .private
         desc.usage = [.shaderRead, .shaderWrite]
-        guard let cover = store.device.makeTexture(descriptor: desc),
-              let cmd = store.queue.makeCommandBuffer(), let encoder = cmd.makeComputeCommandEncoder()
-        else { throw EarthError.gpu("cloud opacity") }
+        guard let cover = store.device.makeTexture(descriptor: desc) else { throw EarthError.gpu("cloud opacity") }
         let baseline = Self.clearSky(pixels) + [regional ? Float(1) : Float(0)]
+        let stage = regional ? "goes" : "clouds"
         cover.label = regional ? "GOES cloud detail" : "Cloud optical thickness"
-        encoder.setComputePipelineState(cloudKernel)
-        encoder.setTexture(thermal, index: 0)
-        encoder.setTexture(cover, index: 1)
-        encoder.setBytes(baseline, length: baseline.count * MemoryLayout<Float>.stride, index: 0)
-        encoder.dispatchThreadgroups(.init(width: pixels.width/8, height: pixels.height/8, depth: 1),
-                                     threadsPerThreadgroup: .init(width: 8, height: 8, depth: 1))
-        encoder.endEncoding()
-        guard let blit = cmd.makeBlitCommandEncoder() else { throw EarthError.gpu("cloud mipmaps") }
-        blit.generateMipmaps(for: cover)
-        blit.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        if let error = cmd.error { throw error }
+        // A cold start can receive both 8 MP decks between the empty
+        // roster and the real week. Keep only one bounded dispatch in
+        // flight on the draw queue. Frames can run between bands. The
+        // old cover stays visible until all bands AND mips have finished.
+        for rows in Self.bands(height: pixels.height) {
+            guard let cmd = RenderHealth.command(on: store.queue,stage: stage),
+                  let encoder = cmd.makeComputeCommandEncoder() else { throw EarthError.gpu(stage) }
+            var origin = UInt32(rows.lowerBound)
+            encoder.label = stage
+            encoder.setComputePipelineState(cloudKernel)
+            encoder.setTexture(thermal, index: 0)
+            encoder.setTexture(cover, index: 1)
+            encoder.setBytes(baseline, length: baseline.count * MemoryLayout<Float>.stride, index: 0)
+            encoder.setBytes(&origin,length: MemoryLayout<UInt32>.size,index: 1)
+            encoder.dispatchThreadgroups(.init(width: pixels.width/8,height: rows.count/8,depth: 1),
+                                         threadsPerThreadgroup: .init(width: 8,height: 8,depth: 1))
+            encoder.endEncoding()
+            if rows.upperBound == pixels.height {
+                guard let blit = cmd.makeBlitCommandEncoder() else { throw EarthError.gpu("cloud mipmaps") }
+                blit.label = "cloud_mips"
+                blit.generateMipmaps(for: cover)
+                blit.endEncoding()
+            }
+            try store.health.finish(cmd,stage: stage)
+        }
         return cover
+    }
+
+    static func bands(height: Int) -> [Range<Int>] {
+        precondition(height > 0 && height.isMultiple(of: 8))
+        return stride(from: 0,to: height,by: 256).map { $0..<min($0+256,height) }
     }
 
     // The WMS bounds leave a white no-data column at each end of the world.
