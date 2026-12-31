@@ -197,7 +197,8 @@ Widget sceneTrophy(MomentFrame f) {
   final look = f.look;
   const start = 640.0, hit = start + 480;
   const drum = [250.0, 400.0, 550.0];
-  const big = 310.0;
+  // The size at which the 3D clip stays on the screen (lane cast).
+  final big = math.min(262.0, f.w * 0.77);
   final foot = Offset(f.w / 2, f.h * 0.585);
   final landed = f.ms >= hit;
 
@@ -210,7 +211,7 @@ Widget sceneTrophy(MomentFrame f) {
   final beat = [for (final at in drum) Fx.ring(f.ms, at, 150, waves: 1).abs()]
       .reduce(math.max);
   final dark = 0.62 * f.at(0, 320) - 0.2 * f.at(hit, 400);
-  final middle = foot - const Offset(0, big * 0.45);
+  final middle = foot - Offset(0, big * 0.45);
 
   return Stack(
     fit: StackFit.expand,
@@ -262,7 +263,7 @@ Widget sceneTrophy(MomentFrame f) {
       ),
       _reward(
         CastModel.weekTrophy,
-        foot + const Offset(0, big * 0.07),
+        foot + Offset(0, big * 0.07),
         big,
         up: 130 * (rise - drop),
         turn: landed ? 1 : spin,
@@ -326,10 +327,11 @@ Widget sceneTrophy(MomentFrame f) {
 Widget sceneSeason(MomentFrame f) {
   final look = f.look;
   const start = 1250.0, hit = start + 850;
-  const big = 350.0;
+  // The size at which the 3D clip stays on the screen (lane cast).
+  final big = math.min(256.0, f.w * 0.61);
   final foot = Offset(f.w / 2, f.h * 0.5);
   final landed = f.ms >= hit;
-  final middle = foot - const Offset(0, big * 0.45);
+  final middle = foot - Offset(0, big * 0.45);
 
   // The clip's stand-in: the light opens first, then the trophy falls
   // through it with one turn.
@@ -772,7 +774,8 @@ Widget sceneTicket(MomentFrame f) {
   final look = f.look;
   const start = 300.0, hit = start + 450, print = start + 900;
   const down = 2700.0, up = 2850.0, off = 3100.0, gone = 3450.0;
-  final side = math.min(f.w - 24, 400.0);
+  // The size at which the 3D clip stays on the screen (lane cast).
+  final side = math.min(260.0, f.w * 0.62);
   final rest = Offset(f.w / 2, f.h * 0.43);
 
   // The clip's stand-in: in from the top right with one turn, flat at the
@@ -812,7 +815,7 @@ Widget sceneTicket(MomentFrame f) {
                           scale: 1.7 - 0.7 * Fx.overshoot.transform(t),
                           child: Text(
                             key,
-                            style: FeelType.number(look, side * 0.086),
+                            style: FeelType.number(look, side * 0.066),
                           ),
                         ),
                       ),
@@ -846,16 +849,22 @@ Widget sceneTicket(MomentFrame f) {
         _box(
           rest + Offset(6 * lift + (f.w + side) * away * 0.9, 10 + 26 * lift),
           Size(side * 0.8, side * 0.36),
-          Opacity(
-            opacity: shadow * (1 - 0.4 * lift),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: look.depth == FeelDepth.sticker ? look.well : null,
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: look.depth == FeelDepth.sticker
-                    ? null
-                    : [BoxShadow(color: _black(0.4), blurRadius: 30)],
-              ),
+          // The fade is in the colour: a blurred shadow takes no opacity
+          // layer on Android.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: look.depth == FeelDepth.sticker
+                  ? look.well.withValues(alpha: shadow * (1 - 0.4 * lift))
+                  : null,
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: look.depth == FeelDepth.sticker
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: _black(0.4 * shadow * (1 - 0.4 * lift)),
+                        blurRadius: 30,
+                      ),
+                    ],
             ),
           ),
         ),

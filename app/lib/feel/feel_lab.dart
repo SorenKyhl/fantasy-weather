@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../game/design/design.dart';
+import '../globe/cast.dart';
 import 'feel_look.dart';
 import 'feel_menu.dart';
 import 'feel_parts.dart';
@@ -20,7 +21,16 @@ import 'feel_sound.dart';
 /// play of a moment then writes its frame cost and its sound cues to
 /// `feel-<moment>.json` in the same folder.
 class FeelDoor extends StatefulWidget {
-  const FeelDoor({super.key, required this.child, this.button = false});
+  const FeelDoor({
+    super.key,
+    required this.child,
+    this.button = false,
+    this.cast,
+  });
+
+  /// The live globe's cast, where the globe lies under the door: the
+  /// lab's moments then play the 3D mascot over it.
+  final GlobeCast? cast;
 
   final Widget child;
 
@@ -54,7 +64,13 @@ class _FeelDoorState extends State<FeelDoor> {
       return MediaQuery(
         data: media.copyWith(
           padding: media.padding.copyWith(
-            top: media.padding.top + (widget.button ? 48 : 0),
+            // The lower edge of that button in the shell, and some air.
+            top: widget.button
+                ? Space.top(media.padding.top) +
+                      Sizes.underHeader +
+                      Sizes.smallButton +
+                      Space.s8
+                : media.padding.top,
           ),
         ),
         child: _lab(),
@@ -72,6 +88,7 @@ class _FeelDoorState extends State<FeelDoor> {
           null => const FeelPage.menu(),
         },
         bare: _capture != null,
+        cast: widget.cast,
         reduced: _order.contains('reduced') ? true : null,
         onClose: () => setState(() => _open = false),
         onFrames: (moment, frames) =>

@@ -81,6 +81,57 @@ void main() {
     });
   }
 
+  testWidgets('the open lab starts under the shell’s Back button', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData(
+            size: Size(360, 800),
+            padding: EdgeInsets.only(top: 44, bottom: 48),
+          ),
+          child: FeelDoor(button: true, child: SizedBox.expand()),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Game feel lab'));
+    await tester.pump(const Duration(milliseconds: 400));
+    // The button's lower edge in the shell: 44 + 15 + 52 + 44 = 155.
+    expect(
+      tester.getTopLeft(find.text('GAME FEEL').first).dy,
+      greaterThan(155),
+    );
+    await tester.tap(find.text('Welcome').first);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a drag that starts on a button presses nothing', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1260, 2736)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData(size: Size(420, 912)),
+          child: FeelLabView(),
+        ),
+      ),
+    );
+    await tester.drag(find.text('Welcome').first, const Offset(0, -60));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('GAME FEEL'), findsWidgets);
+    expect(find.text('Sound on'), findsOneWidget);
+  });
+
   test('only the lab reaches the sound and the audio plugin', () {
     final outside = [
       for (final file in Directory('lib').listSync(recursive: true))

@@ -48,9 +48,11 @@ Widget scenePick(MomentFrame f, {required bool last}) {
   const hit = 700.0, done = 1500.0;
   final socket = last ? 7 : 3;
   final city = FeelSample.mine[socket];
+  // With the 3D mascot the board shows five cities: the model stands
+  // where the last two cards are, and a card would hide it.
   final rows = last
       ? const [('Denver', 'SNOW', 3), ('Chicago', 'RAIN', 4)]
-      : FeelSample.left;
+      : (f.live ? FeelSample.left.sublist(0, 5) : FeelSample.left);
   final landed = f.ms >= hit;
   final over = last && f.ms >= done;
   final theirs = !last && f.ms >= 1150;
@@ -169,23 +171,23 @@ Widget scenePick(MomentFrame f, {required bool last}) {
             child: Stack(
               alignment: Alignment.bottomCenter,
               children: [
-                Transform.translate(
-                  offset: Offset(
-                    0,
-                    130 *
-                        (1 -
-                            f.at(hit + 40, 240, Fx.overshoot) +
-                            f.at(1300, 220)),
+                if (f.live)
+                  f.mascot(112)
+                else
+                  Transform.translate(
+                    offset: Offset(
+                      0,
+                      130 *
+                          (1 -
+                              f.at(hit + 40, 240, Fx.overshoot) +
+                              f.at(1300, 220)),
+                    ),
+                    child: _hop(f, hit + 300, f.mascot(112), high: 34),
                   ),
-                  child: _hop(
-                    f,
-                    hit + 300,
-                    const CastArt(CastModel.mascot, size: 112),
-                    high: 34,
-                  ),
-                ),
                 Burst(
-                  t: f.line(hit + 420, 900),
+                  // The confetti of the cheer: with the 3D mascot, on
+                  // the take's contact (the cue at 1000).
+                  t: f.line(f.live ? 1000 : hit + 420, 900),
                   colors: [look.accentTop, look.reward, _white],
                   count: 26,
                   reach: 90,
@@ -208,15 +210,15 @@ Widget scenePick(MomentFrame f, {required bool last}) {
           right: 0,
           bottom: f.inset.bottom + 70,
           child: Center(
-            child: Transform.translate(
-              offset: Offset(0, 320 * (1 - f.at(done, 420, Fx.overshoot))),
-              child: _hop(
-                f,
-                2000,
-                const CastArt(CastModel.mascot, size: 240),
-                high: 30,
-              ),
-            ),
+            child: f.live
+                ? f.mascot(240)
+                : Transform.translate(
+                    offset: Offset(
+                      0,
+                      320 * (1 - f.at(done, 420, Fx.overshoot)),
+                    ),
+                    child: _hop(f, 2000, f.mascot(240), high: 30),
+                  ),
           ),
         ),
         Positioned.fill(

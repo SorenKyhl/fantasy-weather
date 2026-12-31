@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../globe/cast.dart';
 import '../game/design/design.dart';
 import 'feel_fx.dart';
 import 'feel_look.dart';
@@ -506,7 +505,8 @@ Widget tableLaunch(MomentFrame f) {
   const hit = 850.0;
   final globe = f.at(0, 900);
   final sheet = f.at(150, 500);
-  final fall = Fx.ease(f.ms, 500, hit, Fx.fall);
+  // With the 3D mascot the fall is the model's own: its place is at rest.
+  final fall = f.live ? 1.0 : Fx.ease(f.ms, 500, hit, Fx.fall);
   final falling = f.ms > 500 && f.ms < hit;
   final (sx, sy) = Fx.squash(f.ms, hit, amount: 0.3, length: 520);
   final dip = Fx.ring(f.ms, hit, 380, waves: 2) * 8;
@@ -569,13 +569,14 @@ Widget tableLaunch(MomentFrame f) {
   return Stack(
     fit: StackFit.expand,
     children: [
-      Opacity(
-        opacity: globe,
-        child: Transform.translate(
-          offset: Offset(0, 70 * (1 - globe)),
-          child: const FeelBackdrop(rise: 0.34),
+      if (!f.live)
+        Opacity(
+          opacity: globe,
+          child: Transform.translate(
+            offset: Offset(0, 70 * (1 - globe)),
+            child: const FeelBackdrop(rise: 0.34),
+          ),
         ),
-      ),
       Column(
         children: [
           const Spacer(),
@@ -595,14 +596,17 @@ Widget tableLaunch(MomentFrame f) {
                     reach: 160,
                     origin: const Alignment(0, 0.6),
                   ),
-                  Opacity(
-                    opacity: f.ms < 500 ? 0 : 1,
-                    child: Squash(
-                      x: falling ? 0.92 : sx,
-                      y: falling ? 1.1 : sy,
-                      child: const CastArt(CastModel.mascot, size: 270),
+                  if (f.live)
+                    f.mascot(270)
+                  else
+                    Opacity(
+                      opacity: f.ms < 500 ? 0 : 1,
+                      child: Squash(
+                        x: falling ? 0.92 : sx,
+                        y: falling ? 1.1 : sy,
+                        child: f.mascot(270),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -536,6 +536,7 @@ class _GameScreenState extends State<GameScreen> {
                           listenable: controller,
                           builder: (context, _) => FeelDoor(
                             button: true,
+                            cast: controller.ready ? controller.cast : null,
                             child: GlobeChrome(globe: controller),
                           ),
                         )

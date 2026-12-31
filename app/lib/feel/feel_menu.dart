@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../game/design/design.dart';
+import '../globe/cast.dart';
 import 'feel_look.dart';
 import 'feel_moment.dart';
 import 'feel_parts.dart';
@@ -65,7 +66,12 @@ class FeelLabView extends StatefulWidget {
     this.reduced,
     this.onClose,
     this.onFrames,
+    this.cast,
   });
+
+  /// The live globe's cast, where the globe lies under the lab. A moment
+  /// with a 3D take of the mascot then plays over the globe itself.
+  final GlobeCast? cast;
 
   /// The page that is open at the start.
   final FeelPage first;
@@ -114,6 +120,7 @@ class _FeelLabViewState extends State<FeelLabView> {
         look: page.look,
         reduced: reduced,
         mark: widget.bare,
+        cast: widget.cast,
         onFrames: (frames) {
           widget.onFrames?.call(moment, frames);
           if (mounted) setState(() => _cost = frames.line);
@@ -125,7 +132,10 @@ class _FeelLabViewState extends State<FeelLabView> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: Ink.space),
+        // With the cast, a moment paints its own space: the live globe
+        // shows through the moments that have a 3D mascot.
+        if (page.moment == null || widget.cast == null)
+          const ColoredBox(color: Ink.space),
         _fit(context, body),
         if (!widget.bare) _controls(context, page),
       ],
@@ -138,14 +148,15 @@ class _FeelLabViewState extends State<FeelLabView> {
   Widget _fit(BuildContext context, Widget page) => LayoutBuilder(
     builder: (context, box) {
       final media = MediaQuery.of(context);
-      final scale = [
-        1.0,
-        box.maxWidth / 400,
-        box.maxHeight / 860,
-      ].reduce((a, b) => a < b ? a : b);
       final inset = media.padding.copyWith(
         bottom: media.padding.bottom + (widget.bare ? 0 : 44),
       );
+      // A page needs 400 by 764 points between its insets.
+      final scale = [
+        1.0,
+        box.maxWidth / 400,
+        (box.maxHeight - inset.vertical) / 764,
+      ].reduce((a, b) => a < b ? a : b);
       return FittedBox(
         child: SizedBox(
           width: box.maxWidth / scale,
@@ -208,97 +219,108 @@ class _FeelLabViewState extends State<FeelLabView> {
         onTap: onTap,
       ),
     );
-    return ColoredBox(
-      color: look.ground,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(18, inset.top + 16, 18, inset.bottom + 24),
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: FeelTitle(['Game feel', 'lab'], look: look, size: 34),
-              ),
-              if (widget.onClose case final close?)
-                FeelButton(
-                  'Close',
-                  look: look,
-                  rank: FeelRank.second,
-                  height: 42,
-                  wide: false,
-                  onTap: close,
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            children: [
-              ValueListenableBuilder(
-                valueListenable: FeelSound.on,
-                builder: (context, on, _) => link(
-                  on ? 'Sound on' : 'Sound off',
-                  () => FeelSound.on.value = !on,
-                  on: on,
-                ),
-              ),
-              link(
-                reduced ? 'Reduce Motion on' : 'Reduce Motion off',
-                () => setState(() => _reduced = !reduced),
-                on: reduced,
-              ),
-            ],
-          ),
-          for (final direction in FeelLook.all) ...[
-            const SizedBox(height: 12),
-            Text(
-              '${direction.letter}. ${direction.name}',
-              style: FeelType.name(look),
+    final list = ListView(
+      padding: EdgeInsets.fromLTRB(18, 16, 18, inset.bottom + 24),
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: FeelTitle(['Game feel', 'lab'], look: look, size: 34),
             ),
-            const SizedBox(height: 4),
-            Text(direction.rule, style: FeelType.body(look)),
-            const SizedBox(height: 10),
-            Wrap(
-              children: [
-                for (final board in FeelBoard.values)
-                  link(
-                    board.title,
-                    () => _open(FeelPage.board(direction, board)),
-                  ),
-              ],
+            if (widget.onClose case final close?)
+              FeelButton(
+                'Close',
+                look: look,
+                rank: FeelRank.second,
+                height: 42,
+                wide: false,
+                onTap: close,
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          children: [
+            ValueListenableBuilder(
+              valueListenable: FeelSound.on,
+              builder: (context, on, _) => link(
+                on ? 'Sound on' : 'Sound off',
+                () => FeelSound.on.value = !on,
+                on: on,
+              ),
+            ),
+            link(
+              reduced ? 'Reduce Motion on' : 'Reduce Motion off',
+              () => setState(() => _reduced = !reduced),
+              on: reduced,
             ),
           ],
+        ),
+        for (final direction in FeelLook.all) ...[
           const SizedBox(height: 12),
-          Text('The big moments', style: FeelType.name(look)),
+          Text(
+            '${direction.letter}. ${direction.name}',
+            style: FeelType.name(look),
+          ),
+          const SizedBox(height: 4),
+          Text(direction.rule, style: FeelType.body(look)),
           const SizedBox(height: 10),
-          for (final moment in FeelMoment.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: FeelPanel(
-                look: look,
-                well: true,
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(moment.title, style: FeelType.name(look)),
-                    const SizedBox(height: 2),
-                    Text(moment.effect, style: FeelType.body(look)),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      children: [
-                        for (final direction in FeelLook.all)
-                          link(
-                            'Play in ${direction.letter}',
-                            () =>
-                                _open(FeelPage.moment(moment, look: direction)),
-                            on: direction == FeelLook.recommended,
-                          ),
-                      ],
-                    ),
-                  ],
+          Wrap(
+            children: [
+              for (final board in FeelBoard.values)
+                link(
+                  board.title,
+                  () => _open(FeelPage.board(direction, board)),
                 ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Text('The big moments', style: FeelType.name(look)),
+        const SizedBox(height: 10),
+        for (final moment in FeelMoment.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: FeelPanel(
+              look: look,
+              well: true,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(moment.title, style: FeelType.name(look)),
+                  const SizedBox(height: 2),
+                  Text(moment.effect, style: FeelType.body(look)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    children: [
+                      for (final direction in FeelLook.all)
+                        link(
+                          'Play in ${direction.letter}',
+                          () => _open(FeelPage.moment(moment, look: direction)),
+                          on: direction == FeelLook.recommended,
+                        ),
+                    ],
+                  ),
+                ],
               ),
             ),
-        ],
+          ),
+      ],
+    );
+    // The list starts under the top inset and is cut there: a row never
+    // scrolls under what stands in the inset.
+    return ColoredBox(
+      color: look.ground,
+      child: Padding(
+        padding: EdgeInsets.only(top: inset.top),
+        child: ClipRect(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: list,
+          ),
+        ),
       ),
     );
   }

@@ -825,7 +825,8 @@ Widget feelDraftBoard(
   final look = f.look;
   final table = look.layout == FeelLayout.table;
   return ColoredBox(
-    color: look.ground,
+    // With the 3D mascot the live globe is the ground.
+    color: f.live ? const Color(0x00000000) : look.ground,
     child: Padding(
       padding: EdgeInsets.fromLTRB(
         16,

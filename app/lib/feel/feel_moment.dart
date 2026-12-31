@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../game/design/design.dart';
+import '../globe/cast.dart';
 import 'feel_blocks.dart';
 import 'feel_fx.dart';
 import 'feel_look.dart';
@@ -418,6 +419,26 @@ enum FeelMoment {
   final List<FeelImpact> impacts;
   final List<FeelCue> cues;
 
+  /// The mascot's 3D takes that the lab plays over the live globe: the
+  /// seconds from a take's start to its contact, and its whole length, as
+  /// the motion catalog (assets/cast/motion-catalog.json) gives them.
+  static const takes = {
+    'enter': (hit: 0.35, seconds: 1.2),
+    'pickGreat': (hit: 0.44, seconds: 1.25),
+    'cheerBig': (hit: 0.7, seconds: 1.0),
+  };
+
+  /// The cue of the mascot's 3D take, in the moments of the play table
+  /// where the mascot stands free over the globe. Null in every other
+  /// moment and look: there the picture of the mascot plays. Winning a
+  /// week is not here: its mascot stands in front of an opaque sheet and
+  /// under a shade, and the globe draws its model below all of Flutter.
+  FeelCue? mascotTake(FeelLook look) =>
+      look.layout == FeelLayout.table &&
+          (this == launch || this == pick || this == lastPick)
+      ? cues.firstWhere((cue) => takes.containsKey(cue.cast))
+      : null;
+
   /// True where direction C has its own scene of this moment. Its other
   /// moments play in the list layout.
   bool get inBlocks => this == launch || this == pick || this == lastPick;
@@ -459,7 +480,23 @@ class MomentFrame {
     required this.look,
     required this.size,
     required this.inset,
+    this.live = false,
+    this.feet,
   });
+
+  /// True while the globe draws the 3D mascot under this scene. The scene
+  /// then paints no ground, no still globe and no picture of the mascot:
+  /// nothing opaque may lie over the model.
+  final bool live;
+
+  /// The key of the place where the mascot stands, for [live].
+  final Key? feet;
+
+  /// The moment's mascot at rest: its picture, or with [live] the empty
+  /// place whose foot the 3D model stands on.
+  Widget mascot(double size) => live
+      ? SizedBox.square(key: feet, dimension: size)
+      : CastArt(CastModel.mascot, size: size);
 
   /// Milliseconds on the scene's clock. It stands still in a hitstop.
   final double ms;
@@ -542,6 +579,15 @@ class FeelFrames {
 /// clock, the hitstop, the impact frame and the shake around it. With
 /// [reduced] the scene's last frame fades in, and the one cue that is
 /// marked still plays.
+///
+/// With the globe's [cast], in a moment that has a 3D take of the mascot
+/// (see [FeelMoment.mascotTake]), the globe draws the mascot under the
+/// scene. The take starts on the elapsed display time that puts its
+/// contact on the moment's hit, and the scene waits just before that hit
+/// for the globe's own contact call (`castHit`): the impact frame, the
+/// shake, the dust, the sound and the haptic of the hit come from that
+/// call, never from this clock. With no cast, or with [reduced], nothing
+/// changes: the picture of the mascot, and every cue on the clock.
 class FeelMomentView extends StatefulWidget {
   const FeelMomentView({
     super.key,
@@ -551,7 +597,18 @@ class FeelMomentView extends StatefulWidget {
     this.wait = const Duration(milliseconds: 700),
     this.onFrames,
     this.mark = false,
+    this.cast,
   });
+
+  /// The live globe's cast, where the globe lies under the lab.
+  final GlobeCast? cast;
+
+  /// How long a scene waits for the globe's contact after its planned
+  /// time, in milliseconds, before it goes on by itself.
+  static const patience = 120;
+
+  /// The cast slot of the lab's mascot: no screen of the game uses it.
+  static const slot = 'feelMascot';
 
   /// For a film: a small white mark at the left edge until the first
   /// play starts. The sound track of the film is set by it.
@@ -579,6 +636,132 @@ class FeelMomentViewState extends State<FeelMomentView>
   Timer? _start;
   bool _timed = false;
 
+  // The 3D mascot. [_hitAt] is the elapsed time of the globe's contact,
+  // or of the fallback. [_calm] is a contact under Reduce Motion.
+  final _feet = GlobalKey();
+  void Function(CastHit hit)? _before;
+  CastAnchor? _anchor;
+  bool _failed = false, _placed = false, _left = false, _calm = false;
+  double? _hitAt;
+
+  FeelCue? get _take => _failed || widget.cast == null || widget.reduced
+      ? null
+      : widget.moment.mascotTake(widget.look);
+
+  /// The elapsed time of the take's contact as planned: its scene time,
+  /// and the hitstops before it, which hold the scene and not the globe.
+  double _gate(FeelCue take) =>
+      take.at +
+      widget.moment.impacts
+          .where((impact) => impact.at < take.at)
+          .fold(0.0, (sum, impact) => sum + impact.hold);
+
+  /// The elapsed time since the play began.
+  double get _elapsed =>
+      _clock.value * _clock.duration!.inMilliseconds.toDouble();
+
+  void _hook(GlobeCast? cast) {
+    if (cast == null) return;
+    _before = cast.onHit;
+    cast.onHit = _onHit;
+    // The model loads before its take starts.
+    unawaited(cast.prepare(CastModel.mascot).catchError((Object _) {}));
+  }
+
+  void _unhook(GlobeCast? cast) {
+    if (cast == null) return;
+    if (cast.onHit == _onHit) cast.onHit = _before;
+    _before = null;
+    // The same call is safe when no model was placed.
+    unawaited(cast.clear(slot: FeelMomentView.slot).catchError((Object _) {}));
+  }
+
+  /// The globe's contact. The scene goes on from its hit in this call, so
+  /// the sound and the haptic of the hit play here, and the impact frame
+  /// on the next frame.
+  void _onHit(CastHit hit) {
+    final take = _take;
+    if (take == null ||
+        !_placed ||
+        _hitAt != null ||
+        hit.slot != FeelMomentView.slot ||
+        hit.cue != take.cast ||
+        hit.index != 0) {
+      _before?.call(hit);
+      return;
+    }
+    _hitAt = _elapsed;
+    _calm = hit.reduced;
+    _cues();
+  }
+
+  /// Where the model stands: the foot of the mascot's place, in shares of
+  /// the screen, as LiveMascot gives it. Null with no place.
+  CastAnchor? _measure() {
+    final box = _feet.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    final screen = MediaQuery.sizeOf(context);
+    final foot = box.localToGlobal(box.size.bottomCenter(Offset.zero));
+    final height = foot.dy - box.localToGlobal(Offset.zero).dy;
+    if (screen.isEmpty || height < 8) return null;
+    return CastAnchor.globe(
+      x: (foot.dx / screen.width).clamp(0, 1),
+      // A little above what lies under its feet.
+      y: ((foot.dy - 12 * height / box.size.height) / screen.height).clamp(
+        0,
+        1,
+      ),
+      height: math.min(height, 1600),
+    );
+  }
+
+  /// Starts the take and ends it, on elapsed time: the globe's clock
+  /// does not stand still in a hitstop.
+  void _direct() {
+    final take = _take, cast = widget.cast, anchor = _anchor;
+    if (take == null || cast == null) return;
+    final (:hit, :seconds) = FeelMoment.takes[take.cast]!;
+    final gate = _gate(take), start = gate - hit * 1000;
+    final now = _elapsed;
+    if (!_placed && now >= start) {
+      _placed = true;
+      if (anchor == null) {
+        setState(() => _failed = true);
+        return;
+      }
+      unawaited(
+        cast
+            .place(
+              slot: FeelMomentView.slot,
+              clip: CastClip.cheer,
+              cue: take.cast,
+              anchor: anchor,
+            )
+            .catchError((Object _) {
+              // No model: the picture plays, on the clock.
+              if (mounted) setState(() => _failed = true);
+            }),
+      );
+    }
+    // The moment cannot hang: with no contact from the globe (a call that
+    // did not come, a model that could not show) the scene goes on by
+    // itself, [FeelMomentView.patience] after the planned time.
+    if (_placed && _hitAt == null && now >= gate + FeelMomentView.patience) {
+      _hitAt = gate + FeelMomentView.patience;
+    }
+    // In the pick the mascot leaves when its cheer is over, as its
+    // picture does.
+    if (widget.moment == FeelMoment.pick &&
+        _placed &&
+        !_left &&
+        now >= start + seconds * 1000 + 150) {
+      _left = true;
+      unawaited(
+        cast.clear(slot: FeelMomentView.slot).catchError((Object _) {}),
+      );
+    }
+  }
+
   void _time(bool on) {
     if (on == _timed) return;
     _timed = on;
@@ -600,9 +783,11 @@ class FeelMomentViewState extends State<FeelMomentView>
       duration: Duration(
         milliseconds: widget.reduced
             ? Motion.reducedFade.inMilliseconds
-            : _real,
+            // With a 3D take the scene may wait for the globe's contact.
+            : _real + (_take == null ? 0 : FeelMomentView.patience),
       ),
     )..addListener(_cues);
+    _hook(widget.cast);
     _clock.addStatusListener((status) {
       if (status == AnimationStatus.completed) _report();
     });
@@ -611,7 +796,17 @@ class FeelMomentViewState extends State<FeelMomentView>
   }
 
   @override
+  void didUpdateWidget(FeelMomentView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cast != widget.cast) {
+      _unhook(oldWidget.cast);
+      _hook(widget.cast);
+    }
+  }
+
+  @override
   void dispose() {
+    _unhook(widget.cast);
     _start?.cancel();
     _time(false);
     _clock.dispose();
@@ -623,6 +818,15 @@ class FeelMomentViewState extends State<FeelMomentView>
     if (!_played) setState(() => _played = true);
     _fired.clear();
     _timings.clear();
+    if (_placed && !_left) {
+      unawaited(
+        widget.cast?.clear(slot: FeelMomentView.slot).catchError((Object _) {}),
+      );
+    }
+    _placed = _left = _calm = false;
+    _hitAt = null;
+    // The scene's layout does not move: the place is the same all play.
+    _anchor = _take == null ? null : _measure();
     FeelSound.mark();
     _time(true);
     unawaited(_clock.forward(from: 0));
@@ -648,7 +852,17 @@ class FeelMomentViewState extends State<FeelMomentView>
   /// The real time since the play began, and the scene's time, which
   /// stands still in each hitstop.
   (double, double) get _times {
-    final real = _clock.value * _real;
+    var real = _elapsed;
+    if (_take case final take?) {
+      // The scene waits just before the hit for the globe's contact, and
+      // goes on from the hit when the contact comes, early or late.
+      final gate = _gate(take);
+      real = switch (_hitAt) {
+        null => math.min(real, gate - 1),
+        final hit => math.max(gate, real - hit + gate),
+      };
+    }
+    real = math.min(real, _real.toDouble());
     var scene = real;
     for (final impact in widget.moment.impacts) {
       scene = Fx.hitstop(scene, impact.at.toDouble(), impact.hold.toDouble());
@@ -663,6 +877,7 @@ class FeelMomentViewState extends State<FeelMomentView>
       }
       return;
     }
+    _direct();
     final (_, scene) = _times;
     for (final cue in widget.moment.cues) {
       if (scene >= cue.at && _fired.add(cue)) cue.fire();
@@ -675,6 +890,9 @@ class FeelMomentViewState extends State<FeelMomentView>
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
+      // Space, where no live globe shows through the scene.
+      if (widget.cast != null && _take == null)
+        const ColoredBox(color: Ink.space),
       _stage(),
       if (widget.mark && !_played)
         const Align(
@@ -698,6 +916,8 @@ class FeelMomentViewState extends State<FeelMomentView>
           look: widget.look,
           size: box.biggest,
           inset: MediaQuery.paddingOf(context),
+          live: _take != null,
+          feet: _feet,
         );
         if (widget.reduced) {
           // The designed still: the end of the moment, in one fade.
@@ -709,9 +929,12 @@ class FeelMomentViewState extends State<FeelMomentView>
         for (final impact in moment.impacts) {
           // An impact's own real time: the hitstops before it push it on.
           final from = (impact.at + before).toDouble();
+          before += impact.hold;
+          // The globe's contact came with Reduce Motion: its hit has no
+          // impact frame and no shake.
+          if (_calm && impact.at == _take?.at) continue;
           shake += Fx.shake(real, from, power: impact.shake);
           flash = math.max(flash, impact.flash * Fx.flash(real, from));
-          before += impact.hold;
         }
         return Stack(
           fit: StackFit.expand,

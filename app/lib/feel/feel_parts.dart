@@ -53,6 +53,7 @@ class _FeelButtonState extends State<FeelButton>
     reverseDuration: const Duration(milliseconds: 260),
   );
   bool _inside = false;
+  Offset _from = Offset.zero;
 
   @override
   void dispose() {
@@ -60,9 +61,10 @@ class _FeelButtonState extends State<FeelButton>
     super.dispose();
   }
 
-  void _down(PointerDownEvent _) {
+  void _down(PointerDownEvent event) {
     if (widget.onTap == null) return;
     _inside = true;
+    _from = event.position;
     Haptics.play(Haptic.select);
     FeelSound.play(Sfx.tap);
     _press.forward();
@@ -79,15 +81,21 @@ class _FeelButtonState extends State<FeelButton>
     widget.onTap?.call();
   }
 
+  void _cancel() {
+    _inside = false;
+    _press.reverse();
+  }
+
   @override
   Widget build(BuildContext context) => Listener(
     behavior: HitTestBehavior.opaque,
     onPointerDown: _down,
     onPointerUp: _up,
-    onPointerCancel: (_) {
-      _inside = false;
-      _press.reverse();
+    // A finger that moves is a drag of the list, not a press.
+    onPointerMove: (event) {
+      if (_inside && (event.position - _from).distance > 12) _cancel();
     },
+    onPointerCancel: (_) => _cancel(),
     child: AnimatedBuilder(
       animation: _press,
       builder: (context, _) {
