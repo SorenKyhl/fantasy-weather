@@ -5,6 +5,7 @@ import 'feel_blocks.dart';
 import 'feel_look.dart';
 import 'feel_moment.dart';
 import 'feel_parts.dart';
+import 'feel_poster.dart';
 import 'feel_scenes_a.dart';
 import 'feel_scenes_b.dart';
 
@@ -71,6 +72,9 @@ class FeelBoardView extends StatelessWidget {
     final inset = MediaQuery.paddingOf(context);
     if (look.layout == FeelLayout.blocks) {
       return blocksBoard(look, board, inset);
+    }
+    if (look.layout == FeelLayout.poster) {
+      return posterBoard(look, board, inset);
     }
     // A board is a frame of the look's own moment: one drawing of each
     // screen, for the still and for the film.

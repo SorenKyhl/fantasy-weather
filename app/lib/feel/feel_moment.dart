@@ -10,6 +10,7 @@ import '../globe/city.dart';
 import 'feel_blocks.dart';
 import 'feel_fx.dart';
 import 'feel_look.dart';
+import 'feel_poster.dart';
 import 'feel_rewards.dart';
 import 'feel_scenes_a.dart';
 import 'feel_scenes_b.dart';
@@ -541,7 +542,7 @@ enum FeelMoment {
   /// Empty in every other moment and look: there the pictures play. Each
   /// model has its own slot, and each stands where no opaque part of the
   /// scene lies: the globe draws its models below all of Flutter.
-  List<FeelActor> cast(FeelLook look) => look.layout != FeelLayout.table
+  List<FeelActor> cast(FeelLook look) => !_casts(look)
       ? const []
       : switch (this) {
           launch => const [
@@ -614,6 +615,12 @@ enum FeelMoment {
           _ => const [],
         };
 
+  /// True where the look plays this moment's 3D models: the play table in
+  /// every moment, and the poster in its own three scenes.
+  bool _casts(FeelLook look) =>
+      look.layout == FeelLayout.table ||
+      (look.layout == FeelLayout.poster && inBlocks);
+
   /// True where direction C has its own scene of this moment. Its other
   /// moments play in the list layout.
   bool get inBlocks => this == launch || this == pick || this == lastPick;
@@ -625,6 +632,15 @@ enum FeelMoment {
       last: false,
     ),
     lastPick when frame.look.layout == FeelLayout.blocks => blocksPick(
+      frame,
+      last: true,
+    ),
+    launch when frame.look.layout == FeelLayout.poster => posterLaunch(frame),
+    pick when frame.look.layout == FeelLayout.poster => posterPick(
+      frame,
+      last: false,
+    ),
+    lastPick when frame.look.layout == FeelLayout.poster => posterPick(
       frame,
       last: true,
     ),

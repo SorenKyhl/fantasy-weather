@@ -29,6 +29,10 @@ enum FeelLayout {
   /// C: big colour. A screen is two or three blocks of colour, one giant
   /// number and one giant toy at a time.
   blocks,
+
+  /// D: the store posters. A screen is a night sky with rays behind one
+  /// hero, chunky lettering, and toys on round stands that glow.
+  poster,
 }
 
 /// One look direction of the game-feel lab: every value that its parts
@@ -179,7 +183,36 @@ class FeelLook {
     slant: true,
   );
 
-  static const all = [toy, play, blocks];
+  static const poster = FeelLook(
+    letter: 'D',
+    name: 'Poster',
+    rule:
+        'A screen is a night sky with rays behind one hero. Headlines are '
+        'chunky and in two colours, and what you own stands on a round '
+        'stand that glows.',
+    depth: FeelDepth.slab,
+    layout: FeelLayout.poster,
+    ground: Color(0xff17124f),
+    plate: Color(0xff2e2680),
+    plateLip: Color(0xff0f0b38),
+    well: Color(0xff100c3c),
+    ink: Color(0xffffffff),
+    soft: Color(0xffc9c4ff),
+    accent: Color(0xff19e0c9),
+    accentTop: Color(0xff8dfff0),
+    accentLip: Color(0xff067a70),
+    accentInk: Color(0xff06241f),
+    second: Color(0xff5a4bd8),
+    secondLip: Color(0xff2a2188),
+    reward: Color(0xffffc93d),
+    rewardLip: Color(0xffb85c00),
+    outline: Color(0x00000000),
+    radius: 22,
+    travel: 7,
+    slant: false,
+  );
+
+  static const all = [toy, play, blocks, poster];
 
   /// The look that the big moments are built in.
   static const recommended = play;
