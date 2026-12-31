@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -57,6 +58,7 @@ class Session extends ChangeNotifier {
     this.seen,
     this.pickPhoto,
     this.photoFile,
+    this.testAccount,
     Tracker? tracker,
   }) : tracker = tracker ?? DebugTracker();
 
@@ -89,10 +91,51 @@ class Session extends ChangeNotifier {
   void choose(CastModel next) {
     character = next;
     // A character takes the place of a photo.
+    var had = false;
     try {
-      if (photoFile?.existsSync() ?? false) photoFile!.deleteSync();
+      had = photoFile?.existsSync() ?? false;
+      if (had) photoFile!.deleteSync();
     } on FileSystemException {
       // The photo stays on the phone and is not shown.
+    }
+    notifyListeners();
+    if (had && account?.anonymous == false) {
+      unawaited(_run(() => api.delete('/me/photo')));
+    }
+  }
+
+  /// Dev builds only: signs in with the build's test account, where Google
+  /// sign-in is not turned on yet. Null in every other build.
+  final Future<void> Function()? testAccount;
+
+  Future<void> useTestAccount() => _run(() async {
+    await testAccount!();
+    account = await source.account().first;
+    tracker.identify(account!.uid);
+    final mine = await _myLeague();
+    if (mine != null) return _open(mine.$1, mine.$2);
+    stage = Stage.you;
+  });
+
+  /// The pictures of the league's managers, by team id. Empty in a look
+  /// around: the rules give no profile to an account with no name.
+  final photos = <String, Uint8List>{};
+
+  Future<void> _readPhotos() async {
+    if (account == null || account!.anonymous) return;
+    for (final team in teams) {
+      final uid = team.data['owner_uid'];
+      if (uid is! String) continue;
+      try {
+        final photo = (await source.getDocument('profiles/$uid'))?['photo'];
+        if (photo is Uint8List) {
+          photos[team.id] = photo;
+        } else {
+          photos.remove(team.id);
+        }
+      } on Exception {
+        // No picture for this team: its two letters show.
+      }
     }
     notifyListeners();
   }
@@ -117,9 +160,24 @@ class Session extends ChangeNotifier {
       File(picked).copySync(keep.path);
     } on FileSystemException {
       // No photo: the character stays.
+      return;
     }
     notifyListeners();
+    // The other managers see it from the backend. A refusal shows its
+    // sentence, and the photo stays on this phone.
+    if (account?.anonymous == false) {
+      await _run(
+        () => api.put('/me/photo', {
+          'image_base64': base64Encode(keep.readAsBytesSync()),
+        }),
+      );
+    }
   }
+
+  /// What a person sends to a friend: the code, ready to type.
+  String get inviteText =>
+      'Join my Fantasy Snowfall league “${league?['name'] ?? ''}”. '
+      'Invite code: $inviteCode';
 
   /// The sizes a league can have.
   static const sizes = [2, 4, 6, 8];
@@ -222,6 +280,7 @@ class Session extends ChangeNotifier {
               ),
             );
           notifyListeners();
+          unawaited(_readPhotos());
         }),
       );
     if (cities.isEmpty) {
@@ -409,7 +468,8 @@ class Session extends ChangeNotifier {
 
   Future<void> join(String code) => _run(() async {
     final joined = await api.post('/leagues/join', {
-      'invite_code': code.trim().toLowerCase(),
+      // The server takes any letter case, spaces and hyphens.
+      'invite_code': code.trim(),
       'team_name': teamName,
     });
     tracker.track(

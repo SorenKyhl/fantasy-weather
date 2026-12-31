@@ -63,6 +63,9 @@ class ApiClient {
   Future<Map<String, dynamic>> post(String route, [Object? body]) =>
       _send('POST', route, body);
 
+  Future<Map<String, dynamic>> delete(String route) =>
+      _send('DELETE', route, null);
+
   Future<Map<String, dynamic>> put(String route, Object body) =>
       _send('PUT', route, body);
 

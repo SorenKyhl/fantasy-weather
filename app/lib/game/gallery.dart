@@ -927,9 +927,8 @@ final galleryEntries = <GalleryEntry>[
   ),
   GalleryEntry(
     'CodeCard',
-    'a code to copy',
-    (_) =>
-        const CodeCard(code: '2dc86530834eb47d727c2550acaf52eb', onCopy: _none),
+    'a code to copy and to share',
+    (_) => const CodeCard(code: 'K7M2QX', onCopy: _none, onShare: _none),
   ),
   GalleryEntry(
     'AvatarDot',

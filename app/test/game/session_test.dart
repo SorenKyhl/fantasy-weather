@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fantasy_weather/game/backend/api.dart';
 import 'package:fantasy_weather/game/backend/session.dart';
@@ -16,6 +18,14 @@ void main() {
   late http.Response Function(http.Request) answer;
 
   late DebugTracker tracker;
+  late Directory folder;
+  late File picked;
+
+  setUp(() {
+    folder = Directory.systemTemp.createTempSync('session-test');
+    picked = File('${folder.path}/picked.jpg')..writeAsBytesSync([1, 2, 3, 4]);
+    addTearDown(() => folder.deleteSync(recursive: true));
+  });
 
   Session open({Account? who}) {
     source = FakeSource()..who = who;
@@ -33,6 +43,8 @@ void main() {
         }),
       ),
       tracker: tracker,
+      pickPhoto: () async => picked.path,
+      photoFile: File('${folder.path}/profile-photo.jpg'),
     );
     addTearDown(session.dispose);
     return session;
@@ -284,7 +296,7 @@ void main() {
     );
     await session.join(' ABC ');
     expect(jsonDecode(calls.last.body), {
-      'invite_code': 'abc',
+      'invite_code': 'ABC',
       'team_name': 'Squall Line',
     });
     expect(session.failure!.code, 'league/invite_not_found');
@@ -310,6 +322,84 @@ void main() {
     expect(session.account!.anonymous, isTrue);
     expect(session.failure!.signedOut, isTrue);
     expect(session.busy, isFalse);
+  });
+
+  test('a photo goes to the backend, and a character takes it back', () async {
+    final session = open();
+    await session.begin();
+    session.want(Goal.start);
+    await session.google();
+    await session.choosePhoto();
+    expect(session.photo!.readAsBytesSync(), [1, 2, 3, 4]);
+    expect(calls.single.method, 'PUT');
+    expect(calls.single.url.path, '/me/photo');
+    expect(jsonDecode(calls.single.body), {
+      'image_base64': base64Encode([1, 2, 3, 4]),
+    });
+    session.choose(session.character);
+    await pumpEventQueue();
+    expect(session.photo, isNull);
+    expect(calls.last.method, 'DELETE');
+    expect(calls.last.url.path, '/me/photo');
+  });
+
+  test('a photo that the server refuses says why', () async {
+    final session = open();
+    await session.begin();
+    await session.google();
+    answer = (_) => http.Response(
+      '{"code":"photo/too_large","userMessage":"Use a smaller picture.",'
+      '"ref":"R-33333333"}',
+      413,
+    );
+    await session.choosePhoto();
+    expect(session.failure!.userMessage, 'Use a smaller picture.');
+  });
+
+  test('the lobby reads the managers’ pictures, and shares the code', () async {
+    final session = open();
+    await session.begin();
+    await session.google();
+    source.docs['users/anonymous-1'] = {
+      'leagues': {
+        'porch': {'role': 'owner', 'team_id': 'team-1'},
+      },
+    };
+    formLeague();
+    source.docs['leagues/porch'] = {
+      ...source.docs['leagues/porch']!,
+      'invite_code': 'K7M2QX',
+    };
+    source.docs['profiles/anonymous-1'] = {
+      'photo': Uint8List.fromList([9, 8, 7]),
+      'content_type': 'image/jpeg',
+    };
+    final again = open(
+      who: const Account(uid: 'anonymous-1', anonymous: false),
+    );
+    source.docs['users/anonymous-1'] = {
+      'leagues': {
+        'porch': {'role': 'owner', 'team_id': 'team-1'},
+      },
+    };
+    formLeague();
+    source.docs['leagues/porch'] = {
+      ...source.docs['leagues/porch']!,
+      'invite_code': 'K7M2QX',
+    };
+    source.docs['profiles/anonymous-1'] = {
+      'photo': Uint8List.fromList([9, 8, 7]),
+      'content_type': 'image/jpeg',
+    };
+    await again.begin();
+    await pumpEventQueue();
+    expect(again.stage, Stage.lobby);
+    expect(again.photos['team-1'], [9, 8, 7]);
+    expect(
+      again.inviteText,
+      'Join my Fantasy Snowfall league “Porch Forecasters”. '
+      'Invite code: K7M2QX',
+    );
   });
 
   test('an event goes to /events in the shape that the rules take', () async {

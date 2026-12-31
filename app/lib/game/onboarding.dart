@@ -13,13 +13,21 @@ import 'model.dart';
 /// welcome over the live globe, the rules, sign-in, the person's name,
 /// start or join, the wait for the teams, and the draft.
 class OnboardingPage extends StatelessWidget {
-  const OnboardingPage({super.key, required this.session, this.cast});
+  const OnboardingPage({
+    super.key,
+    required this.session,
+    this.cast,
+    this.share,
+  });
 
   final Session session;
 
   /// The globe's cast: the mascot as a 3D model over the live globe. Null
   /// where there is no globe, as in a test.
   final GlobeCast? cast;
+
+  /// Opens the system's share sheet with a line of text.
+  final ValueChanged<String>? share;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +55,11 @@ class OnboardingPage extends StatelessWidget {
           Stage.you => YouPage(session: session, padding: padding),
           Stage.start => StartLeaguePage(session: session, padding: padding),
           Stage.join => JoinLeaguePage(session: session, padding: padding),
-          Stage.lobby => LobbyPage(session: session, padding: padding),
+          Stage.lobby => LobbyPage(
+            session: session,
+            padding: padding,
+            share: share,
+          ),
           Stage.draft => LeagueDraftPage(session: session, padding: padding),
         },
       ),
@@ -253,7 +265,13 @@ class SignInPage extends StatelessWidget {
       'Continue with Google',
       onTap: session.busy ? null : session.google,
     ),
-    below: TextLink('Look around the sample league', onTap: session.lookAround),
+    below: session.testAccount == null
+        ? TextLink('Look around the sample league', onTap: session.lookAround)
+        // A dev build, while Google sign-in is not turned on there.
+        : TextLink(
+            'Use the test account',
+            onTap: session.busy ? null : session.useTestAccount,
+          ),
     children: [
       const Center(child: CastArt(CastModel.mascot, size: Sizes.mascot)),
       const Gap.h(Space.s16),
@@ -518,10 +536,16 @@ class _JoinLeaguePageState extends State<JoinLeaguePage> {
 /// The league waits for its teams. Its owner starts the draft when every
 /// seat is taken.
 class LobbyPage extends StatefulWidget {
-  const LobbyPage({super.key, required this.session, required this.padding});
+  const LobbyPage({
+    super.key,
+    required this.session,
+    required this.padding,
+    this.share,
+  });
 
   final Session session;
   final EdgeInsets padding;
+  final ValueChanged<String>? share;
 
   @override
   State<LobbyPage> createState() => _LobbyPageState();
@@ -568,11 +592,20 @@ class _LobbyPageState extends State<LobbyPage> {
               team.data['name'] as String? ?? '',
           ],
           seats: session.size,
+          photos: {
+            for (final (i, team) in session.teams.indexed)
+              if (session.photos[team.id] case final bytes?)
+                i: MemoryImage(bytes),
+          },
         ),
         const Gap.h(Space.s20),
         CodeCard(
           code: session.inviteCode,
           copied: _copied,
+          onShare: switch (widget.share) {
+            final share? => () => share(session.inviteText),
+            null => null,
+          },
           onCopy: () {
             unawaited(
               Clipboard.setData(ClipboardData(text: session.inviteCode)),

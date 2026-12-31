@@ -2,18 +2,24 @@ import 'package:flutter/widgets.dart';
 
 import '../design.dart';
 
-/// The invite code of a league, with the one action that copies it.
-/// [copied] says so on the button for a moment.
+/// The invite code of a league, large enough to read aloud, in two groups
+/// of three. One button copies it ([copied] says so) and one shares it.
 class CodeCard extends StatelessWidget {
   const CodeCard({
     super.key,
     required this.code,
     required this.onCopy,
+    this.onShare,
     this.copied = false,
   });
 
   final String code;
   final VoidCallback onCopy;
+  final VoidCallback? onShare;
+
+  /// "K7M 2QX" for "K7M2QX". A code of another length shows as it is.
+  static String spaced(String code) =>
+      code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
   final bool copied;
 
   @override
@@ -28,14 +34,34 @@ class CodeCard extends StatelessWidget {
         Semantics(
           label: 'Invite code $code',
           excludeSemantics: true,
-          child: Text(code, style: Txt.mono.tint(Ink.text)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(spaced(code), style: Txt.amount),
+          ),
         ),
         const SizedBox(height: 14),
-        PillButton(
-          copied ? 'Copied' : 'Copy invite code',
-          primary: false,
-          height: Sizes.smallButton,
-          onTap: onCopy,
+        Row(
+          children: [
+            Expanded(
+              child: PillButton(
+                copied ? 'Copied' : 'Copy',
+                primary: false,
+                height: Sizes.smallButton,
+                onTap: onCopy,
+              ),
+            ),
+            if (onShare != null) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: PillButton(
+                  'Share',
+                  height: Sizes.smallButton,
+                  onTap: onShare,
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     ),

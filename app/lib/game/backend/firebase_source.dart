@@ -33,15 +33,26 @@ class BackendConfig {
 
   static const _apiPort = 8090, _firestorePort = 8188, _authPort = 9199;
 
-  /// Set at build time: `--dart-define=BACKEND_EMULATOR=127.0.0.1`. Null
-  /// runs the app on its bundled sample league, with no network.
+  /// The dev project, `fantasy-snowfall-dev`. Its Firebase settings are in
+  /// the app's own GoogleService-Info.plist, so there are none here.
+  static final dev = BackendConfig(
+    api: Uri.parse('https://fs-api-fppwffcgxa-uc.a.run.app'),
+    options: null,
+  );
+
+  /// Set at build time: `--dart-define=BACKEND_EMULATOR=127.0.0.1` for the
+  /// emulators, `--dart-define=BACKEND=dev` for the dev project. Null runs
+  /// the app on its bundled sample league, with no network.
   static BackendConfig? get fromBuild {
     const host = String.fromEnvironment('BACKEND_EMULATOR');
-    return host.isEmpty ? null : BackendConfig.emulator(host);
+    if (host.isNotEmpty) return BackendConfig.emulator(host);
+    return const String.fromEnvironment('BACKEND') == 'dev' ? dev : null;
   }
 
   final Uri api;
-  final FirebaseOptions options;
+
+  /// Null takes the settings of the app's own plist.
+  final FirebaseOptions? options;
   final String? emulatorHost, googleClientId;
 }
 
@@ -145,6 +156,8 @@ class FirebaseSource implements BackendSource {
   /// A Timestamp is a [DateTime] for the game.
   static Object? _plain(Object? value) => switch (value) {
     Timestamp() => value.toDate().toUtc(),
+    // A picture: its bytes.
+    Blob() => value.bytes,
     Map() => {
       for (final entry in value.entries)
         entry.key as String: _plain(entry.value),

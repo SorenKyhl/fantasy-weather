@@ -24,9 +24,11 @@ import 'package:image_picker/image_picker.dart';
 
 import 'globe/city.dart';
 import 'globe/controller.dart';
+import 'globe/share.dart';
 
-const _photoEdge = 512.0;
-const _photoQuality = 85;
+// What the backend asks of a profile picture: small, a JPEG.
+const _photoEdge = 192.0;
+const _photoQuality = 80;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,14 +45,15 @@ Future<void> main() async {
   LeagueRepository? sample;
   if (BackendConfig.fromBuild case final config?) {
     final source = await FirebaseSource.start(config);
-    // Debug builds and agents only: an account of the emulators' seed.
+    // Dev builds and agents only: an account that the build names. On the
+    // emulators it signs in at once. On the dev project it is one more
+    // way on the sign-in page, while Google sign-in is not turned on.
     const email = String.fromEnvironment('BACKEND_EMAIL');
-    if (email.isNotEmpty) {
-      await source.signInWithEmail(
-        email,
-        const String.fromEnvironment('BACKEND_PASSWORD'),
-      );
-    }
+    Future<void> testAccount() => source.signInWithEmail(
+      email,
+      const String.fromEnvironment('BACKEND_PASSWORD'),
+    );
+    if (email.isNotEmpty && config.emulatorHost != null) await testAccount();
     late final ProblemReporter problems;
     final tracker = BackendTracker(
       source: source,
@@ -100,6 +103,9 @@ Future<void> main() async {
         maxHeight: _photoEdge,
         imageQuality: _photoQuality,
       ))?.path,
+      testAccount: email.isNotEmpty && config.emulatorHost == null
+          ? testAccount
+          : null,
       photoFile: File(
         '${Directory.systemTemp.parent.path}'
         '/Library/Application Support/profile-photo.jpg',
@@ -157,11 +163,19 @@ class _GameScreenState extends State<GameScreen> {
           ? null
           : (GameController(repository: league, globe: globe)
               ..addListener(_leagueCame)
-              ..onCityOpened = (city, from) => widget.session?.tracker.track(
-                'client.city.opened',
-                leagueId: widget.session?.leagueId,
-                properties: {'city_id': cityId(city), 'from': from},
-              ));
+              ..onEvent = (event, properties) {
+                final city = properties['city'];
+                widget.session?.tracker.track(
+                  'client.$event',
+                  leagueId: widget.session?.leagueId,
+                  properties: {
+                    for (final entry in properties.entries)
+                      if (entry.key != 'city') entry.key: entry.value,
+                    // The backend knows a city by its id.
+                    if (city is String) 'city_id': cityId(city),
+                  },
+                );
+              });
     }
     return _game;
   }
@@ -232,6 +246,7 @@ class _GameScreenState extends State<GameScreen> {
                       OnboardingPage(
                         session: session,
                         cast: controller.ready ? controller.cast : null,
+                        share: (text) => unawaited(shareResult(text: text)),
                       ),
                   ],
                 )

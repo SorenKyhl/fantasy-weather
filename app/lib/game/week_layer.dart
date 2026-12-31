@@ -57,7 +57,18 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
           at: WeekRows.tall,
         )
         ..onActive = ((active) => widget.game.sheetMoves(#rows, active))
-        ..onTarget = ((height) => widget.onRows(height));
+        ..onTarget = ((height) {
+          widget.onRows(height);
+          widget.game.sheetRests(
+            height == WeekRows.handle
+                ? 'handle'
+                : height == WeekRows.short
+                ? 'short'
+                : height == WeekRows.tall
+                ? 'tall'
+                : 'full',
+          );
+        });
   final _list = ScrollController();
   late final _drag = SheetDrag(rows, _list);
 

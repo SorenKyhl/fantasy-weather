@@ -39,8 +39,9 @@ class GameController extends ChangeNotifier {
   final LeagueRepository repository;
   final GlobeLink globe;
 
-  /// A city card opened: the city, and "bar", "label" or "list".
-  void Function(String city, String from)? onCityOpened;
+  /// What a person did, for the record: an event of the backend's
+  /// docs/events.md without its "client." and its flat properties.
+  void Function(String event, Map<String, Object> properties)? onEvent;
   late final StreamSubscription<League> _watch;
 
   /// The league in the week in play: My cities and League read this.
@@ -139,6 +140,10 @@ class GameController extends ChangeNotifier {
 
   /// A sheet ([who]) starts to move, or is still again. The globe draws
   /// less while any sheet moves. Edges only, never for each frame.
+  /// The rows sheet came to rest at another height.
+  void sheetRests(String detent) =>
+      onEvent?.call('sheet.resized', {'detent': detent});
+
   void sheetMoves(Object who, bool active) {
     final before = _moving.isNotEmpty;
     active ? _moving.add(who) : _moving.remove(who);
@@ -322,7 +327,7 @@ class GameController extends ChangeNotifier {
   void openCity(String name, {String from = 'list'}) {
     final entry = find(name);
     if (entry == null) return;
-    onCityOpened?.call(name, from);
+    onEvent?.call('city.opened', {'city': name, 'from': from});
     city = name;
     guessOpen = false;
     // Bars, callouts and the card must speak about the same weather.
@@ -416,9 +421,20 @@ class GameController extends ChangeNotifier {
     if (lineup == null) return;
     picked = null;
     swapped = null;
+    final before = league?.next ?? const {};
     await _change(() async {
       await repository.setLineup(lineup);
       _changed();
+      // The first city that the suggestion moved, and where it went.
+      for (final entry in lineup.entries) {
+        if (before[entry.key] != entry.value) {
+          onEvent?.call('lineup.suggestion_used', {
+            'city': entry.key,
+            'slot': entry.value.name,
+          });
+          break;
+        }
+      }
     });
     notifyListeners();
   }
