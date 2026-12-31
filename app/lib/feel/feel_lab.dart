@@ -125,6 +125,10 @@ class _FeelDoorState extends State<FeelDoor> {
                 'worst_ms': frames.worst,
                 'p99_ms': frames.p99,
                 'over_8ms': frames.slow,
+                'sounds_loaded': FeelSound.loaded,
+                'sounds_started': FeelSound.started,
+                'sounds_completed': FeelSound.completed,
+                'sound_problem': FeelSound.problem.value,
                 'sounds': [
                   for (final (at, sfx, rate) in FeelSound.played)
                     {'ms': at.inMilliseconds, 'sfx': sfx.name, 'rate': rate},

@@ -2,11 +2,14 @@
 // loads an audio player, and only the lab's own files reach the sound.
 import 'dart:io';
 
+import 'package:audioplayers/audioplayers.dart';
+
 import 'package:fantasy_weather/feel/feel_sound.dart';
 import 'package:fantasy_weather/feel/feel_lab.dart';
 import 'package:fantasy_weather/feel/feel_look.dart';
 import 'package:fantasy_weather/feel/feel_menu.dart';
 import 'package:fantasy_weather/feel/feel_screens.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -130,6 +133,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('GAME FEEL'), findsWidgets);
     expect(find.text('Sound on'), findsOneWidget);
+  });
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    test('the audio context builds on ${platform.name}: ambient, no focus', () {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final context = FeelSound.context;
+      // Ambient obeys the silent switch and mixes by itself: an explicit
+      // option there is refused by the plugin.
+      expect(context.iOS.category, AVAudioSessionCategory.ambient);
+      expect(context.iOS.options, isEmpty);
+      expect(context.android.audioFocus, AndroidAudioFocus.none);
+      expect(context.toJson, returnsNormally);
+    });
+  }
+
+  test('each sound of the set has its file', () {
+    for (final sfx in Sfx.values) {
+      expect(
+        File('assets/ui/sfx/${sfx.name}.wav').existsSync(),
+        isTrue,
+        reason: sfx.name,
+      );
+    }
+    expect(Sfx.values, hasLength(13));
   });
 
   test('only the lab reaches the sound and the audio plugin', () {

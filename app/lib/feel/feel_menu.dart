@@ -272,6 +272,19 @@ class _FeelLabViewState extends State<FeelLabView> {
           ],
         ),
         const SizedBox(height: 14),
+        // A sound fault is said here, never kept quiet.
+        ValueListenableBuilder(
+          valueListenable: FeelSound.problem,
+          builder: (context, problem, _) => problem == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    problem,
+                    style: FeelType.body(look).copyWith(color: look.reward),
+                  ),
+                ),
+        ),
         Wrap(
           children: [
             ValueListenableBuilder(

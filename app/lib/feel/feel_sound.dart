@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../game/design/haptics.dart';
 
 /// The lab's sound set: thirteen short synthesised sounds (see
-/// lib/game/feel/tool/build_sfx.py). Each has its own loudness, so one
+/// lib/feel/tool/build_sfx.py). Each has its own loudness, so one
 /// master level sets the whole game.
 enum Sfx {
   /// A control goes down under a finger.
@@ -77,6 +78,30 @@ abstract final class FeelSound {
   /// closed nothing loads a player, so no sound can play.
   static bool get warmed => _ready;
 
+  /// Why the lab is silent, where it is: the lab shows this line. Null
+  /// where the sounds work, and where there is no audio at all (a test).
+  static final problem = ValueNotifier<String?>(null);
+
+  /// How many of the sound files are loaded, of [Sfx.values].
+  static int get loaded => AudioCache.instance.loadedFiles.length;
+
+  /// How many sounds a player started, and how many it played to the end:
+  /// the proof that the phone played them, where no one can listen.
+  static int started = 0, completed = 0;
+
+  /// How the sounds sit beside other audio. On the iPhone "ambient":
+  /// the silent switch mutes it and it mixes with the person's music by
+  /// itself (the category takes no option). On Android no audio focus is
+  /// asked for, so the person's music plays on.
+  static AudioContext get context => AudioContext(
+    iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
+    android: const AudioContextAndroid(
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.game,
+      audioFocus: AndroidAudioFocus.none,
+    ),
+  );
+
   /// Starts a new list of [played] at time zero.
   static void mark() {
     played.clear();
@@ -90,24 +115,40 @@ abstract final class FeelSound {
     if (_ready || _broken) return;
     _ready = true;
     try {
-      await AudioPlayer.global.setAudioContext(
-        AudioContextConfig(
-          respectSilence: true,
-          focus: AudioContextConfigFocus.mixWithOthers,
-        ).build(),
-      );
+      await AudioPlayer.global.setAudioContext(context);
       for (var i = 0; i < 6; i++) {
         final player = AudioPlayer();
         await player.setReleaseMode(ReleaseMode.stop);
+        player.onPlayerComplete.listen((_) => completed++);
         _players.add(player);
       }
       await AudioCache.instance.loadAll([
         for (final sfx in Sfx.values) 'ui/sfx/${sfx.name}.wav',
       ]);
-    } on Object {
-      // No audio here (a widget test, or a platform with no player).
+      if (loaded < Sfx.values.length) {
+        _fail('Only $loaded of ${Sfx.values.length} sounds loaded', null);
+      }
+    } on MissingPluginException {
+      // No audio here at all: a widget test.
       _broken = true;
+    } on Object catch (error, stack) {
+      _fail('Sound is off: $error', stack);
     }
+  }
+
+  /// A fault is never silent: the lab shows it and the app's reporter
+  /// gets it.
+  static void _fail(String line, StackTrace? stack) {
+    _broken = true;
+    problem.value = line;
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: line,
+        stack: stack,
+        library: 'game feel lab',
+        context: ErrorDescription('while the lab loaded or played a sound'),
+      ),
+    );
   }
 
   /// Plays [sfx]. [rate] changes its pitch: 1.06 is about a semitone up.
@@ -126,8 +167,11 @@ abstract final class FeelSound {
         AssetSource('ui/sfx/${sfx.name}.wav'),
         volume: sfx.level * master,
       );
-    } on Object {
+      started++;
+    } on MissingPluginException {
       _broken = true;
+    } on Object catch (error, stack) {
+      _fail('Sound is off: $error', stack);
     }
   }
 }
