@@ -11,6 +11,9 @@ TITLES = {
     "stamp": "League stamp", "crown": "Winner’s crown", "snowPuff": "Fresh powder",
     **{name.lower()+"Avatar":name for name in PORTRAITS},
     "coldGauge":"Cold gauge",
+    "weekTrophy":"Week won", "seasonTrophy":"Season champion",
+    "snowBadge":"Biggest snow", "upsetBadge":"Biggest upset",
+    "lineupBadge":"Perfect lineup", "inviteTicket":"Invite ticket",
 }
 AVATARS = [name.lower()+"Avatar" for name in PORTRAITS]
 
@@ -38,7 +41,7 @@ def review_model(model):
     poses[0].save(path/"key.png",optimize=True)
     group = "avatar" if model in AVATARS else "gauge" if updated else "prize"
     for pt in SIZES[group]:
-        for m in (1,3):
+        for m in (1,2,3):
             dest = path/f"{pt}pt@{m}x.png"
             poses[0].resize((pt*m,)*2,Image.Resampling.LANCZOS).save(dest,optimize=True)
             with Image.open(dest) as cut:

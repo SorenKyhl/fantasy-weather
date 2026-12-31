@@ -9,6 +9,7 @@ import subprocess as sp
 from PIL import Image
 
 from pieces import BUILD
+from studio.catalogue import camera
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT/".cache/cast/studio"
@@ -16,7 +17,8 @@ OUT = Path(os.getenv("CAST_OUTPUT",ROOT/"assets/cast"))
 PROPS = ["stamp","crown","snowPuff"]
 # Shared placement for the three-dimensional art and the transparent still.
 # The actual prop cue uses its hero's transform, with no extra rotation here.
-CAMERA = {"CENTER":".5","FOOT":".934","SCALE":".423","PITCH":"5"}
+def framing(name):
+    return {key.upper():str(value) for key,value in camera(name).items()}
 
 
 def names(key):
@@ -39,7 +41,7 @@ def fallback(actor):
     side = 1536
     env = {key:val for key,val in os.environ.items()
            if key not in ("TAKE","PROP_TAKE","STOPS","ACTION","SUMMARY_PATH")}
-    env.update(CAMERA,SIZE=str(side),OPAQUE_CUTOUT="1",SPIN="1",FRAMES="1",ANGLE="0",
+    env.update(framing(actor),SIZE=str(side),OPAQUE_CUTOUT="1",SPIN="1",FRAMES="1",ANGLE="0",
                CLIP="wave",STUDY="0",START="0")
     plate = sp.check_output([WORK/"render",OUT/(actor+".cast"),"-"],cwd=ROOT,env=env)
     im = Image.frombytes("RGBA",(side,side),plate)

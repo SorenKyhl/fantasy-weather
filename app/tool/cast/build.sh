@@ -31,4 +31,17 @@ for name in $names; do
   tool/cast/fallback.sh "$name"
 done
 if [[ ${CAST_REVIEW:-1} == 1 ]]; then tool/cast/review.sh "${1:-mascot}"; fi
-if [[ ${1:-mascot} == all ]]; then "$python" tool/cast/build_cities.py cities; fi
+if [[ ${1:-mascot} == all ]]; then
+  "$python" tool/cast/build_cities.py cities
+  "$python" tool/cast/build_pieces.py pieces
+  CAST_INPUT="$out" tool/cast/studio/build.sh
+  if [[ ${CAST_REVIEW:-1} == 1 ]]; then
+    "$python" tool/cast/studio/models.py
+    "$python" tool/cast/studio/models.py avatars
+    "$python" tool/cast/studio/models.py coldGauge
+    "$python" tool/cast/studio/cold.py
+    "$python" tool/cast/studio/collection.py
+    "$python" tool/cast/studio/roster.py
+    "$python" tool/cast/studio/stagger.py
+  fi
+fi

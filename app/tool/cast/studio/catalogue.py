@@ -11,7 +11,14 @@ OUT = Path(os.environ.get("CAST_OUTPUT", APP/"assets/cast"))
 PAIRS = {"stamp": ("stamp","stampStrike"), "win": ("crown","crownLift"),
          "drop": ("snowPuff","puffBurst"),
          "leanClose": ("snowGauge","gaugeLean"), "spinFront": ("snowGauge","gaugeSpin")}
-PIECES = ["stamp","crown","snowPuff"]
+PRIZES = ["weekTrophy","seasonTrophy","snowBadge","upsetBadge","lineupBadge","inviteTicket"]
+PIECES = ["stamp","crown","snowPuff",*PRIZES]
+
+
+def camera(name):
+    if name == "inviteTicket":
+        return dict(center=.5,foot=.756,scale=.437,pitch=0)
+    return dict(center=.5,foot=.934,scale=.423,pitch=5)
 
 
 def entries():
@@ -40,7 +47,7 @@ def catalogue():
     # Optional powder is for standalone toy shots only. Draft has a UI ring.
     cues["drop"]["optionalProp"] = True
     return {"version":1,"ticksPerSecond":600,"cues":cues,
-            "pieces":{k:{"center":.5,"foot":.934,"scale":.423,"pitch":5} for k in PIECES}}
+            "pieces":{k:camera(k) for k in PIECES}}
 
 
 def main():

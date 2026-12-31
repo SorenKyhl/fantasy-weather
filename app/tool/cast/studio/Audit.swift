@@ -13,9 +13,14 @@ import simd
             let hit, seconds: Double
             let loop: Bool
             let prop, propCue: String?
+            let optionalProp: Bool?
+        }
+        struct Camera: Decodable {
+            let center, foot, scale, pitch: Float
         }
         let version, ticksPerSecond: Int
         let cues: [String:Entry]
+        let pieces: [String:Camera]
     }
 
     static func main() throws {
@@ -48,6 +53,13 @@ import simd
                 precondition(dir.contains(name+".webp"),"Missing fallback for "+name)
             }
         }
+        let prizes = Set(["weekTrophy","seasonTrophy","snowBadge","upsetBadge","lineupBadge","inviteTicket"])
+        precondition(Set(catalog.pieces.keys) == prizes.union(["stamp","crown","snowPuff"]))
+        for (name,camera) in catalog.pieces {
+            precondition(rigs[name]?.first?.pivot == .zero && rigs[name]?.first?.name == "base")
+            precondition(camera.center == 0.5 && (0.5...1).contains(camera.foot) &&
+                         (0.3...0.5).contains(camera.scale) && abs(camera.pitch) <= 10)
+        }
         if ProcessInfo.processInfo.environment["CAST_INVENTORY"] != nil {
             for key in triangles.keys.sorted() {
                 print(["CST1",key,String(triangles[key]!),String(rigs[key]!.count)].joined(separator:"\t"))
@@ -60,6 +72,13 @@ import simd
             precondition(name == cue.name && cue.rig == e.rig && cue.duration == e.duration)
             precondition(cue.still == e.still && cue.impacts == e.impacts && cue.loop == e.loop)
             precondition(cue.hit == e.hit && Double(cue.duration)/600 == e.seconds)
+            precondition((e.optionalProp == true) == (name == "drop"))
+            if prizes.contains(cue.rig) {
+                precondition(cue.still == cue.duration && cue.impacts.count == 1 && !cue.loop)
+                let joints = rigs[cue.rig]!
+                precondition(cue.sample(0,reduced: true).matrices(joints) == CastPose().matrices(joints),
+                             "Collectible did not settle to neutral: "+name)
+            }
             if cue.loop {
                 // Inspect the actual final keys. Sampling at duration would
                 // already have wrapped and could hide a discontinuity.
@@ -92,7 +111,8 @@ import simd
                     for m in values {
                         for k in 0...3 { precondition(length_squared(m[k]).isFinite,"Invalid pose "+name) }
                     }
-                    if model == "mascot" || cue.rig == "city" || model.hasSuffix("Avatar") {
+                    if model == "mascot" || cue.rig == "city" || model.hasSuffix("Avatar") ||
+                       prizes.contains(model) || name.hasPrefix("fillPulse") {
                         let s = pose["base"].size
                         volume = max(volume,abs(s.x*s.y*s.z-1))
                     }

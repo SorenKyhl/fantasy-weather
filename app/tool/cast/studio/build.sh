@@ -10,5 +10,5 @@ mkdir -p "$out"
 tool/cast/studio/compile.sh
 "$dir/bake" "$out"
 "$python" tool/cast/studio/catalogue.py
-if [[ "$out" == assets/cast ]]; then "$dir/audit" "$out"; fi
+if [[ "$out" == assets/cast || -n "${CAST_INPUT:-}" ]]; then "$dir/audit" "$out"; fi
 if [[ ${CAST_REVIEW:-1} == 1 ]]; then "$python" tool/cast/studio/review.py "$@"; fi

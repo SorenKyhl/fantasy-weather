@@ -34,7 +34,7 @@ def transparent(folder, name, frame):
     x,y = (l+r-span)//2,(t+b-span)//2
     art = frame.crop((x,y,x+span,y+span))
     for pt in SIZES["city"]:
-        for density in (1,3):
+        for density in (1,2,3):
             small = art.resize((pt*density,)*2,RESIZE)
             assert small.getchannel("A").getextrema() == (0,255)
             small.save(folder/f"{pt}pt@{density}x.png")

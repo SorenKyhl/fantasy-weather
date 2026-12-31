@@ -4,6 +4,12 @@ import subprocess as sp
 from catalogue import APP, OUT, WORK, entries
 
 NOTES = {
+    "revealWeek": "Lift the cup, land and let the snow and handles bounce.",
+    "revealSeason": "One full turn, wings flare and the globe coasts to rest.",
+    "revealSnow": "A half-roll into the light with trailing ribbons.",
+    "revealUpset": "The arrow breaks out of the shield at the top of a leap.",
+    "revealLineup": "Fan out the cards, fill seven studs and snap in the check.",
+    "showInvite": "Turn from the star to the code face. The stub follows. Place text at rest.",
     "stamp": "Two-handed lift, hard strike and recoil. Pair with stampStrike.",
     "stampStrike": "Silent stamp partner. Matched to the two outer grip pads.",
     "leanClose": "Shorter reach onto the snow cap. Use with gaugeLean.",
@@ -45,6 +51,12 @@ NOTES = {
 
 
 MODELS = {
+    "weekTrophy": "Two handles, snow-filled bowl and an enamel star.",
+    "seasonTrophy": "Crowned globe on a winged gold and navy plinth.",
+    "snowBadge": "Biggest snow. Six-point snow medal with ribbon tails.",
+    "upsetBadge": "Biggest upset. Rising bolt and a coral shield.",
+    "lineupBadge": "Perfect lineup. Three cards, seven spots and a check.",
+    "inviteTicket": "Hinged stub, star reverse and a blank face for the six-character code.",
     "coldGauge": "Fixed low and high sockets, wider cyan column, enamel pointer on the moving level.",
     "stamp": "Brass and teal stamp. Two side grips. See stampModel for its turntable.",
     "crown": "Five peaks, an enamel jewel and a flat lining for the raised palm.",
@@ -99,8 +111,11 @@ def costs(meshes, motion_bytes):
              f"Studio adds **{change+motion_bytes:,} bytes** including cues and catalog. "
              f"The full cast directory is **{size:,} bytes** before store compression. "
              "Films, large PNGs and Blender files stay outside the app."]
-    for suffix,title,plan in (("Avatar","Portraits","keep all eight characters and test 384 px fallback art first"),
-                              ("city","Cities","keep the playable models and test smaller fallback art for the 96 pt cards")):
+    small = sum(f.stat().st_size for pt in (28,44) for f in OUT.glob(f"city*-{pt}.webp"))
+    for suffix,title,plan in (("Avatar","Portraits","replace the 512 px fallbacks with 384 px after a visual check. "
+                              "A trial with the same encoder settings saved 69,796 bytes"),
+                              ("city","Cities",f"drop the separate 28 and 44 pt WebPs ({small:,} bytes) only after "
+                               "both readers can downsample the 96 pt plates and pass row scrolling checks")):
         count = sum(f.stat().st_size for f in OUT.iterdir() if suffix in f.stem and f.suffix in (".cast",".webp"))
         if count > 3_000_000:
             rows.append(f"{title} already exceed 3 MB ({count:,} bytes). To trim that set, {plan}.")

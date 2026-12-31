@@ -30,7 +30,7 @@ def readings(path):
                 dest.mkdir(exist_ok=True)
                 art.save(dest/"key.png")
                 for size in SIZES["gauge"]:
-                    for m in (1,3):
+                    for m in (1,2,3):
                         art.resize((size*m,)*2,RESIZE).save(dest/f"{size}pt@{m}x.png")
             x = 144+i*254
             icon = art.resize((252,252),RESIZE)

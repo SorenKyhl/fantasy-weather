@@ -5,6 +5,8 @@ Use the installed Mac toolchain from [the cast pipeline](../../../docs/cast-pipe
 ```sh
 CAST_REVIEW=0 tool/cast/build.sh avatars    # Eight articulated portrait rigs
 tool/cast/build.sh props                    # Stamp, crown and optional powder
+tool/cast/build.sh rewards                  # Two trophies, three badges, one ticket
+CAST_REVIEW=0 tool/cast/build.sh all        # Rebuild every CST1, WebP, cue and catalog
 python3 tool/cast/studio/models.py           # Film installed pieces and their WebPs
 python3 tool/cast/studio/models.py avatars   # Old and new neutral turntables
 tool/cast/build.sh motions                  # Bake, verify and film
@@ -14,10 +16,11 @@ python3 tool/cast/studio/roster.py          # All 72 city comparisons
 python3 tool/cast/studio/stagger.py         # Eight simultaneous reads, 60 ms offsets
 python3 tool/cast/studio/models.py coldGauge
 python3 tool/cast/studio/cold.py            # CastLevel live fill and small-size test
+python3 tool/cast/studio/collection.py      # Compare quiet poses and test ticket fit
 python3 tool/cast/studio/inventory.py       # Refresh the marked table in docs/cast.md
 ```
 
-The normal destination is `assets/cast/`. For byte comparisons set `CAST_OUTPUT` to another directory with `CAST_REVIEW=0`. Input rigs still come from the checked-in packages. To rerun just the offline Metal audit and film after a build, run `.cache/cast/studio/audit` and `python3 tool/cast/studio/review.py enter`. The tools use the same local media root as the other cast builds, with a `studio/<cue>/` subdirectory.
+The normal destination is `assets/cast/`. For byte comparisons set `CAST_OUTPUT` to a fresh directory with `CAST_REVIEW=0`. The `all` build bakes and audits from those fresh meshes. A standalone motion build uses the checked-in meshes unless you set `CAST_INPUT`. To rerun just the offline Metal audit and film after a build, run `.cache/cast/studio/audit` and `python3 tool/cast/studio/review.py enter`. The tools use the same local media root as the other cast builds, with a `studio/<cue>/` subdirectory.
 
 ## Cue v1
 
@@ -35,6 +38,12 @@ The catalog lists `prop` and `propCue` on the primary. The draft omits the optio
 
 The stamp has side pads at ±0.902 units. Its reach solver uses supporting vertices from the shipped finger mesh. The crown rests on its lining at 0.01 units. The audit checks both sockets and conservative collision volumes at each tick after curve reduction and compression. The neutral camera for the standalone stamp is in `studio/stampModel`. The performance uses `studio/stamp`.
 
+`leanClose` and `spinFront` use the existing snow gauge with a decorative 73% reading. The first uses the top vertex of the deforming cap. The second moves the wrist in front of the enamel. The bank cancels the staff transform. `GaugeCheck.swift` measures the wrist, the full sleeve and collisions at 600 Hz. Keep using the variable live gauge for actual readings.
+
+## Collectibles
+
+The six rewards use at most three of the existing toy pigments. The profiles, inlays, ribbon cuts and wings are modelled in `awards.py`. The ticket’s blank panel takes app text after the flip. The camera in `motion-catalog.json` matches the square WebP, including the margins. Check `inviteTicket/code-guide.json` in the local media tree. The code overlay is only an example. The still frame is the final pose of each reveal.
+
 ## Portraits
 
 Keep the eight avatar stems and the original idle and fallback. The three-quarter poses use real elbow weights. Mouth shapes and hands park inside the bust at bind, so the original player still draws a single neutral figure. The cue names combine an action and the title-case character, e.g. `pickedBear` on `bearAvatar`. The selection stretches to 115% at tick 108 and lands facing front at tick 192. The seat entrance rises from below the rim and waves at tick 120. Mask the lower part at the UI rim. Hold one of the five expressions on a lobby card until the game state changes. The short taunt and cheer return to neutral.
@@ -43,4 +52,4 @@ Keep the eight avatar stems and the original idle and fallback. The three-quarte
 
 The bake reduces vector tracks independently and protects exact contact and still samples. It decodes the result and compares poses across the complete 600 Hz grid. The audit loads the shipping mesh, both ASTC chains and every cue, checks rig names, clocks, reduced poses, finiteness, root volume and key contacts, and samples the actual skin matrices at 120 Hz.
 
-The review films show the previous action on the left and the new asset on the right. They use the same fixed camera and Metal pass. After the real-time front view, the second shot samples at 120 Hz for half-speed playback at 60 fps. Both use silent H.264. The eight-pose sheet uses exact stops, including the impact. The untrimmed key and hit PNGs preserve camera registration. Every new action frame must have depth coverage and clear all four image edges. Two Reduce Motion frames 7.3 seconds apart must match pixel for pixel. The first is saved as `reduced.png`. Avatar and cold gauge comparisons use the original packages from `3dbbcb5`. Trimmed transparent PNGs use point sizes at 1× and 3×. `review.json` gives the anchor, fit, sample times, geometry, added bytes and movie metadata. Offline results cannot establish phone performance.
+The review films show the previous action on the left and the new asset on the right. They use the same fixed camera and Metal pass. After the real-time front view, the second shot samples at 120 Hz for half-speed playback at 60 fps. Both use silent H.264. The eight-pose sheet uses exact stops, including the impact. The untrimmed key and hit PNGs preserve camera registration. Every new action frame must have depth coverage and clear all four image edges. Two Reduce Motion frames 7.3 seconds apart must match pixel for pixel. The first is saved as `reduced.png`. Avatar and cold gauge comparisons use the original packages from `3dbbcb5`. Trimmed transparent PNGs use point sizes at 1×, 2× and 3×. `review.json` gives the anchor, fit, sample times, geometry, added bytes and movie metadata. Offline results cannot establish phone performance.

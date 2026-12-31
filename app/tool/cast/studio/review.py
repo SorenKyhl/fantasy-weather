@@ -33,8 +33,8 @@ LINE = "#2A4058"
 FPS = 60
 SIZE = (1170, 960)
 fonts = lru_cache(maxsize=24)(font)
-SIZES = {"mascot": (220,164,132,44), "city": (96,64,44,28),
-         "avatar": (132,96,44,24), "gauge": (152,96,44), "prize": (132,96,64,44,28)}
+SIZES = {"mascot": (220,164,148,132,44), "city": (126,96,64,44,28),
+         "avatar": (132,126,96,44,24), "gauge": (152,96,44), "prize": (220,164,132,96,64,44,28)}
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,12 @@ class Shot:
 
 
 SHOTS = {
+    "revealWeek": Shot("Week won","idle",.303,(0,.072,.181,.269,.48,.585,.693,1.05),pitch=5),
+    "revealSeason": Shot("Season champion","idle",.287,(0,.121,.315,.476,.754,.85,.987,1.55),pitch=5),
+    "revealSnow": Shot("Biggest snow","idle",.37,(0,.079,.16,.213,.375,.44,.622,.9),pitch=5),
+    "revealUpset": Shot("Biggest upset","idle",.302,(0,.081,.206,.335,.417,.536,.624,.85),pitch=5),
+    "revealLineup": Shot("Perfect lineup","idle",.342,(0,.074,.161,.271,.403,311/600,.637,1.05),pitch=5),
+    "showInvite": Shot("Invite ticket","idle",.338,(0,.08,.206,.287,.45,.536,.619,.9),foot=.736),
     "enter": Shot("First launch", "welcome", .289, (0,.2,.35,.422,.583,.8,.937,1.2)),
     "cheerBig": Shot("The last pick", "landing", .303, (0,.073,.184,.35,.547,.7,.79,1)),
     "thumbsUp": Shot("Signed in", "wave", .326, (0,.057,.139,.25,.291,.363,.428,.6)),
@@ -204,7 +210,7 @@ def plates(path, model, shot, cue, times, *, sizes=None):
     rig = cue["rig"]
     group = "gauge" if rig.endswith("Gauge") else "avatar" if rig.endswith("Avatar") else rig
     for pt in sizes or SIZES.get(group, SIZES["prize"]):
-        for mult in (1,3):
+        for mult in (1,2,3):
             small = art.resize((pt*mult,)*2,Image.Resampling.LANCZOS)
             dest = path/f"{pt}pt@{mult}x.png"
             small.save(dest, optimize=True)

@@ -10,6 +10,7 @@ import numpy as np
 from city_toy import Toy, star, bezier, GOLD, TEAL, WHITE, NAVY, ICE
 from surface import lattice, normal_grid
 from mesh import unit
+from awards import AWARDS
 
 
 def stamp(m):
@@ -88,12 +89,20 @@ def powder(m):
             m.ball(WHITE,c+[.144*x,.251+.07*(i%2),.124*z],.045,n=7,rows=4,finish="powder")
 
 
-BUILD = {"stamp": stamp, "crown": crown, "snowPuff": powder}
+BUILD = {"stamp": stamp, "crown": crown, "snowPuff": powder, **AWARDS}
 
 
 def model(name):
     m = Toy()
     BUILD[name](m)
+    if name.endswith("Badge"):
+        # Place the lowest ribbon or shield edge on the same contact plane.
+        foot = min(part["POSITION"][:,1].min() for part in m.verts)
+        for part in m.verts:
+            part["POSITION"][:,1] -= foot
+        for bone,(index,pivot,parent) in m.bones.items():
+            if bone != "base":
+                m.bones[bone] = index, np.float32(pivot-[0,foot,0]), parent
     assert len(m.pigments) == len(m.verts) and len(set(m.pigments)) <= 3
     for v in m.verts:
         v["POSITION"] = np.rint(v["POSITION"]*8192)/8192

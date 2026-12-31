@@ -105,7 +105,8 @@ struct TakeSource {
 
 @main enum Bake {
     static func mesh(_ model: String) throws -> CastMesh {
-        let path = URL(fileURLWithPath: "assets/cast/"+model+".cast")
+        let folder = ProcessInfo.processInfo.environment["CAST_INPUT"] ?? "assets/cast"
+        let path = URL(fileURLWithPath: folder).appendingPathComponent(model+".cast")
         let cst = try (Data(contentsOf: path) as NSData).decompressed(using: .lzfse) as Data
         let count = cst.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 8,as: UInt32.self)) }
         return try CastMesh(glb: cst.subdata(in: 20..<(20+count)))
@@ -120,6 +121,7 @@ struct TakeSource {
         sources += Cloud.idles
         sources += Cloud.seasons
         sources += CloseGauge(hands,try mesh("snowGauge")).takes
+        sources += Prizes.takes
         for style in ["rain","snow","heat","cold"] {
             let model = style+"Gauge"
             let rig = try mesh(model).joints
@@ -147,6 +149,6 @@ struct TakeSource {
                           "impacts":source.impacts,"loop":source.loop])
         }
         let table = try JSONSerialization.data(withJSONObject: index,options: [.sortedKeys,.prettyPrinted])
-        try table.write(to: URL(fileURLWithPath: ".cache/cast/studio/takes.json"))
+        try table.write(to: URL(fileURLWithPath: ".cache/cast/studio/takes.json"),options: .atomic)
     }
 }
