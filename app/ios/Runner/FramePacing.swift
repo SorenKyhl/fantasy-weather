@@ -248,103 +248,103 @@ final class GPUWindow {
     }
 }
 
-/// Leave headroom for composition. Slow ambient motion costs half as many
-/// frames as a one-finger drag. Use hysteresis to avoid hunting between rates.
+/// One thermal edge caps the display even during startup. Reopening the
+/// 120 Hz budget requires both a cool interval and recent work that fits it.
 struct FramePacing {
+    static let coolSeconds = 30.0
+    static let recoveryWindows = 12
+    static let recoveryBudget = 7.5  // Leave 10% of an 8.33 ms interval free.
+
     private(set) var recentGPU: Double?
-    private(set) var boost = true
+    private(set) var boost: Bool
     private(set) var heat: ProcessInfo.ThermalState
     private(set) var lowPower: Bool
-    // Cold shader work and low clocks can fill the first window at 40+ ms.
-    // Only estimate steady state after the display has run up to speed.
+    private var eligible: Bool { heat == .nominal && !lowPower }
+    // Cold shaders and low clocks can fill the first window at 40+ ms.
     private var warming = 8
     private var pressureWindows = 0
     private var lateWindows = 0
-    private var nearCapacity = false
-    private var retry = Double.infinity
+    private var retry = -Double.infinity
     private var retryDelay = 4.0
     private var healthyWindows = 0
+    private var lastHealthy: Double?
     var pressure: Bool { pressureWindows >= 3 }
 
     init(heat: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState,
          lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
         self.heat = heat
         self.lowPower = lowPower
+        boost = heat == .nominal && !lowPower
     }
 
-    mutating func changingQuality() {
-        retryDelay = 4
-        startTrial()
-    }
-
-    private mutating func startTrial() {
-        guard !hot, !lowPower else { return }
-        boost = true
+    // A change of workload invalidates the samples, never the rate limit.
+    // A tap or a cheaper rendering tier cannot authorize a trial.
+    mutating func resetWorkload() {
         recentGPU = nil
         warming = 8
         lateWindows = 0
-        healthyWindows = 0
         pressureWindows = 0
-        nearCapacity = false
-        retry = .infinity
+        clearHeadroom()
     }
 
-    mutating func updatePower(heat next: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState,
-                              lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> [String:Int]? {
-        self.lowPower = lowPower
+    mutating func clearHeadroom() {
+        healthyWindows = 0
+        lastHealthy = nil
+    }
+
+    mutating func updatePower(heat next: ProcessInfo.ThermalState, lowPower: Bool,
+                              at time: Double) -> [String:Int]? {
+        let wasEligible = eligible
         let prior = heat
         heat = next
+        self.lowPower = lowPower
+        if eligible != wasEligible {
+            boost = false
+            resetWorkload()
+            // Keep a longer GPU backoff if a brief thermal change interrupts it.
+            if eligible { retry = max(retry,time+Self.coolSeconds) }
+        }
         return prior == next ? nil : ["from":prior.rawValue,"to":next.rawValue]
     }
 
-    // An idle or resumed display is a new trial, at every magnification.
-    // A 60 Hz GPU can stay downclocked even with plenty of headroom.
-    mutating func beginMotion(at time: Double) {
-        if boost || time >= retry { startTrial() }
-    }
-
     mutating func observe(milliseconds: Double, requestedHz: Int = 120, at time: Double = 0) {
-        guard milliseconds > 0 && milliseconds.isFinite else { return }
-        if !boost {
-            // Allow the 60 Hz GPU to downclock. Before a continuous fair
-            // run can probe again, reserve 25% for composition for 64
-            // frames. A fresh touch after idle still gets its own trial.
-            if heat == .fair {
-                guard requestedHz == 60 else { return }
-                healthyWindows = milliseconds <= 12.5 ? min(8,healthyWindows+1) : 0
-                guard healthyWindows == 8 else { return }
-            }
-            if time >= retry { startTrial() }
+        guard eligible else { return }
+        guard milliseconds > 0 && milliseconds.isFinite && time.isFinite else {
+            clearHeadroom()
             return
         }
-        guard requestedHz == 120, boost else { return }
+        if !boost {
+            // Ignore in-flight completions from the old request. Idle work
+            // and isolated fast windows cannot establish active headroom.
+            guard requestedHz == 60 else { return }
+            guard milliseconds <= Self.recoveryBudget else { clearHeadroom(); return }
+            if let lastHealthy, time <= lastHealthy || time-lastHealthy > 0.30 { clearHeadroom() }
+            lastHealthy = time
+            healthyWindows = min(Self.recoveryWindows,healthyWindows+1)
+            guard time >= retry, healthyWindows == Self.recoveryWindows else { return }
+            boost = true
+            retry = -.infinity
+            resetWorkload()
+            return
+        }
+        guard requestedHz == 120 else { return }
         if warming > 0 {
             warming -= 1
             return
         }
         let value = recentGPU.map { $0*0.7 + milliseconds*0.3 } ?? milliseconds
         recentGPU = value
-        // Try the smaller cloud/air buffers before reducing refresh. Give
-        // clock changes and the cross-fade room to complete. Isolated late
-        // frames or one UI transition cannot strand the display at 60.
+        // At nominal, try the cheaper sky before reducing refresh. Allow a
+        // quality fade to finish and tolerate an isolated late UI frame.
         pressureWindows = value > 7.60 && milliseconds > 7.60 ? min(3,pressureWindows+1) : 0
         healthyWindows = milliseconds <= 8.33 ? min(30,healthyWindows+1) : 0
-        if healthyWindows == 30 && heat == .nominal { retryDelay = 4 }
+        if healthyWindows == 30 { retryDelay = 4 }
         lateWindows = milliseconds > 9.6 ? lateWindows+1 : max(0,lateWindows-2)
-        // A fair phone can still run at 120 Hz. In the sustained trace,
-        // the first missed draws followed two consecutive windows at the
-        // edge of the budget. Waiting for two 9.6 ms means, then a further
-        // five windows at 80 Hz, kept feeding an already saturated queue.
-        let warm = heat == .fair
-        let saturated = nearCapacity && milliseconds > 1000/120.0
-        nearCapacity = milliseconds > 7.6
-        if warm ? saturated : lateWindows >= 16 {
+        if lateWindows >= 16 {
             boost = false
-            lateWindows = 0
-            healthyWindows = 0
-            let delay = warm ? max(12,retryDelay) : retryDelay
-            retry = time+delay
-            retryDelay = min(60,delay*3)
+            clearHeadroom()
+            retry = time+retryDelay
+            retryDelay = min(60,retryDelay*3)
         }
     }
 
@@ -364,7 +364,6 @@ struct FramePacing {
         if heat == .critical { return interacting ? 30 : 15 }
         if heat == .serious { return interacting ? 60 : 15 }
         if !interacting { return lowPower ? 20 : 30 }
-        guard maximum >= 120 && !lowPower else { return 60 }
-        return boost ? 120 : 60
+        return maximum >= 120 && boost ? 120 : 60
     }
 }

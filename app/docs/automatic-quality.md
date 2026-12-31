@@ -2,6 +2,27 @@
 
 Open **League → Settings → Look development controls**, then **Layers → Camera → Rendering quality**. Automatic reserves time for Flutter in a weekly game. In the standalone globe it starts at full detail. Full keeps the device resolution. Efficient uses reduced sky and distant terrain, and restores the ground on approach. The map stays under the same finger in all three modes.
 
+## Interactive refresh
+
+**A cool ProMotion iPhone starts at 120 Hz. The first fair notification immediately requests a steady 60 Hz during motion.** This applies to the game and the standalone globe at every quality setting. A warm launch starts capped. There is no 80 Hz step and no trial at 120 Hz while the phone remains fair. The display thread applies a new active ceiling on receipt, even during shader startup or a change in resolution.
+
+| State | Active request | Quiet request |
+| --- | ---: | ---: |
+| Nominal with headroom on ProMotion | 120 Hz | 30 Hz |
+| Nominal on a 60 Hz screen, or waiting for recovery | 60 Hz | 30 Hz |
+| Fair | 60 Hz | 30 Hz |
+| Low Power Mode at nominal or fair | 60 Hz | 20 Hz |
+| Serious | 60 Hz | 15 Hz |
+| Critical | 30 Hz | 15 Hz |
+
+The globe still rests when motion settles and stops drawing in the background. A touch wakes it at the current limit. Selecting Full, changing the lens, dragging a sheet, resuming or rebuilding Metal cannot override that limit.
+
+**Recovery needs two signals.** After thermal pressure or Low Power Mode, wait 30 continuous seconds at nominal with Low Power Mode off. A renewed limit restarts the wait. The latest 12 consecutive GPU windows at 60 Hz must also average at most 7.5 ms **each**. They cover 96 submitted frames, about 1.6 seconds, and can overlap the cooldown. That leaves about 10% of an 8.33 ms interval for other work. A slower window, missing submission, gap over 300 ms, new motion after rest or change of quality clears the evidence. The next eligible window can restore 120 Hz. A longer [GPU backoff](game-pacing.md#cause) still applies.
+
+This is conservative when the 60 Hz GPU downclocks. A nominal phone can stay at 60 Hz until it demonstrates headroom. The terrain and sky have a separate 45-second recovery timer. The timing difference avoids automatically asking for more pixels and twice as many frames on the same thermal deadline.
+
+Every change of the requested display rate, including idle and wake, sends one [`client.globe.rate_changed` event](globe-channel.md#loading-and-renderer-health) to Flutter. The measured display intervals still come from Metal presentation timestamps. **The new policy has no physical proof run yet.** The previous [five-minute result](#iphone-15-pro-on-30-december-2026) missed the strict 60 fps floor.
+
 ## Game sheet and camera
 
 When Flutter supplies a weekly lineup, Automatic uses two pixels per point for the globe beneath the game. This reduces the iPhone 15 Pro globe drawable from 3.01 to 1.34 million pixels. Flutter text and controls remain at the device scale. The map coordinate system stays in UIKit points. A real exploration zoom to 7× or higher restores the native drawable after the camera settles. Zoom back to 6.4× or lower and it returns to the smaller surface when the motion ends. The temporary lens used to compare two bars does not resize the underlying layer. Full bypasses the game policy. The standalone studies below retain the original Automatic policy.
@@ -21,7 +42,7 @@ A stationary projection at 6× or less can keep its lighting between frames. Fiv
 
 ### How the standalone view changes
 
-1. [FramePacing.swift](../ios/Runner/FramePacing.swift) watches the thermal state and the [GPU budget](game-pacing.md#cause). Leaving nominal or exceeding the budget for three consecutive windows starts a 360 ms fade to a 2× sky. A new GPU trial runs with the cheaper sky.
+1. [FramePacing.swift](../ios/Runner/FramePacing.swift) watches the thermal state and the [GPU budget](game-pacing.md#cause). Leaving nominal or exceeding the budget for three consecutive windows starts a 360 ms fade to a 2× sky. A tier change restarts the cost estimate within the existing refresh limit.
 2. One continuous second of elevated heat after the sky settles, or renewed GPU pressure, triggers a separate 300 ms fade on the ground. Serious heat skips the extra second. At 2×, the sky and distant ground each shade 44% as many pixels as at 3×.
 3. Crossing 7× toward a city restores full terrain. A second limit on blend weight guarantees native ground by 11× even on a fast zoom. Zoom back below 6.4× for the cheaper ground again. This gap prevents a stationary view near 7× from running both paths indefinitely. [Network tile selection](sharpness.md) follows the native projection. Full starts bringing in streamed detail at 3.5× and reaches full weight at 6×. On the reduced grid, the local 12K mosaic carries distant views. The remote blend starts at 6× and reaches full weight by 8.5×. The current ground blend interpolates between these curves.
 4. After 45 continuous nominal seconds free of GPU pressure, ground returns first and the sky follows. A new warm interval restarts the clock. Manual choices bypass the timer. A reversal starts from the displayed blend.
@@ -30,8 +51,6 @@ A stationary projection at 6× or less can keep its lighting between frames. Fiv
 [Earth.metal](../assets/shaders/Earth.metal) shades both resolutions at the current pose. The sky pass retains linear cloud light, air light and transmittance. Once the ground uses the same grid, one pass shades air and terrain together. A five-tap cubic filter reconstructs the light. Radar, Recent lightning, wind, bar geometry, the depth test, bloom and the final tone map still use the native drawable. A narrow band of analytic rays around the limb keeps bright clouds from crossing the horizon. Changes mix in linear light, before tone mapping.
 
 The two half-float targets and one 8-bit target use about 25.5 MiB on the iPhone 15 Pro. The brief ground transition needs a separate cloud layer of about 10.2 MiB. It is released at either endpoint. Full releases all three remaining targets. A display at 2× or lower needs no additional buffers. Allocation failure falls back to inline shading.
-
-A fair phone can continue to request 120 Hz. If the cost continues to climb through the 120 Hz budget, the [governor](game-pacing.md#cause) now requests 60 Hz directly. A transition allows eight windows of eight submitted frames for clock changes and the fade. Low Power Mode and serious heat cap active motion at 60 Hz. Critical heat requests 30 Hz in motion and 15 Hz at rest. The [rate policy](rendering-route.md#rendering-quality) separates these requests from measured presentations.
 
 ## Simulator checks
 
@@ -67,11 +86,16 @@ The first 60 seconds use the same continuous City bars route, default effects an
 1.5-second warm-up. The check records the actual starting thermal state and
 does not wait for cooling or force heat. For a simulator rehearsal set
 `SIMCTL_CHILD_GLOBE_WARM_CHECK=1` with `tool/measure-simulator.sh`.
-The ordinary five-minute checker rejects short reports.
+The checker rejects 80 Hz requests, an active rate above the thermal cap, and a
+return to 120 Hz less than 30 seconds after an observed limit. It prints a warning
+if the phone never reports fair. A nominal run alone cannot demonstrate the
+warm cap. The ordinary five-minute checker rejects short reports.
 
 ## Five-minute hardware protocol
 
 Use a phone with Low Power Mode off. Run `GLOBE_COOL_START=1 bash tool/measure-device.sh "$DEVICE" sustained`. The optional preflight pauses the renderer until 45 consecutive nominal seconds have elapsed. It cancels if the phone has not cooled within six minutes. The rest time is separate from the 1.5 s warmup and 300 s study. Without this flag the test begins immediately. It loops the camera, both periods and three metrics with City bars and the live layers. Use `python3 tool/check-bars.py "$RUN/metrics.json" --timeline "$RUN/thermal.svg"`.
+
+For the current policy add `--steady` to the five-minute checker. The one-minute `--warm-check` applies the same checks automatically. Leave `--steady` off for historical runs. The original `02720a8` report still reconciles in full and fails the new rule at 66.706 s, the first fair draw.
 
 The CSV records requested refresh, actual presentation time, thermal state, power, camera zoom, quality, both blend weights and actual dimensions. The original `surface_width` and `surface_height` describe the native drawable. `ground_width` and `ground_height` describe the terrain shading grid. The sustained launch copies the app’s finished Metal layer at both endpoints of each reduction. These draws are included in the timings. JPEG encoding and the credit footer happen after the run. Normal launches use framebuffer-only drawables. A run with no quality change has no pair. Compare the recorded thermal and sky events, since the GPU budget can also trigger a switch. The device timing uses presentation timestamps, and the simulator can only measure draw cadence.
 
@@ -106,29 +130,23 @@ The [media folder](captures/README.md#media-folder) contains `media/globe/accept
 
 ### Earlier response to a warm, overloaded GPU
 
-The **measured build is still 02720a8**. The current policy changes the rate request only. Its image quality, layer fades, thermal safety limits, interaction clock and close detail are unchanged. A new five-minute hardware run is needed to determine the actual presentation floor.
+The measured build was `02720a8`. Its CSV has 446 draws at a requested 80 Hz, 241 without a submission. All 9,599 draws requested at 60 Hz submitted. All 54 presentation gaps above 17 ms in those 60 Hz intervals came within 1.926 s of stepping down. Among the 9,015 presentations at least two seconds into a 60 Hz interval, none exceeded 17 ms. The stalls began before the intermediate request. The trace does not establish that 80 Hz caused them.
 
-The CSV has 446 draw attempts at a requested 80 Hz. Of those, 241 had no submission. At 60 Hz, all 9,599 attempts submitted. All 54 presentation gaps above 17 ms in those 60 Hz intervals came within 1.926 s of stepping down. Among the 9,015 presentations at least two seconds into a 60 Hz interval, none exceeded 17 ms. The first stalled frames began at 120 Hz. This pattern argues for intervening earlier and leaving recovery time. It cannot show that the intermediate request caused the stalls.
-
-While fair, keep 120 Hz when the GPU can sustain it. After the 64-frame startup allowance, a window above 7.6 ms followed immediately by one above the 8.333 ms display budget now goes straight to 60 Hz. For continuous movement wait at least 12 seconds and eight consecutive 60 Hz windows at or below 12.5 ms each before another trial. That leaves a quarter of the interval for composition. Repeated failures increase the wait to 36, then 60 seconds. A new touch after a rest can retry once the delay expires. A changed quality tier starts its own trial. The nominal-temperature policy stays unchanged.
+The intermediate policy in `3f22c3e` removed 80 Hz but still waited for two loaded GPU windows at fair. On the first fair interval its offline decision depended on samples from 87.452–87.510 s, just before the first skipped submission at 87.552 s. It also allowed retries while fair. The current policy uses the thermal edge itself.
 
 #### Offline replay
 
-The tool below uses the same Swift policy and eight-frame accumulator as the app. Each fair 120 Hz segment starts independently. Its replay stops at the first decision to switch away from 120. There is no assumption that the following samples would have occurred after a different choice. The CSV lacks the window position, so each segment is evaluated at all eight offsets. Times are seconds from the start of the existing study.
+The [Swift replay](../tool/replay-pacing.swift) starts each continuous active fair interval with a nominal 120 Hz request, injects the recorded thermal transition, and passes GPU costs with their original rates. A 120 Hz measurement never counts as a 60 Hz recovery sample. The replay verifies the decision on every row. It cannot predict how different requests would have changed GPU clocks, heat or presentation intervals.
 
-| Recorded 120 Hz segment while fair | Last draw feeding the earlier decision, range | First skipped submission |
+| Input | First 60 Hz decision | Subsequent changes while fair |
 | --- | --- | --- |
-| 66.706–87.643 | 87.452–87.510 | 87.552 |
-| 91.761–94.686 | 94.546–94.628 | 94.553 |
-| 106.814–112.432 | 112.265–112.323 | 112.407 |
-| 148.556–163.709 | 163.592–163.651 | 163.701 |
-| 223.755–247.985 | 247.727–247.785 | 247.902 |
+| Original `02720a8` recording | 89.202 s | 14 rate changes across the full fair interval, including four returns to 120 Hz |
+| Current policy on that thermal trace | 66.706 s, the first fair draw | 0 across 18,308 recorded draws through 299.987 s |
+| Forced fair on each of 18 active 120 Hz segments from five [game traces](weather-cost.md) | At entry on all 18 segments | 0 across 4,114 recorded draws |
 
-All 40 alignments produced a decision. The first segment supplied the inputs 42–100 ms before the first skip. The second segment began only 2.56 seconds into the old recovery, earlier than the new minimum delay. Some offsets there would have detected the pressure after a skip. Times refer to the draw that supplied the input. The real decision also waits for GPU completion and the next display callback. No replay value is a measured improvement in frame rate.
+The new request is 22.496 seconds earlier on that input. The native tests also cover a fair launch, repeated thermal changes, slow and stale work, quality edits, startup, idle, Low Power Mode and recovery. A scene test observes each request on the channel before the next GPU completion. A Flutter test verifies delivery without a widget rebuild.
 
-The same sensitivity test used the five [short device traces](weather-cost.md) from c427636, including the wet drag and repeated flight. Treating them as fair with **no startup grace**, none of the 18 recorded 120 Hz segments triggered a fallback at any of the eight offsets.
-
-From `app/` on the Mac, set `MEDIA` to the local media folder and run the following commands. Columns show filename, start, end, offsets with a decision, earliest and latest input, and first draw lacking a GPU sample. All missing GPU samples in this sustained trace match absent submissions.
+From `app/` on the Mac, set `MEDIA` to the local media folder and run the following commands. The output groups contiguous inputs by start and end time in seconds.
 
 ```sh
 mkdir -p .cache

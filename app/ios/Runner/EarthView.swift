@@ -168,7 +168,13 @@ final class EarthView: NSObject, FlutterPlatformView {
 
     @objc private func suspend() { display.post { [scene] in scene.suspend() } }
     @objc private func resume() { display.post { [scene] in scene.resume() } }
-    @objc private func powerChanged() { display.post { [scene] in scene.powerChanged() } }
+    @objc private func powerChanged() {
+        // Preserve even a short fair interval while the display thread is
+        // busy. Reading both values later could collapse two notifications.
+        let state = ProcessInfo.processInfo.thermalState
+        let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        display.post { [scene] in scene.powerChanged(heat:state,lowPower:saving) }
+    }
     @objc private func memoryWarning() { display.post { [scene] in scene.memoryWarning() } }
 
     func view() -> UIView { metal }

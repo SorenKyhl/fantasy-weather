@@ -215,6 +215,7 @@ The native globe view makes these and the app passes them on unchanged (`GlobeCo
 | `client.globe.load_failed` | A map tile or weather feed failed. | `source`, `reason`, `count` |
 | `client.globe.quality_changed` | The rendering quality changes. | `mode`, `from`, `to`, `requested_hz`, `thermal` |
 | `client.globe.thermal_changed` | The thermal state changes. | `from`, `to` |
+| `client.globe.rate_changed` | The requested display rate changes, including idle and wake. | `from_hz`, `to_hz`, `reason`, `thermal`, `low_power`, `active` |
 | `client.globe.frame_budget` | Frame timing during active use, at most once every 10 seconds. | `duration_ms`, `frames`, `over_budget`, `missed`, `requested_hz`, `gpu_ms`, `max_ms`, `thermal` |
 
 Lane globe adds each new `client.globe.*` row here in the push that adds the native code for it. `/events` already takes what such an event carries: text, decimal numbers and true/false, 30 keys at most; a number must be finite, and a key with no value is left out, never null. A periodic summary (frame timing) comes at most once every 10 seconds and not while the globe rests, so it stays far below the account's cap of 3,000 events in ten minutes.

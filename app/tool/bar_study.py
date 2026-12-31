@@ -50,6 +50,27 @@ def series(rows, key):
             for value, run in groupby(rows, key=lambda row: row[key])]
 
 
+def steady_requests(rows):
+    """Validate sustained requests separately from physical presentation timing."""
+    fair = 0
+    last_limited = None
+    for row in rows:
+        t = int(row['draw_us'])/1e6
+        hz = int(row['hz'])
+        heat = row['thermal']
+        limited = heat != 'nominal' or row['low_power'] == '1'
+        if limited:
+            last_limited = t
+        allowed = (30,) if heat == 'critical' else (60,) if limited else (60, 120)
+        if hz not in allowed or (limited and row['gpu_boost'] != '0'):
+            raise ValueError(f'Unexpected clock at {t:.3f}s under {heat}, {hz} Hz')
+        if hz == 120 and last_limited is not None and t-last_limited < 30-1e-6:
+            raise ValueError(f'Early return to 120 Hz at {t:.3f}s')
+        if heat == 'fair':
+            fair += 1
+    return fair
+
+
 def slow_cadence(stamps):
     """First of eight consecutive display intervals slower than 80 Hz."""
     gaps = [b-a for a, b in zip(stamps, stamps[1:])]

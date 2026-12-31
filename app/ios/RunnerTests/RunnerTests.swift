@@ -472,10 +472,11 @@ struct RunnerTests {
                              thermal: "fair", warmCheck: true)
         #expect(run.duration == 60)
         #expect(run.routeTime(at: run.start+59.5) == 11.5)
-        let pacing = FramePacing(heat: .fair,lowPower: false)
+        let pacing = FramePacing(heat:.fair,lowPower:false)
         for second in [0,16,32,48,59] {
-            let row = try #require(run.frame(at: run.start+Double(second), target: 120,
-                                             drawable: .zero, pacing: pacing))
+            let row = try #require(run.frame(at:run.start+Double(second),
+                target:pacing.rate(maximum:120,interacting:true),drawable:.zero,pacing:pacing))
+            #expect(row.target == 60 && row.conditions?.boost == false)
             #expect(row.conditions?.omit == "")
         }
         let report = run.result(system: "", effects: [], device: "", powerSaving: false, clock: "", mode: run.mode)
@@ -699,62 +700,101 @@ struct RunnerTests {
         #expect(policy.rate(maximum: 120,interacting: false) == 30)
     }
 
-    @Test func fairRetainsProMotionWithPowerAndHeatProtection() {
-        var policy = FramePacing(heat: .fair,lowPower: false)
-        policy.changingQuality()
-        for _ in 0..<8 { policy.observe(milliseconds: 15.9) }
-        for _ in 0..<40 { policy.observe(milliseconds: 7.2) }
-        #expect(policy.rate(maximum: 120,interacting: true) == 120)
-        #expect(FramePacing(heat: .serious,lowPower: false).rate(maximum: 120,interacting: true) == 60)
-        #expect(FramePacing(heat: .critical,lowPower: false).rate(maximum: 120,interacting: true) == 30)
-        #expect(FramePacing(heat: .fair,lowPower: true).rate(maximum: 120,interacting: true) == 60)
-    }
-
-    @Test func fairProtectsTheQueueBeforeTheSecondSlowWindow() {
+    @Test func fairCapsTheFirstRequestAndNeverRetriesWhileWarm() {
         var policy = FramePacing(heat:.fair,lowPower:false)
-        for _ in 0..<48 { policy.observe(milliseconds:6.5) }
-        // A single overrun followed by a healthy sample stays at 120.
-        policy.observe(milliseconds:16,at:1)
-        policy.observe(milliseconds:6,at:1.1)
-        #expect(policy.rate(maximum:120,interacting:true) == 120)
-        // End of the first fair 120 Hz interval on 02720a8. The next
-        // recorded window was 15.94 ms and spanned the first skipped draw.
-        for value in [6.76,7.33,7.48,8.25] {
-            policy.observe(milliseconds:value,at:87.35)
-            #expect(policy.boost)
-        }
-        policy.observe(milliseconds:9.47,at:87.50)
-        #expect(policy.rate(maximum:120,interacting:true) == 60)
-        #expect(policy.rate(maximum:60,interacting:true) == 60)
+        #expect(!policy.boost && policy.rate(maximum:120,interacting:true) == 60)
         #expect(policy.rate(maximum:120,interacting:false) == 30)
-        for j in 1...90 { policy.observe(milliseconds:8,requestedHz:60,at:87.5+Double(j)*0.13) }
+        // Five minutes of implausibly fast windows, fresh touches and
+        // quality changes cannot open a thermal gate.
+        var unexpected = 0
+        for n in 1...2250 {
+            if n%37 == 0 { policy.resetWorkload() }
+            policy.observe(milliseconds:2,requestedHz:60,at:Double(n)*8/60)
+            if policy.boost || policy.rate(maximum:120,interacting:true) != 60 { unexpected += 1 }
+        }
+        #expect(unexpected == 0)
+        #expect(FramePacing(heat:.serious,lowPower:false).rate(maximum:120,interacting:true) == 60)
+        #expect(FramePacing(heat:.serious,lowPower:false).rate(maximum:120,interacting:false) == 15)
+        #expect(FramePacing(heat:.critical,lowPower:false).rate(maximum:120,interacting:true) == 30)
+        #expect(FramePacing(heat:.critical,lowPower:false).rate(maximum:120,interacting:false) == 15)
+        #expect(FramePacing(heat:.nominal,lowPower:true).rate(maximum:120,interacting:true) == 60)
+        #expect(FramePacing(heat:.nominal,lowPower:true).rate(maximum:120,interacting:false) == 20)
+    }
+
+    @Test func fairCutsDuringStartupBeforeAnyGpuSamplesAndCannotHunt() {
+        var policy = FramePacing(heat:.nominal,lowPower:false)
+        #expect(policy.rate(maximum:120,interacting:true) == 120)
+        let edge = policy.updatePower(heat:.fair,lowPower:false,at:0)
+        #expect(edge == ["from":0,"to":1])
+        #expect(policy.rate(maximum:120,interacting:true) == 60)
+        // The old trace tried to return to 120 Hz four times while fair.
+        for n in 0..<4 {
+            let start = Double(n)*31+1
+            _ = policy.updatePower(heat:.nominal,lowPower:false,at:start)
+            for i in 1...224 {
+                policy.observe(milliseconds:5,requestedHz:60,at:start+Double(i)*8/60)
+            }
+            #expect(!policy.boost)
+            _ = policy.updatePower(heat:.fair,lowPower:false,at:start+29.99)
+            policy.resetWorkload()
+            #expect(!policy.boost)
+        }
+        _ = policy.updatePower(heat:.nominal,lowPower:false,at:130)
+        for n in 1...224 { policy.observe(milliseconds:6,requestedHz:60,at:130+Double(n)*8/60) }
         #expect(!policy.boost)
-        // Elapsed time alone must not trigger another overloaded trial.
-        policy.observe(milliseconds:13.0,requestedHz:60,at:99.5)
-        for j in 1...7 { policy.observe(milliseconds:11.5,requestedHz:60,at:99.5+Double(j)*0.14) }
+        let same = policy.updatePower(heat:.nominal,lowPower:false,at:159.9)
+        #expect(same == nil)
+        policy.observe(milliseconds:6,requestedHz:60,at:160)
+        #expect(policy.boost && policy.rate(maximum:120,interacting:true) == 120)
+        #expect(policy.rate(maximum:60,interacting:true) == 60)
+        _ = policy.updatePower(heat:.fair,lowPower:false,at:160.001)
+        #expect(!policy.boost && policy.rate(maximum:120,interacting:true) == 60)
+    }
+
+    @Test func thermalRecoveryRequiresFreshConsecutiveActiveHeadroom() {
+        var policy = FramePacing(heat:.fair,lowPower:false)
+        _ = policy.updatePower(heat:.nominal,lowPower:false,at:1)
+        // Elapsed time, idle draws, stale 120 Hz completions and a
+        // moderately loaded 60 Hz GPU each fall short of the proof.
+        for n in 0..<50 {
+            policy.observe(milliseconds:2,requestedHz:30,at:45+Double(n))
+            policy.observe(milliseconds:2,requestedHz:120,at:45+Double(n))
+            policy.observe(milliseconds:7.51,requestedHz:60,at:45+Double(n))
+        }
         #expect(!policy.boost)
-        policy.observe(milliseconds:11.5,requestedHz:60,at:100.7)
+        func almost(_ start: Double) {
+            for n in 0..<11 { policy.observe(milliseconds:7.5,requestedHz:60,at:start+Double(n)*0.13) }
+        }
+        almost(100)
+        #expect(!policy.boost)
+        policy.observe(milliseconds:7.51,requestedHz:60,at:101.43)
+        almost(101.56)
+        #expect(!policy.boost)
+        policy.resetWorkload()
+        almost(102.99)
+        #expect(!policy.boost)
+        almost(150) // no stale credit across a long gap
+        #expect(!policy.boost)
+        policy.clearHeadroom() // failed submission
+        almost(151.43)
+        #expect(!policy.boost)
+        policy.observe(milliseconds:7.5,requestedHz:60,at:152.86)
         #expect(policy.boost)
     }
 
-    @Test func fairReprobeNeedsHeadroomAndPreservesTheLongerCooldown() {
-        var policy = FramePacing(heat:.fair,lowPower:false)
-        for _ in 0..<12 { policy.observe(milliseconds:10.5,at:0) }
+    @Test func restoringPowerCannotBypassTheThermalCooldown() {
+        var policy = FramePacing(heat:.critical,lowPower:false)
+        _ = policy.updatePower(heat:.fair,lowPower:true,at:1)
+        _ = policy.updatePower(heat:.nominal,lowPower:true,at:2)
+        for n in 0..<120 { policy.observe(milliseconds:4,requestedHz:60,at:60+Double(n)*0.14) }
         #expect(!policy.boost)
-        policy.beginMotion(at:11.99)
+        _ = policy.updatePower(heat:.nominal,lowPower:false,at:80)
+        for n in 0..<20 { policy.observe(milliseconds:4,requestedHz:60,at:107.2+Double(n)*0.14) }
         #expect(!policy.boost)
-        policy.beginMotion(at:12)
+        policy.observe(milliseconds:4,requestedHz:60,at:110)
         #expect(policy.boost)
-        // The warm launch grace protects 64 frames at every zoom.
-        for _ in 0..<8 { policy.observe(milliseconds:16,at:12.6) }
-        for _ in 0..<24 { policy.observe(milliseconds:7.85,at:14.3) }
-        #expect(policy.boost)
-        policy.observe(milliseconds:8.4,at:14.4)
-        #expect(!policy.boost)
-        policy.beginMotion(at:50.3)
-        #expect(!policy.boost)
-        policy.beginMotion(at:50.5)
-        #expect(policy.boost)
+        _ = policy.updatePower(heat:.nominal,lowPower:true,at:111)
+        #expect(!policy.boost && policy.rate(maximum:120,interacting:true) == 60)
     }
 
     @Test func sustainedGpuDemandFadesSkyBeforeBackingOff() {
@@ -766,7 +806,7 @@ struct RunnerTests {
         #expect(policy.pressure && policy.boost)
         sky.update(at: 1,heat: .nominal,mode: .automatic,pressure: policy.pressure)
         #expect(sky.destination == 1 && sky.blend == 0)
-        policy.changingQuality()
+        policy.resetWorkload()
         for _ in 0..<6 { policy.observe(milliseconds: 15.8) }
         #expect(!policy.pressure && policy.boost)
         sky.update(at: 2,heat: .nominal,mode: .automatic)
@@ -821,7 +861,7 @@ struct RunnerTests {
     @Test func briefMetricChangesPreserveCadenceButSustainedLoadBacksOff() {
         for spike in 0..<8 {
             let window = GPUWindow()
-            var policy = FramePacing()
+            var policy = FramePacing(heat:.nominal,lowPower:false)
             for i in 0..<240 {
                 let ms = i % 8 == spike ? 9.0 : 7.12
                 if let mean = window.add(ms, hz: 120) { policy.observe(milliseconds: mean) }
@@ -834,19 +874,22 @@ struct RunnerTests {
         }
     }
 
-    @Test func aRepeatedFailedTrialWaitsLongerButACheaperSkyResetsIt() {
-        var policy = FramePacing(heat: .fair,lowPower: false)
-        for time in [0.0,13.0] {
-            for _ in 0..<24 { policy.observe(milliseconds: 14,at: time) }
+    @Test func repeatedNominalOverloadBacksOffAcrossWorkloadChanges() {
+        var policy = FramePacing(heat:.nominal,lowPower:false)
+        var start = 0.0
+        for delay in [4.0,12.0,36.0,60.0,60.0] {
+            for _ in 0..<24 { policy.observe(milliseconds:14,at:start) }
             #expect(!policy.boost)
-            for i in 0..<8 {
-                policy.observe(milliseconds:12,requestedHz:60,at:time+11.1+Double(i)*0.14)
+            policy.resetWorkload()
+            #expect(!policy.boost)
+            for i in 0..<15 {
+                policy.observe(milliseconds:7,requestedHz:60,at:start+delay-1.95+Double(i)*0.13)
             }
-            if time == 0 { #expect(policy.boost) }
+            #expect(!policy.boost)
+            policy.observe(milliseconds:7,requestedHz:60,at:start+delay)
+            #expect(policy.boost)
+            start += delay+2
         }
-        #expect(!policy.boost)
-        policy.changingQuality()
-        #expect(policy.boost && !policy.pressure)
     }
 
     @Test func recordedCameraMatchesDuringShiftAndFlight() throws {
@@ -866,26 +909,20 @@ struct RunnerTests {
         #expect(bare.pose.zoom == camera.pose.zoom)
     }
 
-    @Test func retryDoesNotDependOnZoomOrOnDownclockedGpuTiming() {
-        for idle in [false,true] {
-            var policy = FramePacing(heat: .nominal,lowPower: false)
-            for _ in 0..<24 { policy.observe(milliseconds: 12, at: 10) }
-            #expect(!policy.boost)
-            policy.beginMotion(at: 13)
-            #expect(!policy.boost)
-            policy.observe(milliseconds: 13,requestedHz: 60,at: 13.99)
-            #expect(!policy.boost)
-            if idle {
-                policy.beginMotion(at: 14)
-            } else {
-                policy.observe(milliseconds: 13,requestedHz: 60,at: 14)
-            }
-            #expect(policy.boost)
-            policy.observe(milliseconds: 18,requestedHz: 30)
-            for _ in 0..<8 { policy.observe(milliseconds: 11) }
-            for _ in 0..<40 { policy.observe(milliseconds: 7.2) }
-            #expect(policy.boost && !policy.pressure)
+    @Test func overloadRecoveryCannotBeForcedByIdleOrQualityChanges() {
+        var policy = FramePacing(heat:.nominal,lowPower:false)
+        for _ in 0..<24 { policy.observe(milliseconds:12,at:10) }
+        #expect(!policy.boost)
+        for n in 0..<30 {
+            policy.observe(milliseconds:13,requestedHz:60,at:15+Double(n)*0.14)
+            policy.resetWorkload()
         }
+        #expect(!policy.boost)
+        for n in 0..<12 { policy.observe(milliseconds:7,requestedHz:60,at:22+Double(n)*0.14) }
+        #expect(policy.boost)
+        for _ in 0..<8 { policy.observe(milliseconds:11) }
+        for _ in 0..<40 { policy.observe(milliseconds:7.2) }
+        #expect(policy.boost && !policy.pressure)
     }
 }
 
@@ -3836,6 +3873,44 @@ struct GlobeTelemetryTests {
         }
     }
 
+    @MainActor @Test func realSceneChangesTheClockOnNotificationAndReportsEachRequestOnce() throws {
+        var look = Look()
+        look.mode = "offline"
+        let display = DisplayLoop()
+        let city = try #require(CityPoint(["name":"Seattle","id":"seattle","latitude":47,"longitude":-122]))
+        let scene = GlobeScene(cities:[city],display:display,layer:CAMetalLayer(),look:look,
+                               pacing:FramePacing(heat:.nominal,lowPower:false))
+        var rates = [[String:Any]]()
+        scene.emit = { name,payload in
+            guard name == "telemetry", let packet = payload as? [String:Any],
+                  packet["event"] as? String == "client.globe.rate_changed",
+                  let row = packet["properties"] as? [String:Any] else { return }
+            #expect(JSONSerialization.isValidJSONObject(packet))
+            #expect(row["to_hz"] as? Int == display.rate)
+            rates.append(row)
+        }
+        scene.resize(V2(402,874),pixels:CGSize(width:1206,height:2622),maximum:120,visible:true)
+        let now = CACurrentMediaTime()
+        scene.input(point(now,1),.began,received:now)
+        #expect(display.rate == 120)
+        // No frame, command buffer, timer or GPU callback in between.
+        scene.powerChanged(heat:.fair,lowPower:false)
+        #expect(display.rate == 60)
+        scene.powerChanged(heat:.fair,lowPower:false)
+        scene.input(point(now+0.01,0),.cancelled,received:now+0.01)
+        scene.input(point(now+0.1,1),.began,received:now+0.1)
+        scene.powerChanged(heat:.critical,lowPower:false)
+        scene.powerChanged(heat:.serious,lowPower:false)
+        scene.powerChanged(heat:.fair,lowPower:false)
+        scene.powerChanged(heat:.nominal,lowPower:false)
+        #expect(display.rate == 60)
+        #expect(rates.compactMap { $0["from_hz"] as? Int } == [60,120,60,30])
+        #expect(rates.compactMap { $0["to_hz"] as? Int } == [120,60,30,60])
+        #expect(rates.compactMap { $0["reason"] as? String } == ["active","thermal","thermal","thermal"])
+        #expect(rates.compactMap { $0["thermal"] as? Int } == [0,1,3,2])
+        #expect(rates.allSatisfy { $0["active"] as? Bool == true && $0["low_power"] as? Bool == false })
+    }
+
     @MainActor @Test func realSceneHandlesCancelDuelPinchExitSheetAndFlightEdgesOnce() throws {
         var look = Look()
         look.mode = "offline"
@@ -3962,9 +4037,9 @@ struct GlobeRenderTelemetryTests {
         #expect(initial.change(from:nil,hz:120,thermal:0) == nil)
         quality.update(at:1,heat:.fair,mode:.automatic)
         let air = tier()
-        #expect(air.change(from:initial,hz:120,thermal:1)?["to"] as? String == "3x_sky2x")
+        #expect(air.change(from:initial,hz:60,thermal:1)?["to"] as? String == "3x_sky2x")
         quality.update(at:1.2,heat:.fair,mode:.automatic)
-        #expect(tier().change(from:air,hz:120,thermal:1) == nil)
+        #expect(tier().change(from:air,hz:60,thermal:1) == nil)
         quality.update(at:1.5,heat:.fair,mode:.automatic)
         quality.update(at:2.6,heat:.fair,mode:.automatic)
         #expect(tier().change(from:air,hz:60,thermal:1)?["to"] as? String == "3x_scene2x")
@@ -4006,9 +4081,9 @@ extension GlobeRenderTelemetryTests {
         let states:[ProcessInfo.ThermalState] = [.fair,.serious,.critical,.nominal]
         var before = 0
         for state in states {
-            let row = power.updatePower(heat:state,lowPower:false)
+            let row = power.updatePower(heat:state,lowPower:false,at:1)
             #expect(row == ["from":before,"to":state.rawValue])
-            let duplicate = power.updatePower(heat:state,lowPower:true)
+            let duplicate = power.updatePower(heat:state,lowPower:true,at:1)
             #expect(duplicate == nil && power.lowPower)
             before = state.rawValue
         }

@@ -64,7 +64,7 @@ final class GlobeScene {
     private var started = CACurrentMediaTime()
     private var interaction = InteractionClock()
     private var active = true
-    private var pacing = FramePacing()
+    private var pacing: FramePacing
     private var wasInteracting = false
     private var budget = GlobeBudget()
     private var loadFailures = GlobeLoadFailures()
@@ -77,7 +77,9 @@ final class GlobeScene {
     private var startupError: FlutterError?
     private let assetWorker = DispatchQueue(label: "weather.images", qos: .utility)
 
-    init(cities: [CityPoint], display: DisplayLoop, layer: CAMetalLayer, look: Look) {
+    init(cities: [CityPoint], display: DisplayLoop, layer: CAMetalLayer, look: Look,
+         pacing: FramePacing = FramePacing()) {
+        self.pacing = pacing
         self.look = look
         quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
         self.cities = cities
@@ -210,7 +212,12 @@ final class GlobeScene {
             rebuild()
         }
         renderer?.health.active(run && waitingForCool == nil)
-        if !run || renderer == nil { budget.pause(); flushLoads(at:.infinity) }
+        if !run || renderer == nil {
+            wasInteracting = false
+            pacing.clearHeadroom()
+            budget.pause()
+            flushLoads(at:.infinity)
+        }
         display.pause(!run || renderer == nil)
     }
 
@@ -653,6 +660,7 @@ final class GlobeScene {
         active = true
         interaction.wake(at: CACurrentMediaTime())
         powerChanged()
+        if visible { refreshRate(interacting:true) }
         if exhausted {
             exhausted = false
             recovery = RecoveryBudget()
@@ -660,20 +668,42 @@ final class GlobeScene {
         reconcile()
     }
 
-    func powerChanged() {
-        if let edge = pacing.updatePower() { telemetry("thermal_changed",edge) }
+    func powerChanged(heat: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState,
+                      lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
+        if let edge = pacing.updatePower(heat:heat,lowPower:lowPower,at:CACurrentMediaTime()) {
+            telemetry("thermal_changed",edge)
+        }
+        // Apply a new ceiling on the display thread before the next draw,
+        // including a notification during the first shader or quality ramp.
+        if active && visible && wasInteracting { refreshRate(interacting:true) }
     }
 
+    // The only writer of the requested rate, including diagnostic preflight.
+    // A renewed display link inherits the request without reporting it again.
     private func refreshRate(interacting: Bool) {
-        if interacting && !wasInteracting && maximumHz >= 120 {
-            pacing.beginMotion(at: CACurrentMediaTime())
-        }
-        wasInteracting = interacting
-        let request = pacing.rate(maximum: maximumHz, interacting: interacting)
-        #if targetEnvironment(simulator)
-        if traceLabels && request != display.rate { print("Globe refresh request \(request) Hz") }
-        #endif
+        let cooling = waitingForCool != nil
+        let moving = interacting && !cooling
+        let previous = wasInteracting
+        if moving && !previous { pacing.resetWorkload() }
+        wasInteracting = moving
+        let request = cooling ? 15 : pacing.rate(maximum:maximumHz,interacting:moving)
+        let old = display.rate
+        guard old != request else { return }
         display.rate = request
+        #if targetEnvironment(simulator)
+        if traceLabels { print("Globe refresh request \(request) Hz") }
+        #endif
+        let reason: String
+        if cooling { reason = "cool_start" }
+        else if !moving { reason = "idle" }
+        else if pacing.heat != .nominal { reason = "thermal" }
+        else if pacing.lowPower { reason = "low_power" }
+        else if maximumHz < 120 { reason = "display" }
+        else if request == 60 { reason = previous ? "gpu_pressure" : "recovery" }
+        else { reason = previous && old == 60 ? "headroom" : "active" }
+        telemetry("rate_changed",["from_hz":old,"to_hz":request,"reason":reason,
+                                  "thermal":pacing.heat.rawValue,"low_power":pacing.lowPower,
+                                  "active":moving])
     }
 
     private func beginProbe(manual: Bool, study: Bool = false, mode: String = "",
@@ -889,7 +919,7 @@ final class GlobeScene {
                     // require a continuous nominal interval before warming up.
                     waitingForCool = CACurrentMediaTime()
                     renderer?.health.active(false)
-                    display.rate = 15
+                    refreshRate(interacting:false)
                     diagnostic?("rest")
                 } else if ["benchmark","liveRoute","gestures","motion","metro","replay","cast"].contains(look.mode)
                     || Look.barRoutes.contains(look.mode) || look.weatherStudy.benchmark {
@@ -1203,7 +1233,7 @@ final class GlobeScene {
             nominalSince = nil
             renderer.health.active(true,now: now)
             quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
-            pacing.changingQuality()
+            pacing.resetWorkload()
             beginProbe(manual: false,mode: look.mode)
             probe?.restSeconds = now-began
         }
@@ -1300,7 +1330,7 @@ final class GlobeScene {
         let viewport = scenery.update(at: animationTime,
             moving: camera.moving || duel?.animating == true,
             zoom: duel == nil ? pose.zoom : 1, enabled: shared)
-        if changed { pacing.changingQuality() }
+        if changed { pacing.resetWorkload() }
         let ready = duel?.settled ?? bars.settled(at: animationTime,reduced: reducedMotion)
         visibleBars = pair?.bars ?? list
         let utc = Date()
@@ -1357,6 +1387,7 @@ final class GlobeScene {
                       comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
                       local: local,sample: sample,probe: probe,shared: shared,viewport: viewport,
                       measuring:measuring)
+        if submission == nil && !pacing.boost { pacing.clearHeadroom() }
         if budget.frame(at:now,hz:display.rate,submitted:submission != nil,active:measuring) {
             telemetry("frame_budget",budget.report(gpu:renderer.drainCosts(),thermal:pacing.heat.rawValue))
         }

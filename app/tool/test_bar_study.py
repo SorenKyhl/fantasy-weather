@@ -3,10 +3,26 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from bar_study import layer_costs, lowest_rate, request_label, series, sky_history, slow_cadence
+from bar_study import layer_costs, lowest_rate, request_label, series, sky_history, slow_cadence, steady_requests
 
 
 class FrameAnalysis(unittest.TestCase):
+    def test_steady_requests_require_the_cool_interval_and_respect_power(self):
+        def row(t, hz, heat='nominal', power=False):
+            return dict(draw_us=t*1000000, hz=hz, thermal=heat,
+                        low_power=str(int(power)), gpu_boost=str(int(hz == 120)))
+
+        rows = [row(0, 120), row(1, 60, 'fair'), row(2, 60, 'serious'),
+                row(3, 30, 'critical'), row(5, 60, power=True),
+                row(8, 60), row(13, 60, 'fair')]
+        self.assertEqual(steady_requests(rows + [row(43, 120)]), 2)
+        self.assertEqual(steady_requests([row(0, 60)]), 0)
+        for bad in [row(42.99, 120), row(50, 80), row(50, 120, 'fair'),
+                    row(50, 120, power=True), row(50, 60, 'critical'),
+                    dict(row(50, 60, 'fair'), gpu_boost='1')]:
+            with self.subTest(row=bad), self.assertRaises(ValueError):
+                steady_requests(rows + [bad])
+
     def test_thermal_switch_keeps_detail_and_records_both_endpoints(self):
         report = dict(environment='iOS device', renderQuality='automatic',
                       skyCaptures=['globe-sky-before.jpg','globe-sky-after.jpg'])

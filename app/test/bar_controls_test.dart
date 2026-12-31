@@ -145,6 +145,50 @@ void main() {
       },
     );
 
+    test(
+      'clock requests reach telemetry in order without layout work',
+      () async {
+        final events = <Map<String, Object>>[];
+        var notifications = 0;
+        globe.addListener(() => notifications++);
+        globe.onTelemetry = (name, fields) {
+          expect(name, 'client.globe.rate_changed');
+          events.add(fields);
+        };
+        final expected = [
+          for (final (from, to, reason, thermal, active) in [
+            (120, 60, 'thermal', 1, true),
+            (60, 30, 'idle', 1, false),
+            (30, 60, 'recovery', 0, true),
+            (60, 120, 'headroom', 0, true),
+          ])
+            <String, Object>{
+              'from_hz': from,
+              'to_hz': to,
+              'reason': reason,
+              'thermal': thermal,
+              'low_power': false,
+              'active': active,
+            },
+        ];
+        for (final row in expected) {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(
+              MethodCall('telemetry', {
+                'event': 'client.globe.rate_changed',
+                'properties': row,
+              }),
+            ),
+            (_) {},
+          );
+        }
+        expect(events, expected);
+        expect(notifications, 0);
+        expect(calls, isEmpty);
+      },
+    );
+
     test('cast cues travel as keys and props are always paired', () async {
       await globe.cast.place(clip: CastClip.landing, cue: 'stamp');
       expect(calls.single.arguments['cue'], 'stamp');

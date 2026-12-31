@@ -181,12 +181,20 @@ if __name__ == '__main__':
                         help='fail if the device did not present at 120 Hz throughout')
     parser.add_argument('--plot', type=Path, help='compare three portrait iPhone runs in an SVG')
     parser.add_argument('--timeline', type=Path, help='plot a five-minute device measurement')
+    parser.add_argument('--steady', action='store_true', help='check the warm clock policy on a full run')
     parser.add_argument('--warm-check', action='store_true', help='validate a one-minute warm run only')
     parser.add_argument('reports', nargs='+', type=Path)
     args = parser.parse_args()
     if args.warm_check and args.timeline:
         parser.error('The timeline requires five minutes.')
     reports = [check(filename, args.require_120, args.warm_check) for filename in args.reports]
+    if args.steady or args.warm_check:
+        from bar_study import steady_requests
+        for report, rows in reports:
+            require(report['launchMode'] == 'sustained', 'Use a sustained route for the steady policy')
+            fair = steady_requests(rows)
+            print(f'Fair state requested 60 Hz on {fair} draws' if fair else
+                  'No fair samples. The warm cap was not exercised.')
     if args.timeline:
         require(len(reports) == 1 and reports[0][0]['launchMode'] == 'sustained',
                 'Supply one sustained measurement')
