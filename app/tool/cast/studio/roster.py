@@ -12,7 +12,7 @@ import sys
 import traceback
 from dataclasses import replace
 from PIL import Image, ImageDraw
-from review import (BG, FPS, LINE, MEDIA, MINT, MUTED, OUT, PAPER, SHOTS, SIZES,
+from review import (BG, FPS, LINE, MEDIA, MINT, MUTED, OUT, PAPER, SHOTS, point_sizes,
                     TABLE, bounds, catalog, encode, header, render, text)
 
 ROOT = MEDIA/"cities"
@@ -33,7 +33,7 @@ def transparent(folder, name, frame):
     span = round(max(r-l,b-t)/.91)
     x,y = (l+r-span)//2,(t+b-span)//2
     art = frame.crop((x,y,x+span,y+span))
-    for pt in SIZES["city"]:
+    for pt in point_sizes("city",name):
         for density in (1,2,3):
             small = art.resize((pt*density,)*2,RESIZE)
             assert small.getchannel("A").getextrema() == (0,255)
@@ -137,8 +137,10 @@ def toy(model, takes, zoom=1):
             meta.update(prop="snowPuff",propCue="puffBurst")
             for img in ("key.png","phone.png","pair.png","hit.png","reduced.png"):
                 (path/img).write_bytes((directory/img).read_bytes())
-            for plate in directory.glob("*pt@*x.png"):
-                (path/plate.name).write_bytes(plate.read_bytes())
+            for pt in point_sizes("city",key):
+                for density in (1,2,3):
+                    file = f"{pt}pt@{density}x.png"
+                    (path/file).write_bytes((directory/file).read_bytes())
         captures.append(meta)
         (directory/"review.json").write_text(json.dumps(meta,indent=2,sort_keys=True)+"\n")
         x,y = 33+(i%4)*330,196+(i//4)*397

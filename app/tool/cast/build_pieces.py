@@ -12,7 +12,7 @@ from pieces import BUILD
 from studio.catalogue import camera
 
 ROOT = Path(__file__).resolve().parents[2]
-WORK = ROOT/".cache/cast/studio"
+WORK = ROOT/".cache/cast/studio-tools"
 OUT = Path(os.getenv("CAST_OUTPUT",ROOT/"assets/cast"))
 PROPS = ["stamp","crown","snowPuff"]
 # Shared placement for the three-dimensional art and the transparent still.

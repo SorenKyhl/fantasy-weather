@@ -1,14 +1,16 @@
 # The 3D cast on the globe
 
-The iOS stage is inside the existing Metal view. Flutter owns placement and sends explicit commands on the existing `earth/<id>` channel. The display link handles skeletal motion, facial shapes, transitions, glimmer, shadow placement and depth. No actor is created in a normal launch until the screen asks for one. No new view intercepts map gestures.
+The iOS and Android stages run inside the existing Metal and Vulkan views. Flutter owns placement and sends explicit commands on the existing `earth/<id>` channel. The display link handles skeletal motion, facial shapes, transitions, glimmer, shadow placement and depth. No actor is created in a normal launch until the screen asks for one. No new view intercepts map gestures.
 
 ## Cast studio
 
-[Build and verify the animation assets](../tool/cast/studio/README.md) or read the [cue catalog](../assets/cast/motion-catalog.json). These sidecars use the existing skinned models. A cue name is separate from the original `CastClip` enum. The app needs the cue-enabled native channel to play them. Use the older clip or still on a build that lacks that channel.
+[Build and verify the art](../tool/cast/studio/README.md), find a [cue and its rig](../assets/cast/motion-catalog.json), then follow the [playback and feedback contract](globe-channel.md#cast-playback-and-feedback). The iOS and [Android](android-renderer.md#cast-studio-playback) readers use the same 95 CST1 packages and 117 tracks. The cue selects the performance. Keep the original `CastClip` as the mascot fallback.
 
-The local proof for each row is under `media/cast/studio/<cue>/`. Open `film.mp4` for a synchronized Metal comparison, `contact-sheet.png` for the poses or `phone.png` for the 390 px pair. The directory includes transparent renders at the interface sizes and measured costs in `review.json`. These are Mac captures. Phone presentation, loading, compositing, touch and feedback timing require a device pass.
+Open `media/cast/studio/index.html` for the local review player. `game-feel.mp4` covers the first 12 moments. `film.mp4` has 48 chapters. Each cue and new or revised model has a directory containing `film.mp4`, `contact-sheet.png`, `phone.png`, transparent 1×, 2× and 3× PNGs and a measured `review.json`. Use `stampModel/` for the standalone prop, `stamp/` for the strike. Look under `cities/<stem>/<cue>/` for a specific toy. Motion folders include registered `hit.png` and `reduced.png` frames. For silent cues, the hit image uses the authored still.
 
-For paired performances, request the primary `cue` and its `prop` and `propCue` together. `stamp` uses `stamp` with `stampStrike`. `win` uses `crown` with `crownLift`. A standalone `drop` may add `snowPuff` with `puffBurst`. Omit the optional pair when the draft already draws its own dust ring. Use a single anchor and playback clock. Only primary impacts send `castHit`. In Reduce Motion the pair holds its matching still ticks and feedback reports `reduced`. The first crown and stamp timings are landing at 0.90 s and strike at 0.42 s.
+Register `controller.cast.onHit` before placement. Check the slot, cue, index and reduced flag. The first committed frame to cross the authored tick sends `castHit`. Its `hit` and `seconds` are the contact offset and full clip duration in seconds. The scheduling future can resolve before a mesh is ready. Use the submitted contact to trigger haptics, sound and the impact frame. Reduce Motion holds the authored still and reports just the first contact with `reduced` true. Suppress motion and flash.
+
+A required companion loads automatically. `stamp` brings the two-grip stamp and `stampStrike`, with contact at 0.42 s. `win` brings the crown and `crownLift`, with a landing at 0.90 s. Only the primary emits hits. Supply both `prop` and `propCue` to ask for an explicit catalog pair. A standalone `drop` may add `snowPuff` and `puffBurst`. Omit them where the draft draws its own dust ring. Both skins share the primary’s anchor, units and clock.
 
 The portrait cues append a character to the action name. Use `pickedBear` or `arriveBear` on `bearAvatar`, for example. The choosing pose stretches to 115% with arms out at 0.18 s, the hit comes on landing at 0.32 s, and the wave peaks at 0.20 s for a new arrival. The application draws the seat rim. Hold `happy`, `smug`, `worried`, `shocked` or `sad` until the game state changes. Only `taunt`, `cheer`, `arrive` and `picked` have feedback marks.
 
@@ -18,11 +20,45 @@ The paired gauge studies use `leanClose` with `snowGauge` and `gaugeLean`, or `s
 
 `coldGauge` retains the original reading pivots. The new column and pointer change 11 pixels on the first step at 44 px, up from 6 at a 24/255 channel threshold. See `studio/coldGauge/readings/` for the old and new live fill animation. Every city has a comparison with its local idle under `studio/cities/<stem>/`. Use `studio/lineUp/eight.mp4` to check the stagger. Each start is 36 ticks after the last.
 
+### Screen fit and scene timing
+
+`framing/index.md` gives clearances from the foot in logical points at two reference cameras. The offline placement check parses 690 place/play pairs, including optional props, interrupted submissions and Reduce Motion. It measures 681 distinct performances at 120 Hz plus exact contacts, stills and endpoints. The separate Metal depth check agreed to within 0.38 pt across 44 extreme views. `framing/film.mp4` compares a 220 pt anchor with the smaller fits. At 390 × 844 try a 164 pt centred anchor with 24 pt between the feet and the sheet edge. At 320 × 700 try 132 pt with 20 pt below. Reserve headroom for the entire arc. In `cheerBig` the root reaches its apex at 0.35 s but the stretching hat reaches higher on the way up.
+
+For a Play table lab pick, use separate toy and mascot slots. Keep the hero at 88 pt with 12 pt below its feet in the 150 × 170 pt corner. A 112 pt anchor clips the highest paper by about 27 pt. In the original 12 lab scenes the cast tag marks contact. For the 1.00 s reaction, add **earlier** hitstops to the target and then subtract the authored lead. A native take advances while the scene pauses. All entries below are milliseconds from the beginning of the moment, except the local lead. Use one reaction per pick.
+
+| Cue | Local lead | Continuous start → hit → end | With a 70 ms hold at 700 ms |
+|---|---:|---|---|
+| `drop` | 220 | 480 → 700 → 1080 | 480 → 700 → 1080 |
+| `pickSmall` | 215 | 785 → 1000 → 1335 | 855 → 1070 → 1405 |
+| `pickGood` | 305 | 695 → 1000 → 1495 | 765 → 1070 → 1565 |
+| `pickGreat` | 440 | 560 → 1000 → 1810 | 630 → 1070 → 1880 |
+| `cheerBig` on the last pick | 700 | 800 → 1500 → 1800 | 870 → 1570 → 1870 |
+
+`pickClock/film.mp4` uses a continuous clock. The optional `lab/film.mp4` puts the marked Play table simulator recordings from `c10664c` beside independently timed Metal takes. The sign-in hop, 60 ms wave and return from the bench are timing proposals. The lab’s shelf count is spaced by 110 ms. The original bench and win recordings stop after the takes settle but before the scene tails finish. These comparisons cannot establish timing on a device.
+
+### In the game
+
+The real draft in `d2919ad` starts the drop as the stage opens. The city lands at 220 ms. Starting the mascot at 80, 215 or 305 ms for great, good or small puts every answer at 520 ms. This preserves the lab’s 300 ms spacing. The great take ends at 1330 ms within the 1400 ms stage. The small take ends at 855 ms. The 900 ms limit cuts the last 115 ms of the good recovery. The 480 ms turn cuts the last 220 ms of its recovery. All contacts precede the caps. Let a touch cancel a take. Check the handoff to the page on the phone.
+
+`flow/film.mp4` pairs seven iOS simulator moments with the shipping models on the same 440 pt camera. This cut uses the earlier action windows recorded by the screens lane. The arrival survives as seven 5 fps samples and a separate wave screenshot. The draft celebration uses the replay route. The other acting windows use the nearest recorded picture. Starts are visual estimates. See `flow/index.md` for limits and `flow/sources.json` for timestamps. The friend’s seat fills in the UI without the avatar take. The staged moments in this build are gated on iOS readiness and motion preference. The two native players can also show the still directly.
+
+`stage-fit/film.mp4` compares the live card placement in that build with a suggested layout. At 320 and 390 pt, the left edge cuts 35.5 and 13 pt of `pickGreat` paper at tick 495. Try x = 0.31 for the left actor and 0.76 for the right. Keep y = 0.62 and 0.60. For width w in points, cap the mascot at floor(0.32w), `sitOut` at floor(0.38w) and the right toy at floor(0.26w). At 320, 390 and 440 pt the two silhouettes then leave at least 11 pt between their extreme bounds over all 72 toys and three strengths. Eight 42 pt slots need 336 pt. At narrow widths try a pitch of min(42, (w − 16) / 8) and an anchor four points shorter than the pitch. The live and proposed layouts use the same takes.
+
+For every primary take the optional `platforms/` review compares a studio pose with a captured iOS Metal and Android Vulkan view. The 112 primary cases include five companion tracks. The checker reads both sets of submitted events and recomputes the RGB difference inside each camera window. The separate Android rig reports cover all 614 compatible model and track combinations. These measurements concern pose, picture and contact delivery on the supplied lab cases.
+
 ### Collections and invites
 
 The game selects the earned reward. For a week or season win, use `revealWeek` on `weekTrophy` or `revealSeason` on `seasonTrophy`. The badges use `revealSnow`, `revealUpset` and `revealLineup` on `snowBadge`, `upsetBadge` and `lineupBadge`. A model at rest and the last and reduced frames of its cue share the same front pose. Use the model’s WebP in a static collection. Each model stem has a turntable and each cue has a separate comparison film.
 
 `showInvite` flips `inviteTicket` to a blank front. Keep the six-character code as selectable application text. Draw it after 0.9 s or immediately for Reduce Motion. With the catalog camera and the untrimmed square fallback, reserve x = 0.16, y = 0.42, width = 0.48, height = 0.16 as fractions of the square. For the live model these correspond to the flat inset around (−0.225, 0.586, 0.165) in local space. Size the text to fit. Use a separate label for small icons. See `studio/inviteTicket/code-fit.png` and `code-guide.json` for the test. No actual code is stored in the artwork.
+
+The four reward scenes in `12150a9` attach each tag to the **start** of a take. Play on the whoosh and use the later hit for feedback. With the lab holds the native starts for the three badges are 150, 1480 and 2810 elapsed ms. The final contact is tick 311, 518⅓ ms into `revealLineup`. The ticket ends at 1200 elapsed ms. Its first letter follows at 1260 elapsed ms. The optional `lab-rewards/film.mp4` compares those scenes.
+
+`reward-fit/index.md` lists 18 tested placements, including their anchor coordinates. At 390 × 844 with 47 pt above, try heights of 262 for the week, 237 for the season, 64 for each badge and 241 for the ticket. The intended static sizes are 310, 350, 86 on the plate, 50 on the shelf and up to 400 pt for the ticket. At the native fit, divide the ticket anchor height by 0.874 to get its reference square. With six equal cells, Inter Black at 6.6% of that square fits repeated wide letters in the 3× plate tests. See `reward-fit/type.png`. Verify text scaling, transitions and actual safe areas on the host screen.
+
+### Hardware review still needed
+
+Compare off/on at the same camera and brightness. Measure cold load, touch-to-first-draw, committed-hit to flash, sound and haptic alignment, missed presentations, GPU time, memory and thermal behaviour. Exercise the paired stamp and crown, eight simultaneous toys, changing faces, the ticket and a sustained weather loop. Check interruptions, close/reopen, Reduce Motion, fallback, and a real pan and tap with a foreground actor. Confirm text clearance and control reach on the narrowest layout. The historic hardware numbers further down describe other builds. No studio movie measures phone presentation rate.
 
 ### Measured inventory
 
@@ -48,9 +84,13 @@ The game selects the earned reward. For a week or season win, use `revealWeek` o
 | `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
 | `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+1,421,461 bytes** against `3dbbcb5`. Studio adds **2,899,560 bytes** including cues and catalog. The full cast directory is **15,024,584 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
-Portraits already exceed 3 MB (3,482,482 bytes). To trim that set, replace the 512 px fallbacks with 384 px after a visual check. A trial with the same encoder settings saved 69,796 bytes.
-Cities already exceed 3 MB (5,977,278 bytes). To trim that set, drop the separate 28 and 44 pt WebPs (723,508 bytes) only after both readers can downsample the 96 pt plates and pass row scrolling checks.
+Models and fallbacks change the bundle by **+1,421,461 bytes** against `3dbbcb5`. Studio adds **2,899,560 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
+The full cast directory grew from 12,027,808 to **15,024,584 bytes** (**+2,996,776 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
+
+At a 3,000,000 byte limit, the first optional cut would be the standalone snow puff, its still and its cue (51,288 bytes before catalog edits). Keep the dry landing with the interface dust ring. Coordinate the catalog and both readers before removing files.
+
+Portraits already exceed 3 MB in meshes and stills (3,482,482 bytes). To trim that set, replace the 512 px fallbacks with 384 px after a visual check. A trial with the same encoder settings saved 69,796 bytes.
+Cities already exceed 3 MB in meshes and stills (5,977,278 bytes). To trim that set, drop the separate 28 and 44 pt WebPs (723,508 bytes) only after both readers can downsample the 96 pt plates and pass row scrolling checks.
 
 The 117 motion files use **1,464,102 bytes**. The catalog adds **13,997 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
 
@@ -173,6 +213,101 @@ The 117 motion files use **1,464,102 bytes**. The catalog adds **13,997 bytes**.
 | `sadYeti` | `yetiAvatar` | 0.95 | — | 4,523 | 29,240 | Slump into a held pout with one rolling tear. |
 | `tauntYeti` | `yetiAvatar` | 1.1 | 0.365 | 13,848 | 29,240 | Two little laughs and a raised mitt, then neutral. |
 | `cheerYeti` | `yetiAvatar` | 0.95 | 0.6 | 14,724 | 29,240 | Staggered arms, jump, land and settle. |
+
+#### Paired performances
+
+Each pair shares a clock. These totals sum both cue files and both skinned models, including geometry temporarily hidden by the choreography. The primary owns the impact.
+
+| Primary | Companion | Both cues in bytes | Both models in triangles |
+|---|---|---:|---:|
+| `stamp` | `stamp` · `stampStrike` | 49,622 | 35,962 |
+| `win` | `crown` · `crownLift` | 33,983 | 37,766 |
+| `drop` | `snowPuff` · `puffBurst` | 10,011 | 2,992–10,052 |
+| `leanClose` | `snowGauge` · `gaugeLean` | 43,167 | 51,054 |
+| `spinFront` | `snowGauge` · `gaugeSpin` | 75,358 | 51,054 |
+
+<details>
+<summary>All 72 toys with the shared rig</summary>
+
+The seven actions cost 14,411 bytes once for the roster. Each city adds zero motion files, zero mesh bytes and zero triangles to use them. The last column includes the optional powder. See [city objects](city-objects.md) for the underlying models. Each row has its own `studio/cities/<stem>/` film, contact sheet and seven action folders.
+
+| Stem | Existing mesh in triangles | With powder |
+|---|---:|---:|
+| `cityAlbuquerque` | 2,584 | 4,204 |
+| `cityAnchorage` | 3,104 | 4,724 |
+| `cityAtlanta` | 2,456 | 4,076 |
+| `cityAustin` | 4,352 | 5,972 |
+| `cityBangor` | 1,652 | 3,272 |
+| `cityBillings` | 1,712 | 3,332 |
+| `cityBirmingham` | 1,608 | 3,228 |
+| `cityBoise` | 3,128 | 4,748 |
+| `cityBoston` | 4,200 | 5,820 |
+| `cityBuffalo` | 8,432 | 10,052 |
+| `cityBurlington` | 2,444 | 4,064 |
+| `cityCaribou` | 3,684 | 5,304 |
+| `cityCharleston` | 7,016 | 8,636 |
+| `cityCharlotte` | 2,924 | 4,544 |
+| `cityCheyenne` | 8,092 | 9,712 |
+| `cityChicago` | 4,136 | 5,756 |
+| `cityCincinnati` | 4,024 | 5,644 |
+| `cityCleveland` | 2,624 | 4,244 |
+| `cityColumbus` | 3,080 | 4,700 |
+| `cityDallas` | 1,912 | 3,532 |
+| `cityDenver` | 3,240 | 4,860 |
+| `cityDesMoines` | 8,060 | 9,680 |
+| `cityDetroit` | 5,708 | 7,328 |
+| `cityDuluth` | 3,552 | 5,172 |
+| `cityElPaso` | 1,776 | 3,396 |
+| `cityErie` | 2,180 | 3,800 |
+| `cityFairbanks` | 2,640 | 4,260 |
+| `cityFargo` | 2,952 | 4,572 |
+| `cityHonolulu` | 4,052 | 5,672 |
+| `cityHouston` | 3,860 | 5,480 |
+| `cityIndianapolis` | 3,564 | 5,184 |
+| `cityJacksonville` | 3,436 | 5,056 |
+| `cityJuneau` | 3,592 | 5,212 |
+| `cityKansasCity` | 3,768 | 5,388 |
+| `cityLasVegas` | 2,792 | 4,412 |
+| `cityLosAngeles` | 2,768 | 4,388 |
+| `cityLouisville` | 3,888 | 5,508 |
+| `cityMadison` | 3,568 | 5,188 |
+| `cityMemphis` | 7,456 | 9,076 |
+| `cityMiami` | 4,248 | 5,868 |
+| `cityMilwaukee` | 2,436 | 4,056 |
+| `cityMinneapolis` | 3,464 | 5,084 |
+| `cityMobile` | 3,636 | 5,256 |
+| `cityNashville` | 5,128 | 6,748 |
+| `cityNewOrleans` | 4,456 | 6,076 |
+| `cityNewYork` | 4,968 | 6,588 |
+| `cityOklahomaCity` | 5,648 | 7,268 |
+| `cityOmaha` | 4,952 | 6,572 |
+| `cityOrlando` | 1,616 | 3,236 |
+| `cityPhiladelphia` | 2,924 | 4,544 |
+| `cityPhoenix` | 2,800 | 4,420 |
+| `cityPittsburgh` | 2,760 | 4,380 |
+| `cityPortland` | 2,700 | 4,320 |
+| `cityRaleigh` | 4,472 | 6,092 |
+| `cityReno` | 5,484 | 7,104 |
+| `cityRichmond` | 3,420 | 5,040 |
+| `cityRochester` | 2,964 | 4,584 |
+| `citySacramento` | 5,520 | 7,140 |
+| `citySaltLakeCity` | 3,232 | 4,852 |
+| `citySanAntonio` | 5,132 | 6,752 |
+| `citySanDiego` | 2,228 | 3,848 |
+| `citySanFrancisco` | 5,000 | 6,620 |
+| `citySavannah` | 5,676 | 7,296 |
+| `citySeattle` | 6,084 | 7,704 |
+| `citySiouxFalls` | 4,156 | 5,776 |
+| `citySpokane` | 4,976 | 6,596 |
+| `cityStLouis` | 1,372 | 2,992 |
+| `citySyracuse` | 5,420 | 7,040 |
+| `cityTampa` | 2,528 | 4,148 |
+| `cityTucson` | 3,212 | 4,832 |
+| `cityTulsa` | 2,436 | 4,056 |
+| `cityWashington` | 7,336 | 8,956 |
+
+</details>
+
 <!-- End studio index -->
 
 ## Flutter
@@ -184,10 +319,11 @@ final cast = controller.cast;
 await cast.prepare(CastModel.mascot);
 await cast.place(
   clip: CastClip.welcome,
+  cue: 'enter',
   anchor: const CastAnchor.globe(x: .493, y: .295, height: 164),
 );
 // On a later UI action
-await cast.play(CastClip.cheer);
+await cast.play(CastClip.cheer, cue: 'cheerBig');
 await cast.score();
 await cast.clear(slot: 'hero');
 ```
@@ -195,14 +331,14 @@ await cast.clear(slot: 'hero');
 | Action | Contract |
 | --- | --- |
 | `prepare(model)` | Queue the signed package for that model. No pose or display update. |
-| `place(slot:, model:, anchor:, clip:, fill:, allowCityOverlap:)` | Defaults to `hero`, `mascot`, a globe anchor, `wave`, 0 and false. Reusing a slot updates the anchor and overlap policy. Changing model replaces that actor. Up to 16 named slots share a stage. |
-| `play(clip, slot:)` | Mascot only. Blend from the current pose over 250 ms after releasing any grip. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
+| `place(slot:, model:, anchor:, clip:, cue:, prop:, propCue:, fill:, allowCityOverlap:)` | Defaults to `hero`, `mascot`, a globe anchor, `wave`, 0 and false. Repeating the same model and cue updates the anchor and overlap policy while preserving the playhead. Changing model replaces that actor. Up to 16 named slots share a stage. |
+| `play(clip, slot:, cue:, prop:, propCue:)` | Restart an authored take on any matching model. Without a cue, the original mascot player blends from the current pose over 250 ms after releasing any grip. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
 | `interact(action:, prop:, fill:, slot:)` | Play a single gesture with the shared snow gauge. Use `nudge` for a portrait and the other gestures for the mascot. |
 | `setFill(fraction, slot:)` | Normalized 0 through 1. The native fill parameter reaches the new value in 1.2 s from its current value. Only a model with a meter reads that parameter. |
 | `score(slot:)` | A short glint and bloom, independent of the current clip. |
 | `clear(slot:)` | Remove the actor and any prop. `clear()` removes all actors and releases resident meshes. |
 
-The default slot for play, setFill and score is `hero`. Place it before targeting it. The game should request `landing` only on completion of the draft. The actor performs that jump once during its lifetime. `welcome` already includes the 300 ms wait and 40 pt drop. No Flutter timer or animation controller is needed.
+The default slot for play, setFill and score is `hero`. Place it before targeting it. For the original mascot clips, request `landing` only on completion of the draft. The actor performs that jump once during its lifetime. `welcome` already includes the 300 ms wait and 40 pt drop. No Flutter timer or animation controller is needed.
 
 ### Playing with the snow gauge
 

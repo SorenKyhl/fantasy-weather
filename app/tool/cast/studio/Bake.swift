@@ -149,6 +149,6 @@ struct TakeSource {
                           "impacts":source.impacts,"loop":source.loop])
         }
         let table = try JSONSerialization.data(withJSONObject: index,options: [.sortedKeys,.prettyPrinted])
-        try table.write(to: URL(fileURLWithPath: ".cache/cast/studio/takes.json"),options: .atomic)
+        try table.write(to: URL(fileURLWithPath: ".cache/cast/studio-tools/takes.json"),options: .atomic)
     }
 }

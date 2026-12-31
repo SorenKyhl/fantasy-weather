@@ -1,7 +1,7 @@
 """Update the marked cast.md inventory using the measured package sizes."""
 import os
 import subprocess as sp
-from catalogue import APP, OUT, WORK, entries
+from catalogue import APP, OUT, PAIRS, WORK, entries
 
 NOTES = {
     "revealWeek": "Lift the cup, land and let the snow and handles bounce.",
@@ -91,26 +91,48 @@ for portrait, description in PORTRAITS.items():
         NOTES[action+portrait] = line
 
 
-def costs(meshes, motion_bytes):
+def budget():
     # Count the actual bundled files. For a rebuild of an existing model,
     # charge the change against the last cast before studio production.
     catalog = sp.check_output(["git","ls-tree","-l","3dbbcb5:app/assets/cast"],cwd=APP.parent,text=True)
     original = {row.split()[-1]:int(row.split()[-2]) for row in catalog.splitlines()}
-    change = 0
+    current = {f.name:f.stat().st_size for f in OUT.iterdir() if f.is_file() and not f.name.startswith(".")}
+    def delta(keys):
+        return sum(current.get(k,0)-original.get(k,0) for k in keys)
+    names = set(current) | set(original)
+    changes = {name:delta([name+".cast",name+".webp"]) for name in MODELS}
+    motion = delta(n for n in names if n.startswith("motion-"))
+    roster = delta(n for n in names if n.startswith("city"))
+    total = sum(current.values())
+    net = total-sum(original.values())
+    studio = sum(changes.values())+motion
+    powder = sum(current[n] for n in ("snowPuff.cast","snowPuff.webp","motion-puffBurst.cue"))
+    return dict(baseline=sum(original.values()),models=changes,motion=motion,studio=studio,roster=roster,
+                other=net-roster-studio,net=net,total=total,powder=powder)
+
+
+def costs(meshes, motion_bytes):
+    audit = budget()
+    assert motion_bytes==audit["motion"]
+    change = sum(audit["models"].values())
     rows = ["| Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |",
             "|---|---:|---:|---:|---:|---:|---|"]
     for name, note in MODELS.items():
         files = [name+ext for ext in (".cast",".webp")]
         cast, still = [(OUT/f).stat().st_size for f in files]
-        diff = cast+still-sum(original.get(f,0) for f in files)
-        change += diff
+        diff = audit["models"][name]
         triangles, joints = meshes[name]
         rows.append(f"| `{name}` | {cast:,} | {still:,} | {diff:+,} | {triangles:,} | {joints} | {note} |")
-    size = sum(f.stat().st_size for f in OUT.iterdir() if f.is_file() and not f.name.startswith("."))
     rows += ["",f"Models and fallbacks change the bundle by **{change:+,} bytes** against `3dbbcb5`. "
-             f"Studio adds **{change+motion_bytes:,} bytes** including cues and catalog. "
-             f"The full cast directory is **{size:,} bytes** before store compression. "
-             "Films, large PNGs and Blender files stay outside the app."]
+             f'Studio adds **{audit["studio"]:,} bytes** including cues and catalog. '
+             f'The separate city roster change in `5370fa9` contributes **{audit["roster"]:+,} bytes**.']
+    if audit["other"]:
+        rows.append(f'Other cast files changed by {audit["other"]:+,} bytes.')
+    rows += [f'The full cast directory grew from {audit["baseline"]:,} to **{audit["total"]:,} bytes** '
+             f'(**{audit["net"]:+,} bytes**) before store compression. Films, PNGs and Blender files stay outside the app.',
+             "",f'At a 3,000,000 byte limit, the first optional cut would be the standalone snow puff, its still and its cue '
+             f'({audit["powder"]:,} bytes before catalog edits). Keep the dry landing with the interface dust ring. '
+             "Coordinate the catalog and both readers before removing files.",""]
     small = sum(f.stat().st_size for pt in (28,44) for f in OUT.glob(f"city*-{pt}.webp"))
     for suffix,title,plan in (("Avatar","Portraits","replace the 512 px fallbacks with 384 px after a visual check. "
                               "A trial with the same encoder settings saved 69,796 bytes"),
@@ -118,8 +140,33 @@ def costs(meshes, motion_bytes):
                                "both readers can downsample the 96 pt plates and pass row scrolling checks")):
         count = sum(f.stat().st_size for f in OUT.iterdir() if suffix in f.stem and f.suffix in (".cast",".webp"))
         if count > 3_000_000:
-            rows.append(f"{title} already exceed 3 MB ({count:,} bytes). To trim that set, {plan}.")
+            rows.append(f"{title} already exceed 3 MB in meshes and stills ({count:,} bytes). To trim that set, {plan}.")
     return rows
+
+
+def draws(meshes, measured, index):
+    rows = ["", "#### Paired performances", "",
+            "Each pair shares a clock. These totals sum both cue files and both skinned models, "
+            "including geometry temporarily hidden by the choreography. The primary owns the impact.",
+            "", "| Primary | Companion | Both cues in bytes | Both models in triangles |",
+            "|---|---|---:|---:|"]
+    for key,(stem,partner) in PAIRS.items():
+        size,low,high = measured[key]
+        extra = meshes[stem][0]
+        count = f"{low+extra:,}" if low==high else f"{low+extra:,}–{high+extra:,}"
+        rows.append(f'| `{key}` | `{stem}` · `{partner}` | {size+measured[partner][0]:,} | {count} |')
+    cities = sorted(n for n in meshes if n.startswith("city"))
+    shared = sum(measured[t["name"]][0] for t in index if t["rig"]=="city")
+    rows += ["", "<details>", f"<summary>All {len(cities)} toys with the shared rig</summary>", "",
+             f"The seven actions cost {shared:,} bytes once for the roster. Each city adds zero motion files, "
+             "zero mesh bytes and zero triangles to use them. The last column includes the optional powder. "
+             "See [city objects](city-objects.md) for the underlying models. Each row has its own "
+             "`studio/cities/<stem>/` film, contact sheet and seven action folders.", "",
+             "| Stem | Existing mesh in triangles | With powder |","|---|---:|---:|"]
+    for stem in cities:
+        triangles = meshes[stem][0]
+        rows.append(f'| `{stem}` | {triangles:,} | {triangles+meshes["snowPuff"][0]:,} |')
+    return rows+["","</details>",""]
 
 
 def inventory():
@@ -151,7 +198,7 @@ def inventory():
         hits = ", ".join(f"{k/600:.4g}" for k in item["impacts"]) or "—"
         lines.append(f'| `{key}` | `{item["rig"]}` | {item["seconds"]:g} | {hits} | '
                      f'{cost:,} | {triangles} | {NOTES[key]} |')
-    return "\n".join(costs(meshes,total+overhead)+[""]+lines)
+    return "\n".join(costs(meshes,total+overhead)+[""]+lines+draws(meshes,measured,index))
 
 
 if __name__ == "__main__":

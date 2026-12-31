@@ -2,7 +2,7 @@
 # Mac-only authoring and review binaries. Use the app's unmodified rig and pass.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-dir=.cache/cast/studio
+dir=.cache/cast/studio-tools
 mkdir -p "$dir"
 rig=(ios/Runner/{GlobeMath,CastAnimation,CastMotion,CastGrip,CastInteraction,CastChoreography,CastPose,CastMesh}.swift)
 case "${1:-all}" in

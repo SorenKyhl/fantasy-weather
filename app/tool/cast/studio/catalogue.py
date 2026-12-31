@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[3]
-WORK = APP/".cache/cast/studio"
+WORK = APP/".cache/cast/studio-tools"
 OUT = Path(os.environ.get("CAST_OUTPUT", APP/"assets/cast"))
 
 

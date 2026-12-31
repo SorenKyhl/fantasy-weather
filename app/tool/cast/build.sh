@@ -43,5 +43,11 @@ if [[ ${1:-mascot} == all ]]; then
     "$python" tool/cast/studio/collection.py
     "$python" tool/cast/studio/roster.py
     "$python" tool/cast/studio/stagger.py
+    tool/cast/studio/placement.sh
+    "$python" tool/cast/studio/tour.py
+    "$python" tool/cast/studio/parade.py
+    "$python" tool/cast/studio/boards.py
+    "$python" tool/cast/studio/verify.py --complete
+    "$python" tool/cast/studio/gallery.py
   fi
 fi

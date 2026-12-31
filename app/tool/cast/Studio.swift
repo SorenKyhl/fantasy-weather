@@ -158,6 +158,14 @@ import MetalKit
         f[9] = V4(1,0,0,1)
         let baseline = Float(env["FOOT"] ?? "0.891")!
         f[11] = V4(position*size,(baseline-1.08*diameter)*size,0,0)
+        #if CAST_SCREEN
+        var foot: V2?
+        if let x = env["ANCHOR_X"], let y = env["ANCHOR_Y"] { foot = V2(Float(x)!,Float(y)!) }
+        let camera = Camera(V2(Float(env["VIEW_W"]!)!,Float(env["VIEW_H"]!)!),
+                            Float(env["ANCHOR_H"]!)!,CastModel(rawValue: actor)!,at:foot,
+                            card:env["VIEW_CARD"] == "1")
+        camera.apply(&f,side:size)
+        #endif
         let sink: FileHandle
         if cli[2] == "-" {
             sink = .standardOutput
@@ -205,6 +213,9 @@ import MetalKit
                     * CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
                     * CastMatrix(diagonal: V4(0.1,0.1,0.1,1))
                 var params = CastFrame(model: castTranslation(V3(0,0,1))*turn)
+                #if CAST_SCREEN
+                params.model = camera.modelTransform
+                #endif
                 params.expression = pose.expression
                 params.mesh.z = t
                 if celebrate { params.mesh.w = exp(-powf((t-2.12)/0.13,2)) }

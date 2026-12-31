@@ -2,7 +2,7 @@
 import json
 from PIL import Image, ImageDraw
 import numpy as np
-from review import (BG, LINE, MEDIA, MINT, MUTED, OUT, PAPER, SHOTS, Shot, catalog,
+from review import (BG, LINE, MEDIA, MINT, MUTED, OUT, PAPER, Shot, catalog,
                     fonts, header, render, text)
 from catalogue import PRIZES, camera
 

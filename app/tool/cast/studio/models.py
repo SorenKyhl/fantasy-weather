@@ -3,8 +3,8 @@ import argparse
 import json
 from PIL import Image, ImageDraw
 
-from review import (OUT, MEDIA, BG, MUTED, MINT, LINE, SIZE, SIZES, Shot,
-                    PORTRAITS, baseline, bounds, encode, render, header, text)
+from review import (OUT, MEDIA, BG, MUTED, MINT, LINE, SIZE, Shot,
+                    PORTRAITS, baseline, bounds, encode, render, header, point_sizes, text)
 from catalogue import PIECES, catalogue
 
 TITLES = {
@@ -40,7 +40,7 @@ def review_model(model):
     sheet.save(path/"contact-sheet.png",optimize=True)
     poses[0].save(path/"key.png",optimize=True)
     group = "avatar" if model in AVATARS else "gauge" if updated else "prize"
-    for pt in SIZES[group]:
+    for pt in point_sizes(group, model):
         for m in (1,2,3):
             dest = path/f"{pt}pt@{m}x.png"
             poses[0].resize((pt*m,)*2,Image.Resampling.LANCZOS).save(dest,optimize=True)

@@ -1,0 +1,7 @@
+{
+  "name": "fantasy-snowfall-cast-review",
+  "private": true,
+  "scripts": {
+    "start": "node preview.mjs"
+  }
+}

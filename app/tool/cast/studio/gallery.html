@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Cast studio · Fantasy Snowfall</title>
+<style>
+:root{--ice:#3be6d2;--ink:#0a1120;--panel:#121f32;--line:#263950;--muted:#b0bfd3;--white:#f5f9ff}
+*{box-sizing:border-box}
+body{background:var(--ink);color:var(--white);margin:auto;max-width:1130px;padding:0 16px 40px;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+h1,h2,h3,b{font-family:ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;line-height:1.1;margin:0;font-weight:800}
+h1{font-size:clamp(1.4rem,5vw,2rem);letter-spacing:-.03em}h2{font-size:1.5rem}h3{font-size:1.2rem}
+p{margin:0 0 .6em}a{color:var(--ice);text-decoration:none}
+button,select,input,.link{font:inherit;border:1px solid var(--line);border-radius:14px;color:inherit;background:var(--panel);padding:10px 14px;min-height:46px;min-width:0}
+button,.link,select{cursor:pointer}
+:focus-visible{outline:3px solid var(--ice);outline-offset:2px}
+a:hover{text-decoration:underline}button:hover,.link:hover{border-color:var(--ice);text-decoration:none}
+small,.muted{color:var(--muted);font-size:14px}small{display:block}
+.over{color:var(--ice);font-size:.75rem;letter-spacing:.11em;text-transform:uppercase;font-weight:800}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding:22px 0 20px}
+header .link{font-weight:700;font-size:.92rem;display:flex;align-items:center;gap:9px;white-space:nowrap}
+video{display:block;width:100%;max-height:68svh;background:#101a2b;border-radius:20px;object-fit:contain}
+#feature{aspect-ratio:1170/1068}
+#feature.tall{aspect-ratio:1170/2304}
+#feature.lab{aspect-ratio:1170/1512}
+#caption{margin:12px 0}
+.reels{display:grid;gap:8px;margin-top:12px}
+.reels button,.jump button{display:flex;align-items:center;text-align:left;gap:13px;font-weight:600}
+.reels button::before{content:"▶";font-size:.8em;color:var(--ice)}
+.reels button span,.jump button span{margin-left:auto;font:500 .86rem/1.5 ui-monospace,monospace;color:var(--muted)}
+.reels .on{background:var(--ice);color:var(--ink);border-color:transparent}
+.reels .on::before,.reels .on span{color:var(--ink)}
+details{margin:5px 0}summary{cursor:pointer;color:var(--ice);font-weight:650;padding:12px 0}
+#chapters{margin:10px 0;width:100%;max-width:100%}
+.jump{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
+.jump button{font-size:.89rem;padding:6px 10px;background:transparent;gap:5px}
+.menu{display:flex;flex-wrap:wrap;gap:8px}
+.link{display:inline-flex;align-items:center;color:var(--white);font-size:.9rem;justify-content:center}
+#library{margin-top:19px;padding:24px 0 8px;border-top:1px solid var(--line)}
+#filters{display:grid;grid-template-columns:44% 1fr;gap:8px;margin:14px 0}
+input::placeholder{color:var(--muted)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,46%),1fr));gap:10px}
+.card{display:flex;flex-direction:column;text-align:left;align-items:stretch;border-radius:19px;padding:12px;position:relative;overflow-wrap:anywhere}
+.card img{width:100%;height:108px;object-fit:contain;margin:8px 0 12px}
+.card b{font-size:1.06rem;margin:0 0 4px}
+.card small{font-size:.8rem;margin-top:auto}
+.card .num{position:absolute;left:12px;top:10px;color:var(--ice);font-weight:700;font-size:.78rem}
+footer{border-top:1px solid var(--line);margin-top:28px;padding-top:20px}
+footer a{display:inline-block;padding:10px 12px 10px 0;min-height:44px}
+dialog{width:min(100% - 20px,606px);max-height:96svh;border:1px solid var(--line);border-radius:22px;background:var(--ink);color:var(--white);padding:16px;margin:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#02060cd9}body:has(dialog[open]){overflow:hidden}
+#kind{text-transform:none;letter-spacing:.025em;overflow-wrap:anywhere}
+#close{flex:none;font-size:1.5rem;border-radius:999px;min-width:46px;padding:4px}
+#item{margin:12px 0;max-height:46svh;min-height:96px}
+#chooser{width:100%;margin-top:12px}
+#clock{margin:0 0 8px;color:var(--ice);font-weight:650}
+#art{margin-top:10px}#art select{flex:1;padding:9px}
+#art a{font-weight:bold;padding:10px 4px;min-height:44px}
+#description{margin-bottom:5px}#costs{margin:6px 0 15px}
+[hidden]{display:none!important}
+@media(max-width:369px){
+ header .over{font-size:.63rem;letter-spacing:.07em}
+ header .link{font-size:.84rem;padding-inline:10px}
+ #art{gap:6px}#art select{padding-inline:6px}
+ #art a{font-size:.9rem}
+}
+@media(min-width:770px){
+ body{padding:0 32px 64px}
+ .lead{display:grid;grid-template-columns:1.14fr 1fr;gap:30px;align-items:start}
+ .stage{position:sticky;top:18px}
+ #feature,#feature.tall,#feature.lab{max-height:78svh;aspect-ratio:auto}
+ #quick{margin-top:0}
+ .jump button{font-size:.95rem}
+ #filters{grid-template-columns:240px 1fr}
+ .card img{height:124px}
+}
+</style>
+<header class="row">
+  <div><div class="over">Fantasy Snowfall</div><h1>Cast studio</h1></div>
+  <a class="link" href="#library">Browse takes ↓</a>
+</header>
+<main>
+  <div class="lead">
+    <div class="stage">
+      <video id="feature" playsinline controls muted preload="none" poster="poster.png" src="game-feel.mp4" aria-label="Studio reels"></video>
+      <p class="muted" id="caption" aria-live="polite">The left side shows the earlier action, a neutral pose or a solo prop. The right side shows the new take. Group shots show the new cast together.</p>
+    </div>
+    <div>
+      <nav id="quick" class="reels" aria-label="Reels"></nav>
+      <details id="studies">
+        <summary>Screen fit and timing</summary>
+        <nav id="more" class="reels" aria-label="Screen fit and timing"></nav>
+      </details>
+      <details id="timings">
+        <summary>Full reel chapters</summary>
+        <nav id="parts" class="jump" aria-label="Chapters"></nav>
+        <select id="chapters" aria-label="Jump to a take in the full reel"><option value="">Jump to a take…</option></select>
+      </details>
+      <nav id="sheets" class="menu" aria-label="Contact sheets"></nav>
+    </div>
+  </div>
+  <section id="library">
+    <div class="row"><h2>Takes</h2><small id="count" aria-live="polite"></small></div>
+    <div id="filters">
+      <select id="category" aria-label="Group"></select>
+      <input id="search" type="search" aria-label="Search all takes" placeholder="Find any take">
+    </div>
+    <div id="grid"></div>
+  </section>
+</main>
+<footer class="muted">
+  <p id="report"></p>
+  <p id="budget"></p>
+  <p>Mac Metal captures at 60 fps. The seat rim is a sample mask. Check frame pacing and haptics on a phone.</p>
+  <a href="verified.json">Verification</a> <a href="chapters.json">Reel timings</a> <a href="framing/index.md">Camera guide</a> <a href="reward-fit/index.md">Reward guide</a> <a href="index.md">Directory</a>
+</footer>
+<dialog id="viewer" aria-labelledby="title">
+  <div class="row"><div style="min-width:0"><div id="kind" class="over"></div><h3 id="title"></h3></div><button id="close" aria-label="Close">×</button></div>
+  <select id="chooser" aria-label="City action" hidden></select>
+  <video id="item" playsinline controls muted preload="none" aria-label="Comparison"></video>
+  <div id="clock"></div>
+  <p id="description"></p><small id="costs"></small>
+  <div class="menu" id="links"></div>
+  <div class="row" id="art">
+    <select id="size" aria-label="Points"></select>
+    <select id="scale" aria-label="Density"><option>1×</option><option>2×</option><option selected>3×</option></select>
+    <a id="png">Open PNG ↗</a>
+  </div>
+</dialog>
+<script>
+const data = /*LIBRARY*/
+const by = id => document.getElementById(id)
+const all = new Map(data.library.map(item => [item.path,item]))
+function put(parent,tag,label,cls){
+  const el=document.createElement(tag)
+  el.textContent=label
+  if(cls) el.className=cls
+  parent.append(el)
+  return el
+}
+function link(parent,name,to){ put(parent,"a",name,"link").href=to }
+const feature=by("feature"), item=by("item"), viewer=by("viewer")
+const comparison=by("caption").textContent
+const reels=[
+  ["12 moments","0:13","game-feel.mp4","poster.png",comparison],
+  ["Full reel","1:12","film.mp4","poster.png",comparison],
+  ["72 city toys","0:09","cities/all.mp4","cities/all.png","All 72 toys run the same seven cues. Watch the base compress and the upper parts follow.","tall"],
+  ["Eight picks in a wave","0:04","lineUp/eight.mp4","lineUp/eight.png","Each city starts 60 ms after the last. The hop is the same on all eight toys."],
+  ["Screen fit","0:24","framing/film.mp4","framing/win-390.png","A centred 220 pt anchor on the left. Smaller anchors with room below the feet on the right. The lines stand in for the sheet edge."],
+  ["Three pick reactions","0:02","pickClock/film.mp4","pickClock/contact-sheet.png","Compare 112 pt and 88 pt inside a 150 × 170 pt slot. All three hit at 1.00 s on a continuous clock.","tall"],
+  ["Reward fit","0:26","reward-fit/film.mp4","reward-fit/revealSeason-390.png","Three phone widths. The left column uses the still sizes. Smaller anchors at right keep the turn, wing flare and code inside the guides."]
+]
+if(data.flow) reels.splice(3,0,["In the game","0:13","flow/film.mp4","flow/pick.png","The iOS simulator is on the left. The same takes play independently on the right. Launch uses 5 fps samples and a separate wave still. Each shot ends on a labelled freeze."])
+if(data.stages) reels.push(["Draft widths","0:10","stage-fit/film.mp4","stage-fit/contact-sheet.png","Great pick and a lineup swap at 320, 390 and 440 pt. The right side shows proposed anchors with more space at the edges."])
+if(data.lab) reels.push(["12 simulator scenes","0:34","lab/film.mp4","lab/pick.png","Play table on the iPhone Air simulator at left. Independent Metal takes at right. Scene time pauses on contact. Elapsed time keeps running.","lab"])
+if(data.rewards) reels.push(["4 reward scenes","0:17","lab-rewards/film.mp4","lab-rewards/trophy.png","The lab marks the start of a reward with a whoosh. The Metal take on the right calls out the later contact.","lab"])
+function play(index,time=0,start=true){
+  feature.pause()
+  feature.src=reels[index][2]
+  feature.poster=reels[index][3]
+  feature.className=reels[index][5]||""
+  by("caption").textContent=reels[index][4]
+  document.querySelectorAll(".reels button").forEach((e,i)=>{
+    e.classList.toggle("on",i===index)
+    e.setAttribute("aria-pressed",i===index)
+  })
+  if(time) feature.currentTime=time
+  if(start) feature.play().catch(()=>{})
+  if(feature.getBoundingClientRect().top<0)feature.scrollIntoView({block:"start"})
+}
+reels.forEach(([name,duration],i)=>{
+  const b=put(by(i<4?"quick":"more"),"button",name,i===0?"on":"")
+  put(b,"span",duration)
+  b.onclick=()=>play(i)
+  b.setAttribute("aria-pressed",i===0)
+})
+data.parts.forEach(([chapter,time,code])=>{
+  const b=put(by("parts"),"button",chapter)
+  put(b,"span",code)
+  b.onclick=()=>play(1,time)
+})
+for(const [title,at] of data.chapters)put(by("chapters"),"option",title).value=at
+by("chapters").onchange=e=>{
+  if(e.target.value!=="")play(1,Number(e.target.value))
+  e.target.value=""
+}
+if(matchMedia("(min-width: 950px)").matches) by("studies").open=true
+const sheets={"12 poses":"contact-sheet","Avatars":"portraits","Cities":"cities/contact-sheet","Rewards":"collection"}
+if(data.flow) {
+  sheets["In the game"]="flow/contact-sheet"
+  link(document.querySelector("footer"),"Capture notes","flow/index.md")
+}
+if(data.stages) {
+  sheets["Draft widths"]="stage-fit/contact-sheet"
+  link(document.querySelector("footer"),"Draft anchors","stage-fit/index.md")
+}
+if(data.native) sheets["iOS pairs"]="simulator/contact-sheet"
+if(Object.keys(data.platforms).length) {
+  sheets["iOS and Android"]="platforms/contact-sheet"
+  link(document.querySelector("footer"),"Platform checks","platforms/index.md")
+}
+sheets["Fit at 390 pt"]="framing/contact-sheet"
+sheets["Fit at 320 pt"]="framing/contact-sheet-320"
+sheets["Reward fit"]="reward-fit/contact-sheet"
+sheets["Ticket text"]="reward-fit/type"
+if(data.lab) {
+  sheets["Play table"]="lab/contact-sheet"
+  link(document.querySelector("footer"),"Scene timings","lab/index.md")
+}
+if(data.rewards) {
+  sheets["Prize scenes"]="lab-rewards/contact-sheet"
+  link(document.querySelector("footer"),"Prize timings","lab-rewards/index.md")
+}
+for(const [label,path] of Object.entries(sheets))link(by("sheets"),label,path+".png")
+const category=by("category"), search=by("search"), grid=by("grid")
+for(const title of data.sections)put(category,"option",title)
+function list(){
+  const query=search.value.toLowerCase().trim()
+  const moments=!query && category.selectedIndex===0
+  const rows=moments?data.moments.map(k=>all.get(k)):data.library.filter(e=>
+    query?[e.title,e.path,e.caption].join(" ").toLowerCase().includes(query):
+    e.group===category.value && e.path.split("/").length<3)
+  by("count").textContent=rows.length+" "+(moments?"moments":rows.length===1?"result":"results")
+  grid.replaceChildren()
+  if(!rows.length)put(grid,"p","No matching takes.")
+  rows.forEach((row,i)=>{
+    const b=put(grid,"button","","card")
+    const image=put(b,"img","")
+    image.alt=""
+    image.loading="lazy"
+    image.src=row.plates+"/44pt@3x.png"
+    if(moments)put(b,"span",String(i+1).padStart(2,"0"),"num")
+    put(b,"b",row.title)
+    put(b,"small",row.tag||row.info)
+    b.onclick=()=>location.hash=row.path
+  })
+}
+category.onchange=()=>{search.value="";list()}
+search.oninput=list
+list()
+const report=data.report
+by("report").textContent=report.models+" models · "+report.motionFiles+" cues · "+report.movies+" verified films · "+report.frames.toLocaleString("en-US")+" frames"
+by("budget").textContent="Studio adds "+data.budget.studio.toLocaleString("en-US")+" bytes. The full cast uses "+data.budget.total.toLocaleString("en-US")+" bytes before store compression."
+function route(){
+  const key=location.hash.slice(1)
+  const selected=reels.findIndex(r=>r[2]===key+"/film.mp4")
+  if(selected!==-1){
+    viewer.close()
+    by("studies").open=true
+    play(selected,0,false)
+    return
+  }
+  const row=all.get(key)
+  if(!row){viewer.close(); return}
+  feature.pause()
+  const d=row.path
+  by("kind").textContent=d
+  by("title").textContent=row.title
+  const select=by("chooser")
+  select.hidden=!d.startsWith("cities/")
+  if(!select.hidden){
+    const stem=d.split("/").slice(0,2).join("/")
+    select.replaceChildren()
+    for(const action of ["",...data.actions])
+      put(select,"option",action||"All seven actions").value=stem+(action?"/"+action:"")
+    select.value=d
+    select.onchange=()=>location.replace("#"+select.value)
+  }
+  item.pause()
+  item.preload="none"
+  item.src=d+"/film.mp4"
+  item.poster=d+"/pair.png"
+  item.load()
+  const tick=row.hit?"Tick "+row.ticks.join(", "):""
+  by("clock").textContent=[row.tag,tick,row.caption].filter(Boolean).join("   ·   ")
+  by("description").textContent=row.note
+  by("costs").textContent=row.info
+  const links=by("links")
+  links.replaceChildren()
+  link(links,"Sheet",d+"/contact-sheet.png")
+  if(data.platforms[d])link(links,"iOS and Android","platforms/"+data.platforms[d])
+  if(row.hit)link(links,"Exact hit",d+"/hit.png")
+  if(row.take)link(links,"Reduce Motion",d+"/reduced.png")
+  link(links,"390 px",d+"/phone.png")
+  link(links,"Film",d+"/film.mp4")
+  link(links,"Data",d+"/review.json")
+  if(row.partner) link(links,"Partner","#"+row.partner)
+  if(d==="showInvite"||d==="inviteTicket"){
+    link(links,"Code fit","inviteTicket/code-fit.png")
+    link(links,"Wide letters","reward-fit/type.png")
+  }
+  if(row.group==="Rewards")link(links,"Screen fit","#reward-fit")
+  if(["pickSmall","pickGood","pickGreat"].includes(d))link(links,"All strengths","#pickClock")
+  if(data.stages&&["pickSmall","pickGood","pickGreat","sitOut","backIn","lineUp","drop"].includes(d))link(links,"Draft widths","#stage-fit")
+  if(data.flow&&["enter","pickedPenguin","stamp","yourTurn","drop","pickGreat","cheerBig","lineUp","sitOut","backIn"].includes(d))link(links,"In the game","#flow")
+  if(d==="sitOut")link(links,"Return","#backIn")
+  if(d==="drop")link(links,"With powder","#cities/cityBuffalo/drop")
+  const size=by("size"), scale=by("scale")
+  size.replaceChildren()
+  for(const pt of row.sizes)put(size,"option",pt+" pt").value=pt
+  size.value=44
+  size.onchange=scale.onchange=()=>by("png").href=row.plates+"/"+size.value+"pt@"+(1+scale.selectedIndex)+"x.png"
+  size.onchange()
+  if(!viewer.open)viewer.showModal()
+  viewer.scrollTop=0
+}
+by("close").onclick=()=>viewer.close()
+viewer.onclose=()=>{
+  item.pause()
+  if(all.has(location.hash.slice(1)))history.replaceState(null,"",location.href.split("#")[0])
+}
+window.addEventListener("hashchange",route)
+route()
+</script>
+</html>

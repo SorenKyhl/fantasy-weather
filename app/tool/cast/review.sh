@@ -9,12 +9,12 @@ root="$PWD/.cache/cast"
 art=${CAST_SOURCE:-"$HOME/orchestrate/fantasy-weather/ux/onboarding/assets"}
 media=${CAST_MEDIA:-"$HOME/orchestrate/fantasy-weather/media/cast"}
 out=${CAST_OUTPUT:-assets/cast}
-mkdir -p "$root" "$media/turnaround"
+mkdir -p "$root/studio-tools" "$media/turnaround"
 xcrun swiftc -O tool/cast/Studio.swift \
-  ios/Runner/{GlobeMath,CastAnimation,CastMotion,CastGrip,CastInteraction,CastChoreography,CastPose,CastMesh,CastAsset,CastRenderer}.swift -o "$root/studio"
+  ios/Runner/{GlobeMath,CastAnimation,CastMotion,CastGrip,CastInteraction,CastChoreography,CastPose,CastMesh,CastAsset,CastRenderer}.swift -o "$root/studio-tools/legacy"
 video() { ffmpeg -nostdin -y -loglevel error "$@"; }
 view() {
-  CLIP=$1 START=$2 SCALE=$3 CENTER=$4 FOOT=$5 ANGLE=$6 SIZE=1200 "$root/studio" "$asset" "$work/view.raw"
+  CLIP=$1 START=$2 SCALE=$3 CENTER=$4 FOOT=$5 ANGLE=$6 SIZE=1200 "$root/studio-tools/legacy" "$asset" "$work/view.raw"
   video -f rawvideo -pix_fmt rgba -s 1200x1200 -i "$work/view.raw" \
       -vf scale=720:720:flags=lanczos -frames:v 1 "$work/$7.png"
 }
@@ -27,7 +27,7 @@ pair() {
 movie() {
   local file=$1
   shift
-  env SIZE=768 FPS="$fps" "$@" "$root/studio" "$asset" "$work/motion.raw"
+  env SIZE=768 FPS="$fps" "$@" "$root/studio-tools/legacy" "$asset" "$work/motion.raw"
   video -f rawvideo -pix_fmt rgba -s 768x768 -r "$fps" -i "$work/motion.raw" -c:v libx264 \
       -pix_fmt yuv420p -crf 16 -movflags +faststart -an "$dst/$file.mp4"
   : > "$work/motion.raw"

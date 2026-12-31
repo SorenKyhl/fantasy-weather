@@ -135,7 +135,13 @@ import simd
         }
         precondition(sample("enter",0.35).expression.x == 1)
         precondition(sample("drop",0)["base"].shift.y == 3)
-        precondition(sample("cheerBig",0.35)["base"].shift.y > 0.66)
+        // The launch stretch can put the brim higher than at the apex.
+        // Time the jump from the planted root, independently of the brim.
+        let apex = sample("cheerBig",0.35)["base"].shift.y
+        precondition(apex > 0.66)
+        for k in 0...600 {
+            precondition(sample("cheerBig",Float(k)/600)["base"].shift.y <= apex+0.0001)
+        }
         precondition(sample("cheerBig",0.7)["base"].shift.y == 0)
         precondition(sample("thumbsUp",0.25).expression.y == 1)
         precondition(sample("backIn",0).matrices(rigs["cityBuffalo"]!) ==

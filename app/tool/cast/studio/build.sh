@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 export PYTHONDONTWRITEBYTECODE=1
-dir=.cache/cast/studio
+dir=.cache/cast/studio-tools
 out=${CAST_OUTPUT:-assets/cast}
 python=${CAST_PYTHON:-python3}
 mkdir -p "$out"

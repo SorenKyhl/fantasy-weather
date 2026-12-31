@@ -1,12 +1,13 @@
 # Cast studio
 
-Use the installed Mac toolchain from [the cast pipeline](../../../docs/cast-pipeline.md). Work in `app/`. The authoring code evaluates the app's rig without linking any authoring tools into the game.
+Use the installed Mac toolchain from [the cast pipeline](../../../docs/cast-pipeline.md). Work in `app/`. The Mac tools and iOS player compile the same [take reader](Take.swift). Android decodes the same files in its [NDK player](../../../android/app/src/main/cpp/cast/cue.cpp). Blender, authoring code, comparison media and the local gallery stay out of the app bundle.
 
 ```sh
 CAST_REVIEW=0 tool/cast/build.sh avatars    # Eight articulated portrait rigs
 tool/cast/build.sh props                    # Stamp, crown and optional powder
 tool/cast/build.sh rewards                  # Two trophies, three badges, one ticket
 CAST_REVIEW=0 tool/cast/build.sh all        # Rebuild every CST1, WebP, cue and catalog
+tool/cast/build.sh all                      # Full build, review, decode and index
 python3 tool/cast/studio/models.py           # Film installed pieces and their WebPs
 python3 tool/cast/studio/models.py avatars   # Old and new neutral turntables
 tool/cast/build.sh motions                  # Bake, verify and film
@@ -17,14 +18,46 @@ python3 tool/cast/studio/stagger.py         # Eight simultaneous reads, 60 ms of
 python3 tool/cast/studio/models.py coldGauge
 python3 tool/cast/studio/cold.py            # CastLevel live fill and small-size test
 python3 tool/cast/studio/collection.py      # Compare quiet poses and test ticket fit
+tool/cast/contacts.sh                      # Gauge clearances on the original player
+tool/cast/studio/placement.sh              # Commit clocks, anchors, rewards and draft stands
+python3 tool/cast/studio/tour.py           # Chaptered reel and 12 moments
+python3 tool/cast/studio/parade.py         # 72 toys in one film
+python3 tool/cast/studio/boards.py         # Proof sheets and the cover
+python3 tool/cast/studio/verify.py --complete
+python3 tool/cast/studio/gallery.py         # Offline library
 python3 tool/cast/studio/inventory.py       # Refresh the marked table in docs/cast.md
 ```
 
-The normal destination is `assets/cast/`. For byte comparisons set `CAST_OUTPUT` to a fresh directory with `CAST_REVIEW=0`. The `all` build bakes and audits from those fresh meshes. A standalone motion build uses the checked-in meshes unless you set `CAST_INPUT`. To rerun just the offline Metal audit and film after a build, run `.cache/cast/studio/audit` and `python3 tool/cast/studio/review.py enter`. The tools use the same local media root as the other cast builds, with a `studio/<cue>/` subdirectory.
+The normal destination is `assets/cast/`. For byte comparisons set `CAST_OUTPUT` to a fresh absolute directory with `CAST_REVIEW=0`. The `all` build bakes and audits from those fresh meshes. Set `CAST_MEDIA` to an independent media root for a full trial with films. It defaults to `~/orchestrate/fantasy-weather/media/cast`. The player is `studio/index.html` under that root. Each take has its own directory. Keep the shared cache free of concurrent bakes. A standalone motion build uses the checked-in meshes unless you set `CAST_INPUT`.
+
+For a quick replay after a normal build, run `.cache/cast/studio-tools/audit assets/cast` and `python3 tool/cast/studio/review.py enter`. `CAST_REVIEW=0 tool/cast/studio/placement.sh` runs the native request and timing checks without building films. `verify.py --complete` decodes each H.264 stream, checks dimensions, duration, alpha plates and catalog data, and records hashes of the exact shipping files in `verified.json`. `gallery.py` checks those hashes before indexing the films. The art review uses the pre-studio cast in local commit `3dbbcb5` and the local fonts in `assets/fonts`.
+
+### Optional capture comparisons
+
+Run these after the full review, using existing local recordings. They never boot a simulator, contact a phone or modify the originals. Each step can be omitted if the corresponding capture set is unavailable.
+
+```sh
+media="$HOME/orchestrate/fantasy-weather/media"
+python3 tool/cast/studio/simulator.py "$media/globe/cues"
+python3 tool/cast/studio/lab.py "$media/feel/raw"
+python3 tool/cast/studio/lab.py --rewards "$media/feel/raw"
+python3 tool/cast/studio/platforms.py "$media/android"
+python3 tool/cast/studio/flow.py            # With the saved flow/ source windows
+python3 tool/cast/studio/verify.py --complete
+python3 tool/cast/studio/gallery.py
+```
+
+- `flow/` pairs seven d2919ad scenes with independent Metal renders. The normal replay uses `flow/sources.json` and the seven lossless `*-windows.png` strips in the proof archive. To import from the same originals, run `flow.py --cuts <folder>` with the original 02, 03, 05, 06, 07 and 08 movies, `01-welcome-a.png` and the preserved `launch-samples.png`. Some recordings in the shared folder have since been replaced. The importer checks fingerprints before using the cut points. Recheck the actor windows, timestamps and privacy crop before adapting the shot list to new footage.
+- `stage-fit/` needs no recording. The native `placement --stages` run tests all 72 city stems, three pick strengths, eight character selections, the turn and the paired stamp. The first column keeps the d2919ad anchors. The second shows a proposed width adjustment with identical cues. The recorded flow and the stand study are independent.
+- `simulator/` compares the Mac studio and globe lane’s iOS simulator renders at the same playheads. Lenses, shading and backgrounds differ.
+- `lab/` and `lab-rewards/` align the original Flutter simulator pictures by their white start marker. The right panel plays a separate Metal take. The 12 original moments tag hits. The four rewards tag starts. The guide beside each film gives the scene and elapsed times and flags incomplete tails. A native take keeps playing during the lab’s hitstop.
+- `platforms/` reads completed, verified freeze captures with the 402 × 874 pt card camera. It checks the raw iOS and Android events against the catalog, recomputes the mean absolute RGB error on the uncropped source region, and compares both with an independent Mac render. The two Android lab rig reports are checked against the full cue and model mapping. Coverage is recorded in the local index.
+
+Open `studio/index.html` directly for offline review. To view it over private Wi-Fi, use `cd tool/cast/studio` from `app/` and run `HOST=0.0.0.0 PORT=4359 npm start` with a free port. The optional dependency-free viewer reads the generated proofs. Restart it after adding new files. It serves no Blender files, models, source tree or app endpoints. The fragment links `#enter`, `#cities/cityCheyenne/drop`, `#framing`, `#pickClock` and `#reward-fit` open individual studies. The lab cuts use `#lab` and `#lab-rewards` when present.
 
 ## Cue v1
 
-The plain [catalog](../../../assets/cast/motion-catalog.json) maps a cue name to its rig, timing and optional pair. Only request a matching rig, or `city` on a city model. File names are `motion-<cue>.cue`. Each is an LZFSE stream of UTF-8 JSON. Decompress and validate once on the asset worker. See [Take.swift](Take.swift) for the reader used by the Mac studio. CST1 stays unchanged.
+The plain [catalog](../../../assets/cast/motion-catalog.json) maps a cue name to its rig, timing and optional pair. Only request a matching rig, or `city` on a city model. File names are `motion-<cue>.cue`. Each is an LZFSE stream of UTF-8 JSON. Decompress and validate once on the asset worker. See the [channel contract](../../../docs/globe-channel.md#cast-playback-and-feedback) for placement, interruption and feedback. CST1 stays unchanged.
 
 - `version` is 1. The sheet includes `rig`, `name`, `loop`, `duration`, `still`, `impacts`, `seconds`, `hit` and `curves`.
 - `duration`, `still` and each strictly ascending entry in `impacts` are integer ticks at **600 ticks per second**. `seconds` is duration in seconds. `hit` is first impact in seconds, or 0 if `impacts` is empty. An empty array is silent. Use the display clock and fractional ticks. A one-shot holds its last sample. A loop wraps without repeating the endpoint. A screen can follow a returning gesture with an idle. Hold the bench pose until `backIn`.
