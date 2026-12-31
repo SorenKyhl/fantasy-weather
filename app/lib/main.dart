@@ -48,6 +48,10 @@ bool _reduced() => WidgetsBinding
 /// record. A release build shows them only with `--dart-define=LOOKDEV=true`.
 const _lookDev = !kReleaseMode || bool.fromEnvironment('LOOKDEV');
 
+/// The game-feel lab's door at the root, for its captures. [_lookDev] is a
+/// compile-time constant: a normal release build holds no lab code.
+Widget _feelDoor(Widget game) => _lookDev ? FeelDoor(child: game) : game;
+
 // The properties of an event that name a city. Each goes out as its id.
 const _cityKeys = {'city', 'other_city', 'add_city', 'drop_city'};
 
@@ -171,12 +175,8 @@ Future<void> main() async {
         brightness: Brightness.dark,
         primaryColor: Ink.accentBright,
       ),
-      home: FeelDoor(
-        child: GameScreen(
-          repository: sample,
-          session: session,
-          problems: reporter,
-        ),
+      home: _feelDoor(
+        GameScreen(repository: sample, session: session, problems: reporter),
       ),
     ),
   );

@@ -188,6 +188,39 @@ void main() {
     expect(button.right, lessThan(100));
   });
 
+  test('a normal release build holds no lab: each door is behind the '
+      'compile-time flag', () {
+    final main = File('lib/main.dart').readAsStringSync();
+    // The flag is a constant, so the compiler drops the lab's code.
+    expect(
+      main,
+      contains(
+        "const _lookDev = !kReleaseMode || bool.fromEnvironment('LOOKDEV');",
+      ),
+    );
+    // Each FeelDoor in main.dart stands in an expression that the flag
+    // selects.
+    final doors = RegExp(r'FeelDoor\(').allMatches(main).length;
+    final gated = RegExp(
+      r'_lookDev\s*\?[^;]*?FeelDoor\(',
+      dotAll: true,
+    ).allMatches(main).length;
+    expect(doors, 2);
+    expect(gated, doors);
+    // And nothing else outside the lab reaches into it.
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      if (file.path.startsWith('lib/feel/') || file.path == 'lib/main.dart') {
+        continue;
+      }
+      expect(
+        file.readAsStringSync(),
+        isNot(contains('feel/feel_')),
+        reason: file.path,
+      );
+    }
+  });
+
   test('only the lab reaches the sound and the audio plugin', () {
     final outside = [
       for (final file in Directory('lib').listSync(recursive: true))
