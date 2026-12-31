@@ -104,6 +104,11 @@ class FirebaseSource implements BackendSource {
         : Account(
             uid: user.uid,
             anonymous: user.isAnonymous,
+            password:
+                user.providerData.isNotEmpty &&
+                user.providerData.every(
+                  (provider) => provider.providerId == 'password',
+                ),
             // A linked account keeps its name with its provider.
             name:
                 user.displayName ??

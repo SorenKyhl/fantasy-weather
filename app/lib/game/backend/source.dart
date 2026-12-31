@@ -8,6 +8,7 @@ class Account {
   const Account({
     required this.uid,
     required this.anonymous,
+    this.password = false,
     this.name,
     this.photo,
   });
@@ -17,6 +18,16 @@ class Account {
   /// A look around with no sign-in: it reads the sample league and can
   /// neither start nor join a league.
   final bool anonymous;
+
+  /// Signed in with an email and a password: a test account.
+  final bool password;
+
+  /// How the person signed in, as the backend's events name it.
+  String get provider => anonymous
+      ? 'anonymous'
+      : password
+      ? 'password'
+      : 'google';
   final String? name, photo;
 }
 

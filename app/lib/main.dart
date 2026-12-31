@@ -81,6 +81,7 @@ Future<void> main() async {
       onFailed: (error, stack) =>
           problems.report(error, stack, kind: 'track_failed'),
     );
+    api.headers = tracker.headers;
     reporter = problems = ProblemReporter(api: api, tracker: tracker);
     // What the phone is, from the native side. Nothing waits for it.
     unawaited(
@@ -252,8 +253,7 @@ class _GameScreenState extends State<GameScreen> {
       'league_id': ?session?.leagueId,
       'week': ?game?.shown?.week,
       if (game?.shown != null) 'past': game!.past != null,
-      if (session?.account case final account?)
-        'account': account.anonymous ? 'anonymous' : 'account',
+      'account': ?session?.account?.provider,
       'looking': session?.looking ?? false,
     };
   }
@@ -282,7 +282,11 @@ class _GameScreenState extends State<GameScreen> {
       tracker.context = _where;
     }
     widget.problems?.where = _where;
-    controller.addListener(_globeChanged);
+    controller
+      ..addListener(_globeChanged)
+      // What the native globe says about itself: its gestures, a GPU
+      // reset, a recovery. Passed on as it is.
+      ..onTelemetry = Telemetry.event;
   }
 
   @override

@@ -888,10 +888,15 @@ void main() {
           'event_id',
           'event',
           'session_id',
+          'seq',
+          'client_ts',
           'league_id',
           'week',
           'platform',
           'app_version',
+          'app_build',
+          'os_version',
+          'device_model',
           'properties',
         });
         expect(
@@ -902,16 +907,17 @@ void main() {
             ),
           ),
         );
-        final properties = batch.first['properties'] as Map<String, dynamic>;
-        expect(properties['changed_slots'], 2);
-        // The stamp of every event: its place in the session, the phone's
-        // own time, and what the phone is.
-        expect(properties['seq'], 1);
-        expect(properties['client_ts'], clock.millisecondsSinceEpoch);
-        expect(properties['build'], '1');
-        expect(properties['os_version'], '27.2');
-        expect(properties['device_model'], 'iPhone16,1');
-        expect((batch.last['properties'] as Map)['seq'], 2);
+        // The properties are the event's own, and nothing else.
+        expect(batch.first['properties'], {'changed_slots': 2});
+        // The stamp of every event, beside its name: its place in the
+        // session, the phone's own time, and what the phone is.
+        expect(batch.first['seq'], 1);
+        expect(batch.first['client_ts'], clock.millisecondsSinceEpoch);
+        expect(batch.first['app_version'], '0.1.0');
+        expect(batch.first['app_build'], '1');
+        expect(batch.first['os_version'], '27.2');
+        expect(batch.first['device_model'], 'iPhone16,1');
+        expect(batch.last['seq'], 2);
         // Optional fields are left out, never sent as null. No user id: the
         // server names the person from the token.
         expect(batch.last.containsKey('league_id'), isFalse);
@@ -935,8 +941,10 @@ void main() {
           'league_id': 'porch',
           'week': 3,
           'past': false,
-          'account': 'account',
+          'account': 'google',
           'looking': false,
+          // Not a field of the contract: it stays a property.
+          'extra': 'kept',
         })
         ..identify('a')
         ..track('client.ui.tapped', properties: {'control': 'city.back'})
@@ -946,33 +954,41 @@ void main() {
       final batch = events(sent.single);
       for (final event in batch) {
         expect(event['platform'], 'ios');
-        expect(event['app_version'], '0.1.0+1');
-        final properties = event['properties'] as Map<String, dynamic>;
+        expect(event['app_version'], '0.1.0');
         for (final key in [
           'seq',
           'client_ts',
           'screen',
-          'build',
+          'app_build',
           'account',
           'looking',
           'past',
           'os_version',
           'device_model',
         ]) {
-          expect(properties.containsKey(key), isTrue, reason: key);
+          expect(event.containsKey(key), isTrue, reason: key);
         }
-        expect(properties['screen'], 'week+city');
-        expect(properties.length, lessThanOrEqualTo(ApiTracker.keys));
+        expect(event['screen'], 'week+city');
+        expect(event['account'], 'google');
+        expect((event['properties'] as Map)['extra'], 'kept');
       }
+      expect(batch.first['properties'], {
+        'extra': 'kept',
+        'control': 'city.back',
+      });
+      // Every call to the API names the session and the build.
+      expect(tracker.headers(), {
+        'X-Session-Id': batch.first['session_id'],
+        'X-Platform': 'ios',
+        'X-App-Version': '0.1.0',
+        'X-App-Build': '1',
+      });
       expect(batch.first['league_id'], 'porch');
       expect(batch.first['week'], 3);
       expect(batch.last['league_id'], 'other');
       expect(batch.last['week'], 4);
       // The count rises by one, so a gap says that an event was lost.
-      expect(
-        [for (final event in batch) (event['properties'] as Map)['seq']],
-        [1, 2],
-      );
+      expect([for (final event in batch) event['seq']], [1, 2]);
     });
 
     test('an event from before the account waits, and goes as it', () async {
@@ -1085,7 +1101,7 @@ void main() {
       expect((all[2]['properties'] as Map)['away_ms'], 300000);
       expect(all[2]['session_id'], all[0]['session_id']);
       expect(all[4]['session_id'], isNot(all[0]['session_id']));
-      expect((all[4]['properties'] as Map)['seq'], 1);
+      expect(all[4]['seq'], 1);
     });
 
     test('a failure that repeats is counted, not sent each time', () async {
@@ -1246,6 +1262,13 @@ void main() {
       );
       await tracker.flush();
       expect(tracker.waiting, 0);
+      // A server from before the stamp had its places got one more try,
+      // with the stamp inside the properties.
+      expect(sent, hasLength(2));
+      final old = events(sent.last).single;
+      expect(old.containsKey('seq'), isFalse);
+      expect((old['properties'] as Map)['seq'], 1);
+      expect((old['properties'] as Map)['app_build'], '1');
       reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
       await tracker.flush();
       final got = events(sent.last).single;

@@ -50,6 +50,7 @@ class ApiClient {
     required this.token,
     http.Client? client,
     this.onFailure,
+    this.headers,
   }) : _client = client ?? http.Client();
 
   /// "http://127.0.0.1:8090".
@@ -58,6 +59,10 @@ class ApiClient {
   /// The Firebase ID token. [fresh] asks for a new one.
   final Future<String?> Function({bool fresh}) token;
   final http.Client _client;
+
+  /// What every call says about the app: its session and its build (the
+  /// contract's "Headers on every call"). The tracker gives them.
+  Map<String, String> Function()? headers;
 
   /// Every failure, for the tracker.
   final void Function(ApiFailure failure)? onFailure;
@@ -114,6 +119,7 @@ class ApiClient {
     }
     try {
       final request = http.Request(method, base.resolve(route));
+      request.headers.addAll(headers?.call() ?? const {});
       if (id != null) request.headers['Authorization'] = 'Bearer $id';
       if (body != null) {
         request.headers['Content-Type'] = 'application/json';

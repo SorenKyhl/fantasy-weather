@@ -36,6 +36,16 @@ class DeviceInfo {
         : '$version+$appBuild';
   }
 
+  /// The version alone, "1.0.0", and the build alone, "12": an event has a
+  /// place for each. The native side can give the two as one text.
+  String? get versionAlone => appVersion?.split('+').first;
+  String? get build =>
+      appBuild ??
+      switch (appVersion?.split('+')) {
+        [_, final build, ...] => build,
+        _ => null,
+      };
+
   /// The fields that have no place of their own in an event.
   Map<String, Object> get properties => {
     'os_version': ?osVersion,

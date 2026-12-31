@@ -130,7 +130,8 @@ class ApiTracker implements Tracker {
   DeviceInfo device;
 
   /// Where the person is now: `screen`, `league_id`, `week`, `past`,
-  /// `account`, `looking`. Read once for each event.
+  /// `account`, `looking`. Read once for each event. Each has its own
+  /// place in the event, beside its name.
   Map<String, Object> Function()? context;
 
   /// Where the events that wait are kept across a kill. Null: memory only.
@@ -241,33 +242,44 @@ class ApiTracker implements Tracker {
       onFailed?.call(error, stack);
       return _add(event, leagueId, week, properties);
     }
-    final league = leagueId ?? where.remove('league_id');
-    final shown = week ?? where.remove('week');
-    where
-      ..remove('league_id')
-      ..remove('week');
-    _add(event, league is String ? league : null, shown is int ? shown : null, {
-      ...where,
-      ...properties,
-    });
+    _add(event, leagueId, week, properties, where);
   }
+
+  // The fields of the context that have a place of their own in an event,
+  // each with its type. Anything else that a context gives is a property.
+  static bool _text(Object? value) => value is String && value.length <= 64;
+  static final _places = <String, bool Function(Object?)>{
+    'league_id': _text,
+    'week': (value) => value is int,
+    'screen': _text,
+    'past': (value) => value is bool,
+    'account': const {'anonymous', 'google', 'password'}.contains,
+    'looking': (value) => value is bool,
+  };
 
   void _add(
     String event,
     String? leagueId,
     int? week,
-    Map<String, Object> properties,
-  ) {
+    Map<String, Object> properties, [
+    Map<String, Object> where = const {},
+  ]) {
     _waiting.add(
       _Waiting(_uid, {
         'event_id': uuidV7(),
         'event': event,
         'session_id': _session,
+        'seq': ++_seq,
+        'client_ts': _now().millisecondsSinceEpoch,
+        for (final place in _places.entries)
+          if (where[place.key] case final value? when place.value(value))
+            place.key: value,
+        // What a caller names itself wins over the context.
         'league_id': ?leagueId,
         'week': ?week,
         'properties': flat({
-          'seq': ++_seq,
-          'client_ts': _now().millisecondsSinceEpoch,
+          for (final entry in where.entries)
+            if (!_places.containsKey(entry.key)) entry.key: entry.value,
           ...properties,
         }),
       }),
@@ -384,15 +396,55 @@ class ApiTracker implements Tracker {
   // answered. An event keeps the build that made it.
   Map<String, Object?> _stamped(Map<String, Object?> event) => {
     'platform': device.platform,
-    'app_version': ?device.version,
+    'app_version': ?_short(device.versionAlone, 32),
+    'app_build': ?_short(device.build, 32),
+    'os_version': ?_short(device.osVersion, 32),
+    'device_model': ?_short(device.model, 64),
     ...event,
+  };
+
+  // True after the server refused the stamp at the top level of an event.
+  bool _old = false;
+
+  static const _moved = {
+    'seq',
+    'client_ts',
+    'screen',
+    'past',
+    'account',
+    'looking',
+    'app_build',
+    'os_version',
+    'device_model',
+  };
+
+  static Map<String, Object?> _oldShape(Map<String, Object?> event) => {
+    for (final entry in event.entries)
+      if (!_moved.contains(entry.key) && entry.key != 'properties')
+        entry.key: entry.value,
     'properties': flat({
-      'build': ?device.appBuild,
-      'os_version': ?device.osVersion,
-      'device_model': ?device.model,
+      for (final key in _moved) key: ?event[key],
       ...(event['properties']! as Map).cast<String, Object>(),
     }),
   };
+
+  static String? _short(String? text, int length) =>
+      text == null || text.length <= length ? text : text.substring(0, length);
+
+  /// What every call to the API says about the app, as headers: the
+  /// server puts them on its own events and log lines, so they sit in the
+  /// same session as the taps.
+  Map<String, String> headers() => {
+    'X-Session-Id': _session,
+    'X-Platform': device.platform,
+    for (final (name, value) in [
+      ('X-App-Version', device.versionAlone),
+      ('X-App-Build', device.build),
+    ])
+      if (value != null && _header.hasMatch(value)) name: value,
+  };
+
+  static final _header = RegExp(r'^[\w.+-]{1,64}$');
 
   Future<void> _flush() async {
     while (_waiting.isNotEmpty || _lost.isNotEmpty) {
@@ -416,12 +468,9 @@ class ApiTracker implements Tracker {
             'event_id': uuidV7(),
             'event': 'client.telemetry.dropped',
             'session_id': _session,
-            'properties': <String, Object>{
-              'seq': ++_seq,
-              'client_ts': _now().millisecondsSinceEpoch,
-              'count': count,
-              'reason': reason,
-            },
+            'seq': ++_seq,
+            'client_ts': _now().millisecondsSinceEpoch,
+            'properties': <String, Object>{'count': count, 'reason': reason},
           }),
         );
       }
@@ -438,13 +487,21 @@ class ApiTracker implements Tracker {
       }
       try {
         await api.post('/events', {
-          'events': [for (final entry in sent) entry.event],
+          'events': [
+            for (final entry in sent)
+              _old ? _oldShape(entry.event) : entry.event,
+          ],
         }, id);
       } on ApiFailure catch (failure) {
         if (failure.code == 'events/too_many') {
           // The server wants a pause. The batch waits and goes again,
           // with the same ids, so nothing is stored twice.
           _restUntil = _now().add(ApiTracker.rest);
+        } else if (failure.code == 'request/invalid' && !_old) {
+          // A server from before the stamp had its own places: the same
+          // batch goes again with the stamp inside the properties.
+          _old = true;
+          continue;
         } else if (failure.code == 'request/invalid') {
           // A batch that the server will never take: dropped, with no
           // loop, counted, and one problem report.
