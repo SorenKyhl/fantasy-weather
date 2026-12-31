@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {CITIES} from '../../src/cities.ts'
 import {draftTurn, pairings, poolCityIds} from '../../src/game.ts'
 import {EVENT_NAME} from '../../src/track.ts'
 import {isoWeek, nextSeasonStart, noonCentral, seasonEnd, weeksStarted} from '../../src/time.ts'
@@ -29,9 +30,11 @@ test('pairings match the prototype: in week 4 seat 0 plays seat 4', () => {
 })
 
 test('a league leaves cities undrafted for swaps, and offers none that cannot score', () => {
-  // Jackson has no climate report station and would score nothing all season.
-  assert.equal(poolCityIds(8).length, 71)
-  assert.ok(!poolCityIds(8).includes('jackson'))
+  // A city with no climate report station would score nothing all season. Jackson was
+  // one; Cheyenne took its place and has a station, so all 72 cities can be drafted.
+  assert.equal(poolCityIds(8).length, 72)
+  assert.ok(poolCityIds(8).includes('cheyenne') && !poolCityIds(8).includes('jackson'))
+  assert.deepEqual(CITIES.filter(c => !c.nws_cli_id).map(c => c.city_id), [])
   assert.equal(poolCityIds(2).length, 18)
 })
 

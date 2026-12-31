@@ -327,7 +327,7 @@ test('a station with no report is listed as missing and its city waits: it is no
     api.setNow('2026-12-14T18:05:00Z')
     const before = api.logs.length
     const run = (await api.call('POST', '/internal/ingest')).body
-    assert.deepEqual([run.stations_read, run.stations_missing], [70, 1])
+    assert.deepEqual([run.stations_read, run.stations_missing], [71, 1])
     for (const day of api.logs.slice(before).filter(m => m.message === 'ingest.day.read')) assert.equal(day.missing_station_ids, 'KBUF')
     await api.call('POST', '/internal/week-close')
     const game = (await api.deps.db.doc(`leagues/${l.id}/weeks/1/matchups/m1`).get()).data()!

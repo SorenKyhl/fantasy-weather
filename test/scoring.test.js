@@ -45,7 +45,6 @@ test('missing reports are never scored as zero', () => {
   const r = s.score('Miami', 'snow', '2021-01-04')
   assert.equal(r.points, null)
   assert.match(r.reason, /history/)
-  assert.equal(s.score('Jackson', 'wind', '2021-01-04').points, null)
 })
 
 test('snow slots: single by default, split by belt when toggled', () => {

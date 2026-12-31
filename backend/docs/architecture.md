@@ -115,4 +115,4 @@ The rule is Michael's: if a failure cannot be diagnosed from the logs alone, the
 9. **`client.problem.reported` is a log line name here.** The event the server writes for it is `server.client_problem.received`.
 10. **Fields that repeat another document are gone:** `weeks.status`, `lineups.locked_at`, `leagues.team_count`, `teams.city_ids`. See "Derived state is not stored" above.
 11. **Renames go through the API**, not the client SDK, so they get the name check, a log line and an event like every other action.
-12. **One city has no daily report.** Jackson, WY never scores from ingest (runbook, known gaps). Fairbanks and Juneau have report ids the prototype's list lacks (`PFAI`, `PJNU`).
+12. **Every city has a daily report.** Cheyenne, WY took the place of Jackson, WY on December 30 (ruling): Jackson's co-op station has no NWS Daily Climate Report and could never score. A city without a report station is still kept out of every draft pool by rule. Fairbanks and Juneau have report ids the prototype's list lacks (`PFAI`, `PJNU`).

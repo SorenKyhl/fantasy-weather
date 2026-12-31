@@ -126,8 +126,8 @@ official same-day number, parsed by the Iowa Environmental Mesonet. It writes
 | `upcoming` | Week hasn't started |
 
 `scorer.currentWeek` is the Monday of the newest report. Thunder isn't in the daily
-report, so it settles when NOAA publishes the week. Fairbanks, Juneau and Jackson have
-no NWS daily report, so their recent weeks stay `pending` until NOAA catches up.
+report, so it settles when NOAA publishes the week. Fairbanks and Juneau have
+no NWS daily report id in `data/stations.csv`, so their recent weeks stay `pending` until NOAA catches up.
 
 GitHub Actions keeps the deployed site current:
 

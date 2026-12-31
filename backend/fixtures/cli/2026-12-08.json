@@ -191,6 +191,17 @@
   },
   {
    "properties": {
+    "station": "KCYS",
+    "valid": "2026-12-08",
+    "product": "202612090827-KCYS-CDUS45-CLICYS",
+    "high": 34,
+    "low": 19,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
     "station": "KDCA",
     "valid": "2026-12-08",
     "product": "202612090729-KLWX-CDUS41-CLIDCA",

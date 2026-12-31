@@ -8,7 +8,7 @@ export const catalog = [
   'Los Angeles|CA|Pacific|sea','Raleigh|NC|Inland|forest','Houston|TX|Coastal|sea','Billings|MT|Mountain|peak',
   'Omaha|NE|Plains|snow','Spokane|WA|Inland|forest','Tampa|FL|Coastal|sea','El Paso|TX|Desert|sun',
   'Milwaukee|WI|Lakes|snow','Philadelphia|PA|Inland|forest','Dallas|TX|Plains|sun','San Diego|CA|Pacific|sea',
-  'Burlington|VT|Inland|snow','Jackson|WY|Mountain|peak','Charleston|SC|Coastal|sea','St. Louis|MO|Inland|forest',
+  'Burlington|VT|Inland|snow','Cheyenne|WY|Mountain|peak','Charleston|SC|Coastal|sea','St. Louis|MO|Inland|forest',
   'Syracuse|NY|Lakes|snow','Rochester|NY|Lakes|snow','Erie|PA|Lakes|snow','Duluth|MN|Lakes|snow',
   'Sioux Falls|SD|Plains|snow','Indianapolis|IN|Inland|forest','Columbus|OH|Inland|forest','Washington|DC|Coastal|sea',
   'Caribou|ME|Inland|snow','Charlotte|NC|Inland|forest','Memphis|TN|Inland|forest','Jacksonville|FL|Coastal|sea',

@@ -37,6 +37,17 @@
   },
   {
    "properties": {
+    "station": "KCYS",
+    "valid": "2026-12-27",
+    "product": "202612280835",
+    "high": 43,
+    "low": 22,
+    "precip": 0,
+    "snow": 0
+   }
+  },
+  {
+   "properties": {
     "station": "KATT",
     "valid": "2026-12-27",
     "product": "202612271331",

@@ -134,7 +134,7 @@ Two people cannot take the same seat, pick or free city: each action is one Fire
 
 ## Known gaps
 
-- **Jackson, WY never scores.** It is a co-op station with no NWS Daily Climate Report, so `nws_cli_id` is null, ingest never reads it and its slot stays `pending`. It is still in the city list, but it is in no league's pool, so nobody can draft it or add it (`draft/city_unavailable`, `swap/city_taken`). Michael decides its replacement.
+- **A city with no report station never scores**, so it is in no draft pool (`poolCityIds`). No city is in that state today: Cheyenne replaced Jackson on December 30. To replace a city: change its row in `data/stations.csv`, put its station's history into the prototype archive, then `node scripts/build-cities.mjs`, add its reports to `fixtures/cli/`, rebuild `fixtures/prototype/`, release, and delete the old `cities/{id}` document.
 - **A report that is late for the close is lost for that week.** A final week never changes (architecture.md). If a station's Sunday report is not in by Monday noon Central, that city's slot stays `pending` with no points for that week. `grep ingest.day.read` shows which stations were missing.
 - **Fairbanks and Juneau** use the report ids `PFAI` and `PJNU`, added in `scripts/build-cities.mjs`. The prototype's station list has none for them.
 

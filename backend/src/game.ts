@@ -30,8 +30,9 @@ export function cleanName(value: string, what: string): string {
 }
 
 // Every league size leaves about one roster's worth of cities free for swaps: eight
-// managers draft 64 of 71. A city with no climate report station (Jackson) can never
-// score, so it is in no pool: nobody can draft it or add it.
+// managers draft 64 of 72. A city with no climate report station can never score, so it
+// is in no pool: nobody can draft it or add it. Today every city has one (Cheyenne took
+// the place of Jackson, which had none); the rule stays for the next such city.
 export function poolCityIds(size: number): string[] {
   return CITIES.filter(c => c.nws_cli_id).slice(0, size * (ROSTER_SIZE + 1)).map(c => c.city_id)
 }

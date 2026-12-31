@@ -31,10 +31,10 @@ function normal(stationId, position, isoWeek) {
   return Math.round(vals.sort((a, b) => a - b)[Math.floor(vals.length / 2)] * 100) / 100
 }
 
-// Three stations have no daily climate report in the prototype's station list. Two of
-// them do have one at the source, under these ids (Iowa Environmental Mesonet's names
-// "Fairbanks" and "Juneau"). Jackson, WY is a co-op station without one: it stays null,
-// gets no reading from ingest and never scores (docs/runbook.md, known gaps).
+// Two stations have no daily climate report id in the prototype's station list, but do
+// have one at the source, under these ids (Iowa Environmental Mesonet's names "Fairbanks"
+// and "Juneau"). A city with no id at all would stay null, get no reading from ingest and
+// be in no draft pool (src/game.ts).
 const MORE_CLI_IDS = {Fairbanks: 'PFAI', Juneau: 'PJNU'}
 
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')

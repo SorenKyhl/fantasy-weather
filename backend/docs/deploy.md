@@ -92,7 +92,7 @@ What would raise it: a traffic spike on the public service (capped at 2 instance
 ## After setup
 
 1. **Google sign-in, in the Firebase console** (the one step with no API here, because the console creates the OAuth client): Authentication → Sign-in method → Google → enable, with the support email.
-2. Look for the first ingest in Logs Explorer: `jsonPayload.message="server.ingest.completed"`. `stations_read` should be 71 (every city but Jackson).
+2. Look for the first ingest in Logs Explorer: `jsonPayload.message="server.ingest.completed"`. `stations_read` should be 72.
 3. Run `make ios-app-dev PLIST_OUT=<file>` again: the plist then holds the Google client id. The Flutter app needs that file and the service URL. That is lane screens' work, in `app/`.
 
 Fisher Hall is in the project since December 30 (`make sample-dev`): `leagues/fisher-hall`, `is_sample: true`, readable by every signed-in account, also an anonymous one. It has no managers in the cloud, so nobody can change it. The hourly runs score it and move it on; its season ends on January 18, 2027, and then it stays as a finished league.
