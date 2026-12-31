@@ -9,6 +9,7 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.ts",
     "seed": "node --disable-warning=ExperimentalWarning src/seed.ts",
     "seed:reference": "node --disable-warning=ExperimentalWarning src/reference.ts",
+    "sample": "node --disable-warning=ExperimentalWarning src/sample.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

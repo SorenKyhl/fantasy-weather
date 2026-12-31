@@ -14,7 +14,9 @@ make deploy-dev PROJECT_ID=fantasy-snowfall-dev BILLING_ACCOUNT=<id> ACCOUNT=<go
 
 - `setup-dev` creates the project and everything in it, once, including the first release.
 - `deploy-dev` releases a new version of `fs-api`, the Firestore rules, the indexes and the reference data (the 72 cities and the scoring rates in `app_config/mobile`).
-- **Both print their commands and run nothing.** To run them, add `RUN=1 CONFIRM=<project id>`.
+- `ios-app-dev PLIST_OUT=<file outside the repo>` registers the iOS app `com.mcmackmedia.fantasysnowfall` once and writes its `GoogleService-Info.plist`. Run it again after Google sign-in is on: the new file then holds the client id.
+- `sample-dev` plays Fisher Hall on emulators of its own and copies the league to the project, once. It copies no manager: no account, member or user document, so nobody can change the league. The hourly runs then score it and move it on like any league.
+- **All of them print their cloud commands and run none.** To run them, add `RUN=1 CONFIRM=<project id>`.
 - Both call `scripts/cloud-dev.sh`. Optional inputs: `BUDGET_USD` (default 25, 0 = none) and `MIXPANEL_TOKEN_FILE`.
 
 ## What protects the rest of this Mac

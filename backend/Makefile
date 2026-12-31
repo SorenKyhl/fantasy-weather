@@ -18,7 +18,7 @@ export INGEST_SOURCE ?= fixtures
 export EVENT_SINK_PATH := $(LOCAL)/mixpanel.jsonl
 export PORT := $(API_PORT)
 
-.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev
+.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev sample-dev ios-app-dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -87,6 +87,12 @@ CLOUD := PROJECT_ID=$(PROJECT_ID) BILLING_ACCOUNT=$(BILLING_ACCOUNT) ACCOUNT=$(A
 
 setup-dev: ## Create the dev project and everything in it, once (dry run unless RUN=1 CONFIRM=<project id>)
 	@$(CLOUD) setup
+
+sample-dev: ## Copy the sample league Fisher Hall to the dev project, once (dry run unless RUN=1 CONFIRM=<project id>)
+	@$(CLOUD) sample
+
+ios-app-dev: ## Register the iOS app (once) and write its GoogleService-Info.plist to PLIST_OUT (dry run unless RUN=1 CONFIRM=<project id>)
+	@PLIST_OUT=$(PLIST_OUT) $(CLOUD) ios-app
 
 deploy-dev: ## Release fs-api and the Firestore rules to the dev project (dry run unless RUN=1 CONFIRM=<project id>)
 	@$(CLOUD) release

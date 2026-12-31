@@ -3,6 +3,9 @@
 # Called by `make setup-dev` and `make deploy-dev`; read docs/deploy.md first.
 #
 #   scripts/cloud-dev.sh setup     everything, once: project, APIs, data, service, schedulers
+#   scripts/cloud-dev.sh sample    once: the sample league Fisher Hall, played on the emulator and copied over
+#   scripts/cloud-dev.sh ios-app   register the iOS app (once) and write GoogleService-Info.plist to PLIST_OUT;
+#                                  run it again after Google sign-in is on, for a plist with the client id
 #   scripts/cloud-dev.sh release   a new version of fs-api, the Firestore rules and the reference data
 #
 # Inputs (environment): PROJECT_ID, BILLING_ACCOUNT (its id), ACCOUNT, REGION.
@@ -18,7 +21,7 @@
 set -euo pipefail
 
 MODE=${1:-}
-[[ $MODE == setup || $MODE == release ]] || { echo "Usage: $0 <setup|release>   (see the header of this file)" >&2; exit 2; }
+[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app ]] || { echo "Usage: $0 <setup|release|sample|ios-app>   (see the header of this file)" >&2; exit 2; }
 for name in PROJECT_ID BILLING_ACCOUNT ACCOUNT REGION; do
   [[ -n ${!name:-} ]] || { echo "$name is not set." >&2; exit 2; }
 done
@@ -185,6 +188,19 @@ schedulers() {
   echo "Then: docs/deploy.md, \"After setup\" (the log line to look for, and the Google sign-in step)."
 }
 
+sample_league() {
+  say "Play Fisher Hall on fresh emulators of its own (ports of make test), and write it to a file"
+  local file=$BACKEND/.local/sample-league.json
+  mkdir -p "$BACKEND/.local"
+  # These run on this Mac only, so a dry run runs them too. Nothing here reaches the cloud.
+  (cd "$BACKEND" && env RUNTIME_ENV=emulator GCLOUD_PROJECT=demo-fantasy-snowfall FIRESTORE_EMULATOR_HOST=127.0.0.1:8288 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9299 \
+    INGEST_SOURCE=fixtures EVENT_SINK_PATH=.local/sample-events.jsonl PORT=8090 \
+    npx firebase --project demo-fantasy-snowfall --config firebase.test.json emulators:exec --only auth,firestore \
+    "npm run -s seed > /dev/null && npm run -s sample -- export $file" | grep -E 'Exported|rror')
+  say "Copy it to $PROJECT_ID (refused if the league is already there)"
+  (cd "$BACKEND" && with_token env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST "GCLOUD_PROJECT=$PROJECT_ID" npm run -s sample -- import "$file")
+}
+
 if [[ $MODE == setup ]]; then
   project_and_apis
   firebase_and_firestore
@@ -192,6 +208,13 @@ if [[ $MODE == setup ]]; then
   say "4. First release"
   release
   schedulers
+elif [[ $MODE == ios-app ]]; then
+  [[ -n ${PLIST_OUT:-} ]] || { echo "PLIST_OUT is not set: the file to write, outside the repository." >&2; exit 2; }
+  [[ $PLIST_OUT != "$(git -C "$BACKEND" rev-parse --show-toplevel)"/* ]] || { echo "PLIST_OUT must be outside the repository." >&2; exit 2; }
+  say "The iOS app ${IOS_BUNDLE_ID:=com.mcmackmedia.fantasysnowfall} and its GoogleService-Info.plist"
+  with_token node "$BACKEND/scripts/cloud-rest.mjs" ios-app "$PROJECT_ID" "$IOS_BUNDLE_ID" "Fantasy Snowfall" "$PLIST_OUT"
+elif [[ $MODE == sample ]]; then
+  sample_league
 else
   release
 fi

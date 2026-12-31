@@ -20,16 +20,19 @@ export async function writeReference(db: Firestore, now: Date): Promise<void> {
   await batch.commit()
 }
 
+// The cloud project's Firestore, as the account scripts/cloud-dev.sh was told to use. It
+// takes that account's access token and nothing else: without one the Admin SDK would use
+// this machine's default credentials, which belong to other work.
+export function cloudFirestore(projectId: string): Firestore {
+  const token = process.env.GOOGLE_OAUTH_ACCESS_TOKEN
+  if (!token) throw Error('GOOGLE_OAUTH_ACCESS_TOKEN is not set. Run this through scripts/cloud-dev.sh.')
+  return new Firestore({projectId, authClient: new OAuth2Client({credentials: {access_token: token}})})
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const projectId = process.env.GCLOUD_PROJECT
   if (!projectId) throw Error('GCLOUD_PROJECT is not set.')
-  // scripts/cloud-dev.sh hands over the access token of the account it was told to use, so
-  // this never reads the credentials this Mac keeps for other work.
-  const token = process.env.GOOGLE_OAUTH_ACCESS_TOKEN
-  // Without a token the Admin SDK would use this machine's default credentials, which
-  // belong to other work. Only the emulator needs none.
-  if (!token && !process.env.FIRESTORE_EMULATOR_HOST) throw Error('GOOGLE_OAUTH_ACCESS_TOKEN is not set. Run this through scripts/cloud-dev.sh.')
-  const db = token ? new Firestore({projectId, authClient: new OAuth2Client({credentials: {access_token: token}})}) : getFirestore(initializeApp({projectId}))
+  const db = process.env.FIRESTORE_EMULATOR_HOST ? getFirestore(initializeApp({projectId})) : cloudFirestore(projectId)
   await writeReference(db, new Date())
   process.stdout.write(`Wrote ${CITIES.length} cities and app_config/mobile to ${projectId}.\n`)
 }

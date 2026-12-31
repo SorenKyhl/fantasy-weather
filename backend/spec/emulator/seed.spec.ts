@@ -5,6 +5,7 @@ import {test, before} from 'node:test'
 import assert from 'node:assert/strict'
 import {loadConfig} from '../../src/config.ts'
 import {createDeps} from '../../src/runtime.ts'
+import {exportSample, importSample} from '../../src/sample.ts'
 import {SAMPLE_LEAGUE_ID, seed} from '../../src/seed.ts'
 import type {Deps} from '../../src/deps.ts'
 import {clearEmulators} from './support.ts'
@@ -83,4 +84,20 @@ test('a second seed changes nothing', async () => {
   const before = (await deps.db.collection('events').count().get()).data().count
   assert.equal(await seed(deps, setNow), 'already_seeded')
   assert.equal((await deps.db.collection('events').count().get()).data().count, before)
+})
+
+test('the copy for the cloud holds the league and its reports, and none of its managers', async () => {
+  // In the cloud nobody may sign in as a Fisher Hall manager, so the league cannot be
+  // changed by a person: no member, no user and no account goes over.
+  const docs = await exportSample(deps.db)
+  const paths = docs.map(d => d.path)
+  assert.ok(paths.includes(`leagues/${SAMPLE_LEAGUE_ID}`) && paths.includes(`leagues/${SAMPLE_LEAGUE_ID}/weeks/4/matchups/m1`))
+  assert.equal(paths.filter(p => p.includes('/teams/')).length, 8)
+  assert.deepEqual(paths.filter(p => p.includes('/members/') || p.startsWith('users/') || p.startsWith('events/')), [])
+  assert.ok(paths.filter(p => p.startsWith('cities/')).length > 1900)
+  // The file is JSON: a timestamp must come back as a timestamp, or the app cannot read it.
+  const league = JSON.parse(JSON.stringify(docs)).find((d: {path: string}) => d.path === `leagues/${SAMPLE_LEAGUE_ID}`).data
+  assert.deepEqual(Object.keys(league.created_at), ['$timestamp'])
+  // A second copy must not overwrite a league that the hourly runs have moved on.
+  await assert.rejects(importSample(deps.db, docs), /already has the league/)
 })

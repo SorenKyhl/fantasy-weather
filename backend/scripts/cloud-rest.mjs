@@ -3,8 +3,8 @@
 // call with the access token cloud-dev.sh hands over, so the firebase CLI and its own
 // login are never used. Every step is safe to repeat.
 //
-//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules> <project id>
-import {readFileSync} from 'node:fs'
+//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app> <project id>
+import {readFileSync, writeFileSync} from 'node:fs'
 
 const [step, project] = process.argv.slice(2)
 const token = process.env.GOOGLE_OAUTH_ACCESS_TOKEN
@@ -65,6 +65,30 @@ const steps = {
       })
     }
   },
+}
+
+// Registers the iOS app (once) and writes its GoogleService-Info.plist to the given file.
+// An app with that bundle id that exists already is used as it is, never made twice.
+//   cloud-rest.mjs ios-app <project id> <bundle id> <display name> <output file>
+steps['ios-app'] = async () => {
+  const [bundleId, displayName, out] = process.argv.slice(4)
+  if (!bundleId || !displayName || !out) throw Error('ios-app needs <bundle id> <display name> <output file>')
+  const firebase = 'https://firebase.googleapis.com/v1beta1'
+  const find = async () => ((await call('GET', `${firebase}/projects/${project}/iosApps?pageSize=100`)).body.apps ?? []).find(a => a.bundleId === bundleId)
+  let app = await find()
+  if (!app) {
+    const op = (await call('POST', `${firebase}/projects/${project}/iosApps`, {bundleId, displayName})).body
+    for (let i = 0; i < 30 && !app; i++) {
+      const {body} = await call('GET', `${firebase}/${op.name}`)
+      if (body.error) throw Error(`iosApps.create failed: ${JSON.stringify(body.error)}`)
+      if (body.done) app = await find()
+      else await new Promise(r => setTimeout(r, 2000))
+    }
+    if (!app) throw Error('The iOS app was not there after 60 s. Run this again: it will not make a second one.')
+  }
+  const config = (await call('GET', `${firebase}/${app.name}/config`)).body
+  writeFileSync(out, Buffer.from(config.configFileContents, 'base64'), {mode: 0o600})
+  console.error(`iOS app ${app.appId} (${app.bundleId}) → ${out}`)
 }
 
 if (!steps[step]) throw Error(`Unknown step "${step}". One of: ${Object.keys(steps).join(', ')}`)
