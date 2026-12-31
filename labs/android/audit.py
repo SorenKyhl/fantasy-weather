@@ -19,6 +19,9 @@ PLATFORM_CASES={
     'Device context': ('device-info',),
     'shareResult': ('share-card','share-text'),
     'Week picker': ('week-menu','week-three'),
+    'Cast contacts': ('before-stamp','cue-stamp','after-stamp','quiet-crown','hit-controller',
+                      'hit-interrupt','hit-restart','hit-replace','hit-cancel','hit-recovery'),
+    'Optional snow puff': ('puff-airborne','no-puff-airborne'),
     'Haptic requests': ('roof','fly-pair','pinch-exit','muted'),
     'Globe taps': ('roof','repeat-roof','miss','clear-selection','double-tap','controls'),
     'Week before reports': ('before-draft','empty-day','empty-night','empty-landing','after-landing'),
@@ -42,7 +45,8 @@ def contract():
     def names(enum):
         body=dart.split('enum '+enum+' {')[1].split('}')[0]
         return set(re.findall(r'^  (\w+),',body,re.M))
-    return dict(method=methods, event=events, action=actions, model=set(cast_models()),
+    cues=json.loads((APP/'assets/cast/motion-catalog.json').read_text())['cues']
+    return dict(method=methods, event=events, action=actions, model=set(cast_models()),cue=set(cues),
                 clip=names('CastClip'), interaction=names('CastInteraction'))
 
 
@@ -72,6 +76,7 @@ def coverage(specs,events=None):
         if s['group'] in ('models','city-objects'): add('model',s['env']['CAST_MODEL'])
         if s['group']=='clips': add('still-clip',s['env']['CAST_CLIP'])
         if s['group']=='interact': add('still-interaction',s['env']['CAST_ACTION'])
+        for name in s.get('tracks',[]): add('cue',name)
         if events:
             for event in events[s['id']]: add('event',event)
     full=contract()
@@ -107,6 +112,21 @@ def order_changes(out):
         need(overlap>=.95, f'{key} differs in which pixels are occluded ({overlap:.3f})')
         counts[key]=dict(ios=int(a.sum()),android=int(b.sum()),intersectionOverUnion=round(float(overlap),6))
     return counts
+
+
+def puff_changes(out):
+    root=out/'cue-controls'
+    names=('puff-airborne','no-puff-airborne')
+    roi=json.loads((root/names[0]/'spec.json').read_text())['roi']
+    masks=[]
+    for side in ('ios','android'):
+        frames=[np.asarray(srgb(root/name/(side+'.png')).crop(roi),dtype=np.int16) for name in names]
+        masks.append(np.abs(frames[0]-frames[1]).max(axis=2)>12)
+        need(masks[-1].sum()>1000, f'{side} snow puff not visible')
+    a,b=masks
+    overlap=(a & b).sum()/(a | b).sum()
+    need(overlap>=.95,f'Optional companion does not agree ({overlap:.3f})')
+    return dict(ios=int(a.sum()),android=int(b.sum()),intersectionOverUnion=round(float(overlap),6))
 
 
 def audit(out,specs):
@@ -168,7 +188,8 @@ def audit(out,specs):
             links=[f"[{s['id']}]({s['group']}/{s['id']}/android-pair.png)" for s in choices[:4]]
             body.append(f'- **{name}** · '+', '.join(links))
     summary=dict(source=sources(),pairs=len(results),groups=len(groups),coverage={k:len(v) for k,v in full.items()},
-                 numeric=sum(r['scope']=='numeric' for r in results),orderPixels=changes)
+                 numeric=sum(r['scope']=='numeric' for r in results),orderPixels=changes,
+                 puffPixels=puff_changes(out))
     with (out/'pairs.csv').open('w',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=list(results[0]))
         writer.writeheader()

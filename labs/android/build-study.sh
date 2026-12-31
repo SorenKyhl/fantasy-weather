@@ -20,6 +20,11 @@ for dir in lib assets "$platform"; do
 done
 cp app/pubspec.yaml app/pubspec.lock app/.metadata "$copy/"
 cp app/tool/prepare-bars.sh "$copy/tool/"
+if [[ "$platform" == ios ]]; then
+    # The simulator target compiles the studio reader by relative path.
+    mkdir -p "$copy/tool/cast/studio"
+    cp app/tool/cast/studio/Take.swift "$copy/tool/cast/studio/"
+fi
 if [[ "$1" == back ]]; then
     cp labs/android/back.dart "$copy/tool/"
     source_id=$(PYTHONPATH=labs/android python3 - "$copy" <<'PY'

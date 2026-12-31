@@ -34,6 +34,39 @@ import simd
                 for m in prop.pose.matrices(snow.joints) { matrix(m) }
             }
         }
+        if CommandLine.arguments[2] == "--cues" {
+            struct Case: Decodable {
+                let model, cue: String
+                let times, impacts: [Int]
+                let duration, still: Int
+                let loop: Bool
+            }
+            let plan = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[3]))
+            var models = [String: CastMesh]()
+            for row in try JSONDecoder().decode([Case].self, from: plan) {
+                if models[row.model] == nil { models[row.model] = try mesh(row.model) }
+                let bones = models[row.model]!.joints
+                let bytes = try Data(contentsOf: base.appendingPathComponent("motion-"+row.cue+".cue"))
+                let take = try CastTake(data: bytes)
+                try take.check(model: row.model, bones: bones)
+                precondition(take.name == row.cue && take.loop == row.loop && take.duration == row.duration &&
+                             take.still == row.still && take.impacts == row.impacts)
+                func sample(_ t: Float, _ reduced: Bool) {
+                    let under = !reduced && row.model.hasPrefix("city")
+                        ? CastPose.object(bones, fill: 0.73, at: t, still: reduced, model: row.model,
+                                          response: CastLevel(0,model: row.model).response(2,reduced: reduced))
+                        : CastPose()
+                    emit(take.sample(t, reduced: reduced, over: under), bones)
+                }
+                for tick in row.times { sample(Float(tick)/1200,false) }
+                sample(0,true)
+                sample(100,true)
+                FileHandle.standardOutput.write(data)
+                data.removeAll(keepingCapacity: true)
+            }
+            return
+        }
+
         for name in CommandLine.arguments.dropFirst(2) {
             let asset = try mesh(name)
             var level = CastLevel(0,model: name)

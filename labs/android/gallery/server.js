@@ -70,7 +70,11 @@ function catalog() {
       const sheet = index>=0 && batch.length===sizes.get(group) && existsSync(join(media,group,'android-sheet.png'));
       const part = Math.floor(index/12)+1;
       const page = sheet && batch.length>12 && existsSync(join(media,group,'android-sheet-'+part+'.png')) ? part : null;
-      items.push({id,group,whole,detail,anchorMaxPoints,contextOnly,verified,current,sheet,page,reduced,phase});
+      // Only public numeric timing is exposed. Local slot names and raw
+      // channel messages stay with the captures on the workstation.
+      const contactTicks = verified && Array.isArray(data.contactTicks) &&
+        data.contactTicks.every(n=>Number.isInteger(n) && n>=0 && n<=12000) ? data.contactTicks : null;
+      items.push({id,group,whole,detail,anchorMaxPoints,contextOnly,verified,current,sheet,page,reduced,phase,contactTicks});
     } catch { /* The next refresh will pick up any in-progress pair. */ }
   }
   return JSON.stringify(items);

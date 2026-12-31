@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 from proof import sources
 import telemetry
+from cues import validate_hits
 
 # Mean absolute RGB error, 99th percentile channel error, mean error inside
 # the subject rectangle when one is specified. Native font rasterization and
@@ -23,6 +24,9 @@ LIMITS = {
     'ordering': (.4, 6, .85),
     'decode': (.2, 3, .4),
     'recovery': (.4, 6, .85),
+    'cues': (.2, 3, .4), 'cue-city': (.2, 3, .4),
+    'cue-rewards': (.2, 3, .4), 'cue-avatars': (.2, 3, .4),
+    'cue-controls': (.35, 6, .7),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
 # or two independent HID sampling clocks. Their raw differences are retained.
@@ -88,6 +92,8 @@ def check_terrain(pixels):
 
 
 def compare_events(left, right, spec):
+    for records in (left,right):
+        validate_hits(records,spec)
     telemetry.compare(left,right,spec)
     # Motion can begin before or after the acknowledgement. The event
     # payloads and resulting public state must agree in either ordering.
@@ -284,6 +290,8 @@ def verify_pair(folder, spec, metrics):
         if spec['id']=='after-drag':
             need(animation[-1][0]=='0' and int(animation[-1][2])>0,'Weather never resumed')
     metrics['anchorMaxPoints']=compare_events(ios['events'],android['events'],spec)
+    if 'expectedHits' in spec:
+        metrics['contactTicks']=[row['tick'] for row in values(android['events'],'castHit')]
     if spec['id'] in CONTEXT:
         metrics['contextOnly']=CONTEXT[spec['id']]
     else:

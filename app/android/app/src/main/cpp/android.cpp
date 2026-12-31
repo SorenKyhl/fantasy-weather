@@ -40,7 +40,7 @@ class Display {
         require(supported, "Vulkan queue cannot present to this SurfaceView");
         create();
     }
-    bool draw(Renderer& renderer, const SceneFrame& frame, bool timing) {
+    bool draw(Scene& scene, const SceneFrame& frame, bool timing) {
         submitted = 0;
         if (!surface) return false;
         if (!chain && !create()) return false;
@@ -67,7 +67,7 @@ class Display {
             checkVk(result, "vkAcquireNextImageKHR", simulated);
         }
         if (timing) g.startTimer();
-        auto image = renderer.draw(frame, size.width, size.height, output);
+        auto image = scene.engine->draw(frame, size.width, size.height, output);
         // The finish pass encodes to sRGB exactly once. A bitwise copy also
         // handles Android drivers which only advertise UNORM swap images.
         g.layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -92,6 +92,9 @@ class Display {
                              0, nullptr, 0, nullptr, 1, &b);
         g.submit(false, wait, ready[id]);
         submitted = timeNow();
+        // Consume contacts only after vkQueueSubmit succeeds. A later loss
+        // during present retains the queued event and the consumed cursor.
+        scene.committed();
         VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         p.waitSemaphoreCount = 1;
         p.pWaitSemaphores = &ready[id];
@@ -439,8 +442,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
             __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Study inject VkResult %d", int(v.fault));
         }
 #endif
-        bool shown = graphics.display.draw(graphics.renderer, frame,
-                                           v.scene.probe.has_value() || clock.maximum >= 120);
+        bool shown = graphics.display.draw(v.scene, frame, v.scene.probe.has_value() || clock.maximum >= 120);
         if (graphics.display.submitted) {
             clock.observe(graphics.gpu.elapsedMS, time);
             if (v.scene.probe)

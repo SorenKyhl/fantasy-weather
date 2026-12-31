@@ -18,6 +18,7 @@ import signal
 import subprocess as sp
 import time
 import device_log
+import cues as studio
 import telemetry
 import numpy as np
 from PIL import Image, ImageDraw, ImageCms
@@ -323,6 +324,7 @@ def fixtures():
            ('bump',.78),('spin',1.257),('peek',1.54),('slip',1.06),('nudge',1.15)]
     for move,t in moves:
         yield still('interact','move-'+move,'yetiAvatar' if move=='nudge' else 'mascot',move=move,at=t)
+    yield from studio.paired_cases(case,cast,place)
     yield still('placement','near-limb',clip='wave',plane='globe')
     yield still('placement','quiet-landing',clip='landing',reduced=True)
     yield still('placement','quiet-pair',move='snow',reduced=True)

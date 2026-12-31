@@ -8,6 +8,8 @@ const labels = {
   diagnostics:'Diagnostics',share:'Share sheets',menu:'Week picker',
   ordering:'Cast and city labels',decode:'Texture compatibility',
   recovery:'Renderer recovery',
+  cues:'Mascot and meter cues', 'cue-city':'City motion', 'cue-avatars':'Avatar motion',
+  'cue-rewards':'Rewards and ticket', 'cue-controls':'Motion controls',
 };
 const names = {
   day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
@@ -34,7 +36,7 @@ const names = {
 };
 function title(id) {
   if (names[id]) return names[id];
-  const words = id.replace(/^(model-city|model-|move-|clip-|tile-)/,'').replaceAll('-',' ').replace(/([a-z])([A-Z])/g,'$1 $2');
+  const words = id.replace(/^(model-city|model-|move-|clip-|tile-|cue-)/,'').replaceAll('-',' ').replace(/([a-z])([A-Z])/g,'$1 $2');
   return words[0].toUpperCase() + words.slice(1);
 }
 const items = await (await fetch('/index.json')).json();
@@ -81,11 +83,14 @@ function open(id) {
   const info = [(select.selectedIndex+1)+' of '+group.length,state];
   if (row.contextOnly) info.push('Visual context only for '+row.contextOnly);
   else if (row.reduced) info.push('Reduce Motion');
-  else if (row.phase!=null) info.push('Pose at '+row.phase+' s');
+  else if (row.phase!=null) info.push('Pose at '+Number(row.phase.toFixed(4))+' s');
   else if (row.anchorMaxPoints!=null) {
     const delta = row.anchorMaxPoints;
     info.push(delta===0 ? 'Anchors aligned' :
       'Anchor error '+(delta<.001 ? '< 0.001' : delta.toFixed(3))+' pt');
+  }
+  if (row.contactTicks) {
+    info.push(row.contactTicks.length ? 'Hit at tick '+row.contactTicks.join(', ') : 'No hit');
   }
   $('note').textContent = info.join('  ·  ');
   document.title = title(row.id)+' · Fantasy Snowfall';

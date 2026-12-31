@@ -16,7 +16,7 @@ def inputs():
         'android/*.gradle.kts', 'android/gradle.properties', 'android/app/*.gradle.kts',
         'android/shaders/*.py', 'android/app/src/main/cpp/**/*', 'android/app/src/main/kotlin/**/*.kt',
         'android/app/src/main/res/values/*.xml', 'android/app/src/main/AndroidManifest.xml',
-        'ios/Runner/**/*.swift', 'ios/Runner/**/*.mm', 'ios/Runner/**/*.h',
+        'ios/Runner/**/*.swift', 'ios/Runner/**/*.mm', 'ios/Runner/**/*.h', 'tool/cast/studio/Take.swift',
         'lib/**/*.dart', 'assets/**/*', 'pubspec.yaml', 'pubspec.lock',
     ]:
         for path in APP.glob(pattern):
@@ -49,6 +49,8 @@ def check_copy(root, platform, phone=False, back=False):
         if (root/'tool'/driver).read_bytes() != (LAB/driver).read_bytes():
             raise ValueError('Out of date route driver')
     for name, source in inputs():
+        if name.startswith('tool/cast/') and platform != 'ios':
+            continue
         if name.startswith(('android/','ios/')) and not name.startswith(platform+'/'):
             continue
         if name.startswith('lab/') and name not in special:
@@ -63,7 +65,7 @@ def check_copy(root, platform, phone=False, back=False):
 
 
 def android_source(driver, script):
-    files = [(name, path) for name, path in inputs() if not name.startswith(('ios/', 'lab/'))]
+    files = [(name, path) for name, path in inputs() if not name.startswith(('ios/', 'tool/cast/', 'lab/'))]
     files.extend(('lab/'+name, LAB/name) for name in (driver,script))
     return sha256(json.dumps({n:sha256(p.read_bytes()).hexdigest() for n,p in files}, sort_keys=True).encode()).hexdigest()
 

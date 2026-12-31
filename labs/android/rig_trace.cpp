@@ -1,4 +1,4 @@
-#include "cast/rig.hpp"
+#include "cast/cue.hpp"
 #include <cstdio>
 #include <fstream>
 
@@ -7,7 +7,9 @@ using earth::Bytes;
 using earth::V4;
 int main(int argc, char** argv) {
     try {
-        if (size_t(argc) != models.size() + 2) throw std::invalid_argument("Wrong cast package count");
+        const bool cues = argc == 4 && string_view(argv[2]) == "--cues";
+        if (!cues && size_t(argc) != models.size() + 2)
+            throw std::invalid_argument("Wrong cast package count");
         auto load = [&](const string& path) {
             std::ifstream in(string(argv[1]) + "/" + path, std::ios::binary | std::ios::ate);
             if (!in) throw std::invalid_argument(path);
@@ -36,6 +38,35 @@ int main(int argc, char** argv) {
                     write(m);
             }
         };
+        if (cues) {
+            std::map<string, Rig> rigs;
+            CueLibrary library(load);
+            std::ifstream plan(argv[3]);
+            for (auto& row : earth::Json::parse(plan)) {
+                string name = row.at("model"), key = row.at("cue");
+                if (!models.contains(name) || !CueRequest::valid(key))
+                    throw std::invalid_argument("Unknown model or bad key");
+                if (!rigs.contains(name)) rigs[name] = Package::load(load, name).mesh.joints;
+                auto& bones = rigs.at(name);
+                auto tracks = library.load({key}, name, bones);
+                auto& take = *tracks.primary;
+                earth::validate(take.name == key && row.at("duration") == take.duration &&
+                                row.at("still") == take.still && row.at("loop") == take.loop &&
+                                row.at("impacts") == take.impacts);
+                auto sample = [&](float seconds, bool reduced) {
+                    auto under = !reduced && name.starts_with("city")
+                                     ? Pose::object(bones, .73f, seconds, false, name,
+                                                    Level(0, name).response(2, false))
+                                     : Pose{};
+                    emit(take.sample(seconds, reduced, std::move(under)), bones);
+                };
+                for (auto& tick : row.at("times"))
+                    sample(tick.get<float>() / 1200, false);
+                sample(0, true);
+                sample(100, true);
+            }
+            return 0;
+        }
         for (int k = 2; k < argc; ++k) {
             string name = argv[k];
             if (!models.contains(name)) throw std::invalid_argument("Unknown cast model " + name);

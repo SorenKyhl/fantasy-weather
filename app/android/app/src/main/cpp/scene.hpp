@@ -14,6 +14,7 @@ class Scene {
     Json command(const std::string& name, const Json& args, double now, double utc, Data data = {});
     void touch(const Touch& point);
     void pause(double now);
+    void committed() { engine->stage.committed(events); }
     SceneFrame step(double now, double utc);
     Json takeEvents() { return std::exchange(events, Json::array()); }
     Json faultContext() const {

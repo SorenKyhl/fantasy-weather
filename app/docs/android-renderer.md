@@ -87,6 +87,14 @@ Disposal closes the worker queue to new uploads and releases Vulkan resources on
 
 The Android chooser uses `fantasy_weather/share` and `shareResult`. PNGs are served with temporary read access from an in-memory provider and expire after five minutes. The tests cancel the chooser without sending anything. Haptic intent maps to Android's view feedback API, which respects system settings. The week chooser uses the existing Flutter child on Android. Screens owns the menu.
 
+## Cast Studio playback
+
+The [NDK reader](../android/app/src/main/cpp/cast/cue.cpp) follows [Take.swift](../tool/cast/studio/Take.swift) and the [channel contract](globe-channel.md#cast-playback-and-feedback). The Flutter asset bundle is the only source of the catalog, CST1s, textures, WebPs and compressed motion files. No conversion or network fetch runs at playback. A serial asset worker validates the v1 catalog and decodes at most 1 MB of LZFSE to at most 4 MB of JSON per take. It checks rig and joint names, monotone ticks, numeric bounds, quaternion length and direction, and the contact schedule. A cache of 24 takes can be dropped on memory pressure. A late read cannot replace a newer command in the same slot.
+
+The primary and its optional companion use one anchor, clock and depth policy. The companion uses the primary model transform directly, with no extra ground shadow. A city keeps unauthored moving parts. Interruptions blend from the outgoing pose for 80 ms without shifting contacts. A repeated placement of the same actor and request preserves its clock. Play starts a new take. An invalid key or incomplete pair returns a cast argument error. An unavailable track or incompatible model falls back to the old clip or idle motion.
+
+The first visible pose starts the clock. Only a successful Vulkan submission consumes the impacts crossed since the last submitted pose. A skipped draw, hidden anchor or fallback plate cannot send a hit. The cursor survives graphics replacement, a long frame can report several contacts and a looping take reports each contact once. Reduce Motion selects the authored still, zeroes its animated light and sends at most the first contact with `reduced: true`. Private previews never send game feedback. The local slot exists in `castHit` only.
+
 ## Device, surface and clock recovery
 
 [Vulkan results](../android/app/src/main/cpp/gpu.cpp) distinguish a dead device from a lost Android window. The [render thread](../android/app/src/main/kotlin/com/mcmackmedia/fantasysnowfall/EarthView.kt) owns one retry budget and serializes this work with commands, frame submission and lifecycle callbacks.
@@ -140,7 +148,9 @@ The renderer's network toggle controls the tile stream. Flutter refreshes weathe
 
 The clip and interaction sheets freeze each moving subject at an explicit point in the animation. The two simultaneous grids use Reduce Motion and send all 13 play and 10 interact commands through the channel. This keeps the grids comparable when the two operating systems deliver a batch at different times. The separate play, grip and fill examples use live animation clocks. For each city overlap pair the audit also compares which pixels change under the placement option. It requires more than 100 changed pixels inside the subject rectangle on each platform and at least 95% intersection over union.
 
-The camera script supplies both implementations the same 23 seconds of input at 60 and 120 simulated ticks per second. Inspect `camera/{60,120}/swift.csv`, `android.csv`, `android-errors.json` and `android-curves.png`. The rig check compares every sampled joint, material control and prop against Swift, with a maximum absolute error of 0.00015. These tests and the emulator verify images and logic. Frame rate requires a real Android phone.
+Use `--only cues --only cue-city --only cue-avatars --only cue-rewards --only cue-controls` for the [authored motion tests](../../labs/android/cues.py). The inventory includes every primary and companion name. Compare `before-stamp` with `cue-stamp` at ticks 251 and 252, and `puff-airborne` with `no-puff-airborne` at the same city pose. In `hit-controller`, the actual Dart controller places, moves and plays the actor and records its public callbacks. The recovery case requires one hit before the simulated loss and none on replay. The channel validator checks all seven contact fields, types and counts.
+
+The camera script supplies both implementations the same 23 seconds of input at 60 and 120 simulated ticks per second. Inspect `camera/{60,120}/swift.csv`, `android.csv`, `android-errors.json` and `android-curves.png`. The rig check compares every sampled joint, material control and prop against Swift, with a maximum absolute error of 0.00015. The motion comparison writes `rig/cues/cases.json`, raw Swift and Android float streams, and `rig/cues/android-errors.json`. It tests every city on every generic city track, half a tick around each contact, a second cycle, held end poses and two samples of each reduced still. These tests and the emulator verify images and logic. Frame rate requires a real Android phone.
 
 ## Physical phone checklist
 

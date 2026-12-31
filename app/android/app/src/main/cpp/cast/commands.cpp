@@ -1,5 +1,10 @@
 #include "stage.hpp"
 namespace earth::cast {
+namespace {
+const std::map<string_view, string> rewards{{"weekTrophy", "revealWeek"},    {"seasonTrophy", "revealSeason"},
+                                            {"snowBadge", "revealSnow"},     {"upsetBadge", "revealUpset"},
+                                            {"lineupBadge", "revealLineup"}, {"inviteTicket", "showInvite"}};
+}
 
 void Preview::advance(Animator& motion, double now, bool reduced) {
     if (reduced) return;
@@ -49,8 +54,9 @@ void Preview::advance(Animator& motion, double now, bool reduced) {
 }
 Anchor Preview::anchor(const Projection& view, std::string_view model) {
     bool wide = view.size.x > view.size.y;
-    bool city = model.starts_with("city");
-    if (city && !wide) {
+    bool card = model.starts_with("city") || rewards.contains(model) || model == "stamp" ||
+                model == "crown" || model == "snowPuff";
+    if (card && !wide) {
         // As the selected tower approaches, ease the preview into the
         // clear space below the header. Game placements own their anchors.
         float t = ramp(1.16f, .66f, view.distance);
@@ -61,12 +67,37 @@ Anchor Preview::anchor(const Projection& view, std::string_view model) {
         float h = min(174, view.size.x * (.415f - .20f * t), .88f * (bottom - header));
         return {"card", {.5f - .30f * t, bottom / view.size.y}, h};
     }
-    return {city ? "card" : "globe", wide ? V2{.30f, .55f} : V2{.50f, .435f},
+    return {card ? "card" : "globe", wide ? V2{.30f, .55f} : V2{.50f, .435f},
             min(174, view.size.x * .415f, view.size.y * (wide ? .25f : .196f))};
 }
 void Actor::begin(double now) {
     motion.beginPlayback(now);
     if (preview && preview->sequence.empty() && model != "mascot") level.rise(now + .2);
+}
+void Actor::transition() {
+    outgoing = lastPose;
+    switchedAt.reset();
+}
+void Actor::select(optional<CueRequest> request, bool restart) {
+    if (!restart && request == cue) return;
+    if (!request && playback) transition();
+    job = 0;
+    cue = std::move(request);
+    playback.reset();
+    contact.reset();
+}
+Pose Actor::blend(Pose target, double time, bool reduced) {
+    if (outgoing && !reduced) {
+        if (!switchedAt) switchedAt = time;
+        float dt = max(0, float(time - *switchedAt));
+        if (dt < .08f)
+            target = outgoing->toward(target, ease(0, .08f, dt));
+        else
+            outgoing.reset();
+    } else
+        outgoing.reset();
+    lastPose = target;
+    return target;
 }
 void Actor::bind(const Figure& figure, const Figure* gauge, double now, bool reduced) {
     if (model.ends_with("Avatar")) motion.portrait = figure.rig;
@@ -153,6 +184,8 @@ void Stage::apply(const Json& args, double now, bool reduced) {
                 actors.emplace_back("", name, Anchor{}, Clip::welcome, name == "lightning" ? 1 : value, now);
             actor.preview.emplace();
             actor.begin(now);
+            if (auto found = rewards.find(name); found != rewards.end())
+                actor.select(CueRequest{found->second});
             load(name);
             if (name == "mascot") load("snowGauge");
         }
@@ -164,6 +197,7 @@ void Stage::apply(const Json& args, double now, bool reduced) {
     }
     auto clip = [&] { return args.contains("clip") ? Clip(choice(args.at("clip"), clips)) : Clip::wave; };
     if (action == "place") {
+        auto cue = CueRequest::parse(args);
         auto name = args.at("model").get<string>(), plane = args.at("plane").get<string>();
         validate(models.contains(name));
         auto anim = clip();
@@ -182,6 +216,8 @@ void Stage::apply(const Json& args, double now, bool reduced) {
         }
         if (it != actors.end() && it->model == name) {
             it->anchor = anchor;
+            if (cue) it->pending.reset();
+            it->select(cue);
             if (name == "mascot" && it->motion.clip != anim) {
                 it->pending.reset();
                 it->motion.play(anim, now, reduced);
@@ -191,7 +227,8 @@ void Stage::apply(const Json& args, double now, bool reduced) {
             room();
             remove();
             auto& actor = actors.emplace_back(key, name, anchor, anim, value, now);
-            if (study && key == "demo" && study->move) {
+            actor.select(cue);
+            if (!cue && study && key == "demo" && study->move) {
                 actor.pending = study->move;
                 load("snowGauge");
             }
@@ -210,15 +247,18 @@ void Stage::apply(const Json& args, double now, bool reduced) {
             a.level.set(fraction(args.at("fill")), now, reduced);
         else if (move == Move::hug)
             a.level.set(1, now, reduced);
+        a.select({});
         load("snowGauge");
         a.pending = move;
         if (auto model = figure(a.model)) a.bind(*model, figure("snowGauge"), now, reduced);
     } else if (action == "play") {
-        validate(a.model == "mascot");
+        auto cue = CueRequest::parse(args);
+        validate(a.model == "mascot" || cue.has_value());
         auto anim = clip();
         a.pending.reset();
-        if (anim == Clip::gauge) load("snowGauge");
-        a.motion.play(anim, now, reduced);
+        a.select(cue, true);
+        if (a.model == "mascot" && anim == Clip::gauge) load("snowGauge");
+        if (a.model == "mascot" || a.motion.action) a.motion.play(anim, now, reduced);
     } else if (action == "fill")
         a.level.set(fraction(args.at("value")), now, reduced);
     else if (action == "score")

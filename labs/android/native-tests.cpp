@@ -17,6 +17,164 @@ const std::array<V2, 5> sizes{V2{320, 568}, V2{375, 667}, V2{393, 852}, phone, V
 
 Json input;
 Catalog catalog;
+void motionReader() {
+    using namespace cast;
+    Json sheet = {{"version", 1},
+                  {"rig", "mascot"},
+                  {"name", "check"},
+                  {"duration", 600},
+                  {"still", 240},
+                  {"impacts", {0, 120, 300, 480}},
+                  {"seconds", 1.},
+                  {"hit", 0.},
+                  {"loop", true},
+                  {"curves",
+                   {{"base.t", {0, 0, 0, 0, 600, 10000, 0, 0}},
+                    {"base.q", {0, 0, 0, 0, 10000, 600, 0, 10000, 0, 0}},
+                    {"base.s", {0, 10000, 10000, 10000}},
+                    {"$.a", {0, 5000, 7000, 8000, 9000}},
+                    {"$.g", {0, 9500, 10000, 2000, 9800}}}}};
+    auto main = std::make_shared<Take>(sheet);
+    Rig joints{{"base", -1, {}}};
+    main->check("mascot", joints);
+    auto rejects = [](auto action) {
+        bool bad = false;
+        try {
+            action();
+        } catch (const std::exception&) {
+            bad = true;
+        }
+        EXPECT(bad);
+    };
+    rejects([&] { main->check("cityBuffalo", joints); });
+    rejects([&] { main->check("mascot", {}); });
+    rejects([] { Take::decode(Bytes{1, 2, 3, 4}); });
+    rejects([] { Take::decode(Bytes(1000001)); });
+    for (auto invalid : vector<Json>{{{"duration", 0}},
+                                     {{"duration", 12001}},
+                                     {{"duration", 1ull << 40}},
+                                     {{"version", 2}},
+                                     {{"hit", .3}},
+                                     {{"still", -1}},
+                                     {{"still", 601}},
+                                     {{"seconds", 1.1}},
+                                     {{"loop", 1}},
+                                     {{"impacts", {0, 0}}},
+                                     {{"impacts", {0, 600, 480}}},
+                                     {{"impacts", {0, 601}}},
+                                     {{"impacts", {0, 1.5}}},
+                                     {{"impacts", {0, std::numeric_limits<uint64_t>::max()}}},
+                                     {{"curves", Json::object()}}}) {
+        Json copy = sheet;
+        copy.update(invalid);
+        rejects([&] { Take test(copy); });
+    }
+    for (auto invalid : vector<Json>{{{"$.q", {0, 0, 0, 0, 10000}}},
+                                     {{"base.d", {0, 0, 0, 0, 0}}},
+                                     {{".t", {0, 0, 0, 0}}},
+                                     {{"base.q", {0, 0, 0, 0, 9000}}},
+                                     {{"base.q", {0, 0, 0, 0, 10000, 1, 0, 0, 0, -10000}}},
+                                     {{"base.s", {0, 1, 1, -1}}},
+                                     {{"base.t", {0, 0, 0, -160001}}},
+                                     {{"base.t", {1, 0, 0, 0}}},
+                                     {{"base.s", {0, 1}}},
+                                     {{"base.t", {0, 0, 0, 0, 0, 1, 1, 1}}},
+                                     {{"base.t", {0, 0, 0, 0, 601, 1, 1, 1}}}}) {
+        Json copy = sheet;
+        copy["curves"] = invalid;
+        rejects([&] { Take test(copy); });
+    }
+    auto middle = main->sample(1.5f);
+    EXPECT(std::abs(middle["base"].shift.x - .5f) < 1e-6);
+    EXPECT(std::abs(middle["base"].axis->q.y - .70710678f) < 1e-6);
+    EXPECT(middle.studio == .2f && middle.light == .98f && middle.accent.y == .7f);
+    cast::Pose base;
+    base["wheel"].shift.y = 17;
+    auto quiet = main->sample(8, true, base);
+    EXPECT(quiet.light == 0 && quiet["wheel"].shift.y == 17 && quiet["base"].shift.x == .4f);
+    EXPECT(main->sample(-1)["base"].shift.x == 0);
+    sheet["loop"] = false;
+    EXPECT(Take(sheet).sample(2)["base"].shift.x == 1);
+    EXPECT(CueRequest::valid("A_Z0") && CueRequest::valid(string(64, '_')));
+    for (auto bad : vector<string>{"", string(65, 'a'), "a/b", "x.cue", "bad-id", "雪", ".."}) {
+        rejects([&] { CueRequest::parse({{"cue", bad}}); });
+    }
+    for (auto bad : vector<Json>{{{"cue", 1}},
+                                 {{"prop", "stamp"}},
+                                 {{"cue", "stamp"}, {"prop", "stamp"}},
+                                 {{"cue", "win"}, {"propCue", "crownLift"}}})
+        rejects([&] { CueRequest::parse(bad); });
+    EXPECT(!CueRequest::parse(Json::object()));
+    std::cout << "Motion v1 curves, bounded input, quaternion paths, channels and rig checks passed\n";
+
+    Playback playback{Tracks{main}};
+    Json events = Json::array();
+    playback.committed("lead", 300, false, events);
+    EXPECT(events.empty());
+    playback.begin(1000000.);
+    playback.begin(1000000.3);
+    playback.committed("lead", 1000000.199999, false, events);
+    EXPECT(events.size() == 1 && events[0][1].at("index") == 0);
+    playback.committed("lead", 1000000.2, false, events);
+    EXPECT(events.size() == 2 && events[1][0] == "castHit");
+    Json expected = {{"slot", "lead"}, {"cue", "check"}, {"index", 1},      {"tick", 120},
+                     {"hit", .2},      {"seconds", 1.},  {"reduced", false}};
+    EXPECT(events[1][1] == expected);
+    auto restored = playback;
+    restored.committed("lead", 1000000.2, false, events);
+    EXPECT(events.size() == 2);
+    restored.committed("lead", 1000003.0, false, events);
+    EXPECT(events.size() == 4 && events[2][1]["tick"] == 300 && events[3][1]["tick"] == 480);
+    restored.committed("lead", 1000012., false, events);
+    EXPECT(events.size() == 4 && !restored.pending());
+    playback.committed("lead", 1000000.2, true, events);
+    EXPECT(events.size() == 4 && !playback.pending());
+    Playback reduced{Tracks{main}, 0};
+    auto preview = reduced;
+    preview.committed("", 0, true, events);
+    EXPECT(events.size() == 4);
+    reduced.committed("hero", 0, true, events);
+    reduced.committed("hero", 4, false, events);
+    EXPECT(events.size() == 5 && events[4][1]["reduced"] && events[4][1]["index"] == 0);
+
+    Stage stage({});
+    Json hero = {{"action", "place"}, {"slot", "hero"},  {"model", "mascot"}, {"cue", "check"},
+                 {"clip", "cheer"},   {"plane", "card"}, {"x", .5},           {"y", .5},
+                 {"height", 170},     {"fill", .73}};
+    stage.apply(hero, 0, false);
+    auto saved = stage.snapshot();
+    auto& actor = saved.actors.front();
+    EXPECT(actor.awaiting());
+    actor.playback = Playback{Tracks{main}, 0};
+    actor.job = 7;
+    actor.contact = Actor::ContactFrame{.25, false};
+    Stage replacement({});
+    replacement.restore(saved);
+    EXPECT(replacement.snapshot().actors[0].job == 0);
+    replacement.committed(events);
+    EXPECT(events.size() == 5);
+    hero["x"] = .75;
+    replacement.apply(hero, .5, false);
+    auto moved = replacement.snapshot();
+    EXPECT(moved.actors.front().playback->start == 0 && moved.actors.front().anchor.coordinate.x == .75f);
+    auto malformed = hero;
+    malformed["cue"] = "path/name";
+    rejects([&] { replacement.apply(malformed, .6, false); });
+    EXPECT(replacement.snapshot().actors.front().playback->start == 0);
+    replacement.apply({{"action", "play"}, {"slot", "hero"}, {"clip", "cheer"}, {"cue", "check"}}, .7, false);
+    EXPECT(replacement.snapshot().actors.front().awaiting());
+    replacement.apply({{"action", "interact"}, {"slot", "hero"}, {"move", "lean"}, {"prop", "snowGauge"}}, .8,
+                      false);
+    EXPECT(!replacement.snapshot().actors.front().cue);
+    hero["model"] = "cityBuffalo";
+    replacement.apply(hero, 1, false);
+    replacement.apply({{"action", "play"}, {"slot", "hero"}, {"cue", "drop"}}, 1.1, false);
+    EXPECT(replacement.snapshot().actors.front().cue->name == "drop");
+    replacement.apply({{"action", "clear"}}, 1.2, false);
+    replacement.committed(events);
+    EXPECT(events.size() == 5 && replacement.snapshot().actors.empty());
+    std::cout << "Frame contacts, dropped samples, looping, quiet play, restart and restoration passed\n";
+}
 void failedAllocation() {
     auto allocate = [](VkResult status, unsigned* value) {
         *value = status == VK_SUCCESS ? 7 : 0xffffffff;
@@ -114,6 +272,12 @@ void cityPreview() {
             float zoom = 1.92f + i / 120.f * (3.7f - 1.92f);
             Projection view(Pose(28, -81, zoom), size);
             auto toy = cast::Preview::anchor(view, "cityCincinnati");
+            for (auto name : {"stamp", "crown", "snowPuff", "weekTrophy", "seasonTrophy", "snowBadge",
+                              "upsetBadge", "lineupBadge", "inviteTicket"}) {
+                auto stand = cast::Preview::anchor(view, name);
+                EXPECT(stand.plane == toy.plane && stand.height == toy.height &&
+                       length(stand.coordinate - toy.coordinate) == 0);
+            }
             auto point = toy.coordinate * size;
             auto r = cast::models.at("cityCincinnati").rect(point, toy.height);
             EXPECT(toy.plane == "card");
@@ -648,6 +812,7 @@ int main(int argc, char** argv) {
         EXPECT(argc == 2 || argc == 3);
         input = Json::parse(std::ifstream(argv[1]));
         catalog = append({}, input.at("cities"));
+        motionReader();
         failedAllocation();
         recovery();
         if (argc == 3) cloudMips(argv[2]);

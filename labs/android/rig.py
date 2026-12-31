@@ -48,6 +48,65 @@ def compare(root,names,other):
         raise ValueError('Joint transform or material control mismatch')
 
 
+def cue_schedule(data):
+    catalog=json.loads((data/'motion-catalog.json').read_text())
+    cities=sorted(f.stem for f in data.glob('city*.cast'))
+    rows=[]
+    for name, cue in sorted(catalog['cues'].items()):
+        # Include every authored impact, half a tick on both sides, held
+        # poses, end clamping and a second cycle of every looping take.
+        duration=cue['duration']
+        times=set(range(0,2*duration,20))
+        times.update([-10,2*duration+300,4*duration+3])
+        for tick in [0,cue['still'],duration,*cue['impacts']]:
+            times.update((2*tick-1,2*tick,2*tick+1))
+        for model in (cities if cue['rig']=='city' else [cue['rig']]):
+            rows.append(dict(model=model,cue=name,times=sorted(times),duration=duration,
+                             loop=cue['loop'],still=cue['still'],impacts=cue['impacts']))
+    return rows
+
+
+def compare_cues(root,cases,other):
+    reference,native=[np.fromfile(root/(name+'.f32'),dtype='<f4') for name in ['swift',other]]
+    if (reference.size!=native.size or not np.isfinite(reference).all() or
+            not np.isfinite(native).all()):
+        raise ValueError('Invalid cue stream lengths or non-finite values')
+    cursor=0
+    report={}
+    total=0
+    for case in cases:
+        key=case['model']+'/'+case['cue']
+        count=len(case['times'])+2
+        if cursor>=reference.size:
+            raise ValueError(f'No sample for {key}')
+        bones=int(reference[cursor])
+        if not 1<=bones<=60:
+            raise ValueError('Unexpected cue joint count')
+        width=20+16*bones
+        end=cursor+count*width
+        a,b=(stream[cursor:end].reshape(count,width) for stream in (reference,native))
+        for matrix in (a,b):
+            if not np.all(matrix[:,0]==bones) or not np.all(matrix[:,6]==0):
+                raise ValueError(f'Rig drift or unexpected legacy prop on {key}')
+            if not np.all(matrix[-2:,4]==0) or not np.array_equal(matrix[-1],matrix[-2]):
+                raise ValueError(f'Light or animation in reduced pose for {key}')
+        error=np.abs(a-b)
+        sample=int(error.max(axis=1).argmax())
+        report[key]=dict(samples=count,joints=bones,max_error=float(error.max()),
+                         mean_error=float(error.mean()),worst_sample=sample,
+                         worst_tick=case['times'][sample]/2 if sample<count-2 else 'reduced')
+        total+=count
+        cursor=end
+    if cursor!=reference.size or len(report)!=len(cases):
+        raise ValueError('Unexpected cue samples or duplicate case')
+    (root/(other+'-errors.json')).write_text(json.dumps(report,indent=2))
+    worst=max(report,key=lambda k:report[k]['max_error'])
+    print(len(cases),'cue/rig pairs',total,'poses',cursor,'values')
+    print(worst,report[worst])
+    if report[worst]['max_error']>.00015:
+        raise ValueError('Cue deformation or material disagreement')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sim')
@@ -61,6 +120,10 @@ def main():
     build.mkdir(parents=True,exist_ok=True)
     data=ROOT/'app/assets/cast'
     names=sorted(cast_models())
+    cues=path/'cues'
+    cues.mkdir(exist_ok=True)
+    cases=cue_schedule(data)
+    plan=cues/'cases.json'
     other='android' if args.android else 'host'
     if not args.read:
         math=build/'GlobeMath.swift'
@@ -68,9 +131,12 @@ def main():
         exe=build/'rig-reference'
         swift=swift_compiler(args.sim)
         files='Mesh Pose Motion Animation Grip Choreography Interaction'.split()
-        run(*swift,math,*[IOS/('Cast'+item+'.swift') for item in files],LAB/'rig_trace.swift','-o',exe)
+        run(*swift,math,*[IOS/('Cast'+item+'.swift') for item in files],
+            ROOT/'app/tool/cast/studio/Take.swift',LAB/'rig_trace.swift','-o',exe)
         prefix=['xcrun','simctl','spawn',args.sim] if args.sim else []
         (path/'swift.f32').write_bytes(run(*prefix,exe,data,*names))
+        plan.write_text(json.dumps(cases))
+        (cues/'swift.f32').write_bytes(run(*prefix,exe,data,'--cues',plan))
         native=tools/('test-'+(args.android or 'host'))/'rig-trace'
         if args.android:
             adb=['adb','-s',args.android]
@@ -81,11 +147,19 @@ def main():
             run(*adb,'push',native,remote+'/rig-trace')
             run(*adb,'shell','chmod','700',remote+'/rig-trace')
             run(*adb,'push',*[data/(name+'.cast') for name in names],remote+'/cast/')
+            run(*adb,'push',data/'motion-catalog.json',*sorted(data.glob('motion-*.cue')),remote+'/cast/')
+            run(*adb,'push',plan,remote+'/cases.json')
             stream=run(*adb,'exec-out',remote+'/rig-trace',remote,*names)
+            cue_stream=run(*adb,'exec-out',remote+'/rig-trace',remote,'--cues',remote+'/cases.json')
         else:
             stream=run(native,data.parent,*names)
+            cue_stream=run(native,data.parent,'--cues',plan)
         (path/(other+'.f32')).write_bytes(stream)
+        (cues/(other+'.f32')).write_bytes(cue_stream)
+    if cases!=json.loads(plan.read_text()):
+        raise ValueError('Stale cue schedule')
     compare(path,names,other)
+    compare_cues(cues,cases,other)
 
 
 if __name__=='__main__':

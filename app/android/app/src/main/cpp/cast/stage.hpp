@@ -1,5 +1,5 @@
 #pragma once
-#include "rig.hpp"
+#include "cue.hpp"
 #include <deque>
 #include <future>
 
@@ -40,24 +40,39 @@ struct Actor {
     Level level;
     optional<Preview> preview;
     optional<Move> pending;
+    optional<CueRequest> cue;
+    optional<Playback> playback;
+    optional<Pose> lastPose, outgoing;
+    optional<double> switchedAt;
+    uint64_t job = 0;
+    struct ContactFrame {
+        double time;
+        bool reduced;
+    };
+    optional<ContactFrame> contact;
+    bool awaiting() const { return cue && !playback; }
+    void select(optional<CueRequest> request, bool restart = false);
+    void transition();
+    Pose blend(Pose target, double time, bool reduced);
     bool waited = false;
     Actor(string key, string name, Anchor point, Clip clip, float fill, double now)
         : slot(std::move(key)), model(std::move(name)), anchor(point), motion(clip, now, model),
           level(fill, model) {}
     bool paired() const {
-        return pending || motion.action || (model == "mascot" && motion.clip == Clip::gauge);
+        return !cue && (pending || motion.action || (model == "mascot" && motion.clip == Clip::gauge));
     }
     void bind(const Figure& figure, const Figure* gauge, double now, bool reduced);
     void begin(double now);
 };
 
-// Owned by the Earth render looper. Only CST1 parsing and contact extraction
-// use the worker. Command buffers retain every resource after clear().
+// The render looper owns actors and Vulkan resources. Asset workers decode
+// meshes and motion against immutable rig data and cannot mutate actors.
 class Stage {
   public:
     explicit Stage(Reader assets) : read(std::move(assets)) {}
     void apply(const Json& args, double now, bool reduced);
     void sample(Gpu& gpu, double now, const Projection& view, bool reduced, bool hot);
+    void committed(Json& events);
     vector<V2> reservedLabelRows(const Projection& view) const;
     bool hasForeground() const;
     void draw(Gpu& gpu, Bindings bindings, bool foreground) const;
@@ -65,7 +80,7 @@ class Stage {
     void pressure();
     void poster(Gpu& gpu, const string& name, int width, int height, Data bytes);
     bool moving = false;
-    bool loaded() const { return !work.valid() && queue.empty() && pendingPosters.empty(); }
+    bool loaded() const;
     size_t figures() const { return draws.size(); }
     size_t flat() const { return stills.size(); }
     unsigned triangles = 0;
@@ -99,6 +114,15 @@ class Stage {
     std::deque<string> queue;
     std::future<Package> work;
     string ticket;
+    struct Prepared {
+        Tracks tracks;
+        optional<Package> companion;
+    };
+    std::shared_ptr<CueLibrary> library;
+    std::future<Prepared> cueWork;
+    uint64_t serial = 0;
+    bool needsCue(const Actor& actor) const;
+    void pollCue(Gpu& gpu, double now);
     const Figure* figure(const string& key) const;
     void load(const string& key, bool retry = false);
     void poll(Gpu& gpu, double now);

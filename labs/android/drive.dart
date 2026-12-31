@@ -11,7 +11,9 @@ import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/shell.dart';
 import 'package:fantasy_weather/game/week_layer.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
+import 'package:fantasy_weather/globe/cast.dart';
 import 'package:fantasy_weather/globe/city.dart';
+import 'package:fantasy_weather/globe/controller.dart';
 import 'package:fantasy_weather/globe/share.dart';
 import 'package:fantasy_weather/main.dart' as game;
 import 'package:fantasy_weather/weather/source.dart';
@@ -304,6 +306,80 @@ Future<void> main() async {
   final sample = await BarSample.load();
 
   Future<void> drive(int id) async {
+    if (spec['castController'] == true) {
+      // Separate from the raw channel fixtures. Use the app's own Dart
+      // decoder and verify feedback reaches the public onHit callback.
+      final globe = GlobeController();
+      final actor = globe.cast;
+      globe.onTelemetry = (event, properties) =>
+          record('telemetry', {'event': event, 'properties': properties});
+      actor.onHit = (hit) => record('castHit', {
+        'slot': hit.slot,
+        'cue': hit.cue,
+        'index': hit.index,
+        'tick': hit.tick,
+        'hit': hit.hit,
+        'seconds': hit.seconds,
+        'reduced': hit.reduced,
+      });
+      try {
+        await globe.attach(id);
+        if (!globe.ready || globe.mode != 'capture') {
+          throw StateError('Expected offline capture mode');
+        }
+        record('attach', {
+          'mode': globe.mode,
+          'effects': [for (final effect in globe.effects) effect.name],
+        });
+        for (final item in spec['commands']) {
+          if (item[0] == 'wait') {
+            await Future<void>.delayed(Duration(milliseconds: item[1]));
+            continue;
+          }
+          if (item[0] != 'cast') throw StateError('Expected a cast command');
+          final a = item[1];
+          final slot = a['slot'] as String;
+          switch (a['action']) {
+            case 'place':
+              if (a['plane'] != 'card') throw StateError('Expected card');
+              await actor.place(
+                slot: slot,
+                model: CastModel.values.byName(a['model']),
+                clip: CastClip.values.byName(a['clip']),
+                cue: a['cue'],
+                prop: a['prop'],
+                propCue: a['propCue'],
+                fill: a['fill'].toDouble(),
+                anchor: CastAnchor.card(
+                  x: a['x'].toDouble(),
+                  y: a['y'].toDouble(),
+                  height: a['height'].toDouble(),
+                ),
+              );
+            case 'play':
+              await actor.play(
+                CastClip.values.byName(a['clip']),
+                slot: slot,
+                cue: a['cue'],
+                prop: a['prop'],
+                propCue: a['propCue'],
+              );
+            case 'clear':
+              await actor.clear(slot: slot);
+            default:
+              throw StateError('Unknown feedback fixture command');
+          }
+          record('ack:cast', null);
+        }
+        await settle(2000);
+        await done();
+      } catch (e, stack) {
+        reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));
+      } finally {
+        globe.dispose();
+      }
+      return;
+    }
     final earth = MethodChannel('earth/$id');
     earth.setMethodCallHandler((call) async {
       record(call.method, call.arguments);
