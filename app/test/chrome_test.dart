@@ -204,10 +204,13 @@ void main() {
       await rootBundle.loadString('assets/cast/motion-catalog.json'),
     ) as Map<String, dynamic>;
     final pieces = catalog['pieces'] as Map<String, dynamic>;
-    expect(
-      CastShelf.pieces.examples(week).map((row) => row.model.name),
-      unorderedEquals(pieces.keys),
-    );
+    // Studio may deliver a companion before it has a standalone anchor.
+    // Every selectable piece needs both its camera fit and picker artwork.
+    for (final item in CastShelf.pieces.examples(week)) {
+      expect(pieces, contains(item.model.name));
+      final art = await rootBundle.load(item.model.art(points: 34));
+      expect(art.lengthInBytes, greaterThan(0));
+    }
   });
 
   testWidgets('the avatar chooser replaces only the review slot', (
