@@ -20,6 +20,11 @@ import 'feel_sound.dart';
 /// "moment:launch"), and a second line "reduced" sets Reduce Motion. Each
 /// play of a moment then writes its frame cost and its sound cues to
 /// `feel-<moment>.json` in the same folder.
+///
+/// A capture over the live globe: the file `feel-globe.txt` names a
+/// moment in the same way. The door over the look development controls
+/// then opens on it by itself, with no lab controls, and the moment waits
+/// for the globe's models and shows the film's start mark until it plays.
 class FeelDoor extends StatefulWidget {
   const FeelDoor({
     super.key,
@@ -46,13 +51,18 @@ class _FeelDoorState extends State<FeelDoor> {
   // A release build has no lab at its root: only a build with the look
   // development controls reads the capture's order.
   static const _lookDev = !kReleaseMode || bool.fromEnvironment('LOOKDEV');
-  static final _order = switch (File(
-    '${Directory.systemTemp.path}/feel-open.txt',
-  )) {
-    final file when _lookDev && file.existsSync() => file.readAsLinesSync(),
-    _ => const <String>[],
-  };
-  static final _capture = _order.firstOrNull;
+  static List<String> _read(String name) =>
+      switch (File('${Directory.systemTemp.path}/$name')) {
+        final file when _lookDev && file.existsSync() => file.readAsLinesSync(),
+        _ => const <String>[],
+      };
+  static final _root = _read('feel-open.txt');
+  static final _globe = _read('feel-globe.txt');
+
+  /// The capture's order for this door: over the look development
+  /// controls, where the globe is, or at the root.
+  List<String> get _order => widget.button ? _globe : _root;
+  String? get _capture => _order.firstOrNull;
   late bool _open = _capture != null;
 
   @override
@@ -88,6 +98,10 @@ class _FeelDoorState extends State<FeelDoor> {
           null => const FeelPage.menu(),
         },
         bare: _capture != null,
+        // The globe's models load before the film's play starts.
+        wait: Duration(
+          milliseconds: widget.button && _capture != null ? 3000 : 700,
+        ),
         cast: widget.cast,
         reduced: _order.contains('reduced') ? true : null,
         onClose: () => setState(() => _open = false),

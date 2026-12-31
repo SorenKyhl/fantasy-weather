@@ -419,25 +419,115 @@ enum FeelMoment {
   final List<FeelImpact> impacts;
   final List<FeelCue> cues;
 
-  /// The mascot's 3D takes that the lab plays over the live globe: the
-  /// seconds from a take's start to its contact, and its whole length, as
-  /// the motion catalog (assets/cast/motion-catalog.json) gives them.
+  /// The 3D takes that the lab plays over the live globe: the seconds
+  /// from a take's start to its contact, and its whole length, as the
+  /// motion catalog (assets/cast/motion-catalog.json) gives them.
   static const takes = {
     'enter': (hit: 0.35, seconds: 1.2),
     'pickGreat': (hit: 0.44, seconds: 1.25),
     'cheerBig': (hit: 0.7, seconds: 1.0),
+    'win': (hit: 0.9, seconds: 1.4),
+    'revealWeek': (hit: 0.48, seconds: 1.05),
+    'revealSeason': (hit: 0.85, seconds: 1.55),
+    'revealSnow': (hit: 0.375, seconds: 0.9),
+    'revealUpset': (hit: 0.335, seconds: 0.85),
+    'revealLineup': (hit: 311 / 600, seconds: 1.05),
+    'showInvite': (hit: 0.45, seconds: 0.9),
   };
 
-  /// The cue of the mascot's 3D take, in the moments of the play table
-  /// where the mascot stands free over the globe. Null in every other
-  /// moment and look: there the picture of the mascot plays. Winning a
-  /// week is not here: its mascot stands in front of an opaque sheet and
-  /// under a shade, and the globe draws its model below all of Flutter.
-  FeelCue? mascotTake(FeelLook look) =>
-      look.layout == FeelLayout.table &&
-          (this == launch || this == pick || this == lastPick)
-      ? cues.firstWhere((cue) => takes.containsKey(cue.cast))
-      : null;
+  /// The 3D models of this moment over the live globe, in the play table.
+  /// Empty in every other moment and look: there the pictures play. Each
+  /// model has its own slot, and each stands where no opaque part of the
+  /// scene lies: the globe draws its models below all of Flutter.
+  List<FeelActor> cast(FeelLook look) => look.layout != FeelLayout.table
+      ? const []
+      : switch (this) {
+          launch => const [
+            FeelActor(FeelMomentView.slot, CastModel.mascot, 'enter', 850),
+          ],
+          // The mascot leaves when its cheer is over, as its picture does.
+          pick => const [
+            FeelActor(
+              FeelMomentView.slot,
+              CastModel.mascot,
+              'pickGreat',
+              1000,
+              grow: true,
+              leave: 1960,
+            ),
+          ],
+          lastPick => const [
+            FeelActor(
+              FeelMomentView.slot,
+              CastModel.mascot,
+              'cheerBig',
+              1500,
+              grow: true,
+            ),
+          ],
+          win => const [
+            FeelActor(
+              FeelMomentView.slot,
+              CastModel.mascot,
+              'win',
+              1400,
+              grow: true,
+            ),
+          ],
+          trophy => const [
+            FeelActor(
+              FeelMomentView.trophy,
+              CastModel.weekTrophy,
+              'revealWeek',
+              1120,
+              grow: true,
+            ),
+          ],
+          season => const [
+            FeelActor(
+              FeelMomentView.trophy,
+              CastModel.seasonTrophy,
+              'revealSeason',
+              2100,
+              grow: true,
+            ),
+            FeelActor(FeelMomentView.slot, CastModel.mascot, 'enter', 3400),
+          ],
+          badges => const [
+            FeelActor(
+              'feelBadge0',
+              CastModel.snowBadge,
+              'revealSnow',
+              525,
+              grow: true,
+            ),
+            FeelActor(
+              'feelBadge1',
+              CastModel.upsetBadge,
+              'revealUpset',
+              1785,
+              grow: true,
+            ),
+            FeelActor(
+              'feelBadge2',
+              CastModel.lineupBadge,
+              'revealLineup',
+              3268,
+              grow: true,
+            ),
+          ],
+          ticket => const [
+            FeelActor(
+              FeelMomentView.ticket,
+              CastModel.inviteTicket,
+              'showInvite',
+              750,
+              grow: true,
+              leave: 3450,
+            ),
+          ],
+          _ => const [],
+        };
 
   /// True where direction C has its own scene of this moment. Its other
   /// moments play in the list layout.
@@ -481,21 +571,28 @@ class MomentFrame {
     required this.size,
     required this.inset,
     this.live = false,
-    this.feet,
+    this.spots,
   });
 
-  /// True while the globe draws the 3D mascot under this scene. The scene
-  /// then paints no ground, no still globe and no picture of the mascot:
-  /// nothing opaque may lie over the model.
+  /// True while the globe draws this moment's 3D models under the scene.
+  /// The scene then paints no ground, no still globe and no picture of a
+  /// model: nothing opaque may lie over a model.
   final bool live;
 
-  /// The key of the place where the mascot stands, for [live].
-  final Key? feet;
+  /// The key of each model's place by its slot, for [live].
+  final Map<String, GlobalKey>? spots;
+
+  /// The empty place of the 3D model in [slot]: the model stands with
+  /// its feet on the middle of the lower edge, [lift] above it, and is as
+  /// tall as the place. The model goes where the scene moves the place.
+  Widget spot(String slot, double size, {double lift = 0}) =>
+      FeelSpot(key: spots?[slot], size: size, lift: lift);
 
   /// The moment's mascot at rest: its picture, or with [live] the empty
-  /// place whose foot the 3D model stands on.
+  /// place whose foot the 3D model stands on, a little above what lies
+  /// under its feet.
   Widget mascot(double size) => live
-      ? SizedBox.square(key: feet, dimension: size)
+      ? spot(FeelMomentView.slot, size, lift: 12)
       : CastArt(CastModel.mascot, size: size);
 
   /// Milliseconds on the scene's clock. It stands still in a hitstop.
@@ -575,19 +672,63 @@ class FeelFrames {
       'p99 ${p99.toStringAsFixed(1)} ms, $slow over 8.3 ms';
 }
 
+/// One 3D model of a moment over the live globe.
+@immutable
+class FeelActor {
+  const FeelActor(
+    this.slot,
+    this.model,
+    this.cue,
+    this.hit, {
+    this.grow = false,
+    this.leave,
+  });
+
+  /// The cast slot: one for each model of a moment.
+  final String slot;
+  final CastModel model;
+
+  /// The take of the motion catalog. Its length is in [FeelMoment.takes].
+  final String cue;
+
+  /// The scene's time of the take's contact, in milliseconds. The take
+  /// starts its own lead before that, and the scene waits just before it
+  /// for the globe's contact call.
+  final int hit;
+
+  /// True where the take's first frame shows the model at its place: it
+  /// then comes in over three frames from a third of its size. A take
+  /// that starts off the screen needs none.
+  final bool grow;
+
+  /// The scene's time at which the model has left. It gets small over
+  /// its last three frames. Null stays to the end.
+  final int? leave;
+}
+
+/// The place of a 3D model in a scene. See [MomentFrame.spot].
+class FeelSpot extends SizedBox {
+  const FeelSpot({super.key, required double size, this.lift = 0})
+    : super.square(dimension: size);
+
+  /// How far the feet stand above the lower edge, in the place's points.
+  final double lift;
+}
+
 /// Plays one moment: one clock for the scene, the cues from the same
 /// clock, the hitstop, the impact frame and the shake around it. With
 /// [reduced] the scene's last frame fades in, and the one cue that is
 /// marked still plays.
 ///
-/// With the globe's [cast], in a moment that has a 3D take of the mascot
-/// (see [FeelMoment.mascotTake]), the globe draws the mascot under the
-/// scene. The take starts on the elapsed display time that puts its
-/// contact on the moment's hit, and the scene waits just before that hit
-/// for the globe's own contact call (`castHit`): the impact frame, the
-/// shake, the dust, the sound and the haptic of the hit come from that
-/// call, never from this clock. With no cast, or with [reduced], nothing
-/// changes: the picture of the mascot, and every cue on the clock.
+/// With the globe's [cast], in a moment that has 3D models (see
+/// [FeelMoment.cast]), the globe draws them under the scene. Each take
+/// starts on the elapsed display time that puts its contact on the
+/// moment's hit, and the scene waits just before that hit for the globe's
+/// own contact call (`castHit`): the impact frame, the shake, the dust,
+/// the sound and the haptic of the hit come from that call, never from
+/// this clock. A model goes where the scene moves its place, and it never
+/// comes or goes in one frame. With no cast, or with [reduced], nothing
+/// changes: the pictures, and every cue on the clock.
 class FeelMomentView extends StatefulWidget {
   const FeelMomentView({
     super.key,
@@ -607,8 +748,15 @@ class FeelMomentView extends StatefulWidget {
   /// time, in milliseconds, before it goes on by itself.
   static const patience = 120;
 
-  /// The cast slot of the lab's mascot: no screen of the game uses it.
+  /// The cast slots of the lab: no screen of the game uses them. The
+  /// mascot, a trophy, the ticket. A badge has "feelBadge" and its number.
   static const slot = 'feelMascot';
+  static const trophy = 'feelTrophy';
+  static const ticket = 'feelTicket';
+
+  /// How long a model takes to come in or to go, in milliseconds: three
+  /// frames at 60 a second.
+  static const blend = 50.0;
 
   /// For a film: a small white mark at the left edge until the first
   /// play starts. The sound track of the film is set by it.
@@ -636,130 +784,242 @@ class FeelMomentViewState extends State<FeelMomentView>
   Timer? _start;
   bool _timed = false;
 
-  // The 3D mascot. [_hitAt] is the elapsed time of the globe's contact,
-  // or of the fallback. [_calm] is a contact under Reduce Motion.
-  final _feet = GlobalKey();
+  // The 3D models. [_on] are on the globe, each with the anchor that the
+  // globe has and the time it came. [_gone] have left. [_met] counts the
+  // contacts that came, in the order of [_actors]. [_shift] is how much
+  // later than planned the last one came. [_calm] are the hits whose
+  // contact came under Reduce Motion.
+  final _spots = <String, GlobalKey>{};
+  final _on = <FeelActor, (CastAnchor, double)>{};
+  final _gone = <FeelActor>{};
+  final _calm = <int>{};
   void Function(CastHit hit)? _before;
-  CastAnchor? _anchor;
-  bool _failed = false, _placed = false, _left = false, _calm = false;
-  double? _hitAt;
+  bool _failed = false, _watching = false;
+  int _met = 0, _run = 0;
+  double _shift = 0;
+  Offset _shake = Offset.zero;
 
-  FeelCue? get _take => _failed || widget.cast == null || widget.reduced
-      ? null
-      : widget.moment.mascotTake(widget.look);
+  /// The moment's 3D models, in the order of their contacts.
+  List<FeelActor> get _actors =>
+      _failed || widget.cast == null || widget.reduced
+      ? const []
+      : widget.moment.cast(widget.look);
 
-  /// The elapsed time of the take's contact as planned: its scene time,
-  /// and the hitstops before it, which hold the scene and not the globe.
-  double _gate(FeelCue take) =>
-      take.at +
+  /// The actor whose contact the scene waits for next.
+  FeelActor? get _next => _met < _actors.length ? _actors[_met] : null;
+
+  /// The elapsed time of a scene time as planned: the hitstops before it
+  /// hold the scene and not the globe.
+  double _plan(int scene) =>
+      scene +
       widget.moment.impacts
-          .where((impact) => impact.at < take.at)
+          .where((impact) => impact.at < scene)
           .fold(0.0, (sum, impact) => sum + impact.hold);
+
+  /// The elapsed time at which a take starts as planned.
+  double _from(FeelActor actor) =>
+      _plan(actor.hit) - FeelMoment.takes[actor.cue]!.hit * 1000;
 
   /// The elapsed time since the play began.
   double get _elapsed =>
       _clock.value * _clock.duration!.inMilliseconds.toDouble();
 
+  /// The elapsed time of the plan: [_elapsed] less the time the scene
+  /// waited for contacts. The takes start and the models leave on it.
+  double get _now => _elapsed - _shift;
+
   void _hook(GlobeCast? cast) {
     if (cast == null) return;
     _before = cast.onHit;
     cast.onHit = _onHit;
-    // The model loads before its take starts.
-    unawaited(cast.prepare(CastModel.mascot).catchError((Object _) {}));
+    // The models load before their takes start.
+    for (final model in {for (final actor in _actors) actor.model}) {
+      unawaited(cast.prepare(model).catchError((Object _) {}));
+    }
   }
 
   void _unhook(GlobeCast? cast) {
     if (cast == null) return;
     if (cast.onHit == _onHit) cast.onHit = _before;
     _before = null;
-    // The same call is safe when no model was placed.
-    unawaited(cast.clear(slot: FeelMomentView.slot).catchError((Object _) {}));
+    _clear(cast);
+  }
+
+  /// Takes every model of the lab off the globe. The same call is safe
+  /// for a slot with no model.
+  void _clear(GlobeCast cast) {
+    final slots = {
+      FeelMomentView.slot,
+      for (final actor in widget.moment.cast(widget.look)) actor.slot,
+    };
+    for (final slot in slots) {
+      unawaited(cast.clear(slot: slot).catchError((Object _) {}));
+    }
+    _on.clear();
   }
 
   /// The globe's contact. The scene goes on from its hit in this call, so
   /// the sound and the haptic of the hit play here, and the impact frame
   /// on the next frame.
   void _onHit(CastHit hit) {
-    final take = _take;
-    if (take == null ||
-        !_placed ||
-        _hitAt != null ||
-        hit.slot != FeelMomentView.slot ||
-        hit.cue != take.cast ||
+    final actor = _next;
+    if (actor == null ||
+        !_on.containsKey(actor) ||
+        hit.slot != actor.slot ||
+        hit.cue != actor.cue ||
         hit.index != 0) {
       _before?.call(hit);
       return;
     }
-    _hitAt = _elapsed;
-    _calm = hit.reduced;
+    if (hit.reduced) _calm.add(actor.hit);
+    _meet(_elapsed);
     _cues();
   }
 
-  /// Where the model stands: the foot of the mascot's place, in shares of
-  /// the screen, as LiveMascot gives it. Null with no place.
-  CastAnchor? _measure() {
-    final box = _feet.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return null;
+  /// The contact of the next actor is at [elapsed]: the scene goes on
+  /// from its hit there, early or late.
+  void _meet(double elapsed) {
+    _shift = elapsed - _plan(_next!.hit);
+    _met++;
+  }
+
+  /// Where the model of [actor] stands now: the foot of its place in
+  /// shares of the screen, as LiveMascot gives it, and the height of the
+  /// place. Null with no place.
+  CastAnchor? _measure(FeelActor actor) {
+    final spot = _spots[actor.slot]?.currentContext;
+    final box = spot?.findRenderObject();
+    if (spot == null || box is! RenderBox || !box.hasSize) return null;
     final screen = MediaQuery.sizeOf(context);
+    final top = box.localToGlobal(box.size.topCenter(Offset.zero));
     final foot = box.localToGlobal(box.size.bottomCenter(Offset.zero));
-    final height = foot.dy - box.localToGlobal(Offset.zero).dy;
-    if (screen.isEmpty || height < 8) return null;
+    final height = foot.dy - top.dy;
+    if (screen.isEmpty || box.size.height <= 0) return null;
+    final scale = height / box.size.height;
+    // The model does not take the shake of the scene.
+    final at =
+        foot - (_shake + Offset(0, (spot.widget as FeelSpot).lift)) * scale;
+    // It comes in and it goes over three frames, from its feet.
+    var size = height;
+    if (_on[actor] case (_, final since) when actor.grow) {
+      size *= 0.34 + 0.66 * Fx.span(_now, since, since + FeelMomentView.blend);
+    } else if (actor.grow && !_on.containsKey(actor)) {
+      size *= 0.34;
+    }
+    if (actor.leave case final leave?) {
+      final end = _plan(leave);
+      size *= 1 - 0.8 * Fx.span(_now, end - FeelMomentView.blend, end);
+    }
     return CastAnchor.globe(
-      x: (foot.dx / screen.width).clamp(0, 1),
-      // A little above what lies under its feet.
-      y: ((foot.dy - 12 * height / box.size.height) / screen.height).clamp(
-        0,
-        1,
-      ),
-      height: math.min(height, 1600),
+      x: (at.dx / screen.width).clamp(0, 1),
+      y: (at.dy / screen.height).clamp(0, 1),
+      height: size.clamp(8, 1600),
     );
   }
 
-  /// Starts the take and ends it, on elapsed time: the globe's clock
+  Future<void> _place(GlobeCast cast, FeelActor actor, CastAnchor anchor) =>
+      cast.place(
+        slot: actor.slot,
+        model: actor.model,
+        clip: CastClip.cheer,
+        cue: actor.cue,
+        anchor: anchor,
+      );
+
+  /// No model: every picture plays, on the clock.
+  void _fail() {
+    if (!mounted || _failed) return;
+    setState(() => _failed = true);
+    if (widget.cast case final cast?) _clear(cast);
+  }
+
+  /// Starts each take and ends it, on elapsed time: the globe's clock
   /// does not stand still in a hitstop.
   void _direct() {
-    final take = _take, cast = widget.cast, anchor = _anchor;
-    if (take == null || cast == null) return;
-    final (:hit, :seconds) = FeelMoment.takes[take.cast]!;
-    final gate = _gate(take), start = gate - hit * 1000;
-    final now = _elapsed;
-    if (!_placed && now >= start) {
-      _placed = true;
-      if (anchor == null) {
-        setState(() => _failed = true);
-        return;
+    final cast = widget.cast;
+    if (cast == null) return;
+    final now = _now;
+    for (final actor in _actors) {
+      if (_gone.contains(actor)) continue;
+      if (!_on.containsKey(actor)) {
+        if (now < _from(actor)) continue;
+        final anchor = _measure(actor);
+        if (anchor == null) return _fail();
+        _on[actor] = (anchor, now);
+        unawaited(
+          _place(cast, actor, anchor).catchError((Object _) => _fail()),
+        );
+      } else if (actor.leave case final leave? when now >= _plan(leave)) {
+        _on.remove(actor);
+        _gone.add(actor);
+        unawaited(cast.clear(slot: actor.slot).catchError((Object _) {}));
       }
-      unawaited(
-        cast
-            .place(
-              slot: FeelMomentView.slot,
-              clip: CastClip.cheer,
-              cue: take.cast,
-              anchor: anchor,
-            )
-            .catchError((Object _) {
-              // No model: the picture plays, on the clock.
-              if (mounted) setState(() => _failed = true);
-            }),
-      );
     }
     // The moment cannot hang: with no contact from the globe (a call that
     // did not come, a model that could not show) the scene goes on by
     // itself, [FeelMomentView.patience] after the planned time.
-    if (_placed && _hitAt == null && now >= gate + FeelMomentView.patience) {
-      _hitAt = gate + FeelMomentView.patience;
+    if (_next case final actor?
+        when (_on.containsKey(actor) || _gone.contains(actor)) &&
+            now >= _plan(actor.hit) + FeelMomentView.patience) {
+      _meet(_shift + _plan(actor.hit) + FeelMomentView.patience);
     }
-    // In the pick the mascot leaves when its cheer is over, as its
-    // picture does.
-    if (widget.moment == FeelMoment.pick &&
-        _placed &&
-        !_left &&
-        now >= start + seconds * 1000 + 150) {
-      _left = true;
-      unawaited(
-        cast.clear(slot: FeelMomentView.slot).catchError((Object _) {}),
-      );
+    _watch();
+  }
+
+  /// After each frame, a model whose place moved goes with it: the same
+  /// placement again keeps the take's clock.
+  void _watch() {
+    if (_watching || _on.isEmpty) return;
+    _watching = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _watching = false;
+      final cast = widget.cast;
+      if (!mounted || cast == null) return;
+      for (final MapEntry(key: actor, value: (was, since))
+          in _on.entries.toList()) {
+        final anchor = _measure(actor);
+        if (anchor == null || _same(anchor, was)) continue;
+        _on[actor] = (anchor, since);
+        unawaited(_place(cast, actor, anchor).catchError((Object _) {}));
+      }
+    });
+  }
+
+  /// True where two anchors are less than a third of a point apart.
+  bool _same(CastAnchor a, CastAnchor b) {
+    final screen = MediaQuery.sizeOf(context);
+    return ((a.x - b.x) * screen.width).abs() < 0.3 &&
+        ((a.y - b.y) * screen.height).abs() < 0.3 &&
+        (a.height - b.height).abs() < 0.3;
+  }
+
+  /// Before a new play the models of the last one get small over three
+  /// frames, and leave.
+  Future<void> _dismiss(GlobeCast cast) async {
+    final run = ++_run;
+    final last = Map.of(_on);
+    _on.clear();
+    for (final scale in const [0.7, 0.4, 0.15]) {
+      for (final MapEntry(key: actor, value: (anchor, _)) in last.entries) {
+        unawaited(
+          _place(
+            cast,
+            actor,
+            CastAnchor.globe(
+              x: anchor.x,
+              y: anchor.y,
+              height: math.max(8, anchor.height * scale),
+            ),
+          ).catchError((Object _) {}),
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      if (!mounted || run != _run) return;
     }
+    for (final actor in last.keys) {
+      unawaited(cast.clear(slot: actor.slot).catchError((Object _) {}));
+    }
+    _begin();
   }
 
   void _time(bool on) {
@@ -771,6 +1031,13 @@ class FeelMomentViewState extends State<FeelMomentView>
         : binding.removeTimingsCallback(_timings.addAll);
   }
 
+  Duration get _length => Duration(
+    milliseconds: widget.reduced
+        ? Motion.reducedFade.inMilliseconds
+        // The scene may wait for the globe's contact of each 3D take.
+        : _real + _actors.length * FeelMomentView.patience,
+  );
+
   int get _real =>
       widget.moment.length +
       widget.moment.impacts.fold(0, (sum, impact) => sum + impact.hold);
@@ -778,15 +1045,8 @@ class FeelMomentViewState extends State<FeelMomentView>
   @override
   void initState() {
     super.initState();
-    _clock = AnimationController(
-      vsync: this,
-      duration: Duration(
-        milliseconds: widget.reduced
-            ? Motion.reducedFade.inMilliseconds
-            // With a 3D take the scene may wait for the globe's contact.
-            : _real + (_take == null ? 0 : FeelMomentView.patience),
-      ),
-    )..addListener(_cues);
+    _clock = AnimationController(vsync: this, duration: _length)
+      ..addListener(_cues);
     _hook(widget.cast);
     _clock.addStatusListener((status) {
       if (status == AnimationStatus.completed) _report();
@@ -801,6 +1061,7 @@ class FeelMomentViewState extends State<FeelMomentView>
     if (oldWidget.cast != widget.cast) {
       _unhook(oldWidget.cast);
       _hook(widget.cast);
+      if (!_clock.isAnimating) _clock.duration = _length;
     }
   }
 
@@ -816,17 +1077,23 @@ class FeelMomentViewState extends State<FeelMomentView>
   /// Plays the moment from its start.
   void play() {
     if (!_played) setState(() => _played = true);
+    if (widget.cast case final cast? when _on.isNotEmpty) {
+      _clock.stop();
+      unawaited(_dismiss(cast));
+    } else {
+      _begin();
+    }
+  }
+
+  void _begin() {
+    _run++;
     _fired.clear();
     _timings.clear();
-    if (_placed && !_left) {
-      unawaited(
-        widget.cast?.clear(slot: FeelMomentView.slot).catchError((Object _) {}),
-      );
-    }
-    _placed = _left = _calm = false;
-    _hitAt = null;
-    // The scene's layout does not move: the place is the same all play.
-    _anchor = _take == null ? null : _measure();
+    _on.clear();
+    _gone.clear();
+    _calm.clear();
+    _met = 0;
+    _shift = 0;
     FeelSound.mark();
     _time(true);
     unawaited(_clock.forward(from: 0));
@@ -852,16 +1119,10 @@ class FeelMomentViewState extends State<FeelMomentView>
   /// The real time since the play began, and the scene's time, which
   /// stands still in each hitstop.
   (double, double) get _times {
-    var real = _elapsed;
-    if (_take case final take?) {
-      // The scene waits just before the hit for the globe's contact, and
-      // goes on from the hit when the contact comes, early or late.
-      final gate = _gate(take);
-      real = switch (_hitAt) {
-        null => math.min(real, gate - 1),
-        final hit => math.max(gate, real - hit + gate),
-      };
-    }
+    var real = _now;
+    // The scene waits just before the hit for the globe's contact, and
+    // goes on from the hit when the contact comes, early or late.
+    if (_next case final actor?) real = math.min(real, _plan(actor.hit) - 1);
     real = math.min(real, _real.toDouble());
     var scene = real;
     for (final impact in widget.moment.impacts) {
@@ -891,7 +1152,7 @@ class FeelMomentViewState extends State<FeelMomentView>
     fit: StackFit.expand,
     children: [
       // Space, where no live globe shows through the scene.
-      if (widget.cast != null && _take == null)
+      if (widget.cast != null && _actors.isEmpty)
         const ColoredBox(color: Ink.space),
       _stage(),
       if (widget.mark && !_played)
@@ -916,8 +1177,11 @@ class FeelMomentViewState extends State<FeelMomentView>
           look: widget.look,
           size: box.biggest,
           inset: MediaQuery.paddingOf(context),
-          live: _take != null,
-          feet: _feet,
+          live: _actors.isNotEmpty,
+          spots: {
+            for (final actor in _actors)
+              actor.slot: _spots.putIfAbsent(actor.slot, GlobalKey.new),
+          },
         );
         if (widget.reduced) {
           // The designed still: the end of the moment, in one fade.
@@ -932,10 +1196,11 @@ class FeelMomentViewState extends State<FeelMomentView>
           before += impact.hold;
           // The globe's contact came with Reduce Motion: its hit has no
           // impact frame and no shake.
-          if (_calm && impact.at == _take?.at) continue;
+          if (_calm.contains(impact.at)) continue;
           shake += Fx.shake(real, from, power: impact.shake);
           flash = math.max(flash, impact.flash * Fx.flash(real, from));
         }
+        _shake = shake;
         return Stack(
           fit: StackFit.expand,
           children: [

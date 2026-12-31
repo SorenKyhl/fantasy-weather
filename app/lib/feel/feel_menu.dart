@@ -67,7 +67,11 @@ class FeelLabView extends StatefulWidget {
     this.onClose,
     this.onFrames,
     this.cast,
+    this.wait = const Duration(milliseconds: 700),
   });
+
+  /// The still before a moment's first play.
+  final Duration wait;
 
   /// The live globe's cast, where the globe lies under the lab. A moment
   /// with a 3D take of the mascot then plays over the globe itself.
@@ -120,6 +124,7 @@ class _FeelLabViewState extends State<FeelLabView> {
         look: page.look,
         reduced: reduced,
         mark: widget.bare,
+        wait: widget.wait,
         cast: widget.cast,
         onFrames: (frames) {
           widget.onFrames?.call(moment, frames);

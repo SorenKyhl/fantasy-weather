@@ -129,12 +129,133 @@ Widget _stand(
   ),
 );
 
-/// The rays of a reward, round [centre].
-Widget _rays(MomentFrame f, Offset centre, double strength, {double by = 1}) =>
-    _box(
-      centre,
-      Size.square(f.w * 1.7),
-      Rays(turn: f.ms / 11000, color: f.look.reward, strength: strength * by),
+/// The rays of a reward, round [centre]. With [hole] they leave a round
+/// place of that radius clear: a 3D model stands there, under the rays.
+Widget _rays(
+  MomentFrame f,
+  Offset centre,
+  double strength, {
+  double by = 1,
+  double hole = 0,
+  Color? color,
+}) {
+  final rays = Rays(
+    turn: f.ms / 11000,
+    color: color ?? f.look.reward,
+    strength: strength * by,
+  );
+  return _box(
+    centre,
+    Size.square(f.w * 1.7),
+    hole <= 0 || strength <= 0
+        ? rays
+        : ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (box) => RadialGradient(
+              radius: hole / box.shortestSide,
+              colors: const [_clear, _white],
+              stops: const [0.7, 1],
+            ).createShader(box),
+            child: rays,
+          ),
+  );
+}
+
+/// The ground of a reward: the look's ground on the whole screen. With
+/// the 3D model the live globe is the ground, down to a sheet from [top].
+Widget _ground(MomentFrame f, double top) => f.live
+    ? Positioned(
+        left: 0,
+        right: 0,
+        top: top,
+        bottom: 0,
+        child: FeelPanel(
+          look: f.look,
+          sheet: true,
+          padding: EdgeInsets.zero,
+          child: const SizedBox.expand(),
+        ),
+      )
+    : Positioned.fill(child: ColoredBox(color: f.look.ground));
+
+/// The stand under a 3D model, with the middle of its oval top on
+/// [foot]. The top is light and no more: the model shows through it. The
+/// front of the stand is opaque, and it lies under the feet.
+Widget _plinth(
+  MomentFrame f,
+  Offset foot,
+  double size, {
+  required bool lit,
+  double bump = 0,
+}) => _box(
+  foot,
+  Size(size * 1.1, size * 0.5),
+  IgnorePointer(
+    child: Transform.scale(
+      scale: 1 + 0.06 * bump,
+      child: CustomPaint(
+        painter: _PlinthPainter(
+          lit ? f.look.accent : f.look.plate,
+          lit ? f.look.accentLip : f.look.plateLip,
+          lit ? f.look.accentTop : f.look.soft,
+          size,
+        ),
+      ),
+    ),
+  ),
+);
+
+class _PlinthPainter extends CustomPainter {
+  const _PlinthPainter(this.top, this.lip, this.rim, this.size);
+
+  final Color top, lip, rim;
+  final double size;
+
+  @override
+  void paint(Canvas canvas, Size box) {
+    final oval = Rect.fromCenter(
+      center: box.center(Offset.zero),
+      width: size * 0.92,
+      height: size * 0.26,
+    );
+    final deep = size * 0.07;
+    canvas
+      ..drawOval(oval, Paint()..color = top.withValues(alpha: 0.3))
+      ..drawPath(
+        Path()
+          ..moveTo(oval.left, oval.center.dy)
+          ..arcTo(oval, math.pi, -math.pi, false)
+          ..lineTo(oval.right, oval.center.dy + deep)
+          ..arcTo(oval.shift(Offset(0, deep)), 0, math.pi, false)
+          ..close(),
+        Paint()..color = lip,
+      )
+      ..drawArc(
+        oval,
+        0,
+        math.pi,
+        false,
+        Paint()
+          ..color = rim
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_PlinthPainter old) =>
+      old.top != top || old.lip != lip || old.rim != rim || old.size != size;
+}
+
+/// The place of the 3D model in [slot], [size] tall, with its feet on
+/// [foot].
+Widget _model(MomentFrame f, String slot, Offset foot, double size) =>
+    Positioned(
+      left: foot.dx - size / 2,
+      top: foot.dy - size,
+      width: size,
+      height: size,
+      child: f.spot(slot, size),
     );
 
 /// A still of a reward of [size], with the foot of its square at [foot].
@@ -216,7 +337,7 @@ Widget sceneTrophy(MomentFrame f) {
   return Stack(
     fit: StackFit.expand,
     children: [
-      ColoredBox(color: look.ground),
+      _ground(f, foot.dy + 46),
       // What was won, small: the week's result.
       Positioned(
         left: 22,
@@ -235,10 +356,18 @@ Widget sceneTrophy(MomentFrame f) {
           ],
         ),
       ),
-      _spot(f, foot - const Offset(0, 70), dark, wide: 0.95 - 0.25 * dark),
-      _rays(f, middle, f.at(hit, 260)),
+      _spot(
+        f,
+        f.live ? middle : foot - const Offset(0, 70),
+        dark,
+        wide: 0.95 - 0.25 * dark,
+      ),
+      _rays(f, middle, f.at(hit, 260), hole: f.live ? big * 0.62 : 0),
       _pool(f, foot + const Offset(0, 14), f.at(200, 260) + 0.4 * beat, 420),
-      _stand(f, foot, 236, lit: f.ms >= 200, bump: beat),
+      if (f.live)
+        _plinth(f, foot, 236, lit: f.ms >= 200, bump: beat)
+      else
+        _stand(f, foot, 236, lit: f.ms >= 200, bump: beat),
       _box(
         foot,
         const Size(520, 220),
@@ -261,17 +390,20 @@ Widget sceneTrophy(MomentFrame f) {
           ],
         ),
       ),
-      _reward(
-        CastModel.weekTrophy,
-        foot + Offset(0, big * 0.07),
-        big,
-        up: 130 * (rise - drop),
-        turn: landed ? 1 : spin,
-        wide: wide,
-        tall: tall,
-        scale: 0.3 + 0.7 * rise,
-        show: f.ms < start ? 0 : f.at(start, 60),
-      ),
+      if (f.live)
+        _model(f, FeelMomentView.trophy, foot, big)
+      else
+        _reward(
+          CastModel.weekTrophy,
+          foot + Offset(0, big * 0.07),
+          big,
+          up: 130 * (rise - drop),
+          turn: landed ? 1 : spin,
+          wide: wide,
+          tall: tall,
+          scale: 0.3 + 0.7 * rise,
+          show: f.ms < start ? 0 : f.at(start, 60),
+        ),
       _box(
         middle,
         Size.square(f.w),
@@ -377,8 +509,13 @@ Widget sceneSeason(MomentFrame f) {
   return Stack(
     fit: StackFit.expand,
     children: [
-      ColoredBox(color: look.ground),
-      _spot(f, foot - const Offset(0, 40), dark, wide: 1.0 - 0.5 * dark),
+      _ground(f, foot.dy + 52),
+      _spot(
+        f,
+        f.live ? middle : foot - const Offset(0, 40),
+        dark,
+        wide: 1.0 - 0.5 * dark,
+      ),
       // The light from above, before the trophy.
       Positioned(
         left: foot.dx - 130,
@@ -400,9 +537,12 @@ Widget sceneSeason(MomentFrame f) {
           ),
         ),
       ),
-      _rays(f, middle, f.at(hit, 260), by: 1.5),
+      _rays(f, middle, f.at(hit, 260), by: 1.5, hole: f.live ? big * 0.62 : 0),
       _pool(f, foot + const Offset(0, 16), beam + f.at(hit, 200), 520),
-      _stand(f, foot + Offset(0, sink), 280, lit: f.ms >= start),
+      if (f.live)
+        _plinth(f, foot + Offset(0, sink), 280, lit: f.ms >= start)
+      else
+        _stand(f, foot + Offset(0, sink), 280, lit: f.ms >= start),
       _box(
         foot,
         const Size(700, 300),
@@ -426,7 +566,9 @@ Widget sceneSeason(MomentFrame f) {
           ],
         ),
       ),
-      if (f.ms >= hit - 400)
+      if (f.live)
+        _model(f, FeelMomentView.trophy, foot + Offset(0, sink), big)
+      else if (f.ms >= hit - 400)
         _reward(
           CastModel.seasonTrophy,
           foot + Offset(0, big * 0.055 + sink),
@@ -448,8 +590,17 @@ Widget sceneSeason(MomentFrame f) {
         ),
       ),
       for (var i = 0; i < 8; i++) city(i),
-      // The mascot jumps in beside the trophy, and hops.
-      if (f.ms >= 3100)
+      // The mascot jumps in beside the trophy, and hops. The 3D mascot
+      // drops in by itself, onto the edge of the sheet.
+      // Its take starts in the air: the place comes down from over the
+      // screen in the take's first frames.
+      if (f.live)
+        Positioned(
+          left: -6,
+          top: foot.dy + 52 - 132 - 310 * (1 - f.line(3050, 130)),
+          child: f.mascot(132),
+        )
+      else if (f.ms >= 3100)
         Positioned(
           left: -6,
           top: foot.dy - 96,
@@ -562,7 +713,10 @@ const _badgeStay = 960.0, _badgeHome = 300.0;
 /// the badge goes down to a shelf where the three collect.
 Widget sceneBadges(MomentFrame f) {
   final look = f.look;
-  const big = 86.0, small = 50.0;
+  // A 3D badge has the size at which its clip stays in its place (lane
+  // cast), and it stands free: beside its plate, and in a ring of the
+  // shelf.
+  final big = f.live ? 64.0 : 86.0, small = f.live ? 44.0 : 50.0;
   final top = f.inset.top + 10;
   final onPlate = Offset(16 + 12 + big / 2 - 4, top + 12 + 34);
   final shelf = Offset(f.w / 2, f.h - f.inset.bottom - 22 - 36);
@@ -577,7 +731,7 @@ Widget sceneBadges(MomentFrame f) {
     final gone = f.at(leave, 220, Curves.easeIn);
     final dip = Fx.ring(f.ms, badge.start + badge.hit, 300, waves: 2) * 5;
     return Positioned(
-      left: 16,
+      left: f.live ? 16 + 86 : 16,
       right: 16,
       top: top,
       child: Opacity(
@@ -591,7 +745,7 @@ Widget sceneBadges(MomentFrame f) {
               height: 68,
               child: Row(
                 children: [
-                  const SizedBox(width: big),
+                  if (!f.live) SizedBox(width: big),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -633,7 +787,7 @@ Widget sceneBadges(MomentFrame f) {
     final it = _badges[i];
     final hit = it.start + it.hit;
     final leave = it.start + _badgeStay, home = leave + _badgeHome;
-    if (f.ms < hit - 200) return const [];
+    if (!f.live && f.ms < hit - 200) return const [];
     // The clip's stand-in: down onto the plate from near the eye.
     final slam = Fx.ease(f.ms, hit - 200, hit, Fx.fall);
     final go = Fx.ease(f.ms, leave, home, Fx.fall);
@@ -660,55 +814,65 @@ Widget sceneBadges(MomentFrame f) {
           ],
         ),
       ),
-      _box(
-        at - Offset(40 * math.sin(go * math.pi), 0),
-        Size.square(size),
-        Opacity(
-          opacity: f.at(hit - 200, 70),
-          child: Transform.rotate(
-            angle: -0.6 * (1 - slam) + 0.5 * math.sin(go * math.pi),
-            child: Transform.scale(
-              scale: 2 - slam + ringing,
-              child: Squash(
-                x: wide,
-                y: tall,
-                child: CastArt(it.model, size: size),
+      if (f.live)
+        // The clip brings the badge down. The place takes it to the shelf.
+        _box(
+          at - Offset(40 * math.sin(go * math.pi), 0),
+          Size.square(size),
+          f.spot('feelBadge$i', size),
+        )
+      else
+        _box(
+          at - Offset(40 * math.sin(go * math.pi), 0),
+          Size.square(size),
+          Opacity(
+            opacity: f.at(hit - 200, 70),
+            child: Transform.rotate(
+              angle: -0.6 * (1 - slam) + 0.5 * math.sin(go * math.pi),
+              child: Transform.scale(
+                scale: 2 - slam + ringing,
+                child: Squash(
+                  x: wide,
+                  y: tall,
+                  child: CastArt(it.model, size: size),
+                ),
               ),
             ),
           ),
         ),
-      ),
     ];
   }
 
   return Stack(
     fit: StackFit.expand,
     children: [
-      ColoredBox(color: look.ground),
-      // The week's screen behind, as plain shapes. The play goes on.
-      Positioned(
-        left: 22,
-        right: 22,
-        top: f.inset.top + 22,
-        child: Opacity(
-          opacity: 0.4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              FeelTitle(const ['This week'], look: look, size: 32),
-              const SizedBox(height: 16),
-              for (final tall in const [150.0, 64.0, 64.0, 64.0, 64.0]) ...[
-                FeelPanel(
-                  look: look,
-                  well: true,
-                  child: SizedBox(height: tall - 28),
-                ),
-                const SizedBox(height: 10),
+      // The week's screen behind, as plain shapes. The play goes on. With
+      // the 3D badges the live globe is behind.
+      if (!f.live) ColoredBox(color: look.ground),
+      if (!f.live)
+        Positioned(
+          left: 22,
+          right: 22,
+          top: f.inset.top + 22,
+          child: Opacity(
+            opacity: 0.4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FeelTitle(const ['This week'], look: look, size: 32),
+                const SizedBox(height: 16),
+                for (final tall in const [150.0, 64.0, 64.0, 64.0, 64.0]) ...[
+                  FeelPanel(
+                    look: look,
+                    well: true,
+                    child: SizedBox(height: tall - 28),
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
       // The shelf, where the three collect.
       Positioned(
         left: shelf.dx - 112,
@@ -719,27 +883,54 @@ Widget sceneBadges(MomentFrame f) {
           opacity: shelfIn,
           child: Transform.translate(
             offset: Offset(0, 30 * (1 - shelfIn)),
-            child: FeelPanel(
-              look: look,
-              padding: EdgeInsets.zero,
-              radius: 36,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < 3; i++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: FeelPanel(
-                        look: look,
-                        well: true,
-                        radius: 25,
-                        padding: EdgeInsets.zero,
-                        child: const SizedBox.square(dimension: small),
-                      ),
+            child: f.live
+                // Rings and no plate: a badge stands in each, on the globe.
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(36),
+                      border: Border.all(color: look.plate, width: 3),
                     ),
-                ],
-              ),
-            ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < 3; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: look.soft.withValues(alpha: 0.5),
+                                  width: 2,
+                                ),
+                              ),
+                              child: const SizedBox.square(dimension: 54),
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                : FeelPanel(
+                    look: look,
+                    padding: EdgeInsets.zero,
+                    radius: 36,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < 3; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: FeelPanel(
+                              look: look,
+                              well: true,
+                              radius: 25,
+                              padding: EdgeInsets.zero,
+                              child: SizedBox.square(dimension: small),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
           ),
         ),
       ),
@@ -767,19 +958,30 @@ const _code = 'K7M2QX';
 const _codeBox = Rect.fromLTWH(0.16, 0.42, 0.48, 0.16);
 
 /// The league's name is at the top. The ticket flies in turning and lands
-/// flat (the hit). The code prints into it, one key at a time. Then a
-/// finger shares it: the ticket lifts and flies off to a friend, and a
-/// small copy of the code stays.
+/// flat on a lit plate (the hit). The code prints into it, one key at a
+/// time, and each key prints large under the plate too: the code is read
+/// aloud from there. Then a finger shares it: the ticket lifts and flies
+/// off to a friend. The plate keeps its label and the large code stays,
+/// in gold.
 Widget sceneTicket(MomentFrame f) {
   final look = f.look;
   const start = 300.0, hit = start + 450, print = start + 900;
   const down = 2700.0, up = 2850.0, off = 3100.0, gone = 3450.0;
-  // The size at which the 3D clip stays on the screen (lane cast).
+  final top = f.inset.top, bottom = f.h - f.inset.bottom;
+  // The size at which the 3D clip stays on the screen (lane cast), and
+  // the square of the 3D ticket around that height.
   final side = math.min(260.0, f.w * 0.62);
-  final rest = Offset(f.w / 2, f.h * 0.43);
+  final square = side / 0.874;
+  final rest = Offset(f.w / 2, top + (bottom - top) * 0.4);
+  // The plate under the ticket, the large code under the plate, and the
+  // sheet with the line and the button.
+  final plate = rest + Offset(0, side * 0.19);
+  final codeTop = rest.dy + side * 0.5 + 10;
+  final sheetTop = bottom - 152;
+  final key = math.min(54.0, (f.w - 44 - 40) / 6);
 
-  // The clip's stand-in: in from the top right with one turn, flat at the
-  // hit.
+  // The clip's stand-in: in from the right with one turn, flat at the
+  // hit. Its whole way is under the league's name.
   final fly = Fx.ease(f.ms, start, hit, Fx.fall);
   final settle = Fx.ring(f.ms, hit, 380, waves: 2);
   final lift = f.at(up, 250);
@@ -787,87 +989,147 @@ Widget sceneTicket(MomentFrame f) {
   final landed = f.ms >= hit;
   final centre =
       rest +
-      Offset(f.w * 0.75, -f.h * 0.42) * (1 - fly) +
-      Offset(0, -70 * math.sin(fly * math.pi)) +
-      Offset((f.w + side) * away, -26 * lift - 150 * away);
+      Offset(f.w * 0.9, f.h * 0.07) * (1 - fly) +
+      Offset((f.w + side) * away, -26 * lift - 70 * away);
   final press = f.ms < up ? f.at(down, 70) : 1 - f.at(up, 220, Fx.overshoot);
-  final shadow = (landed ? 1.0 : 0.0) * (1 - away);
+  final kept = f.at(gone - 60, 240);
+  final lit = landed ? 1 - 0.55 * f.at(off, 300) + 0.55 * kept : 0.0;
+
+  // The code on the ticket: in its text box, one key at a time.
+  Widget printed(double size) => Row(
+    children: [
+      for (final (i, key) in _code.split('').indexed)
+        Expanded(
+          child: Center(
+            child: switch (f.line(print + 90.0 * i, 200)) {
+              final t => Opacity(
+                opacity: math.min(1, t * 5),
+                child: Transform.scale(
+                  scale: 1.7 - 0.7 * Fx.overshoot.transform(t),
+                  child: Text(key, style: FeelType.number(look, size)),
+                ),
+              ),
+            },
+          ),
+        ),
+    ],
+  );
 
   final ticket = SizedBox.square(
     dimension: side,
     child: Stack(
       children: [
         CastArt(CastModel.inviteTicket, size: side),
-        Positioned(
-          left: _codeBox.left * side,
-          top: _codeBox.top * side,
-          width: _codeBox.width * side,
-          height: _codeBox.height * side,
-          child: Row(
-            children: [
-              for (final (i, key) in _code.split('').indexed)
-                Expanded(
-                  child: Center(
-                    child: switch (f.line(print + 90.0 * i, 200)) {
-                      final t => Opacity(
-                        opacity: math.min(1, t * 5),
-                        child: Transform.scale(
-                          scale: 1.7 - 0.7 * Fx.overshoot.transform(t),
-                          child: Text(
-                            key,
-                            style: FeelType.number(look, side * 0.066),
-                          ),
-                        ),
-                      ),
-                    },
-                  ),
-                ),
-            ],
+        Positioned.fromRect(
+          rect: Rect.fromLTWH(
+            _codeBox.left * side,
+            _codeBox.top * side,
+            _codeBox.width * side,
+            _codeBox.height * side,
           ),
+          child: printed(side * 0.066),
         ),
       ],
     ),
   );
 
-  return Stack(
-    fit: StackFit.expand,
-    children: [
-      ColoredBox(color: look.ground),
-      Positioned(
-        left: 16,
-        right: 16,
-        top: f.inset.top + 30,
-        child: FeelTitle(
-          const ['Porch', 'Forecasters'],
-          look: look,
-          size: 38,
-          center: true,
-        ),
-      ),
-      // Where the ticket lies: its shadow, which gets longer as it lifts.
-      if (shadow > 0)
-        _box(
-          rest + Offset(6 * lift + (f.w + side) * away * 0.9, 10 + 26 * lift),
-          Size(side * 0.8, side * 0.36),
-          // The fade is in the colour: a blurred shadow takes no opacity
-          // layer on Android.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: look.depth == FeelDepth.sticker
-                  ? look.well.withValues(alpha: shadow * (1 - 0.4 * lift))
-                  : null,
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: look.depth == FeelDepth.sticker
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: _black(0.4 * shadow * (1 - 0.4 * lift)),
-                        blurRadius: 30,
+  // The same key, large: a tray that the key drops into as it prints.
+  Widget large(int i) {
+    final t = f.line(print + 90.0 * i, 220);
+    final ring = Fx.ring(f.ms, gone + 30.0 * i, 420, waves: 2);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: f.rise(
+        hit + 120 + 40.0 * i,
+        Transform.translate(
+          offset: Offset(0, -7 * ring),
+          child: SizedBox(
+            width: key,
+            height: 84,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: look.reward.withValues(alpha: kept),
+                  width: 2.5,
+                ),
+              ),
+              child: FeelPanel(
+                look: look,
+                well: true,
+                radius: 14,
+                padding: EdgeInsets.zero,
+                child: Center(
+                  child: Opacity(
+                    opacity: math.min(1, t * 5),
+                    child: Transform.scale(
+                      scale: 1.6 - 0.6 * Fx.overshoot.transform(t),
+                      child: Text(
+                        _code[i],
+                        style: FeelType.number(look, 44).copyWith(
+                          color: Color.lerp(look.ink, look.reward, kept),
+                        ),
                       ),
-                    ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  // The 3D ticket goes where its place goes: up, and off to the right
+  // under the league's name, smaller all the way.
+  final foot =
+      rest +
+      Offset(0, 0.256 * square) +
+      Offset((f.w / 2 - 30) * away, -26 * lift - 30 * away);
+  final tall = side * (1 + 0.08 * lift) * (1 - 0.86 * away);
+
+  return Stack(
+    fit: StackFit.expand,
+    children: [
+      if (!f.live) ColoredBox(color: look.ground),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: sheetTop,
+        bottom: 0,
+        child: FeelPanel(
+          look: look,
+          sheet: true,
+          padding: EdgeInsets.zero,
+          child: const SizedBox.expand(),
+        ),
+      ),
+      Positioned(
+        left: 16,
+        right: 16,
+        top: top + 20,
+        child: FeelTitle(
+          const ['Porch', 'Forecasters'],
+          look: look,
+          size: 42,
+          center: true,
+        ),
+      ),
+      // The plate that the ticket lies on, and its light.
+      _rays(
+        f,
+        rest,
+        0.55 * lit,
+        color: look.accentTop,
+        hole: f.live ? side * 0.6 : 0,
+      ),
+      _pool(f, plate, 0.4 + 0.6 * lit, 460),
+      if (f.live)
+        _plinth(f, plate + const Offset(0, 16), 300, lit: landed)
+      else
+        _stand(f, plate, 300, lit: landed),
       _box(
         rest,
         Size(f.w, 360),
@@ -887,29 +1149,70 @@ Widget sceneTicket(MomentFrame f) {
               count: 26,
               reach: 240,
             ),
+            ShockRing(
+              t: f.line(gone - 60, 460),
+              color: look.reward,
+              radius: 210,
+              flat: 0.45,
+            ),
           ],
         ),
       ),
-      // The copy that stays when the ticket is gone.
+      // What the plate keeps when the ticket is gone: its label.
       _mid(
-        rest,
+        plate - const Offset(0, 18),
         f.pop(
           gone - 120,
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('INVITE CODE', style: FeelType.small(look)),
-              const SizedBox(height: 16),
-              Transform.scale(
-                scale: 2.4,
-                child: FeelTag(_code, look: look, color: look.reward),
-              ),
-              const SizedBox(height: 12),
-            ],
+          Transform.rotate(
+            angle: -0.04,
+            child: Transform.scale(
+              scale: 1.9,
+              child: FeelTag('INVITE CODE', look: look, color: look.reward),
+            ),
           ),
         ),
       ),
-      if (f.ms >= start && away < 1)
+      // The code, large: to read aloud.
+      Positioned(
+        left: 0,
+        right: 0,
+        top: codeTop,
+        child: Column(
+          children: [
+            Opacity(
+              opacity: f.at(hit + 120, 240) * (1 - f.at(gone - 120, 120)),
+              child: Text('INVITE CODE', style: FeelType.small(look)),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [for (var i = 0; i < _code.length; i++) large(i)],
+            ),
+          ],
+        ),
+      ),
+      if (f.live) ...[
+        Positioned(
+          left: foot.dx - tall / 2,
+          top: foot.dy - tall,
+          width: tall,
+          height: tall,
+          child: f.spot(FeelMomentView.ticket, tall),
+        ),
+        // The code is on the ticket only while the ticket lies still.
+        Positioned.fromRect(
+          rect: Rect.fromLTWH(
+            rest.dx + (_codeBox.left - 0.5) * square,
+            rest.dy + (_codeBox.top - 0.5) * square,
+            _codeBox.width * square,
+            _codeBox.height * square,
+          ),
+          child: Opacity(
+            opacity: 1 - f.at(up - 60, 60),
+            child: printed(square * 0.066),
+          ),
+        ),
+      ] else if (f.ms >= start && away < 1)
         _box(
           centre,
           Size.square(side),
@@ -920,9 +1223,9 @@ Widget sceneTicket(MomentFrame f) {
               transform: Matrix4.identity()
                 ..rotateZ(-2.6 * (1 - fly) - 0.03 - 0.1 * lift + 0.55 * away)
                 ..scaleByDouble(
-                  (1.8 - 0.8 * fly + 0.05 * settle + 0.1 * lift) *
+                  (1.35 - 0.35 * fly + 0.05 * settle + 0.1 * lift) *
                       (landed ? 1 : math.cos((1 - fly) * math.pi * 2)),
-                  1.8 - 0.8 * fly - 0.05 * settle + 0.1 * lift,
+                  1.35 - 0.35 * fly - 0.05 * settle + 0.1 * lift,
                   1,
                   1,
                 ),
@@ -933,7 +1236,7 @@ Widget sceneTicket(MomentFrame f) {
       Positioned(
         left: 16,
         right: 16,
-        top: rest.dy + side * 0.36,
+        top: sheetTop + 22,
         child: f.rise(
           1900,
           FeelTitle(

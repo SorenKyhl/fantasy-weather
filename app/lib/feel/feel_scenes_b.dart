@@ -199,11 +199,27 @@ Widget scenePick(MomentFrame f, {required bool last}) {
         ),
       if (last) ...[
         Positioned.fill(
-          child: Rays(
+          child: switch (Rays(
             turn: f.ms / 10000,
             color: look.reward,
             strength: 0.7 * f.at(done, 300),
-          ),
+          )) {
+            // The rays are round the 3D mascot, and not over it.
+            final rays when f.live && f.ms >= done => ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (box) => RadialGradient(
+                center: Alignment(
+                  0,
+                  (f.h - f.inset.bottom - 190) / f.h * 2 - 1,
+                ),
+                radius: 170 / f.w,
+                colors: const [Color(0x00000000), _white],
+                stops: const [0.7, 1],
+              ).createShader(box),
+              child: rays,
+            ),
+            final rays => rays,
+          },
         ),
         Positioned(
           left: 0,
@@ -541,13 +557,15 @@ Widget _weekBoard(
   double Function(int row)? points,
   double dim = 0,
   Widget? crown,
+  Offset? spot,
 }) {
   final look = f.look;
   final table = look.layout == FeelLayout.table;
   return Stack(
     fit: StackFit.expand,
     children: [
-      const FeelBackdrop(rise: 0.4, scale: 1.7),
+      // With the 3D mascot the live globe is behind the board.
+      if (!f.live) const FeelBackdrop(rise: 0.4, scale: 1.7),
       Column(
         children: [
           SizedBox(height: f.inset.top + 8),
@@ -576,7 +594,10 @@ Widget _weekBoard(
             padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
             child: Column(
               children: [
-                for (final (i, game) in FeelSample.games.indexed)
+                // With the 3D mascot the sheet has three places: the
+                // mascot stands on its edge, over the globe.
+                for (final (i, game)
+                    in FeelSample.games.take(f.live ? 3 : 5).indexed)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: switch (points == null
@@ -595,7 +616,28 @@ Widget _weekBoard(
         ],
       ),
       if (dim > 0)
-        IgnorePointer(child: ColoredBox(color: Color.fromRGBO(0, 0, 0, dim))),
+        IgnorePointer(
+          child: switch (spot) {
+            // No shade lies over a 3D model: the dark is round it.
+            final spot? => DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(
+                    spot.dx / f.w * 2 - 1,
+                    spot.dy / f.h * 2 - 1,
+                  ),
+                  radius: 0.9,
+                  colors: [
+                    const Color(0x00000000),
+                    Color.fromRGBO(0, 0, 0, dim),
+                  ],
+                  stops: const [0.34, 0.66],
+                ),
+              ),
+            ),
+            null => ColoredBox(color: Color.fromRGBO(0, 0, 0, dim)),
+          },
+        ),
     ],
   );
 }
@@ -712,6 +754,10 @@ Widget sceneWin(MomentFrame f) {
   final settle = Fx.ring(f.ms, hit, 420, waves: 2);
   final crown = Fx.ease(f.ms, 1550, 1750, Fx.fall);
   final (cx, cy) = Fx.squash(f.ms, 1750, amount: 0.3, length: 320);
+  // The 3D mascot stands on the edge of the sheet of three places.
+  const tall = 200.0;
+  final edge = f.h - 83 - f.inset.bottom - 232;
+  final heart = Offset(f.w / 2, edge - tall * 0.5);
   return Stack(
     fit: StackFit.expand,
     children: [
@@ -720,8 +766,10 @@ Widget sceneWin(MomentFrame f) {
         mine: 106.9 * count,
         theirs: 104.6 * count,
         bump: Fx.ring(f.ms, 1750, 400, waves: 2).abs(),
-        dim: 0.55 * f.at(1100, 250),
-        crown: f.ms < 1550
+        dim: (f.live ? 0.7 : 0.55) * f.at(1100, 250),
+        spot: f.live ? heart : null,
+        // The 3D mascot holds the crown itself.
+        crown: f.live || f.ms < 1550
             ? null
             : Positioned(
                 left: 34,
@@ -737,12 +785,17 @@ Widget sceneWin(MomentFrame f) {
                 ),
               ),
       ),
-      Align(
-        alignment: const Alignment(0, -0.3),
-        child: SizedBox.square(
-          dimension: f.w * 1.6,
-          child: OverflowBox(
-            maxWidth: f.w * 1.6,
+      if (f.live) ...[
+        // The rays are round the mascot, and not over it.
+        Positioned.fromRect(
+          rect: Rect.fromCircle(center: heart, radius: f.w * 0.8),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (box) => const RadialGradient(
+              radius: 0.24,
+              colors: [Color(0x00000000), _white],
+              stops: [0.7, 1],
+            ).createShader(box),
             child: Rays(
               turn: f.ms / 11000,
               color: look.reward,
@@ -750,23 +803,47 @@ Widget sceneWin(MomentFrame f) {
             ),
           ),
         ),
-      ),
-      Positioned(
-        left: 0,
-        right: 0,
-        bottom: f.h * 0.3,
-        child: Center(
-          child: Transform.translate(
-            offset: Offset(0, f.h * 0.6 * (1 - f.at(1500, 420, Fx.overshoot))),
-            child: _hop(
-              f,
-              2050,
-              const CastArt(CastModel.mascot, size: 220),
-              high: 34,
+        Positioned(
+          left: 0,
+          right: 0,
+          top: edge - tall,
+          child: Center(child: f.mascot(tall)),
+        ),
+      ] else ...[
+        Align(
+          alignment: const Alignment(0, -0.3),
+          child: SizedBox.square(
+            dimension: f.w * 1.6,
+            child: OverflowBox(
+              maxWidth: f.w * 1.6,
+              child: Rays(
+                turn: f.ms / 11000,
+                color: look.reward,
+                strength: f.at(hit, 260),
+              ),
             ),
           ),
         ),
-      ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: f.h * 0.3,
+          child: Center(
+            child: Transform.translate(
+              offset: Offset(
+                0,
+                f.h * 0.6 * (1 - f.at(1500, 420, Fx.overshoot)),
+              ),
+              child: _hop(
+                f,
+                2050,
+                const CastArt(CastModel.mascot, size: 220),
+                high: 34,
+              ),
+            ),
+          ),
+        ),
+      ],
       if (f.ms >= 1250)
         Align(
           alignment: const Alignment(0, -0.52),

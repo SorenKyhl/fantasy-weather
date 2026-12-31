@@ -507,6 +507,10 @@ Widget tableLaunch(MomentFrame f) {
   final sheet = f.at(150, 500);
   // With the 3D mascot the fall is the model's own: its place is at rest.
   final fall = f.live ? 1.0 : Fx.ease(f.ms, 500, hit, Fx.fall);
+  // The model's take starts in the air, on the screen. Its place comes
+  // down from over the screen in the take's first frames: no model shows
+  // up in one frame.
+  final above = f.live ? 370 * (1 - f.line(500, 130)) : 0.0;
   final falling = f.ms > 500 && f.ms < hit;
   final (sx, sy) = Fx.squash(f.ms, hit, amount: 0.3, length: 520);
   final dip = Fx.ring(f.ms, hit, 380, waves: 2) * 8;
@@ -581,7 +585,7 @@ Widget tableLaunch(MomentFrame f) {
         children: [
           const Spacer(),
           Transform.translate(
-            offset: Offset(0, -34 + dip - (1 - fall) * f.h * 0.75),
+            offset: Offset(0, -34 + dip - (1 - fall) * f.h * 0.75 - above),
             child: SizedBox(
               width: 320,
               height: 270,
