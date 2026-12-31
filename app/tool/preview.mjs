@@ -7,6 +7,8 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  ...['stamp-start', 'stamp-hit', 'reduced', 'crown', 'meter', 'spin', 'city', 'snow', 'avatar', 'rain']
+    .map(file => 'globe/cues/' + file + '.png'),
   ...['landing', 'duel'].flatMap(scene =>
     ['before', 'after'].map(version => 'cast/compositing/' + scene + '-' + version + '.png')),
   'cast/compositing/bar-opt-in.png', 'cast/compositing/bar-default.png',

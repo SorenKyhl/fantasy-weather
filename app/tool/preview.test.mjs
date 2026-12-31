@@ -59,6 +59,13 @@ test('only the review, stills and seekable video are available', async t => {
       'buffalo-cleveland-labels.jpg', 'chicago-kansas-city-labels.jpg']) {
     assert.ok(links.has('/duel-study/segment/' + file))
   }
+  assert.ok(html.includes('id="cast-cues"') && html.includes('href="#cast-cues"'))
+  const cues = [...links].filter(url => url.startsWith('/globe/cues/'))
+  assert.equal(cues.length, 10)
+  for (const name of ['stamp-start','stamp-hit','crown','snow','meter','spin','reduced']) {
+    assert.ok(links.has('/globe/cues/' + name + '.png'))
+  }
+  assert.equal((await get('/globe/cues/touch.log')).status, 404)
   assert.ok(html.includes('id="polish"'))
   for (const file of ['reel.mp4', 'gauge-play.mp4', 'contact-sheet.png', 'poster.png', 'simulator.mp4']) {
     assert.ok(links.has('/cast/polish/' + file))
