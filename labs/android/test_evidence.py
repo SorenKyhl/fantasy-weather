@@ -8,6 +8,7 @@ from unittest.mock import patch
 from PIL import Image
 
 import audit
+import checks
 import parity
 
 
@@ -59,6 +60,40 @@ class EvidenceTest(unittest.TestCase):
         self.assertTrue(parity.same_fixture(now,saved))
         saved['commands'][1][1][0]['snow']=.1
         self.assertFalse(parity.same_fixture(now,saved))
+
+    def test_occlusion_needs_the_same_pixels_on_both_devices(self):
+        for name in ('draft','caption','column','prop'):
+            for policy in ('front','overlap'):
+                folder=self.root/'ordering'/(name+'-'+policy)
+                folder.mkdir(parents=True)
+                (folder/'spec.json').write_text(json.dumps(dict(roi=[0,10,32,30])))
+                for side in ('android','ios'):
+                    image=Image.new('RGB',(32,30))
+                    if policy=='front':
+                        image.paste('white',(0,10,14,30))
+                    image.save(folder/(side+'.png'))
+        stats=audit.order_changes(self.root)
+        self.assertEqual(stats['caption']['intersectionOverUnion'],1)
+        for rect in [(0,0,32,10),(18,10,32,30)]:
+            image=Image.new('RGB',(32,30))
+            image.paste('white',rect)
+            image.save(self.root/'ordering/column-front/android.png')
+            with self.assertRaises(ValueError):
+                audit.order_changes(self.root)
+
+    def test_matched_game_requires_the_same_dated_maps(self):
+        spec=parity.case('target','week')
+        weather=dict.fromkeys(('clouds','goes','lightning','wind','radar'),'sample time')
+        def log(frame):
+            return [dict(type=name,args=data) for name,data in [
+                ('weekHeight',320),('gameWeather',frame),('gameWeek',4),
+                ('anchors',[dict(id='test',index=0,x=100,y=50,visible=True)])]]
+        self.assertEqual(checks.compare_events(log(weather),log(weather),spec),0)
+        for other in (dict(weather,goes='new time'),{}):
+            with self.assertRaises(ValueError):
+                checks.compare_events(log(weather),log(other),spec)
+        with self.assertRaises(ValueError):
+            checks.compare_events(log({}),log({}),spec)
 
     def test_mobile_pages_cover_every_subject_once(self):
         rows=[(dict(id=i),Image.new('RGB',(8,8),(i,0,0))) for i in range(14)]

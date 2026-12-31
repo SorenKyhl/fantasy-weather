@@ -120,7 +120,9 @@ Future<void> main() async {
     // Observe the public controller of the actual game shell. Touch reaches
     // it only through the OS and the ordinary Flutter widget hierarchy.
     VoidCallback? dispose;
+    final previous = IOOverrides.current;
     try {
+      IOOverrides.global = await GameWeatherFixture.create(root);
       final matched = spec['group'] == 'matched';
       if (matched) {
         dispose = await matchedLayout(earthView);
@@ -151,6 +153,18 @@ Future<void> main() async {
             state.shown == null) {
           throw StateError('Sample has not settled');
         }
+        if (controller.stationReports.isNotEmpty ||
+            controller.observations.values.any(
+              (item) =>
+                  item.source != SourceState.sample ||
+                  item.time != DateTime.parse(item.layer.sampleTime),
+            )) {
+          throw StateError('Weather changed during the paired sample');
+        }
+        record('gameWeather', {
+          for (final item in controller.observations.values)
+            item.layer.name: item.time.toUtc().toIso8601String(),
+        });
         record('anchors', [
           for (final a in controller.anchors)
             {
@@ -183,6 +197,7 @@ Future<void> main() async {
     } catch (e, stack) {
       reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));
     } finally {
+      IOOverrides.global = previous;
       dispose?.call();
     }
     return;

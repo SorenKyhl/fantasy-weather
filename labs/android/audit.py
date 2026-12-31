@@ -74,17 +74,22 @@ def coverage(specs,events=None):
 
 def order_changes(out):
     # The two platforms can only agree on a layering change if the subjects
-    # really intersect. Measure both policy variants on each platform.
+    # really intersect. Exclude the system status bar and compare the
+    # footprints of the changes. A disjoint silhouette fails this check.
     counts={}
     for key in ('draft','caption','column','prop'):
-        values={}
+        root=out/'ordering'
+        roi=json.loads((root/(key+'-front')/'spec.json').read_text())['roi']
+        masks={}
         for side in ('ios','android'):
-            images=[np.asarray(srgb(out/'ordering'/(key+'-'+suffix)/(side+'.png')),
+            images=[np.asarray(srgb(root/(key+'-'+suffix)/(side+'.png')).crop(roi),
                                dtype=np.int16) for suffix in ('front','overlap')]
-            n=int(np.count_nonzero(np.max(np.abs(images[0]-images[1]),axis=2)>16))
-            need(n>100, f'{side} {key} does not exercise city occlusion')
-            values[side]=n
-        counts[key]=values
+            masks[side]=np.max(np.abs(images[0]-images[1]),axis=2)>16
+            need(masks[side].sum()>100, f'{side} {key} does not exercise city occlusion')
+        a,b=masks.values()
+        overlap=(a & b).sum()/(a | b).sum()
+        need(overlap>=.95, f'{key} differs in which pixels are occluded ({overlap:.3f})')
+        counts[key]=dict(ios=int(a.sum()),android=int(b.sum()),intersectionOverUnion=round(float(overlap),6))
     return counts
 
 

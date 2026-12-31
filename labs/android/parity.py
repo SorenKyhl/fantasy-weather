@@ -300,8 +300,9 @@ def fixtures():
     yield case('decode','float-wind',pose=(30,-92,3.8),disable=BASE+['clouds','detail'],
                enable=['wind'],commands=[pages[-1]],portableTextures=True,settleMs=1600)
 
-    # Same draft, duel and Chicago stress positions as the Metal compositing
-    # study. Freeze the reel on each side, varying only the placement policy.
+    # Draft, duel and Chicago from the Metal compositing study. Use its
+    # smaller step 16 actor so the Chicago column actually crosses the face.
+    # Move the hug left by the prop offset to test the gauge itself.
     roster = ('buffalo seattle portland salt-lake-city atlanta boston minneapolis denver '
               'san-antonio new-orleans miami phoenix orlando chicago cleveland kansas-city').split()
     def draft(scores):
@@ -313,8 +314,8 @@ def fixtures():
     for key,plane,x,y,h,clip,move,at in [
         ('draft','globe',.5,.625,220,'landing',None,1.5),
         ('caption','card',.3,.5,205,'wave',None,1.14),
-        ('column','globe',.5,.56,189,'landing',None,1.5),
-        ('prop','globe',.46,.515,170,'wave','hug',1.63),
+        ('column','globe',.5,.48,96,'landing',None,1.5),
+        ('prop','globe',.444,.48,96,'wave','hug',1.63),
     ]:
         fill = 1. if move else .73
         env=dict(CAST_DEMO='on',CAST_MODEL='mascot',CAST_CLIP=clip,CAST_TIME=at,CAST_FILL=fill,
@@ -332,8 +333,11 @@ def fixtures():
     # Check that repeated placements on one slot restore the default and
     # release reserved rows on clear, without relying on continuous events.
     center=place(slot='hero',plane='globe',x=.5,y=.625,height=220,clip='landing')
-    yield case('ordering','reserve',commands=[*base,center,['wait',620],
-               cast(**center[1],allowCityOverlap=True),['wait',620],center,['wait',620],
+    # Get the first visible sample from an explicit placement too. The
+    # camera's first rest event can precede its last subpixel adjustment.
+    allowed=cast(**center[1],allowCityOverlap=True)
+    yield case('ordering','reserve',commands=[*base,allowed,['wait',620],center,['wait',620],
+               allowed,['wait',620],center,['wait',620],
                cast('clear',slot='hero')],skinned=0,**defaults)
 
     hero=place(slot='hero')
@@ -356,8 +360,9 @@ def fixtures():
         cast('play',slot='hero',clip='landing'),cast('score',slot='hero')],settleMs=870,skinned=1,**demo)
     yield case('cast-channel','grip',commands=[hero,cast('interact',slot='hero',prop='snowGauge',
         move='measure',fill=.64)],settleMs=4270,skinned=2,**demo)
-    # In addition to the phase-locked single subjects above, exercise every
-    # live play and interact call through the ordinary channel without a reel.
+    # Every cue goes through the real channel. Use Reduce Motion for the
+    # simultaneous grid so asynchronous command times cannot pick different
+    # phases. The individual tests above sample the moving poses separately.
     for label,cues in [('play-all',clips),('interact-all',moves)]:
         live=[cast('prepare',model=m) for m in ('mascot','snowGauge','yetiAvatar')]
         live.append(['wait',1100])
@@ -369,6 +374,7 @@ def fixtures():
             live.append(cast('play',slot=cue,clip=cue) if cues is clips else
                         cast('interact',slot=cue,prop='snowGauge',move=cue))
         yield case('cast-channel',label,commands=live,settleMs=4450,skinned=14 if cues is clips else 20,
+                   env=dict(CAST_DEMO='off',CAST_TIME=2.375,CAST_REDUCED=1),
                    roi=[0,180,1206,2220])
     yield case('cast-channel','invalid',commands=[gauge,
         cast('interact',slot='rain',prop='snowGauge',move='measure')+['cast'],

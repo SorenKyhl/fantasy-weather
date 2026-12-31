@@ -84,6 +84,10 @@ def compare_events(left, right, spec):
             need(values(records,'weekHeight')==[320], 'Sample did not start with five rows')
             poses=values(records,'anchors')
             need(poses and poses[0] and all(p['visible'] for p in poses[0]), 'Missing sample roofs')
+            weather=values(records,'gameWeather')
+            need(len(weather)==len(poses) and
+                 set(weather[0])=={'clouds','goes','radar','lightning','wind'} and
+                 all(v==weather[0] for v in weather), 'Missing or changing weather during sample')
             weeks = [4,4,3] if spec['id']=='week-three' else [4]*len(poses)
             need(values(records,'gameWeek')==weeks, 'Wrong week after input')
             if spec['id'] in ('week-tap','matched-city'):

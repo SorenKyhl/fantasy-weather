@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart' as apple;
 import 'package:fantasy_weather/game/design/design.dart' show Ink;
 import 'package:fantasy_weather/game/game_controller.dart';
@@ -5,8 +7,37 @@ import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/repository.dart';
 import 'package:fantasy_weather/game/shell.dart';
 import 'package:fantasy_weather/globe/controller.dart';
+import 'package:fantasy_weather/weather/source.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+// The native network switch controls terrain. Flutter fetches imagery and
+// station reports independently, even when the renderer uses a fixed UTC.
+// Keep the normal game mode (including bar selection and touch handling).
+// An empty cache with recent check times leaves both repositories on the
+// packaged observations for the entire test. The live caches stay untouched.
+final class GameWeatherFixture extends IOOverrides {
+  GameWeatherFixture._(this.directory);
+
+  final Directory directory;
+
+  @override
+  Directory getSystemTempDirectory() => directory;
+
+  static Future<GameWeatherFixture> create(Directory root) async {
+    final temp = await root.createTemp('paired-game-');
+    final cache = await Directory('${temp.path}/earth-maps-v1').create();
+    final checked = DateTime.now().subtract(const Duration(seconds: 1));
+    for (final name in [
+      for (final layer in WeatherLayer.values) layer.name,
+      'stations',
+    ]) {
+      final file = await File('${cache.path}/$name.check').create();
+      await file.setLastModified(checked);
+    }
+    return GameWeatherFixture._(temp);
+  }
+}
 
 // An additional controlled layout for numerical comparisons. The actual
 // launches call game.main() and retain each OS's own safe area and bars.

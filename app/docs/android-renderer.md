@@ -76,6 +76,10 @@ Each case saves its commands, raw PNGs, responses and validation logs in `$GLOBE
 
 Use [the limits](../../labs/android/checks.py) when evaluating a pair. Native choosers, OS insets and independent motion sampling have descriptive image errors. Those cases check behavior separately. The additional matched game views use a 402 × 874 point canvas, 3× density, 62 and 34 point insets and identical tab clearance. The normal launch and menu tests retain OS insets. The cold-start test requires 16 visible roofs and a 320 point sheet on every launch.
 
+The renderer's network toggle controls the tile stream. Flutter refreshes weather independently. For paired game captures the lab gives each process an empty temporary weather cache with recent check times. Both devices start from the packaged observations, and every snapshot records the five observation times. A saved map, new station report or clock mismatch fails the run. The ordinary APK still updates live. The map and station cases exercise uploads, replacement and expiry directly.
+
+The clip and interaction sheets freeze each moving subject at an explicit point in the animation. The two simultaneous grids use Reduce Motion and send all 13 play and 10 interact commands through the channel. This keeps the grids comparable when the two operating systems deliver a batch at different times. The separate play, grip and fill examples use live animation clocks. For each city overlap pair the audit also compares which pixels change under the placement option. It requires more than 100 changed pixels inside the subject rectangle on each platform and at least 95% intersection over union.
+
 The camera script supplies both implementations the same 23 seconds of input at 60 and 120 simulated ticks per second. Inspect `camera/{60,120}/swift.csv`, `android.csv`, `android-errors.json` and `android-curves.png`. The rig check compares every sampled joint, material control and prop against Swift, with a maximum absolute error of 0.00015. These tests and the emulator verify images and logic. Frame rate requires a real Android phone.
 
 ## Physical phone checklist
