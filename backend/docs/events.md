@@ -127,7 +127,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.form.refused` | The app refused what was typed, before any call. | `field`, `reason` (`empty`, `too_long`), `length` |
 | `client.app.foregrounded` | The app is on the screen: at the start (`cold`) and each time it comes back. After 30 minutes away it starts a new `session_id`. | `away_ms`, `cold`, `reduce_motion` |
 | `client.app.backgrounded` | The app left the screen. | `foreground_ms` |
-| `client.telemetry.dropped` | The app had to drop events. | `count`, `reason` (`queue_full`, `other_account`, `signed_out`, `refused`) |
+| `client.telemetry.dropped` | The app had to drop events. | `count`, `reason` (`queue_full`, `other_account`, `signed_out`, `refused`, or `fields_cut` when an event had more than 30 properties: then `count` is the number of fields that were cut) |
 | `client.auth.signed_in` | An account exists for this launch (anonymous or Google), and again for the anonymous account after a sign-out (`after: sign_out`). | `provider`, `is_new`, `after` |
 | `client.auth.google_started` | "Continue with Google" was tapped. | |
 | `client.auth.google_cancelled` | The person closed Google's sheet. | |

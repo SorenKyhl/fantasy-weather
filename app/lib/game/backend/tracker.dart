@@ -300,12 +300,21 @@ class ApiTracker implements Tracker {
     // What a caller names itself wins over the context.
     'league_id': ?leagueId,
     'week': ?week,
-    'properties': flat({
+    'properties': _fit({
       for (final entry in where.entries)
         if (!_places.containsKey(entry.key)) entry.key: entry.value,
       ...properties,
     }),
   });
+
+  // The API takes 30 properties for an event. The stamp has its own places
+  // beside them, so an event's own fields have all 30. More than that are
+  // cut, and counted: never in silence.
+  Map<String, Object> _fit(Map<String, Object> properties) {
+    final fits = flat(properties);
+    _lose(properties.length - fits.length, 'fields_cut');
+    return fits;
+  }
 
   /// One failed API call. A failure that repeats (a listener in a loop) is
   /// counted after the first [sameFailures] in a minute, and one event
@@ -418,31 +427,6 @@ class ApiTracker implements Tracker {
     ...event,
   };
 
-  // True after the server refused the stamp at the top level of an event.
-  bool _old = false;
-
-  static const _moved = {
-    'seq',
-    'client_ts',
-    'screen',
-    'past',
-    'account',
-    'looking',
-    'app_build',
-    'os_version',
-    'device_model',
-  };
-
-  static Map<String, Object?> _oldShape(Map<String, Object?> event) => {
-    for (final entry in event.entries)
-      if (!_moved.contains(entry.key) && entry.key != 'properties')
-        entry.key: entry.value,
-    'properties': flat({
-      for (final key in _moved) key: ?event[key],
-      ...(event['properties']! as Map).cast<String, Object>(),
-    }),
-  };
-
   static String? _short(String? text, int length) =>
       text == null || text.length <= length ? text : text.substring(0, length);
 
@@ -498,21 +482,13 @@ class ApiTracker implements Tracker {
       }
       try {
         await api.post('/events', {
-          'events': [
-            for (final entry in sent)
-              _old ? _oldShape(entry.event) : entry.event,
-          ],
+          'events': [for (final entry in sent) entry.event],
         }, id);
       } on ApiFailure catch (failure) {
         if (failure.code == 'events/too_many') {
           // The server wants a pause. The batch waits and goes again,
           // with the same ids, so nothing is stored twice.
           _restUntil = _now().add(ApiTracker.rest);
-        } else if (failure.code == 'request/invalid' && !_old) {
-          // A server from before the stamp had its own places: the same
-          // batch goes again with the stamp inside the properties.
-          _old = true;
-          continue;
         } else if (failure.code == 'request/invalid' && sent.length > 1) {
           // One bad event refuses the whole batch: its events go again
           // one at a time, so that only the bad one is dropped.

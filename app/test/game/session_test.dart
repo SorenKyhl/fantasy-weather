@@ -1084,6 +1084,75 @@ void main() {
       });
     });
 
+    test(
+      'a refused batch never costs a native event one of its fields',
+      () async {
+        // The globe's largest packet: 27 fields. An injected refusal of the
+        // batch must change nothing in it, in that send or in any later one.
+        final packet = <String, Object>{
+          for (var i = 0; i < 27; i++) 'field_$i': i.isEven ? i : 'v$i',
+        };
+        final tracker = tracker0()
+          ..context = (() => {
+            'screen': 'week',
+            'league_id': 'porch',
+            'week': 3,
+          })
+          ..identify('a')
+          ..track('client.globe.gesture', properties: packet)
+          ..track('client.ui.tapped', properties: {'control': 'tab.week'});
+        var refusals = 1;
+        reply = (request) => refusals-- > 0
+            ? http.Response(
+                '{"code":"request/invalid","userMessage":"x","ref":"R-2"}',
+                400,
+              )
+            : http.Response('{"stored":1,"duplicates":0}', 202);
+        await tracker.flush();
+        await tracker.flush();
+        final all = [for (final request in sent) ...events(request)];
+        final gestures = [
+          for (final event in all)
+            if (event['event'] == 'client.globe.gesture') event,
+        ];
+        // In the refused send and in the next one: all 27, and the stamp in
+        // its own places beside them.
+        expect(gestures.length, greaterThanOrEqualTo(2));
+        for (final gesture in gestures) {
+          expect(gesture['properties'], packet);
+          expect(gesture['seq'], 1);
+          expect(gesture['screen'], 'week');
+        }
+        expect(tracker.waiting, 0);
+        // Later events too: nothing sticks after a refusal.
+        sent.clear();
+        tracker.track('client.globe.gesture', properties: packet);
+        await tracker.flush();
+        expect(events(sent.single).single['properties'], packet);
+        expect(
+          all.where((event) => event['event'] == 'client.telemetry.dropped'),
+          isEmpty,
+        );
+      },
+    );
+
+    test('more than 30 fields: the rest are cut, and counted', () async {
+      final tracker = tracker0()
+        ..identify('a')
+        ..track(
+          'client.globe.gesture',
+          properties: {for (var i = 0; i < 34; i++) 'field_$i': i},
+        );
+      await tracker.flush();
+      await tracker.flush();
+      final all = [for (final request in sent) ...events(request)];
+      expect((all.first['properties'] as Map).length, ApiTracker.keys);
+      final dropped = all.singleWhere(
+        (event) => event['event'] == 'client.telemetry.dropped',
+      );
+      expect(dropped['properties'], {'count': 4, 'reason': 'fields_cut'});
+    });
+
     test('an event from before the account waits, and goes as it', () async {
       final tracker = tracker0()
         ..track('client.page.viewed', properties: {'page': 'stalled'});
@@ -1418,13 +1487,8 @@ void main() {
       );
       await tracker.flush();
       expect(tracker.waiting, 0);
-      // A server from before the stamp had its places got one more try,
-      // with the stamp inside the properties.
-      expect(sent, hasLength(2));
-      final old = events(sent.last).single;
-      expect(old.containsKey('seq'), isFalse);
-      expect((old['properties'] as Map)['seq'], 1);
-      expect((old['properties'] as Map)['app_build'], '1');
+      // One try, in the one shape that the API takes: no second shape.
+      expect(sent, hasLength(1));
       reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
       await tracker.flush();
       final got = events(sent.last).single;
