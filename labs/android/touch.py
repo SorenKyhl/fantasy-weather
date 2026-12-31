@@ -5,6 +5,7 @@ recovery tests, backgrounding and bringing back the same study activity.
 The thermal test temporarily simulates heat only on an idle, dedicated AVD.
 There is no target selection, permission handling, account or network access.
 """
+import io
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,12 @@ import subprocess as sp
 import time
 
 from PIL import Image
-import io
+
+# A 650 ms pinch tests the immediate exit. In the animated game, hold
+# through the return flight so both systems sample the restored camera at
+# finger-up. The exact flight path is compared each tick in duel_motion.py.
+PINCHES={'spring':(.75,650),'exit':(.48,650),'pinch':(1.8,650),'limit':(.55,650),
+         'hold-exit':(.2,3600)}
 
 
 def checkpoint(read, reply, until, kind, tag):
@@ -63,8 +69,8 @@ def gesture(tag, events):
         return 'swipe', (146, 445, 232, 484)
     if tag == 'elevate':
         return 'swipe', (176, 498, 176, 360)
-    if tag in ('spring', 'exit', 'pinch', 'limit'):
-        return 'pinch', (201, 430, 70, {'spring': .75, 'exit': .48, 'pinch': 1.8, 'limit':.55}[tag])
+    if tag in PINCHES:
+        return 'pinch', (201,430,70,*PINCHES[tag])
     raise ValueError('Unsupported test gesture: ' + tag)
 
 
@@ -95,8 +101,8 @@ def ios_actions(spec, folder, sim, pid, data, ctl, run, until):
                 # nominal. No fake telemetry is sent on either side.
                 time.sleep(3.2 if spec["id"]=="thermal-active" else 8)
             elif kind == 'pinch':
-                x,y,r,scale = points
-                ui('pinch','--duration',.65,'--radius',r,x,y,scale)
+                x,y,r,scale,duration = points
+                ui('pinch','--duration',duration/1000,'--radius',r,x,y,scale)
             elif kind == 'swipe':
                 ui('swipe','--duration',.6,*points)
             elif kind == 'double':
@@ -218,8 +224,8 @@ def android_actions(spec, folder, app, adb, local, until):
                                 return packet['args']['properties']['to']
                 thermal_cycle(adb,check_focus,latest,until,spec["id"]=="thermal-active")
             elif kind == 'pinch':
-                x,y,r,scale = points
-                args = f'{3*x} {3*y} {3*r} {scale} 650'.encode()
+                x,y,r,scale,duration = points
+                args = f'{3*x} {3*y} {3*r} {scale} {duration}'.encode()
                 adb('shell','-T','run-as',app,'sh','-c',"'cat > code_cache/earth-pinch.txt'",
                     input=args)
                 until(lambda:local('cat','code_cache/earth-pinch-result.txt')==args,

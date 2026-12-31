@@ -237,6 +237,7 @@ GESTURES={
     'pan':[('pan','empty')], 'radar-edge':[('pan','empty')],
     'explore':[('pan','empty')], 'pinch':[('pinch','empty')],
     'vertical':[('tilt','empty')], 'rebound':[('pinch','empty')], 'pinch-exit':[('pinch','empty')],
+    'matched-return':[('pinch','empty')],
 }
 
 
@@ -258,7 +259,8 @@ def compare_actions(a,b,spec):
         require(all(x[k]==y[k] for k in x.keys()-POSE.keys()-{'duration_ms'}),
                 'Gesture outcome differs')
         for key in POSE:
-            moving=x['kind'] not in ('tap','double_tap') and key.startswith('end_')
+            moving=(x['kind'] not in ('tap','double_tap') and key.startswith('end_')
+                    and spec.get('id')!='matched-return')
             diff=abs(x[key]-y[key])
             if key.endswith(('bearing','lon')):
                 diff=abs((x[key]-y[key]+180)%360-180)
@@ -266,6 +268,12 @@ def compare_actions(a,b,spec):
             require(diff<=limit,f'Gesture {key} differs by {diff}')
     for rows in a,b:
         key=spec.get('id')
+        if key=='matched-return':
+            phases=[p['phase'] if name=='duel' else 'lift' for name,p in rows if name in ('duel','gesture')]
+            pinch=select(rows,'gesture')[0]
+            require(phases==['enter','settled','exit','cleared','lift'] and pinch['pinch_exit']
+                    and pinch['duel'] and not pinch['cancelled'] and pinch['fingers']==2,
+                    'The animated duel must return before the held pinch lifts')
         if key=='explore':
             require(select(rows,'gesture')[0]['explored'],'Pan did not leave focus')
         if key=='radar-edge':

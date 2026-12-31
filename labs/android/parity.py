@@ -24,7 +24,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageCms
 from checks import verify_pair
 from proof import sources
-from touch import android_actions, ios_actions
+from touch import PINCHES, android_actions, ios_actions
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = Path(os.environ.get('GLOBE_MEDIA', Path.home()/'orchestrate/fantasy-weather/media/android'))
@@ -266,7 +266,7 @@ def fixtures():
                    disable=['network','rotation','detail','radar','lightning','drift','inertia'],
                    commands=[['touch',gesture]] if gesture else [],settleMs=6500)
     for label,tags in [('matched-week',[]),('matched-city',['game-pick']),
-                       ('matched-duel',['first-row']),('matched-return',['first-row','exit'])]:
+                       ('matched-duel',['first-row']),('matched-return',['first-row','hold-exit'])]:
         yield case('matched',label,mode='',quality='automatic',game=True,
                    disable=['network','rotation','detail','radar','lightning','drift','inertia'],
                    commands=[['touch',tag] for tag in tags],settleMs=6500)
@@ -682,7 +682,7 @@ def android(serial, spec, folder):
     adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
     local('cp','cache/earth-spec.json','code_cache/earth-spec.json')
     since=device_log.before_launch(adb)
-    if any(c[0]=='touch' and c[1] in ('spring','pinch','exit','limit') for c in spec['commands']):
+    if any(c[0]=='touch' and c[1] in PINCHES for c in spec['commands']):
         adb('shell','am','instrument',APP+'/.Pinch')
     else:
         adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')

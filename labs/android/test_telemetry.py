@@ -153,6 +153,24 @@ class ActionEvents(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     telemetry.compare(ios,wrong,spec)
 
+    def test_held_exit_requires_the_restored_camera_before_finger_up(self):
+        case=next(s for s in fixtures() if s['id']=='matched-return')
+        self.assertEqual(case['commands'][-1],['touch','hold-exit'])
+        self.assertGreater(touch.gesture('hold-exit',[])[1][-1],touch.gesture('exit',[])[1][-1])
+        phases=[('duel',dict(phase=p)) for p in ('enter','settled','exit','cleared')]
+        fields=gesture(kind='pinch',target='empty',fingers=2,duel=True,pinch_exit=True,
+                       end_zoom=1.92)['args']['properties']
+        fields.pop('city_id')
+        lift=('gesture',fields)
+        rows=[*phases,lift]
+        telemetry.compare_actions(rows,rows,case)
+        for wrong in [[*phases[:-1],lift,phases[-1]],
+                      [*phases,('gesture',dict(fields,pinch_exit=False))]]:
+            with self.assertRaises(ValueError):
+                telemetry.compare_actions(wrong,wrong,case)
+        with self.assertRaises(ValueError):
+            telemetry.compare_actions(rows,[*phases,('gesture',dict(fields,end_zoom=2.1))],case)
+
     def test_single_lift_and_no_duplicates(self):
         case=dict(gestures=[['tap','bar']])
         a=[gesture()]
