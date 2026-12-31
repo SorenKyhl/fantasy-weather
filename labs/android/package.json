@@ -1,0 +1,6 @@
+{
+  "name": "snowfall-android-evidence",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node gallery/server.js" }
+}

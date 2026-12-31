@@ -1,0 +1,84 @@
+const $ = id => document.getElementById(id);
+const labels = {
+  target:'This week',earth:'Earth and light',clouds:'Clouds',camera:'Camera',tiles:'Local detail',
+  atlas:'Deep zoom',maps:'Weather maps',weather:'City weather',bars:'City bars',duel:'Duel',
+  segments:'Duel segments',sheet:'Moving sheet',touch:'Touch gestures',haptics:'Haptic requests',
+  models:'Characters and props','city-objects':'City toys',clips:'Clips',interact:'Interactions',
+  placement:'Placement','cast-channel':'Cast controls',preview:'Preview',quality:'Quality modes',
+  diagnostics:'Diagnostics',share:'Share sheets',
+};
+const names = {
+  day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
+  lake:'Buffalo & Cleveland',pacific:'Honolulu & Bangor',tie:'Seattle & Portland',
+  team:'Team totals', 'day-gain':'Daily gains', 'no-gain':'No gain',
+  guard:'Protected inset', roof:'Bangor tap', 'week-tap':'Tap Seattle', 'week-pan':'Pan the map',
+  week:'Week 4',viirs:'City lights',sentinel:'San Francisco', 'share-text':'Text only','share-card':'Score card',
+};
+function title(id) {
+  if (names[id]) return names[id];
+  const words = id.replace(/^(model-city|model-|move-|clip-|tile-)/,'').replaceAll('-',' ').replace(/([a-z])([A-Z])/g,'$1 $2');
+  return words[0].toUpperCase() + words.slice(1);
+}
+const items = await (await fetch('/index.json')).json();
+const groups = [...new Set(items.map(row=>row.group))];
+const select = $('case');
+const step = $('group');
+for (const key of Object.keys(labels).concat(groups.filter(k=>!labels[k]))) {
+  if (groups.includes(key)) step.add(new Option(labels[key] || title(key), key));
+}
+$('total').textContent = items.length+' pairs';
+const modes = ['pair','wipe','error'];
+function mode(key) {
+  $('stage').className = key;
+  for (const k of modes) $(k).setAttribute('aria-pressed',String(key===k));
+  if (key==='error') $('delta').src = '/frames/'+select.value+'/android-error.png';
+}
+for (const k of modes) $(k).onclick = () => mode(k);
+$('slider').oninput = event => $('frames').style.setProperty('--cut',event.target.value+'%');
+function open(id) {
+  const row = items.find(v=>v.id===id) || items.find(v=>v.id==='day') || items[0];
+  if (!row) { $('note').textContent='Waiting for a pair of captures.'; return; }
+  step.value = row.group;
+  const group = items.filter(v=>v.group===row.group);
+  select.replaceChildren(...group.map(v=>new Option(title(v.id),v.id)));
+  select.value = row.id;
+  const base = '/frames/'+row.id+'/';
+  for (const side of ['ios','android']) {
+    $(side).alt = title(row.id)+(side==='ios'?' on iOS Metal':' on Android Vulkan');
+    $(side).src = $('open-'+side).href = base+side+'.png';
+  }
+  if ($('stage').className==='error') $('delta').src = base+'android-error.png';
+  $('mean').textContent = row.whole.mae.toFixed(3);
+  $('p99').textContent = row.whole.p99.toFixed(1);
+  $('extra-label').textContent = row.detail ? 'Subject error' : 'RMSE';
+  $('extra').textContent = (row.detail ? row.detail.mae : row.whole.rmse).toFixed(3);
+  $('sheet').hidden = !row.sheet;
+  $('sheet').href = '/sheets/'+row.group+'.png';
+  const state = row.verified===false ? 'Needs review' : row.verified ? 'Checked' : 'Awaiting checks';
+  $('note').textContent = (select.selectedIndex+1)+' of '+group.length+'  ·  '+state+
+    (row.contextOnly?'  ·  Visual context only for '+row.contextOnly:
+     row.anchorMaxPoints!=null?'  ·  Anchors within '+row.anchorMaxPoints.toFixed(3)+' pt':'');
+  document.title = title(row.id)+' · Fantasy Snowfall';
+}
+function go(id) {
+  if (location.hash!=='#'+id) history.pushState(null,'','#'+id);
+  open(id);
+}
+function skip(delta) {
+  const options = Array.from(select.options);
+  if (options.length>1) go(options[(select.selectedIndex+delta+options.length)%options.length].value);
+  else {
+    const n=step.options.length;
+    go(items.find(v=>v.group===step.options[(step.selectedIndex+delta+n)%n].value).id);
+  }
+}
+$('prev').onclick=()=>skip(-1);
+$('next').onclick=()=>skip(1);
+step.onchange=()=>go(items.find(v=>v.group===step.value).id);
+select.onchange=()=>go(select.value);
+window.onkeydown = e => {
+  if (e.altKey || e.metaKey || e.ctrlKey || ['INPUT','SELECT'].includes(e.target.tagName)) return;
+  if (e.key==='ArrowRight' || e.key==='ArrowLeft') skip(e.key==='ArrowRight'?1:-1);
+};
+window.onhashchange=()=>open(location.hash.slice(1));
+open(location.hash.slice(1));

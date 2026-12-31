@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060a10">
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/view.js"></script>
+  <title>Globe comparison · Fantasy Snowfall</title>
+</head>
+<body>
+  <header>
+    <img src="/icon.png" width="38" height="38" alt="">
+    <div><b>Fantasy Snowfall</b><h1>Globe comparison</h1></div>
+    <span id="total"></span>
+  </header>
+  <main>
+    <div class="choose">
+      <label class="step"><span>Study</span><select id="group" aria-label="Study"></select></label>
+      <div class="picker">
+        <button id="prev" aria-label="Previous pair"><svg><path d="m15 5-7 7 7 7"/></svg></button>
+        <label><select id="case" aria-label="Capture"></select></label>
+        <button id="next" aria-label="Next pair"><svg><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+    </div>
+    <div class="modes" aria-label="Comparison mode" role="group">
+      <button id="pair" aria-pressed="true">Side by side</button>
+      <button id="wipe" aria-pressed="false">Slide</button>
+      <button id="error" aria-pressed="false">Difference</button>
+    </div>
+    <section id="stage" class="pair" aria-label="Matching screenshots">
+      <div class="legend"><span>iOS · Metal</span><span>Android · Vulkan</span></div>
+      <div id="frames">
+        <img id="ios" alt="iOS Metal capture">
+        <img id="android" alt="Android Vulkan capture">
+        <img id="delta" alt="Absolute RGB difference magnified four times">
+        <div id="line"><span>‹ ›</span></div>
+        <input type="range" id="slider" aria-label="Reveal Android on the right" min="0" max="100" value="50">
+      </div>
+    </section>
+    <div class="summary">
+      <p id="note" role="status" aria-live="polite">Loading captures…</p>
+      <dl>
+        <div><dt>Mean RGB error</dt><dd id="mean">—</dd></div>
+        <div><dt>99th percentile</dt><dd id="p99">—</dd></div>
+        <div><dt id="extra-label">RMSE</dt><dd id="extra">—</dd></div>
+      </dl>
+      <nav aria-label="Originals">
+        <a id="open-ios">iOS original</a>
+        <a id="open-android">Android original</a>
+        <a id="sheet">Contact sheet</a>
+      </nav>
+      <div class="camera">
+        <h2>Camera motion</h2>
+        <p>Compare the same scripted gestures tick by tick.</p>
+        <nav aria-label="Camera curves"><a href="/camera/60.png">60 Hz trace</a><a href="/camera/120.png">120 Hz trace</a></nav>
+      </div>
+      <footer>Full 1206 × 2622 frames. Errors use a 0–255 scale. The simulator and emulator test images and behavior. Frame rate and haptic feel require a phone.</footer>
+    </div>
+  </main>
+</body>
+</html>
