@@ -199,9 +199,9 @@ The native globe view makes these and the app passes them on unchanged (`GlobeCo
 
 | Event | When | Properties |
 | --- | --- | --- |
-| `client.globe.gpu_reset` | The GPU was reset under the globe. | `gpu_code` |
-| `client.globe.renderer_recovered` | The globe draws again after a reset. | `gpu_code` |
-| `client.globe.renderer_failed` | The globe could not draw again. | `gpu_code` |
+| `client.globe.gpu_reset` | The GPU was reset under the globe. | `reason`, `pass`, `gpu_code`, `simulated`, `attempt`, `roster_size`, `bars`, `foreground_cast`, `motion`, `active`, `thermal` |
+| `client.globe.renderer_recovered` | The globe draws again after a reset. | `attempt`, `duration_ms`, `simulated` |
+| `client.globe.renderer_failed` | The globe could not draw again. | `reason`, `pass`, `gpu_code`, `simulated` |
 
 Lane globe adds each new `client.globe.*` row here in the push that adds the native code for it. `/events` already takes what such an event carries: text, decimal numbers and true/false, 30 keys at most; a number must be finite, and a key with no value is left out, never null. A periodic summary (frame timing) comes at most once every 10 seconds and not while the globe rests, so it stays far below the account's cap of 3,000 events in ten minutes.
 
