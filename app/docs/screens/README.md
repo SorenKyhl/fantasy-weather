@@ -277,3 +277,21 @@ A build with `--dart-define=BACKEND_EMULATOR=<host>` runs on the backend's emula
 - **Walked by hand on my simulator on December 30:** sign out, welcome, rules, sign in, name, create a league of two, a second person joins by script, start the draft, sixteen picks in turn (the second person's by script), then week 1 with 0.0 to 0.0 and both teams' cities on the globe. Captures: `media/screens/task-h/sim/o1.png` to `o8.png`.
 
 Not done yet: the mascot and the city toys are still pictures, not the 3D models; no photo; the character stays on the phone; no celebration sheet after the draft; no tracker; "Sign out" sits under the review tools; the lobby shows the 32-character code as it is.
+
+## A build against the dev project
+
+The dev project is `fantasy-snowfall-dev`. Its `GoogleService-Info.plist` is **not in git** and not in the Xcode project. A build takes the four Firebase values from that file as build flags, so no key is in the repository and `ios/` has no reference to the file. Every build against dev, also an archive, uses the same script:
+
+```
+cd app
+flutter build ios --release $(test/game/tool/dev-defines.sh <path to GoogleService-Info.plist> [<account file>])
+```
+
+- The script prints `--dart-define=BACKEND=dev` and `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_BUNDLE_ID`, read from the plist.
+- The optional account file has an `email:` line and a `password:` line. With it, the sign-in page offers "Use the test account". This is for dev builds only, while Google sign-in is not turned on in the project. The password is then inside that build: use it for a test account of dev, never for a person's account, and leave the file out for a build that other people get.
+- Without any of these flags the app is the bundled sample, with no network.
+- For the emulators: `--dart-define=BACKEND_EMULATOR=127.0.0.1` alone.
+
+Google sign-in on a phone needs two more things in `ios/Runner/Info.plist`, from the second plist (the one with `CLIENT_ID`): `GIDClientID`, and the reversed client id as a URL scheme. They are not in yet.
+
+A dry run on dev on December 30 (simulator, two test accounts, league "TEST dry run screens") passed: sign in with the test account, choose a photo, create a league of two, the short code, the second person joins, sixteen picks, the celebration, Choose my 7 with projections, a saved exchange, and a restart that opens the league.
