@@ -27,6 +27,38 @@ For an arm64-only rehearsal, add `--target-platform=android-arm64`. The target f
 
 For the game feel lab add `--dart-define=LOOKDEV=true` to the release command. On the dedicated API 36 emulator, open League → Settings → Look development controls → Game feel lab and tap Welcome with lab sound on. Run `python3 labs/android/sample.py --variant release --android emulator-5564 --feel`. The check ties a decoded player to the app PID and checks the APK's sound and art bytes, plugin list and manifest. Check audible volume, the silent switch, mixing with other apps, touch synchronization and frame rate separately on a phone.
 
+### Audio routing and dependency patch
+
+**Build-time dependency change.** [Android Gradle](../android/build.gradle.kts) patches the compiled output of `audioplayers_android 5.3.0` for this app in every build variant. The Flutter dependency is `audioplayers 6.8.1`. The pub cache, Flutter SDK, Dart API and iOS build are unchanged.
+
+Registration stores a Kotlin default context and registers channels. The unpatched plugin writes `AudioManager.setMode(0)` and `setSpeakerphoneOn(false)` when the lab first calls `setAudioContext`. The global handler writes the **previous** defaults before reading the incoming values. Setting normal and false cannot suppress the calls. Skipping the context entirely leaves the plugin's default `AUDIOFOCUS_GAIN` on play. Keep the lab context at `USAGE_GAME`, `CONTENT_TYPE_SONIFICATION` and `AUDIOFOCUS_NONE`.
+
+The Android Gradle plugin gives `patchGameAudio<Variant>` the library's own classes. It requires exactly one `AudioManager.setMode(I)V` and one `AudioManager.setSpeakerphoneOn(Z)V` in each of `AudioplayersPlugin.globalMethodHandler` and `WrappedPlayer.updateAudioContext`. Each call returns void. Replacing its invocation with JVM `POP2` discards the receiver and single-slot argument without touching the rest of the stack. Calls that set individual player attributes, load or play effects, and handle focus policy remain intact.
+
+**Upgrades require review.** Gradle reads the resolved plugin's own `pubspec.yaml` because its Gradle version is a placeholder. A version mismatch, missing target class, renamed or overloaded method, or missing or duplicate setter stops the build. For an upgrade, inspect both paths again. Remove the patch if upstream no longer makes either system write. Verify the final APKs again, including the optimized release.
+
+Build debug and release as above. Use an idle, dedicated API 36 AOSP emulator. The optional LOOKDEV APK below uses the release settings and exposes the lab. The commands save it separately and restore the ordinary release build.
+
+```sh
+source labs/android/env.sh
+apk=app/build/app/outputs/flutter-apk
+(cd app && flutter build apk --release --no-pub --dart-define=LOOKDEV=true)
+cp "$apk/app-release.apk" "$GLOBE_TOOLS/lookdev.apk"
+(cd app && flutter build apk --release --no-pub)
+python3 labs/android/audio_guard.py --apk "$apk/app-debug.apk" \
+  --apk "$apk/app-release.apk" --apk "$GLOBE_TOOLS/lookdev.apk"
+bash labs/android/audio/build.sh
+avd=emulator-5564
+for test in debug open play; do
+  python3 labs/android/audio_launch.py --android "$avd" --case "$test" \
+    --apk "$apk/app-debug.apk" || break
+done
+python3 labs/android/audio_launch.py --android "$avd" --case release --apk "$apk/app-release.apk"
+python3 labs/android/audio_launch.py --android "$avd" --case lookdev --apk "$GLOBE_TOOLS/lookdev.apk"
+```
+
+[The guard](../../labs/android/audio_guard.py) checks every packaged DEX for references to either setter on `AudioManager`, including calls from renamed classes. It then verifies that deliberately broken copies of the dependency fail Gradle and the restored copy builds. [The launch test](../../labs/android/audio_launch.py) runs a permission-free media player in a separate process. It checks focus history, focus callbacks, normal mode, advancing sample positions and underruns. Debug ART traces must span plugin registration and the first Flutter frame. The open control must create players. The play control must complete the authored sounds using game attributes. See `$GLOBE_MEDIA/validation/audio-guard.json` and `validation/audio-launch/<case>/{screen.png,summary.json}`. Only the debug app is traced. The emulator checks pictures and logic. Physical routing, listening and frame rate require a phone.
+
 ### Backend selection
 
 The [Gradle configuration](../android/app/build.gradle.kts) decodes the two backend switches that Dart reads. It emits only a boolean. The manifest removes [FirebaseInitProvider](https://firebase.google.com/docs/reference/android/com/google/firebase/provider/FirebaseInitProvider) so initialization remains with the shared Dart backend. In sample mode the activity registers the image picker, Android lifecycle support, audioplayers and the JNI pair used by path_provider explicitly. Registering the generated plugin list would also touch Firestore.
@@ -271,6 +303,7 @@ The collector checks the actual screen state in `frames.json` under `observed`. 
 | lists | The tab sequence above plus scroll activity in both lists |
 | win | Two separate visits to the result |
 
+- With Michael's local music already playing at his chosen volume, run three cold launches of the sample and three of the LOOKDEV release on each available route (speaker, wired and Bluetooth). In LOOKDEV, open the lab, play First launch, close during a sound and reopen. Check that effects stop on close and resume on demand, music stays audible without pause or ducking, and output stays on the selected device. Leave volume and connections to Michael. Record the route type and result only. Keep music and device identifiers out of captures.
 - Keep `device.json`, `frames.json`, `surface.csv` and `summary.json` for each repetition under `$GLOBE_MEDIA/phone/<route>/`. Report presented frames per second, p50, p95, p99 and worst presentation gaps by route and repeat. Keep the Flutter build/raster distributions and native GPU times separate. Inspect the route with the largest gap before attributing it to the renderer. Report idle separately, since the globe intentionally slows at rest.
 - For a sustained run use `--route duel --repetitions 10` with the duel build, then repeat drag and fly while warm. Compare early and late runs against thermal status and power saving. Confirm that high-refresh motion requests reach the physical screen, including when the platform view has a virtual display. Verify the window hint clears after the gesture, on background and on disposal.
 - On a 120 Hz device, correlate `rate_changed` with `thermal_changed`, actual presentation times and GPU submission times during a warm run and a return to nominal. Ask Michael to toggle Battery Saver once if he is willing. Verify the cap through gestures, tier changes and resume. Check at least 30 seconds of cool activity and 96 consecutive qualifying submissions before expecting the first restored 120 Hz request. Record sustained 60 Hz if there is insufficient headroom. Do not heat or override a physical phone.

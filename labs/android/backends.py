@@ -31,11 +31,8 @@ def run(cwd, *cmd):
     return result.stdout
 
 
-def main():
-    OUT.mkdir(exist_ok=True,parents=True)
-    # New, private directory on every run. Use only tracked build files.
-    copy=Path(tempfile.mkdtemp(prefix='backend-test-',dir=TOOLS))
-    print('Offline project',copy,flush=True)
+def offline_project(copy):
+    """Build a private sample using only tracked inputs and the locked packages."""
     android=copy/'android'
     names=run(ROOT,'git','ls-files','app/android','app/pubspec.yaml','app/pubspec.lock').splitlines()
     for name in names:
@@ -52,6 +49,14 @@ def main():
     (copy/'lib').mkdir()
     (copy/'lib/main.dart').write_text('void main() {}\n')
     run(copy,'flutter','pub','get','--offline','--enforce-lockfile')
+    return android
+
+
+def main():
+    OUT.mkdir(exist_ok=True,parents=True)
+    copy=Path(tempfile.mkdtemp(prefix='backend-test-',dir=TOOLS))
+    print('Offline project',copy,flush=True)
+    android=offline_project(copy)
     script=copy/'probe.gradle'
     script.write_text("""
 gradle.projectsEvaluated {

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.snowfall.playback">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+    <application android:allowBackup="false" android:debuggable="true"
+        android:label="Playback test" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".Playback" android:exported="true" />
+    </application>
+</manifest>

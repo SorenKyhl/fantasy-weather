@@ -30,7 +30,7 @@ def page_alignment(data):
     return min(load)
 
 
-def local_effects(audio, pid):
+def local_effects(audio, pid, game_attributes=False):
     """Match only players created by this app on the dedicated API 36 emulator."""
     owned = set(re.findall(
         rf'new player piid:(\d+) uid/pid:\d+/{pid} package:{re.escape(APP)} type:android\.media\.MediaPlayer',
@@ -40,10 +40,46 @@ def local_effects(audio, pid):
         lines = [line for line in audio.splitlines() if re.search(rf'player piid:{player}\b',line)]
         formats = [int(hz) for line in lines for hz in re.findall(r'sampleRate=(\d+)',line)]
         if formats and any('event:stopped' in line or 'event:paused' in line for line in lines):
+            if game_attributes and not any('usage=USAGE_GAME content=CONTENT_TYPE_SONIFICATION' in line
+                                           for line in lines):
+                raise ValueError('Missing game sound effect attributes')
             evidence.append(max(formats))
     if not evidence or min(evidence)<=0:
         raise ValueError('No local effect decoded and played. Open a lab board with sound on.')
     return dict(players=len(evidence),sampleRates=sorted(set(evidence)))
+
+
+def audio_manager_methods(data):
+    """Check class-qualified DEX references even when R8 renames the callers."""
+    if not data.startswith(b'dex\n'):
+        raise ValueError('Expected standard Android DEX')
+    def count_or_offset(position):
+        return struct.unpack_from('<I', data, position)[0]
+    # The header holds (count, offset) pairs for strings, types and methods.
+    strings = count_or_offset(60)
+    def string(index):
+        pos = count_or_offset(strings + 4*index)
+        while data[pos] & 128:  # Skip the variable-length UTF-16 size.
+            pos += 1
+        return data[pos+1:data.index(0, pos+1)]
+    types = count_or_offset(68)
+    owners = {i for i in range(count_or_offset(64))
+              if string(count_or_offset(types + 4*i)) == b'Landroid/media/AudioManager;'}
+    start = count_or_offset(92)
+    methods = data[start:start + count_or_offset(88)*8]
+    return {string(name).decode('ascii') for owner, _, name in struct.iter_unpack('<HHI', methods)
+            if owner in owners}
+
+
+def media_only(package):
+    methods = set()
+    for name in package.namelist():
+        if re.fullmatch(r'classes\d*\.dex', name):
+            methods.update(audio_manager_methods(package.read(name)))
+    routing = methods & {'setMode', 'setSpeakerphoneOn', 'setCommunicationDevice', 'clearCommunicationDevice'}
+    if not methods or routing:
+        raise ValueError(f'Expected media-only Android audio, found {sorted(methods)}')
+    return sorted(methods)
 
 
 def verify_apk(apk, variant, app=ROOT/'app'):
@@ -69,8 +105,8 @@ def verify_apk(apk, variant, app=ROOT/'app'):
     if not minimum or int(minimum[1])!=28 or not target:
         raise ValueError('Unexpected packaged Android SDK requirements')
     permissions = sorted(set(re.findall(r"^uses-permission[^:]*: name='([^']+)'",badging,re.M)))
-    if 'android.permission.RECORD_AUDIO' in permissions:
-        raise ValueError('Playing local effects must not request microphone access')
+    if set(permissions) & {'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'}:
+        raise ValueError('Local effects must not need a microphone or system audio settings')
     tree = run(aapt,'dump','xmltree',apk,'AndroidManifest.xml').decode()
     if 'FirebaseInitProvider' in tree or 'com.google.firebase.provider' in tree:
         raise ValueError('Firebase auto-initializer in sample manifest')
@@ -82,6 +118,7 @@ def verify_apk(apk, variant, app=ROOT/'app'):
     checked = {}
     alignments = {}
     with ZipFile(apk) as package:
+        audio_methods = media_only(package)
         # JNI constructs this exception by name. A release optimizer must
         # preserve the class, while simulated result substitution is debug only.
         loss = b'com/mcmackmedia/fantasysnowfall/GraphicsLoss'
@@ -125,7 +162,7 @@ def verify_apk(apk, variant, app=ROOT/'app'):
             checked[directory] = len(local)
     return dict(backend=False, firebaseInitProvider=False, generatedPlugins=sorted(plugins),
                 minSdk=int(minimum[1]), targetSdk=int(target[1]), permissions=permissions,
-                apkBytes=apk.stat().st_size,
+                apkBytes=apk.stat().st_size, audioManagerMethods=audio_methods,
                 loadAlignment=alignments, zipAligned=True, instrumentation=False,
                 assetsChecked=checked, apkSHA256=sha256(apk.read_bytes()).hexdigest())
 
