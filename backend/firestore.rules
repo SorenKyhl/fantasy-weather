@@ -1,8 +1,7 @@
 rules_version = '2';
 
-// Default deny. The app reads what it shows and writes one thing itself: its own
-// client.* events. Every other write goes through fs-api, which checks it and records
-// it (the Admin SDK does not pass through these rules).
+// Default deny. The app reads what it shows and writes nothing. Every write goes through
+// fs-api, which checks it and records it (the Admin SDK does not pass through these rules).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -74,30 +73,11 @@ service cloud.firestore {
       }
     }
 
-    // Append-only. The app writes client.<feature>.<action> events for its own user;
-    // nobody reads, changes or deletes an event through the client SDK.
-    // The id is a UUIDv7, so events sort by time. Sizes are capped: an anonymous account can write here.
+    // No client access. The app sends its events to POST /events, which checks them, caps
+    // how many an account sends, and writes them here (default deny covers this path; the
+    // match only says so).
     match /events/{eventId} {
-      allow create: if signedIn()
-        && eventId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
-        && request.resource.data.keys().hasOnly(['event', 'source', 'user_id', 'session_id', 'league_id', 'week', 'platform', 'app_version', 'properties', 'created_at'])
-        && request.resource.data.keys().hasAll(['event', 'source', 'user_id', 'session_id', 'properties', 'created_at'])
-        && request.resource.data.event.matches('^client\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$')
-        && request.resource.data.source == 'client'
-        && request.resource.data.user_id == request.auth.uid
-        && request.resource.data.event.size() <= 100
-        && request.resource.data.properties is map
-        && request.resource.data.properties.size() <= 30
-        // Small, flat properties: text, numbers and true or false. The two joins bound the
-        // size of the whole document, so nobody can store megabytes as an "event".
-        && request.resource.data.properties.keys().join(',').size() <= 1000
-        && request.resource.data.properties.values().join(',').size() <= 4000
-        && request.resource.data.session_id is string && request.resource.data.session_id.size() <= 64
-        && (!('league_id' in request.resource.data) || request.resource.data.league_id == null || (request.resource.data.league_id is string && request.resource.data.league_id.size() <= 64))
-        && (!('week' in request.resource.data) || request.resource.data.week == null || request.resource.data.week is int)
-        && (!('platform' in request.resource.data) || (request.resource.data.platform is string && request.resource.data.platform.size() <= 32))
-        && (!('app_version' in request.resource.data) || (request.resource.data.app_version is string && request.resource.data.app_version.size() <= 32))
-        && request.resource.data.created_at == request.time;
+      allow read, write: if false;
     }
   }
 }

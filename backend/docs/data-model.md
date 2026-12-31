@@ -247,4 +247,4 @@ Every other query is a single-field equality (`leagues.status`) and uses the aut
 - `profiles/{uid}`: signed-in accounts that are not anonymous get one document by uid. No list. No client write.
 - `invite_codes`, `join_attempts`: no client access.
 - `leagues` and below: members read. Any signed-in account reads a sample league, except its `members`. A list query must filter on `is_sample == true`. No client write.
-- `events`: a signed-in account creates `client.*` events for itself with an allowed set of fields, small and flat (see flutter-contract.md). No read, update or delete.
+- `events`: no client access. The app sends events to `POST /events`.

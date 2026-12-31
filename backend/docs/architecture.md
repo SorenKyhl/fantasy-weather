@@ -16,7 +16,7 @@ There are no Cloud Functions, no triggers and no second deploy unit.
 
 ## Who writes what
 
-- **The app writes one thing itself:** its own `client.*` events. `firestore.rules` allows exactly that.
+- **The app writes nothing to Firestore.** Its `client.*` events go to `POST /events`, which checks them, caps them for each account and stores them.
 - **Everything else goes through `fs-api`:** create and join a league, the draft, next week's lineup, a free-city swap, a rename. Each is one Firestore transaction, so two people cannot both take the last seat, the same pick or the same free city. Each goes through one wrapper, `act()`, which runs the transaction and then records the action, so no action exists without its event and its log line.
 - **Only the scheduler runs write** readings, scores, standings and the current week.
 

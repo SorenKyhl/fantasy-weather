@@ -116,27 +116,14 @@ const clientEvent = (over: object = {}) => ({
   platform: 'ios', app_version: '1.0.0', properties: {slot: 'flex'}, created_at: serverTimestamp(), ...over,
 })
 
-test('the app appends its own client events, and an anonymous account can too', async () => {
-  await assertSucceeds(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000001'), clientEvent()))
-  await assertSucceeds(setDoc(doc(anonymous(), 'events/019b0000-0000-7000-8000-000000000002'), clientEvent({user_id: 'anon', event: 'client.page.viewed'})))
-})
-
-test('an event cannot be forged, read back, changed or removed from a client', async () => {
-  // The event log is evidence. A client that could write server.* events or another
-  // user's events, or erase events, would make it worthless.
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000003'), clientEvent({event: 'server.score.completed'})))
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000004'), clientEvent({source: 'server'})))
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000005'), clientEvent({user_id: 'bob'})))
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000006'), clientEvent({event: 'page viewed'})))
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000007'), clientEvent({extra: 1})))
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000008'), clientEvent({created_at: new Date('2020-01-01')})))
-  // An anonymous account can write events, so their size and their ids are bounded.
-  await assertFails(setDoc(doc(ann(), 'events/any-id-i-like'), clientEvent()))
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-00000000000a'), clientEvent({properties: Object.fromEntries(Array.from({length: 31}, (_, i) => ['k' + i, i]))})))
-  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-00000000000b'), clientEvent({week: 'four'})))
+test('the event log is closed to clients: no write, no read, no change', async () => {
+  // The event log is evidence, and a direct write cannot be rate-limited. The app sends
+  // its events to POST /events; a client that could write here could forge or flood them.
+  await assertFails(setDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000001'), clientEvent()))
+  await assertFails(setDoc(doc(anonymous(), 'events/019b0000-0000-7000-8000-000000000002'), clientEvent({user_id: 'anon', event: 'client.page.viewed'})))
   await assertFails(setDoc(doc(nobody(), 'events/019b0000-0000-7000-8000-000000000009'), clientEvent()))
-  await assertFails(getDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000001')))
-  await assertFails(updateDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000001'), {event: 'client.other.thing'}))
+  await assertFails(getDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000000')))
+  await assertFails(updateDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000000'), {event: 'client.other.thing'}))
   await assertFails(deleteDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000000')))
 })
 
@@ -149,18 +136,4 @@ test('a profile picture is for people with an account: read only, and not for th
   await assertFails(setDoc(doc(ann(), 'profiles/ann'), {content_type: 'image/png'}))
   // A list of every profile would be a list of every person in the game.
   await assertFails(getDocs(collection(ann(), 'profiles')))
-})
-
-test('a client event is small: nobody stores megabytes as an event', async () => {
-  // Any account, also an anonymous one, may write events. Without a size limit a loop of
-  // 1 MiB events fills the database and the bill.
-  const id = (n: number) => `events/019b0000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`
-  await assertSucceeds(setDoc(doc(ann(), id(1)), clientEvent({properties: {screen: 'league', count: 3, ok: true, ratio: 0.5, note: 'x'.repeat(3000)}})))
-  await assertSucceeds(setDoc(doc(ann(), id(2)), clientEvent({properties: {}})))
-  await assertFails(setDoc(doc(ann(), id(3)), clientEvent({properties: {note: 'x'.repeat(5000)}})))
-  await assertFails(setDoc(doc(ann(), id(4)), clientEvent({properties: {['k'.repeat(1100)]: 1}})))
-  await assertFails(setDoc(doc(ann(), id(5)), clientEvent({event: `client.page.${'v'.repeat(120)}`})))
-  // A nested value could hide any size, so properties are flat.
-  await assertFails(setDoc(doc(ann(), id(6)), clientEvent({properties: {deep: {note: 'x'.repeat(5000)}}})))
-  await assertFails(setDoc(doc(ann(), id(7)), clientEvent({properties: {list: ['x'.repeat(5000)]}})))
 })

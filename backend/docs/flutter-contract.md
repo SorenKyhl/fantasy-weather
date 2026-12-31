@@ -69,7 +69,7 @@ How this maps to `LeagueRepository`:
 - Seats taken is the number of team documents.
 - A city is free when it is in `leagues/{id}.city_ids` and in no lineup of week `current_week + 1`.
 
-The app writes nothing to Firestore (until the cut-over to `POST /events`: only its own `client.*` events). Renames go through the API.
+The app writes nothing to Firestore. Events and renames go through the API.
 
 ## Calling fs-api
 
@@ -103,7 +103,6 @@ Notes:
 - **Profile picture.** Crop to a square and shrink to 192 Ã— 192 before upload (JPEG quality about 80 is 5 to 15 KB). The server stores it in `profiles/{uid}`: `{photo: Blob, content_type, updated_at}`. Read that document for the owner of each team (`teams/{id}.owner_uid`); no document = no picture, so show the Google account picture or initials. Listen to it, or cache by `updated_at`. Only accounts that are not anonymous may read a profile: in the anonymous look-around do not ask, and show the sample's characters. A person finishes onboarding without a picture.
 - **Character.** `PUT /me/character` stores it in `profiles/{uid}.character`, beside the picture. Show the picture if `photo` is there, else the character, else initials. Removing the picture keeps the character.
 - **Seen results.** When the person has looked at a final week's result, send `PUT /leagues/{id}/seen`. Read `leagues/{id}/members/{own uid}.last_seen_result_week` (absent = none): a final week above it is new. It only moves forward, so a late call from another phone is harmless.
-- **Client events (direct Firestore writes).** The rules now refuse an event that is not small and flat: `event` at most 100 characters; `properties` at most 30 keys, values only text, numbers and true or false (no map, no list), all keys together at most 1,000 characters and all values together at most 4,000.
 - **Problem reports.** A report from an anonymous account leaves the log line and no event.
 - **Debug sign-in.** Email and password is for agents and debugging. In dev it may be limited to accounts that backend made (`make debug-account-dev`); another account then gets `403 auth/google_required` on every route that changes something. Ask lane backend for an account.
 - **Leave a league.** `DELETE /leagues/{id}/membership` works while the league is `forming` (the lobby). The seat is free again and the invite code works for it. If the owner leaves, the member who joined first becomes owner (`new_owner_uid`; their `members` document and `users/{uid}.leagues` entry change, so a listener sees it). The last person to leave removes the league and its code (`league_deleted: true`): expect the league document to disappear under a listener. After the draft starts the answer is `409 league/leave_after_draft`.
@@ -214,7 +213,7 @@ class DebugTracker implements Tracker { final List<TrackedEvent> events = []; â€
 - The cap is 120 batches in ten minutes for one account, then `429 events/too_many`: drop the batch, do not retry in a loop.
 - The server sets the time (`created_at`) and the `user_id`. The app cannot read events back.
 
-**Until the cut-over** the old way still works: a direct write of one document to Firestore `/events` under the rules (small and flat, see "Client events" above). Lane backend removes that rule only after lane screens says that every build in use sends to `POST /events`.
+A direct write to Firestore `/events` is refused since December 30 (the rules allow no client access there).
 
 Rules for the screens:
 
