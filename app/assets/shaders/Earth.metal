@@ -80,7 +80,7 @@ kernel void sunlight(texture2d<half, access::write> out [[texture(0)]],
     float mu = q.x*1.22f-0.22f;
     float r = R+H*q.y*q.y;
     float b = r*mu;
-    float d = sqrt(b*b+(R+H)*(R+H)-r*r)-b;
+    float d = sqrt(max(0.f,b*b+(R+H)*(R+H)-r*r))-b;
     if (b<0 && (r*r-b*b)<R*R) {
         out.write(half4(0),tid);
         return;
