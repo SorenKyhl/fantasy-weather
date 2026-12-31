@@ -7,6 +7,7 @@ Android gate. All media stays local. The script never boots or erases devices.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
+from hashlib import sha256
 import io
 import json
 import os
@@ -18,6 +19,7 @@ import time
 import numpy as np
 from PIL import Image, ImageDraw, ImageCms
 from checks import verify_pair
+from proof import sources
 from touch import android_actions, ios_actions
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -493,6 +495,25 @@ def srgb(path):
         return frame
 
 
+def capture_digest(folder):
+    # Bind the raw evidence to the command file before replacing a contact
+    # sheet or accepting a resumed run. A partial launch is never reusable.
+    files = ('spec.json','ios.png','android.png','ios.json','android.json',
+             'ios.err','ios.log','android.log')
+    return sha256(b''.join(sha256((folder/file).read_bytes()).digest() for file in files)).hexdigest()
+
+
+def reusable(folder, test):
+    try:
+        saved = json.loads((folder/'spec.json').read_text())
+        metrics = json.loads((folder/'android-diff.json').read_text())
+        return (same_fixture(test,saved) and metrics.get('verified') is True and
+                metrics.get('source') == sources()['game' if test.get('game') else 'renderer'] and
+                metrics.get('capture') == capture_digest(folder))
+    except (OSError, KeyError, ValueError, IndexError):
+        return False
+
+
 def compare(folder, test, other):
     ref, obs = srgb(folder/'ios.png'),srgb(folder/(other+'.png'))
     if ref.size != obs.size:
@@ -510,6 +531,7 @@ def compare(folder, test, other):
         x0,y0,x1,y1 = test['roi']
         metrics['detail'] = stats(delta[y0:y1,x0:x1])
     if other=='android':
+        metrics['capture'] = capture_digest(folder)
         try:
             verify_pair(folder,test,metrics)
         except (ValueError, KeyError, IndexError, TypeError) as exc:
@@ -550,6 +572,8 @@ def main():
     parser.add_argument('--only',action='append',default=[])
     parser.add_argument('--out',type=Path,default=MEDIA)
     parser.add_argument('--read',action='store_true')
+    parser.add_argument('--resume',action='store_true',
+                        help='Reuse only complete, unchanged, verified pairs of the same builds')
     args=parser.parse_args()
     available=list(fixtures())
     cases=[t for t in available if not args.only or t['group'] in args.only or t['id'] in args.only]
@@ -558,6 +582,8 @@ def main():
     if not cases: parser.error('No matching study')
     if not (args.sim or args.host or args.android or args.read):
         parser.error('Specify devices, a host development executable or --read')
+    if args.resume and (args.read or args.host or not (args.sim and args.android)):
+        parser.error('--resume requires both devices')
     args.out=args.out.resolve()
     args.out.mkdir(parents=True,exist_ok=True)
     other = 'host' if args.host else 'android'
@@ -570,9 +596,14 @@ def main():
         folder=args.out/test['group']/key
         folder.mkdir(parents=True,exist_ok=True)
         print(folder,flush=True)
-        if args.read:
+        reuse = args.resume and reusable(folder, test)
+        if args.read or reuse:
             saved=json.loads((folder/'spec.json').read_text())
             if not same_fixture(test,saved):raise ValueError(f'Stale fixture {key}, recapture both sides')
+            if not args.host:
+                metrics = json.loads((folder/'android-diff.json').read_text())
+                if capture_digest(folder) != metrics.get('capture'):
+                    raise ValueError(f'Incomplete or changed capture {key}, recapture both sides')
             test=saved
             verify(json.loads((folder/'ios.json').read_text()),test)
             if not args.host:verify(json.loads((folder/'android.json').read_text()),test)
@@ -584,7 +615,7 @@ def main():
             verify(json.loads((folder/'ios.json').read_text()),test)
         else:
             (folder/'spec.json').write_text(json.dumps(test,indent=2))
-        if not args.read:
+        if not args.read and not reuse:
             # One test at a time per device, independent app clocks.
             with ThreadPoolExecutor(max_workers=2) as pool:
                 jobs=[]
