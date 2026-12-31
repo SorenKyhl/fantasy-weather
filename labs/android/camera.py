@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess as sp
 import numpy as np
-from PIL import Image,ImageDraw
+from PIL import Image,ImageDraw,ImageFont
 
 ROOT=Path(__file__).resolve().parents[2]
 IOS=ROOT/'app/ios/Runner'
@@ -80,6 +80,64 @@ def swift(out, sim):
     return [exe]
 
 
+def curves(path,other,a,b,metrics):
+    # The wider Swift line remains visible under the C++ trace even at a perfect match.
+    im=Image.new('RGB',(1120,1770),'#070e17')
+    draw=ImageDraw.Draw(im)
+    white,teal,muted,gold='#f5f8ff','#35e8d4','#acbfd3','#ffcc86'
+    def label(x,y,text,size,fill=white,anchor='lm',bold=False):
+        face='Nunito' if bold else 'Inter'
+        font=ImageFont.truetype(str(ROOT/f'app/assets/fonts/{face}.ttf'),size)
+        font.set_variation_by_axes([900 if bold else 550])
+        draw.text((x,y),text,font=font,fill=fill,anchor=anchor)
+    def horizontal(t):
+        return 145+921*t/23
+    hz=round((len(a)-1)/23)
+    label(43,59,'Camera motion',58,bold=True)
+    label(1072,57,f'{hz} Hz input  ·  {len(b):,} samples',29,muted,'rm')
+    for x,name,color,width in [(48,'iOS Swift',white,10),
+                                (318,'Android C++' if other=='android' else 'Host C++',teal,5)]:
+        draw.line((x,135,x+52,135),fill=color,width=width)
+        label(x+70,134,name,30)
+    label(1072,134,'Peak absolute difference',27,muted,'rm')
+    for i,(col,name,scale,suffix) in enumerate([
+            (1,'Yaw',180/math.pi,'°'),(2,'Latitude',180/math.pi,'°'),
+            (3,'Zoom  ·  log scale',1,'×'),(4,'Tilt',1,'°'),
+            (5,'Horizontal offset',100,'%'),(6,'Vertical offset',100,'%')]):
+        y=202+i*227
+        low,high=a[:,col].min(),a[:,col].max()
+        error=metrics[COLS[col]]*scale if col!=3 else np.abs(np.exp(a[:,3])-np.exp(b[:,3])).max()
+        label(44,y,name,38,bold=True)
+        label(1070,y,f'{error:.3g}{suffix}',29,muted,'rm')
+        top,bottom=y+47,y+173
+        for time in (0,5,10,15,20,23):
+            x=horizontal(time)
+            draw.line((x,top,x,bottom),fill='#233242',width=2)
+        for v,height in ((low,bottom),(high,top)):
+            val=math.exp(v) if col==3 else v*scale
+            label(126,height,f'{val:.2f}{suffix}' if 0<abs(val)<1 else f'{val:.1f}{suffix}',
+                  25,muted,'rm')
+            draw.line((145,height,1066,height),fill='#253241',width=2)
+        draw.rectangle((horizontal(15),top,horizontal(15.2),bottom),fill='#76553b')
+        for data,stroke,width in [(a,white,10),(b,teal,5)]:
+            points=[(horizontal(t),bottom-(bottom-top)*(v-low)/max(high-low,1e-6))
+                    for t,v in data[:,[0,col]]]
+            draw.line(points,fill=stroke,width=width,joint='curve')
+        if col==3:
+            for t,v in b[b[:,13]>0][:,[0,3]]:
+                x=horizontal(t)
+                z=bottom-(bottom-top)*(v-low)/(high-low)
+                draw.ellipse((x-10,z-10,x+10,z+10),fill=gold)
+    for t in (0,5,10,15,20,23):
+        label(horizontal(t),1558,f'{t} s',26,muted,'mm')
+    draw.ellipse((44,1610,64,1630),fill=gold)
+    label(85,1620,'Both zoom limits request haptics on the same ticks.',30)
+    draw.rectangle((48,1660,60,1691),fill='#b38660')
+    label(85,1676,'Reduce Motion is on for the flight at 15.1 seconds.',30)
+    label(44,1730,'Scripted input tests camera behavior. Frame rate needs a phone.',26,muted)
+    im.save(path/(other+'-curves.png'))
+
+
 def compare(path, other):
     a,b=[np.loadtxt(path/(key+'.csv'),delimiter=',') for key in ('swift',other)]
     if a.shape!=b.shape or not np.isfinite(a+b).all(): raise ValueError('Trace length or value mismatch')
@@ -89,21 +147,11 @@ def compare(path, other):
                    taps=int(b[:,13].sum()))
     print(other,metrics,flush=True)
     (path/(other+'-errors.json')).write_text(json.dumps(metrics,indent=2))
-    im=Image.new('RGB',(1200,710),'#07101a')
-    draw=ImageDraw.Draw(im)
-    draw.text((20,12),'iOS Swift / '+other+' C++     |     23 s scripted camera',font_size=21,fill='white')
-    for j,(col,label) in enumerate([(1,'Yaw (rad)'),(2,'Latitude (rad)'),(3,'Log zoom'),(4,'Tilt (°)'),(6,'Y shift')]):
-        y=55+j*130
-        draw.text((18,y),f'{label}    max error {metrics[COLS[col]]:.6g}',fill='#bdccdd',font_size=15)
-        lo,hi=np.min(a[:,col]),np.max(a[:,col])
-        for data,stroke,width in [(a,'#f3f7ff',4),(b,'#00ceb8',2)]:
-            points=[(20+1160*t/23,y+113-86*(v-lo)/max(hi-lo,1e-6)) for t,v in data[:,[0,col]]]
-            draw.line(points,fill=stroke,width=width)
-    im.save(path/(other+'-curves.png'))
     if not (.5<metrics['min_zoom']<.87 and 100<metrics['max_zoom']<155 and metrics['taps']==2):
         raise ValueError('Elastic extremes or haptic count missing')
     if np.max(delta[:,[1,2,3,5,6,7,8,9]])>2e-4 or metrics['tilt']>.01 or metrics['tap']!=0 or delta[:,10:13].max()>.01:
         raise ValueError('Camera curves diverge')
+    curves(path,other,a,b,metrics)
 
 
 def main():
