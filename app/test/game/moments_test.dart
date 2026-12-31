@@ -352,6 +352,28 @@ void main() {
     expect(Cues.stampTop(const Size(390, 844)), closeTo(241.2, 0.1));
   });
 
+  testWidgets('a picked toy goes on with its own idle when it has landed', (
+    tester,
+  ) async {
+    director.catalog = {'idleBuffalo', 'idleWobble', 'drop'};
+    director.play(Moment.pick('Buffalo', 'great'));
+    await tester.pump(Cues.dropFor);
+    final idle = sent.lastWhere((call) => call['action'] == 'play');
+    expect(idle['slot'], 'toy');
+    expect(idle['cue'], 'idleBuffalo');
+    director.skip();
+    // A city with no signature take has the idle that every toy has.
+    expect(Cues.idle('cityTulsa', director.catalog), 'idleWobble');
+    expect(Cues.idle('cityTulsa', const {}), isNull);
+    // After a skip nothing more is asked of the cast for that moment.
+    sent.clear();
+    director.play(Moment.pick('Buffalo', 'small'));
+    director.skip();
+    sent.clear();
+    await tester.pump(Cues.dropFor);
+    expect(sent, isEmpty);
+  });
+
   testWidgets('a new moment takes the place of the one that plays', (
     tester,
   ) async {

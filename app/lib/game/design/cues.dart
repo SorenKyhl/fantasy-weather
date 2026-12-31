@@ -37,6 +37,23 @@ abstract final class Cues {
     return word[0].toUpperCase() + word.substring(1);
   }
 
+  /// A city toy at rest: its own signature idle where the cast has one
+  /// ("cityBuffalo" has `idleBuffalo`), else the idle that every toy has.
+  /// Null when [catalog], the names of the takes in the build, has neither.
+  static String? idle(String model, Set<String> catalog) {
+    final own = 'idle${model.replaceFirst('city', '')}';
+    return catalog.contains(own)
+        ? own
+        : catalog.contains(_idle)
+        ? _idle
+        : null;
+  }
+
+  static const _idle = 'idleWobble';
+
+  /// How long a toy takes to drop and settle: its idle starts then.
+  static const dropFor = Duration(milliseconds: 600);
+
   /// The puff of snow under a toy that drops.
   static const puff = (prop: 'snowPuff', cue: 'puffBurst');
 

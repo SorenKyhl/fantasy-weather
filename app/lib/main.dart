@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'game/backend/api.dart';
@@ -358,11 +359,23 @@ class _GameScreenState extends State<GameScreen> {
     }
     widget.problems?.where = _where;
     widget.session?.onMoment = _moment;
+    // The names of the takes that the build has, for a toy's own idle.
+    unawaited(
+      rootBundle.loadString('assets/cast/motion-catalog.json').then((text) {
+        final cues = (jsonDecode(text) as Map<String, dynamic>)['cues'];
+        if (cues is Map<String, dynamic>) moments.catalog = cues.keys.toSet();
+      }, onError: (Object _) {}),
+    );
     widget.session?.addListener(_faceHome);
     // On the way in the globe is the stage's backdrop: it faces home when
     // a moment starts. In the game the camera is the game's own.
     moments.onStage = () {
-      if (_game == null && controller.ready) unawaited(controller.pose('home'));
+      // The keyboard is the system's, over everything: it goes away, or
+      // it would cover the actors' feet.
+      FocusManager.instance.primaryFocus?.unfocus();
+      if (_game == null && controller.ready) {
+        unawaited(controller.pose('home'));
+      }
     };
     controller
       ..addListener(_globeChanged)

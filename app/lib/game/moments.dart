@@ -17,7 +17,12 @@ class MomentActor {
     required this.stand,
     this.prop,
     this.wait = Duration.zero,
+    this.rests = false,
   });
+
+  /// True for a city toy that stands large: when its take is over it
+  /// goes on with its idle, its own where the cast has one.
+  final bool rests;
 
   /// How long after the moment starts this actor comes.
   final Duration wait;
@@ -146,6 +151,7 @@ class Moment {
           cue: Cues.drop,
           stand: Cues.toy,
           prop: Cues.puff,
+          rests: true,
         ),
     ],
     Cues.pickFor(strength),
@@ -201,6 +207,10 @@ class MomentDirector extends ChangeNotifier {
 
   /// The width of the screen in points: the actors stand by it.
   double width = 390;
+
+  /// The names of the takes in the build (the motion catalog's keys).
+  /// Empty until the app has read them: then no toy goes on to an idle.
+  Set<String> catalog = const {};
 
   /// The phone asks for less motion.
   bool reduced = false;
@@ -263,6 +273,19 @@ class MomentDirector extends ChangeNotifier {
     final cast = _cast;
     if (cast == null) return _finish('failed');
     final at = actor.stand(width);
+    // A toy that stands large goes on with its idle when it has landed.
+    final idle = actor.rests ? Cues.idle(actor.model.name, catalog) : null;
+    if (idle != null) {
+      _comes.add(
+        Timer(Cues.dropFor, () {
+          unawaited(
+            cast
+                .play(CastClip.wave, slot: actor.slot, cue: idle)
+                .catchError((Object _) {}),
+          );
+        }),
+      );
+    }
     unawaited(
       cast
           .place(
