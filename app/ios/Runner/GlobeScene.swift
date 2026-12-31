@@ -684,8 +684,10 @@ final class GlobeScene {
         select(nil, feedback: false)
         if !manual { camera.fly(to: look.pose, at: now, duration: 0.72) }
         powerChanged()
+        let env = ProcessInfo.processInfo.environment
         probe = FrameProbe(now: now, home: look.pose, manual: manual, study: study,
-                           mode: mode, thermal: pacing.thermalName, rehearsing: look.rehearseTransition)
+                           mode: mode, thermal: pacing.thermalName, rehearsing: look.rehearseTransition,
+                           warmCheck: env["GLOBE_WARM_CHECK"] == "1" && env["GLOBE_COOL_START"] != "1")
         if mode == "sustained" || mode == "costs" || mode == "weatherCost" { diagnostic?(mode) }
         if mode == "weather" { weatherStart = probe?.start ?? .infinity }
         print("Earth measurement started")

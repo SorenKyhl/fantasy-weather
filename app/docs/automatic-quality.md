@@ -58,6 +58,17 @@ The real quality picker switched from Automatic to Efficient and then Full (`com
 
 EOxCloudless [https://cloudless.eox.at](https://cloudless.eox.at) by [EOX IT Services GmbH](https://eox.at) (Contains modified Copernicus Sentinel data 2016 & 2017). Color and lighting adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+## One-minute warm check
+
+For a short check following game interactions run
+`GLOBE_WARM_CHECK=1 bash tool/measure-device.sh "$DEVICE" sustained` and
+validate its report with `python3 tool/check-bars.py --warm-check path/to/metrics.json`.
+The first 60 seconds use the same continuous City bars route, default effects and
+1.5-second warm-up. The check records the actual starting thermal state and
+does not wait for cooling or force heat. For a simulator rehearsal set
+`SIMCTL_CHILD_GLOBE_WARM_CHECK=1` with `tool/measure-simulator.sh`.
+The ordinary five-minute checker rejects short reports.
+
 ## Five-minute hardware protocol
 
 Use a phone with Low Power Mode off. Run `GLOBE_COOL_START=1 bash tool/measure-device.sh "$DEVICE" sustained`. The optional preflight pauses the renderer until 45 consecutive nominal seconds have elapsed. It cancels if the phone has not cooled within six minutes. The rest time is separate from the 1.5 s warmup and 300 s study. Without this flag the test begins immediately. It loops the camera, both periods and three metrics with City bars and the live layers. Use `python3 tool/check-bars.py "$RUN/metrics.json" --timeline "$RUN/thermal.svg"`.

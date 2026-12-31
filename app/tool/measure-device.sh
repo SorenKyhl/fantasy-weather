@@ -9,6 +9,10 @@ if [[ -z ${1:-} || ! $mode =~ ^(benchmark|liveRoute|motion|metro|replay|bars|sus
   exit 2
 fi
 device=$1
+if [[ ${GLOBE_WARM_CHECK:-} == 1 && ( $mode != sustained || ${GLOBE_COOL_START:-} == 1 ) ]]; then
+  echo "Use GLOBE_WARM_CHECK=1 with sustained and leave GLOBE_COOL_START off." >&2
+  exit 2
+fi
 app=$(awk '/^APP_BUNDLE_ID/ {print $3}' ios/Flutter/Identity.xcconfig)
 mkdir -p .cache
 run=$(mktemp -d "$PWD/.cache/phone.XXXXXXXX")
@@ -33,6 +37,8 @@ if [[ $mode != read ]]; then
 import json, os, sys
 mode = sys.argv[1]
 env = {"GLOBE_MODE": mode}
+if mode == "sustained" and os.getenv("GLOBE_WARM_CHECK") == "1":
+    env["GLOBE_WARM_CHECK"] = "1"
 if mode == "metro":
     env["GLOBE_UTC"] = os.getenv("GLOBE_UTC","2026-06-21T17:00:00Z")
     env["GLOBE_POSE"] = os.getenv("GLOBE_POSE","37.77,-122.42,100")
@@ -61,7 +67,10 @@ PY
   fi
   # Leave the phone alone during the test and its warm-up.
   # The JSON is published last, after the presentation callbacks and CSV.
-  if [[ $mode == sustained ]]; then
+  if [[ $mode == sustained && ${GLOBE_WARM_CHECK:-} == 1 ]]; then
+    echo "Looping the City bars route for one warm minute. Keep the app in front and untouched."
+    sleep 63
+  elif [[ $mode == sustained ]]; then
     echo "Looping the City bars route for 5 minutes. Keep the app in front and untouched."
     sleep 303
   elif [[ $mode == metro || $mode == replay || $mode == weatherCost || $mode == weatherViews ]]; then
@@ -105,6 +114,7 @@ done
 python3 - "$run/metrics.json" "$mode" <<'PY'
 import csv
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -113,6 +123,8 @@ with open(path, encoding="utf-8") as report:
     data = json.load(report)
 if data["environment"] != "iOS device":
     raise SystemExit("Device measurement expected")
+if mode == "sustained" and data["durationSeconds"] != (60 if os.getenv("GLOBE_WARM_CHECK") == "1" else 300):
+    raise SystemExit("Unexpected sustained duration. Check the installed build and run settings.")
 with Path(path).with_name("frames.csv").open(encoding="utf-8") as raw:
     rows = list(csv.DictReader(raw))
 if (len(rows) != data["totals"]["drawCallbacks"]

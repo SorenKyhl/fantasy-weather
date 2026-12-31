@@ -16,7 +16,7 @@ def require(test, message):
         raise ValueError(message)
 
 
-def check(path, require_120=False):
+def check(path, require_120=False, warm_check=False):
     with open_text(path) as metadata:
         report = json.load(metadata)
     on_device = report['environment'] == 'iOS device'
@@ -40,6 +40,9 @@ def check(path, require_120=False):
         phases[r['phase']].append(r)
     require(max(int(r['on_screen']) for r in rows) == count, 'The whole draft was never in view')
     mode = report['launchMode']
+    if warm_check:
+        require(mode == 'sustained' and not report.get('coolStartRestSeconds'),
+                'Expected a sustained run without the cool-start gate')
     if 'sky_mix' in rows[0]:
         from bar_study import sky_history
         stages = sky_history(report, rows)
@@ -60,14 +63,15 @@ def check(path, require_120=False):
             require(sum(int(r['on_screen']) > 0 for r in section) >= len(section)*.90,
                     'Less than 90% visible in '+section[0]['phase'])
     if mode == 'sustained':
-        require(report['durationSeconds'] == 300, 'Expected a five-minute run')
+        duration = 60 if warm_check else 300
+        require(report['durationSeconds'] == duration, f'Expected a {duration}-second run')
         require(all(not row['omit'] for row in rows), 'A diagnostic omission was recorded')
-        require(int(rows[0]['draw_us']) < 100_000 and int(rows[-1]['draw_us']) > 299_900_000,
+        require(int(rows[0]['draw_us']) < 100_000 and int(rows[-1]['draw_us']) > duration*1_000_000-100_000,
                 'Incomplete time span')
         phases.clear()
         for row in rows:
             phases[str(1+int(row['draw_us'])//60_000_000)].append(row)
-        require(list(phases) == list('12345'), 'Missing minute')
+        require(list(phases) == list('1' if warm_check else '12345'), 'Missing minute')
         require(sorted({r['thermal'] for r in rows}) == report['thermal'], 'Thermal state differs')
     # FrameSummary.submitFPS uses the draw starts of successful submissions.
     # The simulator has no reliable presentation timestamps.
@@ -177,9 +181,12 @@ if __name__ == '__main__':
                         help='fail if the device did not present at 120 Hz throughout')
     parser.add_argument('--plot', type=Path, help='compare three portrait iPhone runs in an SVG')
     parser.add_argument('--timeline', type=Path, help='plot a five-minute device measurement')
+    parser.add_argument('--warm-check', action='store_true', help='validate a one-minute warm run only')
     parser.add_argument('reports', nargs='+', type=Path)
     args = parser.parse_args()
-    reports = [check(filename, args.require_120) for filename in args.reports]
+    if args.warm_check and args.timeline:
+        parser.error('The timeline requires five minutes.')
+    reports = [check(filename, args.require_120, args.warm_check) for filename in args.reports]
     if args.timeline:
         require(len(reports) == 1 and reports[0][0]['launchMode'] == 'sustained',
                 'Supply one sustained measurement')

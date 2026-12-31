@@ -467,6 +467,26 @@ struct RunnerTests {
         #expect(short.routeTime(at: short.start+16) == 16)
     }
 
+    @Test func warmCheckUsesOneMinuteOfTheSameSustainedRoute() throws {
+        let run = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "sustained",
+                             thermal: "fair", warmCheck: true)
+        #expect(run.duration == 60)
+        #expect(run.routeTime(at: run.start+59.5) == 11.5)
+        let pacing = FramePacing(heat: .fair,lowPower: false)
+        for second in [0,16,32,48,59] {
+            let row = try #require(run.frame(at: run.start+Double(second), target: 120,
+                                             drawable: .zero, pacing: pacing))
+            #expect(row.conditions?.omit == "")
+        }
+        let report = run.result(system: "", effects: [], device: "", powerSaving: false, clock: "", mode: run.mode)
+        let minutes = try #require(report["minutes"] as? [String: [String: Any]])
+        #expect(minutes.count == 1 && minutes["1"]?["drawCallbacks"] as? Int == 5)
+        #expect(report["durationSeconds"] as? Double == 60)
+        #expect(report["thermalBeforeWarmup"] as? String == "fair")
+        let bars = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "bars", warmCheck: true)
+        #expect(bars.duration == 16)
+    }
+
     @Test func skippedCallbacksDoNotConsumeTransitionCaptures() {
         let run = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "sustained")
         let ordinary = FrameProbe(now: 0, home: CityBars.orbit, manual: false, mode: "bars")

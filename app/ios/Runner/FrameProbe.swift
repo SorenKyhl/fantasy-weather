@@ -274,7 +274,8 @@ final class FrameProbe {
     }
 
     init(now: Double, home: Pose, manual: Bool, study: Bool = false,
-         mode: String = "", thermal: String = "unknown", rehearsing: Bool = false) {
+         mode: String = "", thermal: String = "unknown", rehearsing: Bool = false,
+         warmCheck: Bool = false) {
         self.rehearsing = rehearsing
         recording = manual && mode.isEmpty && ProcessInfo.processInfo.environment["GLOBE_RECORD_ROUTE"] == "1"
         start = now + (mode == "replay" ? 5.5 : 1.5)
@@ -287,8 +288,12 @@ final class FrameProbe {
         self.study = study
         self.mode = mode
         initialThermal = thermal
-        duration = mode == "sustained" ? 300 : (mode == "metro" ? 22 :
-            (study || mode == "weatherCost" || mode == "weatherViews" ? 18 : Self.cycle))
+        if mode == "sustained" {
+            duration = warmCheck ? 60 : 300
+        } else {
+            duration = mode == "metro" ? 22 :
+                (study || mode == "weatherCost" || mode == "weatherViews" ? 18 : Self.cycle)
+        }
         initial = home
         samples.reserveCapacity(Int(duration*120)+80)
     }

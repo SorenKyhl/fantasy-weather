@@ -9,6 +9,10 @@ if [[ ! ${1:-} =~ ^[0-9A-Fa-f-]{36}$ ]]; then
 fi
 sim="$1"
 mode=${2:-benchmark}
+if [[ ${SIMCTL_CHILD_GLOBE_WARM_CHECK:-} == 1 && ( $mode != sustained || ${SIMCTL_CHILD_GLOBE_COOL_START:-} == 1 ) ]]; then
+  echo "Use SIMCTL_CHILD_GLOBE_WARM_CHECK=1 with sustained and no cool start." >&2
+  exit 2
+fi
 case $mode in
   cast)
     export SIMCTL_CHILD_GLOBE_UTC=2026-12-27T17:36:00Z SIMCTL_CHILD_GLOBE_POSE=29,-88,1
@@ -46,7 +50,9 @@ if [[ $mode == gestures ]]; then
     IDB_TARGET="$sim" "$3"
   fi
 fi
-if [[ $mode == sustained ]]; then sleep 300; fi
+if [[ $mode == sustained ]]; then
+  if [[ ${SIMCTL_CHILD_GLOBE_WARM_CHECK:-} == 1 ]]; then sleep 60; else sleep 300; fi
+fi
 wait_for "Earth measurement saved"
 if [[ ,${SIMCTL_CHILD_GLOBE_ENABLE:-}, == *,wind,* ]] && ! grep -q 'Updated wind' "$run/out"; then
   echo "Wind was requested but its texture never arrived. See $run/out" >&2
