@@ -1,5 +1,6 @@
 """Native globe telemetry uses the same flat, bounded fields on both channels."""
 import copy
+import json
 import re
 import unittest
 from unittest.mock import patch
@@ -121,6 +122,8 @@ class ActionEvents(unittest.TestCase):
         self.assertEqual(commands,[('override-status','1'),('reset',)])
 
     def test_both_published_contracts(self):
+        exported=json.loads((ROOT/'app/docs/globe-events.json').read_text())
+        self.assertEqual(exported,sorted(telemetry.PREFIX+name for name in telemetry.SCHEMAS))
         doc=(ROOT/'app/docs/globe-channel.md').read_text()
         backend=(ROOT/'backend/docs/events.md').read_text()
         native=dict(re.findall(r'^\| client\.globe\.(\w+) \| ([^|]+) \|',doc,re.M))
