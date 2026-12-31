@@ -38,14 +38,15 @@ def sources():
     return dict(renderer=digest(parts['renderer']), game=digest(parts))
 
 
-def check_copy(root, platform, phone=False):
+def check_copy(root, platform, phone=False, back=False):
     special = {'lab/drive.dart':'tool/android_evidence.dart', 'lab/matched_layout.dart':'tool/matched_layout.dart'}
     if platform=='android':
         special.update({'lab/Pinch.java':'android/app/src/debug/java/com/mcmackmedia/fantasysnowfall/Pinch.java',
                         'lab/study-manifest.xml':'android/app/src/debug/AndroidManifest.xml'})
-    if phone:
+    if phone or back:
         special = {}
-        if (root/'tool/phone.dart').read_bytes() != (LAB/'phone.dart').read_bytes():
+        driver = 'back.dart' if back else 'phone.dart'
+        if (root/'tool'/driver).read_bytes() != (LAB/driver).read_bytes():
             raise ValueError('Out of date route driver')
     for name, source in inputs():
         if name.startswith(('android/','ios/')) and not name.startswith(platform+'/'):
@@ -61,12 +62,20 @@ def check_copy(root, platform, phone=False):
                 raise ValueError(f'Obsolete file in the isolated build: {path}')
 
 
+def android_source(driver, script):
+    files = [(name, path) for name, path in inputs() if not name.startswith(('ios/', 'lab/'))]
+    files.extend(('lab/'+name, LAB/name) for name in (driver,script))
+    return sha256(json.dumps({n:sha256(p.read_bytes()).hexdigest() for n,p in files}, sort_keys=True).encode()).hexdigest()
+
+
 @cache
 def phone_source():
     """Only the Android app and the local release route driver affect this APK."""
-    files = [(name, path) for name, path in inputs() if not name.startswith(('ios/', 'lab/'))]
-    files.extend(('lab/'+name, LAB/name) for name in ('phone.dart','build-phone.sh'))
-    return sha256(json.dumps({n:sha256(p.read_bytes()).hexdigest() for n,p in files}, sort_keys=True).encode()).hexdigest()
+    return android_source('phone.dart','build-phone.sh')
+
+
+def back_source():
+    return android_source('back.dart','build-study.sh')
 
 
 if __name__ == '__main__':

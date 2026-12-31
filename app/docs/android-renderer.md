@@ -55,6 +55,21 @@ Run the paired study below with `--only device-info`. The driver compares the ra
 
 After each route the isolated app exercises the shared Flutter reader, tracker and problem reporter against an in-memory HTTP client. The tracker must identify Android before the channel replies. Each queued event is stamped with separate top-level version, build, OS and model fields when sent. Problem reports retain the combined version and include OS, model and build in the detail. The rehearsal checks the session, platform and build headers on both routes and verifies two consecutive taps have distinct event IDs and successive sequence numbers. Only the six pass flags in `contextChecks` and the five public device strings leave this check through local adb. No requests reach a server.
 
+### System Back
+
+Android's Flutter activity routes committed Back actions to the framework. Onboarding owns navigation and records `client.ui.tapped` with `control=system.back` in its existing `PopScope` callback. Recording a second event on the Activity or Earth view would count the same action twice. Cancellation must leave the task, page and event count unchanged.
+
+Exercise the real onboarding pages in an isolated debug APK with a synthetic session, a local tracker sink and HTTP disabled. Use a dedicated stock AOSP emulator in three-button mode. The optional `--gestures` pass switches that emulator to edge navigation, injects a cancellation before each committed swipe and restores the original navigation mode on exit.
+
+```sh
+source labs/android/env.sh
+bash labs/android/build-study.sh back
+adb -s emulator-5564 install -r "$GLOBE_TOOLS/back.apk"
+python3 labs/android/back.py --android emulator-5564 --gestures
+```
+
+Rules should return to welcome. Welcome, lobby and draft should each record one Back before leaving the foreground, with no duplicate on reopening. The study checks the source digest, the resumed activity, the event order and the actual focused Android window. See `$GLOBE_MEDIA/back/emulator-5564/` for the contact sheet, per-page images and filtered tracker logs. Only app-owned windows are captured. The emulator verifies navigation and event delivery. Frame rate and physical feedback require a real phone.
+
 ## How a frame reaches the screen
 
 1. Flutter builds the platform view `earth` with the original draft. [EarthView](../android/app/src/main/kotlin/com/mcmackmedia/fantasysnowfall/EarthView.kt) registers `earth/<viewId>`. Every controller request uses the same name and payload on both platforms. The view's render looper orders calls, touch samples, Choreographer ticks and GPU submissions. Image decoding runs on workers. [Scene](../android/app/src/main/cpp/scene.cpp) owns the public state, replies and events.

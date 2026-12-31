@@ -1,5 +1,6 @@
 """Guards against accepting missing commands, stale captures and partial runs."""
 import json
+import subprocess as sp
 from pathlib import Path
 import tempfile
 import unittest
@@ -53,6 +54,30 @@ class EvidenceTest(unittest.TestCase):
             log['device'][step]=dict(android,os_version='15')
             with self.assertRaises(ValueError):
                 checks.check_device(ios,log)
+
+    @patch('parity.time.sleep')
+    @patch('parity.run')
+    def test_only_empty_simulator_esrch_is_retried(self,run,sleep):
+        out,err=self.root/'ios.log',self.root/'ios.err'
+        for f in out,err:
+            f.touch()
+        def start():
+            return parity.simulator_launch('sim',{},out,err)
+        problem=sp.CalledProcessError(3,'launch',stderr=(
+            b'(domain=NSPOSIXErrorDomain, code=3): did not return a process handle nor launch error'))
+        run.side_effect=[problem,b'PID Status Label',b'app: 100']
+        self.assertEqual(start(),b'app: 100')
+        sleep.assert_called_once_with(1)
+        run.side_effect=[problem,f'42 0 UIKitApplication:{parity.APP}[123]'.encode()]
+        with self.assertRaisesRegex(RuntimeError,'Untracked'):
+            start()
+        run.side_effect=[sp.CalledProcessError(1,'launch',stderr=b'Launch failed')]
+        with self.assertRaisesRegex(RuntimeError,'Launch failed'):
+            start()
+        out.write_text('App started')
+        run.side_effect=[problem]
+        with self.assertRaisesRegex(RuntimeError,'NSPOSIX'):
+            start()
 
     def test_disposal_waits_for_the_actual_render_thread(self):
         log=b'12-30 20:07:50.940 29558 29594 I Snowfall: View disposed\n'

@@ -507,6 +507,27 @@ def indicator(path):
     return ((delta>8).mean(axis=1)>.90).sum()>=6 or ((delta<-8).mean(axis=1)>.90).sum()>=6
 
 
+def simulator_launch(sim,env,out,err):
+    # CoreSimulator can briefly report ESRCH after the previous saved PID
+    # has exited. Only retry if it produced neither a handle nor any output.
+    for attempt in range(3):
+        try:
+            return run('xcrun','simctl','launch','--stdout='+str(out),'--stderr='+str(err),
+                       sim,APP,env=env,stderr=sp.PIPE)
+        except sp.CalledProcessError as error:
+            message=(error.stderr or b'').decode(errors='replace')
+            if (attempt==2 or error.output or 'NSPOSIXErrorDomain, code=3)' not in message
+                    or 'did not return a process handle nor launch error' not in message
+                    or out.stat().st_size or err.stat().st_size):
+                raise RuntimeError(message) from error
+            time.sleep(1+attempt)
+            listing=run('xcrun','simctl','spawn',sim,'launchctl','list').decode()
+            if (re.search(r'^\s*\d+\s+.*'+re.escape(APP)+r'\[',listing,re.M)
+                    or out.stat().st_size or err.stat().st_size):
+                raise RuntimeError('Untracked simulator launch. Leaving process untouched.') from error
+            print('Retrying CoreSimulator launch after ESRCH',flush=True)
+
+
 def ios(sim, spec, folder):
     def ctl(*args, **kw):
         return run('xcrun','simctl',args[0],sim,*args[1:],**kw)
@@ -531,7 +552,7 @@ def ios(sim, spec, folder):
     out,err = folder/'ios.log',folder/'ios.err'
     out.write_text('')
     err.write_text('')
-    started = run('xcrun','simctl','launch','--stdout='+str(out),'--stderr='+str(err),sim,APP,env=env)
+    started = simulator_launch(sim,env,out,err)
     pid = int(started.decode().strip().split(':')[-1])
     (folder/'ios.pid').write_text(str(pid))
     try:
