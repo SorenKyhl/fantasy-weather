@@ -93,6 +93,13 @@ class Session extends ChangeNotifier {
   CastModel character = CastModel.snowmanAvatar;
 
   void choose(CastModel next) {
+    tracker.track(
+      'client.character.chosen',
+      properties: {
+        'character': next.name.replaceAll('Avatar', ''),
+        'replaced_photo': photo != null,
+      },
+    );
     character = next;
     // A character takes the place of a photo.
     var had = false;
@@ -187,16 +194,35 @@ class Session extends ChangeNotifier {
   File? get photo => photoFile?.existsSync() ?? false ? photoFile : null;
 
   Future<void> choosePhoto() async {
-    final picked = await pickPhoto?.call();
+    tracker.track('client.photo.picker_opened');
+    final String? picked;
+    try {
+      picked = await pickPhoto?.call();
+    } on Exception catch (error, stack) {
+      // The system's picker refused. The character stays.
+      tracker.track(
+        'client.photo.failed',
+        properties: {'reason': 'picker', 'ref': ?onProblem?.call(error, stack)},
+      );
+      return;
+    }
     final keep = photoFile;
-    if (picked == null || keep == null) return;
+    if (picked == null || keep == null) {
+      tracker.track('client.photo.cancelled');
+      return;
+    }
     try {
       keep.parent.createSync(recursive: true);
       File(picked).copySync(keep.path);
     } on FileSystemException {
       // No photo: the character stays.
+      tracker.track('client.photo.failed', properties: {'reason': 'file'});
       return;
     }
+    tracker.track(
+      'client.photo.chosen',
+      properties: {'bytes': keep.lengthSync()},
+    );
     notifyListeners();
     // The other managers see it from the backend. A refusal shows its
     // sentence, and the photo stays on this phone.
@@ -226,7 +252,16 @@ class Session extends ChangeNotifier {
 
   /// Signs in with no name when nobody is signed in, then opens the
   /// person's league, or the welcome when they have none.
+  int _retries = 0;
+
   Future<void> begin() async {
+    // "Try again" on the page with no connection.
+    if (stage == Stage.stalled) {
+      tracker.track(
+        'client.start.retried',
+        properties: {'attempt': ++_retries},
+      );
+    }
     stage = Stage.loading;
     notifyListeners();
     try {
@@ -339,6 +374,11 @@ class Session extends ChangeNotifier {
           // The league is gone (its last person left it): back to the
           // start, with no word of a fault.
           if (doc == null && league != null) {
+            tracker.track(
+              'client.league.lost',
+              leagueId: id,
+              properties: {'reason': 'deleted'},
+            );
             _close();
             leagueId = teamId = null;
             unawaited(begin());
@@ -384,7 +424,14 @@ class Session extends ChangeNotifier {
   // The league can no longer be read: the person is not in it any more,
   // or the backend refused. Back to the start, which finds what is true.
   void _lost(Object error) {
-    onProblem?.call(error, StackTrace.current);
+    tracker.track(
+      'client.league.lost',
+      leagueId: leagueId,
+      properties: {
+        'reason': 'unreadable',
+        'ref': ?onProblem?.call(error, StackTrace.current),
+      },
+    );
     _close();
     leagueId = teamId = null;
     looking = false;
@@ -408,6 +455,7 @@ class Session extends ChangeNotifier {
   bool drafted = false;
 
   void celebrated() {
+    tracker.track('client.draft.celebrated', leagueId: leagueId);
     drafted = false;
     notifyListeners();
   }
@@ -416,7 +464,16 @@ class Session extends ChangeNotifier {
   void _place() {
     final status = league?['status'];
     if (status == null) return;
-    if (stage == Stage.draft && status == 'active') drafted = true;
+    if (stage == Stage.draft && status == 'active') {
+      drafted = true;
+      // The page after the draft is no stage of its own: it gets its view
+      // here.
+      tracker.track(
+        'client.page.viewed',
+        leagueId: leagueId,
+        properties: {'page': 'draft_done', 'caused_by': 'remote'},
+      );
+    }
     stage = switch (status) {
       'forming' => Stage.lobby,
       'drafting' => Stage.draft,
@@ -441,12 +498,17 @@ class Session extends ChangeNotifier {
 
   /// The sample league, with no sign-in: as its first team.
   void lookAround() {
+    tracker.track(
+      'client.sample.opened',
+      properties: {'from': stage == Stage.signIn ? 'sign_in' : 'welcome'},
+    );
     looking = true;
     _open(sampleLeagueId, 'team-1');
   }
 
   /// Back from the sample league to the welcome.
   void leave() {
+    tracker.track('client.sample.left');
     looking = false;
     _close();
     leagueId = teamId = null;
@@ -470,7 +532,17 @@ class Session extends ChangeNotifier {
     await source.signOut();
     await source.signInAnonymously();
     account = await source.account().first;
-    tracker.identify(account!.uid);
+    // The account with no name that takes the place of the one that left.
+    tracker
+      ..identify(account!.uid)
+      ..track(
+        'client.auth.signed_in',
+        properties: {
+          'provider': 'anonymous',
+          'is_new': true,
+          'after': 'sign_out',
+        },
+      );
     stage = Stage.welcome;
     notifyListeners();
   }
@@ -523,6 +595,10 @@ class Session extends ChangeNotifier {
     } on Exception catch (error, stack) {
       // Not the API: the sign-in sheet, the photo, the phone. The person
       // gets a line with a reference, and the report has the cause.
+      tracker.track(
+        'client.action.failed',
+        properties: {'page': stage.name, 'kind': '${error.runtimeType}'},
+      );
       failure = ApiFailure(
         code: 'client/failed',
         userMessage: 'That didn’t work. Try again.',
@@ -537,8 +613,12 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> google() => _run(() async {
+    tracker.track('client.auth.google_started');
     await tracker.flush();
-    if (!await source.signInWithGoogle()) return;
+    if (!await source.signInWithGoogle()) {
+      tracker.track('client.auth.google_cancelled');
+      return;
+    }
     account = await source.account().first;
     tracker
       ..identify(account!.uid)
@@ -647,7 +727,14 @@ class Session extends ChangeNotifier {
   /// Leaves the league while it waits for its teams. The seat is free
   /// again. The league of the last person goes with them.
   Future<void> leaveLeague() => _run(() async {
+    final deleted = leavingDeletes;
+    final left = leagueId;
     await api.delete('/leagues/$leagueId/membership');
+    tracker.track(
+      'client.league.left',
+      leagueId: left,
+      properties: {'league_deleted': deleted},
+    );
     _close();
     leagueId = teamId = null;
     final other = await _myLeague();

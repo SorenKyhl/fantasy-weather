@@ -164,6 +164,7 @@ void main() {
     );
     const banner = ActionBanner(
       key: ValueKey('best'),
+      id: 'test.best',
       text: 'Chicago in for Miami',
       action: 'Use it',
       onTap: _none,
@@ -249,10 +250,16 @@ void main() {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PillButton('Free cities', onTap: () => taps++),
-              PillButton('Swap', haptic: Haptic.confirm, onTap: () => taps++),
-              const PillButton('Pick a city', onTap: null),
+              PillButton('Free cities', id: 'test.free', onTap: () => taps++),
+              PillButton(
+                'Swap',
+                id: 'test.swap',
+                haptic: Haptic.confirm,
+                onTap: () => taps++,
+              ),
+              const PillButton('Pick a city', id: 'test.pick', onTap: null),
               Tap(
+                id: 'test.silent',
                 onTap: () => taps++,
                 haptic: Haptic.none,
                 child: const Text('row'),
@@ -278,7 +285,9 @@ void main() {
       tester,
     ) async {
       listen(tester);
-      await tester.pumpWidget(wide(const PillButton('Use it', onTap: _none)));
+      await tester.pumpWidget(
+        wide(const PillButton('Use it', id: 'test.use', onTap: _none)),
+      );
       double scale() =>
           tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale;
       final shown = find.descendant(

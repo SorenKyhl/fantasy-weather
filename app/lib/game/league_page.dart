@@ -57,11 +57,13 @@ class LeaguePage extends StatelessWidget {
           GameRow(sides.first, sides.last, started: league.day > 0),
         const Gap.h(Space.s14),
         LinkRow(
+          id: 'league.scoring',
           label: 'How scoring works',
           onTap: () => game.open(GamePage.scoring),
           child: const Text('How scoring works', style: Txt.body),
         ),
         LinkRow(
+          id: 'league.settings',
           label: 'Settings',
           onTap: () => game.open(GamePage.settings),
           child: const Text('Settings', style: Txt.body),
@@ -128,6 +130,11 @@ class _ResultPageState extends State<ResultPage> {
       'Lost' => 'I lost',
       _ => 'I tied',
     };
+    final time = Stopwatch()..start();
+    Telemetry.event('client.result.share_opened', {
+      'result_week': last.week,
+      'result': last.result,
+    });
     try {
       await widget.game.globe.share(
         '$verb ${points(last.score)} to ${points(last.against)} '
@@ -135,8 +142,13 @@ class _ResultPageState extends State<ResultPage> {
         png: png?.buffer.asUint8List(),
         from: from,
       );
-    } on PlatformException {
+      // The system does not say whether the person sent it or closed it.
+      Telemetry.event('client.result.share_closed', {
+        'ms': time.elapsedMilliseconds,
+      });
+    } on PlatformException catch (error) {
       // The sheet is already open, or the system could not show it.
+      Telemetry.event('client.result.share_failed', {'code': error.code});
     }
   }
 
@@ -163,6 +175,7 @@ class _ResultPageState extends State<ResultPage> {
                       offset: const Offset(-Space.s12, 0),
                       child: RoundButton(
                         GameIcon.back,
+                        id: 'result.back',
                         label: 'Back',
                         onTap: game.back,
                       ),
@@ -188,6 +201,7 @@ class _ResultPageState extends State<ResultPage> {
           const Spacer(),
           PillButton(
             'Share',
+            id: 'result.share',
             key: _button,
             primary: false,
             onTap: () => _share(last),
@@ -195,6 +209,7 @@ class _ResultPageState extends State<ResultPage> {
           const Gap.h(Space.s10),
           PillButton(
             'Choose next week’s cities',
+            id: 'result.choose_cities',
             onTap: () => game.show(GameTab.cities),
           ),
         ],
@@ -269,6 +284,7 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget row(String text, VoidCallback action) => LinkRow(
+      id: 'settings.${Telemetry.word(text)}',
       label: text,
       onTap: action,
       child: Text(text, style: Txt.body),

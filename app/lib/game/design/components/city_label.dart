@@ -25,6 +25,8 @@ class CityLabel extends StatelessWidget {
     label: value == null ? name : '$name, $value points',
     excludeSemantics: true,
     child: Tap(
+      id: 'globe.label',
+      data: {'city': name, 'mine': mine},
       onTap: onTap,
       // The pill is 26 high. The padding makes the target 44.
       child: Padding(

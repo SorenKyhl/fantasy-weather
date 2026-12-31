@@ -73,10 +73,8 @@ class _SystemMenuState extends State<SystemMenu> {
     // The system button takes the touch, so the control under it cannot see
     // a tap. The finger's own events still pass here: the control gets a
     // little smaller under the finger, and the system button stays as it is.
-    return Listener(
-      onPointerDown: (_) => _press(true),
-      onPointerUp: (_) => _press(false),
-      onPointerCancel: (_) => _press(false),
+    return Finger(
+      onChanged: _press,
       child: Stack(
         children: [
           ExcludeSemantics(

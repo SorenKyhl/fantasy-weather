@@ -43,7 +43,15 @@ class SheetSurface extends StatelessWidget {
 
 /// Dims what is behind a card or a sheet. A tap on it closes that.
 class Scrim extends StatelessWidget {
-  const Scrim({super.key, required this.onTap, this.deep = false});
+  const Scrim({
+    super.key,
+    required this.id,
+    required this.onTap,
+    this.deep = false,
+  });
+
+  /// The control's name in the record.
+  final String id;
 
   final VoidCallback onTap;
 
@@ -55,6 +63,7 @@ class Scrim extends StatelessWidget {
     button: true,
     label: 'Close',
     child: Tap(
+      id: id,
       onTap: onTap,
       child: ColoredBox(color: deep ? Ink.scrimDeep : Ink.scrim),
     ),

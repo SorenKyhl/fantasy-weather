@@ -134,6 +134,10 @@ class GameController extends ChangeNotifier {
 
   void setFilter(Metric? next) {
     if (next == filter) return;
+    _did('filter.changed', {
+      'metric': next?.name ?? 'all',
+      'before': filter?.name ?? 'all',
+    });
     globe.setFilter(next);
     _frame();
     notifyListeners();
@@ -145,8 +149,27 @@ class GameController extends ChangeNotifier {
   /// A sheet ([who]) starts to move, or is still again. The globe draws
   /// less while any sheet moves. Edges only, never for each frame.
   /// The rows sheet came to rest at another height.
-  void sheetRests(String detent) =>
-      onEvent?.call('sheet.resized', {'detent': detent});
+  void sheetRests(String detent, {required String from, required String by}) =>
+      onEvent?.call('sheet.resized', {
+        'detent': detent,
+        'from': from,
+        'by': by,
+      });
+
+  // One record of a state change, whatever caused it.
+  void _did(String event, [Map<String, Object> properties = const {}]) =>
+      onEvent?.call(event, properties);
+
+  // The two cities of a row, for the record of a pair.
+  Map<String, Object> _pairOf(int row) {
+    final rows = shown?.rows ?? const [];
+    if (row >= rows.length) return {'row': row};
+    return {
+      'row': row,
+      'city': rows[row].$1.name,
+      'other_city': rows[row].$2.name,
+    };
+  }
 
   void sheetMoves(Object who, bool active) {
     final before = _moving.isNotEmpty;
@@ -184,6 +207,10 @@ class GameController extends ChangeNotifier {
   /// that has no score has no duel.
   void openDuel(int row) {
     if (!_pairs.contains(row) || duel == row) return;
+    _did('duel.opened', {
+      ..._pairOf(row),
+      'from': duel == null ? 'row' : 'pair',
+    });
     duel = row;
     guessOpen = false;
     weekMenu = false;
@@ -199,13 +226,15 @@ class GameController extends ChangeNotifier {
     if (at == null || pairs.length < 2) return;
     final next = pairs[(pairs.indexOf(at) + step) % pairs.length];
     duel = next;
+    _did('duel.stepped', {..._pairOf(next), 'step': step});
     _sendPair();
     notifyListeners();
   }
 
   /// Back to the list of all rows.
-  void closeDuel() {
+  void closeDuel({String by = 'app'}) {
     if (duel == null) return;
+    _did('duel.closed', {'by': by});
     duel = null;
     globe.clearPair();
     notifyListeners();
@@ -213,6 +242,7 @@ class GameController extends ChangeNotifier {
 
   void setWeekMenu(bool open) {
     if (weekMenu == open) return;
+    _did(open ? 'week_menu.opened' : 'week_menu.closed', {'menu': 'app'});
     weekMenu = open;
     guessOpen = false;
     notifyListeners();
@@ -220,15 +250,27 @@ class GameController extends ChangeNotifier {
 
   /// Shows another week on This week: a week that ended, frozen, or the
   /// week in play. The camera stays where it is.
+  /// The system's own week menu opened. It closes without a word.
+  void weekMenuOpened() => _did('week_menu.opened', {'menu': 'system'});
+
   Future<void> selectWeek(int week) async {
     weekMenu = false;
     final live = league;
-    if (live == null || week == shown?.week) {
+    final before = shown?.week;
+    if (live != null && before != null) {
+      _did('week.selected', {
+        'chosen_week': week,
+        'before': before,
+        'chosen_past': week != live.week,
+        'changed': week != before,
+      });
+    }
+    if (live == null || week == before) {
       notifyListeners();
       return;
     }
-    if (city != null) closeCity();
-    if (duel != null) closeDuel();
+    if (city != null) closeCity(by: 'week');
+    if (duel != null) closeDuel(by: 'week');
     guessOpen = false;
     past = week == live.week ? null : await repository.pastWeek(week);
     _show(shown!);
@@ -237,12 +279,12 @@ class GameController extends ChangeNotifier {
 
   void show(GameTab next) {
     if (tab == next && page == null) return;
-    if (city != null) closeCity();
+    if (city != null) closeCity(by: 'tab');
     tab = next;
     page = null;
     guessOpen = false;
     weekMenu = false;
-    if (duel != null) closeDuel();
+    if (duel != null) closeDuel(by: 'tab');
     picked = null;
     adding = null;
     notice = null;
@@ -265,6 +307,7 @@ class GameController extends ChangeNotifier {
   /// One step back: the swap sheet, then the page.
   void back() {
     if (adding != null) {
+      _did('swap.cancelled', {'add_city': adding!});
       adding = null;
     } else if (page == GamePage.all) {
       page = GamePage.free;
@@ -287,12 +330,14 @@ class GameController extends ChangeNotifier {
     if (guessOpen && guessMine == mine) return toggleGuess(false);
     guessMine = mine;
     guessOpen = true;
+    _did('guess.toggled', {'open': true, 'side': mine ? 'mine' : 'theirs'});
     notifyListeners();
   }
 
-  void toggleGuess([bool? open]) {
+  void toggleGuess([bool? open, String by = 'tap']) {
     final next = open ?? !guessOpen;
     if (next == guessOpen) return;
+    _did('guess.toggled', {'open': next, 'by': by});
     guessOpen = next;
     notifyListeners();
   }
@@ -304,6 +349,7 @@ class GameController extends ChangeNotifier {
     if (globe.pairExits != _pairExits) {
       _pairExits = globe.pairExits;
       if (duel != null && city == null) {
+        _did('duel.closed', {'by': 'pinch'});
         duel = null;
         notifyListeners();
       }
@@ -318,7 +364,7 @@ class GameController extends ChangeNotifier {
     if (now != _seen) {
       _seen = now;
       if (now == null) {
-        if (city != null) closeCity();
+        if (city != null) closeCity(by: 'globe');
       } else if (now != city && find(now) != null && tab == GameTab.week) {
         openCity(now, from: 'bar');
       }
@@ -332,6 +378,8 @@ class GameController extends ChangeNotifier {
     final entry = find(name);
     if (entry == null) return;
     onEvent?.call('city.opened', {'city': name, 'from': from});
+    _cityOpened.reset();
+    _cityOpened.start();
     city = name;
     guessOpen = false;
     // Bars, callouts and the card must speak about the same weather.
@@ -342,8 +390,16 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void closeCity() {
-    if (city == null) return;
+  final _cityOpened = Stopwatch();
+
+  void closeCity({String by = 'app'}) {
+    final open = city;
+    if (open == null) return;
+    _did('city.closed', {
+      'city': open,
+      'by': by,
+      'open_ms': _cityOpened.elapsedMilliseconds,
+    });
     city = null;
     globe.release();
     globe.setMetric(_weekMetric);
@@ -369,6 +425,11 @@ class GameController extends ChangeNotifier {
     // pick moves to the second one.
     if (first == null || first == name || next[first] == next[name]) {
       picked = first == name ? null : name;
+      _did('lineup.city_picked', {
+        'city': name,
+        'slot': ?next[name]?.name,
+        'picked': picked != null,
+      });
       notice = null;
       saved = false;
       Haptics.play(Haptic.select);
@@ -384,6 +445,11 @@ class GameController extends ChangeNotifier {
       } else {
         saved = false;
         notice = _refusal(first, name);
+        _did('lineup.refused', {
+          'city': first,
+          'other_city': name,
+          'reason': notice!,
+        });
         Haptics.play(Haptic.warning);
       }
     });
@@ -399,6 +465,7 @@ class GameController extends ChangeNotifier {
     } on ApiFailure catch (failure) {
       saved = false;
       notice = '${failure.userMessage} ${failure.ref}'.trim();
+      _did('lineup.refused', {'reason': failure.code, 'ref': failure.ref});
       Haptics.play(Haptic.warning);
     }
   }
@@ -444,6 +511,10 @@ class GameController extends ChangeNotifier {
   }
 
   void startSwap(String free) {
+    _did('swap.started', {
+      'add_city': free,
+      'from': page == GamePage.all ? 'all' : 'free',
+    });
     adding = free;
     notifyListeners();
   }
@@ -489,7 +560,7 @@ class GameController extends ChangeNotifier {
   void preview(String state) {
     final sample = repository;
     if (sample is! SampleLeagueRepository) return;
-    if (city != null) closeCity();
+    if (city != null) closeCity(by: 'preview');
     tab = GameTab.week;
     past = null;
     page = state == 'monday' ? GamePage.result : null;

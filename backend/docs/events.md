@@ -115,27 +115,128 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 
 | Event | When | Properties |
 | --- | --- | --- |
-| `client.auth.signed_in` | An account exists for this launch (anonymous or Google). | `provider`, `is_new` |
+| `client.ui.tapped` | A finger tapped a control. One for each tap, from the one tap door of the app. | `control` (see Controls below), and what the control adds (`city_id`, `size`, `chosen_week`, `closed`) |
+| `client.ui.held` | A finger stayed on a control and lifted. | `control`, `ms`, `metric`, `days_seen` |
+| `client.ui.dragged` | A finger dragged a sheet or a caption and lifted. One at finger-up, none while it moves. | `control`, `dx`, `dy`, `ms`, `outcome` (a detent, `stayed`, `closed`, `next`, `previous`, `none`) |
+| `client.field.edited` | The cursor left a text field. Never the text. | `field`, `length`, `changed` |
+| `client.form.refused` | The app refused what was typed, before any call. | `field`, `reason` (`empty`, `too_long`), `length` |
+| `client.app.foregrounded` | The app is on the screen: at the start (`cold`) and each time it comes back. After 30 minutes away it starts a new `session_id`. | `away_ms`, `cold`, `reduce_motion` |
+| `client.app.backgrounded` | The app left the screen. | `foreground_ms` |
+| `client.telemetry.dropped` | The app had to drop events. | `count`, `reason` (`queue_full`, `other_account`, `signed_out`, `refused`) |
+| `client.auth.signed_in` | An account exists for this launch (anonymous or Google), and again for the anonymous account after a sign-out (`after: sign_out`). | `provider`, `is_new`, `after` |
+| `client.auth.google_started` | "Continue with Google" was tapped. | |
+| `client.auth.google_cancelled` | The person closed Google's sheet. | |
 | `client.auth.google_linked` | The anonymous account was linked to Google. | |
 | `client.auth.signed_out` | | |
-| `client.page.viewed` | Once per screen, at shell level. | `page` |
+| `client.start.retried` | "Try again" on the page with no connection. | `attempt` |
+| `client.page.viewed` | Once per screen, at shell level. | `page`, `caused_by` (`remote` when the backend moved the person) |
+| `client.sample.opened` | A look around the sample league started. | `from` (`welcome`, `sign_in`) |
+| `client.sample.left` | "Start or join a league" in a look around. | |
+| `client.character.chosen` | One of the characters was tapped. | `character`, `replaced_photo` |
+| `client.photo.picker_opened` | The system's photo picker opened. | |
+| `client.photo.chosen` | A photo was chosen. | `bytes` |
+| `client.photo.cancelled` | The picker closed with no photo. | |
+| `client.photo.failed` | The picker or the file failed. | `reason` (`picker`, `file`), `ref` |
+| `client.user.renamed` | Set display name succeeded. | |
 | `client.league.created` | Create league succeeded. | `size` |
 | `client.league.joined` | Join succeeded. | |
+| `client.league.leave_asked` | "Leave league" opened the delete question. | `deletes` |
+| `client.league.left` | Leave league succeeded. | `league_deleted` |
+| `client.league.lost` | The league went away under the person: back to the start. | `reason` (`deleted`, `unreadable`), `ref` |
+| `client.invite.copied` | Copy on the invite code. | |
+| `client.invite.share_opened` | Share on the invite code. | |
+| `client.invite.share_closed` | The share sheet closed (sent or not: the system does not say). | |
+| `client.invite.share_failed` | The share sheet did not open. | `code` |
 | `client.draft.started` | | |
 | `client.draft.picked` | | `city_id`, `pick_number` |
-| `client.week.scores_opened` | The matchup was opened. | `matchup_id` |
-| `client.city.opened` | A city card opened. | `city_id`, `from` (`bar`, `label`, `list`) |
-| `client.sheet.resized` | The sheet settled at a new height. | `detent` |
+| `client.draft.celebrated` | "Choose my 7" on the page after the draft. | |
+| `client.action.failed` | An action failed outside the API (the sign-in sheet, the phone), and a line says so. | `page`, `kind` |
+| `client.city.opened` | A city card opened. | `city_id`, `from` (`bar`, `label`, `list`, `duel`) |
+| `client.city.closed` | A city card closed. | `city_id`, `by` (`back`, `drag`, `globe`, `system_back`, `tab`, `week`), `open_ms` |
+| `client.duel.opened` | A pair of cities shows alone on the globe. | `row`, `city_id`, `other_city_id`, `from` |
+| `client.duel.stepped` | The caption was swiped to another pair. | `row`, `city_id`, `other_city_id`, `step` |
+| `client.duel.closed` | Back to the list. | `by` (`pull`, `scores`, `pinch`, `system_back`, `tab`, `week`) |
+| `client.filter.changed` | The weather filter changed. | `metric`, `before` |
+| `client.guess.toggled` | The app's guess opened, moved or closed. | `open`, `side` (`mine`, `theirs`), `by` (`tap`, `scrim`, `week_menu`) |
+| `client.week_menu.opened` | The week menu opened. | `menu` (`system`, `app`) |
+| `client.week_menu.closed` | The app's own week menu closed. The system menu does not say when it closes. | `menu` |
+| `client.week.selected` | A week was chosen in the menu. | `chosen_week`, `before`, `chosen_past`, `changed` |
+| `client.sheet.resized` | A person moved the rows sheet to another height. | `detent`, `from`, `by` (`drag`, `handle`) |
+| `client.lineup.city_picked` | First tap on one of my cities, or the tap that drops the pick. | `city_id`, `slot`, `picked` |
+| `client.lineup.refused` | A lineup change was refused, by the app or by the server. | `city_id`, `other_city_id`, `reason`, `ref` |
 | `client.lineup.saved` | Save lineup succeeded. | `changed_slots` |
 | `client.lineup.suggestion_used` | A suggested start was accepted. | `city_id`, `slot` |
+| `client.swap.started` | Add on a free city: the swap sheet opened. | `add_city_id`, `from` (`free`, `all`) |
+| `client.swap.cancelled` | The swap sheet closed with no swap. The tap before it says how (`swap.cancel`, `swap.scrim`). | `add_city_id` |
 | `client.swap.made` | A swap succeeded. | `drop_city_id`, `add_city_id` |
 | `client.swap.undone` | Undo succeeded. | `drop_city_id`, `add_city_id` |
-| `client.team.renamed` | Rename team succeeded. | |
-| `client.user.renamed` | Set display name succeeded. | |
-| `client.globe.opened` | The full globe opened. | |
-| `client.weather_effect.shown` | A weather effect played. | `effect`, `city_id` |
-| `client.api.failed` | An API call failed. | `ref` (the server's `R-` ref, or the client's own `C-` ref when there was no answer), `code`, `status`, `route` |
+| `client.result.share_opened` | Share on the result. | `result_week`, `result` |
+| `client.result.share_closed` | The share sheet closed (sent or not: the system does not say). | `ms` |
+| `client.result.share_failed` | The share sheet did not open. | `code` |
+| `client.globe.ready` | The globe drew its first frame. Once for each launch. | `ms_from_launch` |
+| `client.globe.failed` | The globe did not start, and its error text shows. | `message` |
+| `client.api.failed` | An API call failed. After 10 of one route and code in a minute, one more event says how many others there were. | `ref` (the server's `R-` ref, or the client's own `C-` ref when there was no answer), `code`, `status`, `route`, `repeated` |
 | `client.problem.reported` | The app caught a problem and sent it to `POST /client-problems`. | `ref` (the `C-` ref), `kind` |
+
+### What every client event carries
+
+One place in the app stamps each event (`ApiTracker.track`), at the top level of the event, beside `event_id` and `session_id`. No call site sets these.
+
+| Field | Meaning |
+| --- | --- |
+| `seq` | Rises by one for each event of a `session_id`. A gap says that events were lost. |
+| `client_ts` | Milliseconds since 1970 UTC, when the app made the event. The app keeps events on the phone across a kill, so it can be old. |
+| `screen` | Where the person was: `welcome`, `rules`, `sign_in`, `you`, `start`, `join`, `lobby`, `draft`, `draft_done`, `stalled`, `week`, `cities`, `league`, a page as `league.settings` or `cities.free`, with `+city` or `+duel` when a card or a pair is open. |
+| `platform`, `app_version`, `app_build`, `os_version`, `device_model` | From the native device channel. |
+| `account` | `anonymous`, `google` or `password`. |
+| `looking` | True in a look around the sample league. |
+| `league_id`, `week`, `past` | Inside a league: the league, the week on screen, and true when that week has ended. |
+
+### From the native globe
+
+The native globe view makes these and the app passes them on unchanged (`GlobeController.onTelemetry`, see `app/docs/globe-channel.md`).
+
+| Event | When |
+| --- | --- |
+| `client.globe.gesture` | Once at finger-up for each gesture on the globe. |
+| `client.globe.gpu_reset` | The GPU was reset under the globe. |
+| `client.globe.renderer_recovered` | The globe draws again after a reset. |
+| `client.globe.renderer_failed` | The globe could not draw again. |
+
+### Controls
+
+The `control` of `client.ui.tapped`, `client.ui.held` and `client.ui.dragged`. A test in the app (`app/test/game/design_rules_test.dart`) fails when this list and the code differ.
+
+| Control | What it is |
+| --- | --- |
+| `welcome.start`, `welcome.join`, `welcome.look_around` | The three ways on from the welcome. |
+| `stalled.retry` | "Try again" with no connection. |
+| `step.back` | Back on a step of the way in. `screen` says which. |
+| `rules.continue` | |
+| `sign_in.google`, `sign_in.look_around`, `sign_in.test_account` | The last one is in dev builds only. |
+| `you.photo`, `you.choose_photo`, `you.character`, `you.name`, `you.team`, `you.continue` | "Who's playing?" |
+| `start.league_name`, `start.size`, `start.create` | |
+| `join.code`, `join.join` | |
+| `lobby.start_draft`, `lobby.leave`, `lobby.delete`, `lobby.delete_cancel`, `invite.copy`, `invite.share` | The lobby. |
+| `draft.city`, `draft.pick`, `draft.done` | The draft board. |
+| `draft_done.choose` | "Choose my 7". |
+| `tab.<tab>` | `tab.week`, `tab.cities`, `tab.league`. |
+| `week.row`, `week.city`, `week.handle`, `week.rows_sheet` | A row (opens a pair), a city name in a row, the handle, a drag of the rows sheet. |
+| `week.score_mine`, `week.score_theirs`, `week.guess_scrim` | The scores and the app's guess. |
+| `week.week_chip`, `week_menu.week`, `week_menu.outside` | The app's own week menu. The system menu takes its own touches: see `client.week_menu.opened` and `client.week.selected`. |
+| `filter.<metric>` | `filter.all`, `filter.snow`, `filter.rain`, `filter.temperature`. |
+| `duel.caption`, `duel.city`, `duel.scores` | A drag of the caption, a city name in it, its scores. |
+| `globe.label` | A city label over the globe. |
+| `city.back`, `city.sheet`, `city.slot_tag`, `city.day_bars` | The city card: Back, a drag of the card, the place tag, a hold on the day bars. |
+| `cities.city`, `cities.use_best`, `cities.undo`, `cities.free` | My cities. |
+| `free.add`, `swap.out`, `swap.confirm`, `swap.cancel`, `swap.scrim` | Free cities and the swap sheet. |
+| `page.back`, `page.link` | Back on a page, and the link in its title row. `screen` says which page. |
+| `league.result`, `league.scoring`, `league.settings` | League. |
+| `result.back`, `result.share`, `result.choose_cities` | The result page. |
+| `settings.<row>` | A row of Settings, by its label: `settings.sign_out`, `settings.how_scoring_works`. |
+| `system.back` | The system's Back (Android). `closed` says what it closed. |
+| `tools.back_to_game`, `tools.readout` | Review tools. |
+| `gallery.example` | Every control of the component gallery. |
 
 A failed API call leaves, under one ref: the server's `api.request.failed` line, the server's `server.request.failed` event with its line, and the app's `client.api.failed` event.
 

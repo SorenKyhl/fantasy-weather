@@ -92,7 +92,7 @@ class SheetMotion {
   ValueChanged<bool>? onActive;
 
   /// Called with the detent when the sheet is on its way to it.
-  ValueChanged<double>? onTarget;
+  void Function(double target, bool fromFinger)? onTarget;
 
   double _finger = 0;
   bool _held = false, _moved = false, _active = false;
@@ -201,7 +201,7 @@ class SheetMotion {
     if (_target > 0 && target == 0) onClosing?.call();
     final changed = target != _target;
     _target = target;
-    if (changed || fromFinger) onTarget?.call(target);
+    if (changed || fromFinger) onTarget?.call(target, fromFinger);
     if (!animate) {
       position.value = target;
       _rest();

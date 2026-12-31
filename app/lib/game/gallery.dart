@@ -21,6 +21,9 @@ class GalleryEntry {
 
 void _none() {}
 
+// Every example control has the one name: none of them does anything.
+const _id = 'gallery.example';
+
 void _score(bool mine, Rect number) {}
 void _city(String _) {}
 void _metric(Metric? _) {}
@@ -64,6 +67,7 @@ GalleryEntry _scoreBar(
       label: 'Week ${past ?? 4}, choose a week',
       menu: true,
       accent: past != null,
+      id: _id,
       onTap: _none,
     ),
   ),
@@ -104,18 +108,19 @@ final galleryEntries = <GalleryEntry>[
   GalleryEntry(
     'PillButton',
     'primary',
-    (_) => const PillButton('Choose next week’s cities', onTap: _none),
+    (_) => const PillButton('Choose next week’s cities', id: _id, onTap: _none),
   ),
   GalleryEntry(
     'PillButton',
     'slate and small',
     (_) => _row(const [
-      PillButton('Cancel', primary: false, onTap: _none),
-      PillButton('Use it', height: Sizes.bannerButton, onTap: _none),
+      PillButton('Cancel', primary: false, id: _id, onTap: _none),
+      PillButton('Use it', height: Sizes.bannerButton, id: _id, onTap: _none),
       PillButton(
         'Undo',
         primary: false,
         height: Sizes.bannerButton,
+        id: _id,
         onTap: _none,
       ),
     ]),
@@ -124,12 +129,13 @@ final galleryEntries = <GalleryEntry>[
     'RoundButton',
     'back, add',
     (_) => _row(const [
-      RoundButton(GameIcon.back, label: 'Back', onTap: _none),
+      RoundButton(GameIcon.back, label: 'Back', id: _id, onTap: _none),
       RoundButton(
         GameIcon.plus,
         label: 'Swap in',
         color: Ink.accent,
         ink: Ink.bar,
+        id: _id,
         onTap: _none,
       ),
     ]),
@@ -145,6 +151,7 @@ final galleryEntries = <GalleryEntry>[
     'LinkRow',
     'one row',
     (_) => const LinkRow(
+      id: _id,
       label: 'How to play',
       onTap: _none,
       child: Text('How to play', style: Txt.body),
@@ -196,6 +203,7 @@ final galleryEntries = <GalleryEntry>[
         'Week 4',
         label: 'Week 4, choose a week',
         menu: true,
+        id: _id,
         onTap: _none,
       ),
       ChipButton(
@@ -203,6 +211,7 @@ final galleryEntries = <GalleryEntry>[
         label: 'Week 3, choose a week',
         menu: true,
         accent: true,
+        id: _id,
         onTap: _none,
       ),
     ]),
@@ -275,8 +284,16 @@ final galleryEntries = <GalleryEntry>[
     'Tap',
     'a target that gets smaller under a finger',
     (_) => _row(const [
-      Tap(onTap: _none, press: true, child: CapsPill('Tap')),
+      Tap(id: _id, onTap: _none, press: true, child: CapsPill('Tap')),
       Pressed(down: true, child: CapsPill('Under a finger')),
+    ]),
+  ),
+  GalleryEntry(
+    'Drag',
+    'a part that a finger drags, and a part under a system control',
+    (_) => _row([
+      const Drag(id: _id, child: CapsPill('Drag')),
+      Finger(onChanged: (_) {}, child: const CapsPill('Finger')),
     ]),
   ),
   GalleryEntry(
@@ -316,7 +333,13 @@ final galleryEntries = <GalleryEntry>[
       label: 'Week 4, choose a week',
       entries: <MenuEntry>[],
       onSelected: _pickWeek,
-      child: ChipButton('Week 4', label: 'Week 4', menu: true, onTap: _none),
+      child: ChipButton(
+        'Week 4',
+        label: 'Week 4',
+        menu: true,
+        id: _id,
+        onTap: _none,
+      ),
     ),
   ),
   GalleryEntry(
@@ -508,6 +531,7 @@ final galleryEntries = <GalleryEntry>[
       lead: 'Best lineup: ',
       text: 'Miami in, New Orleans out',
       action: 'Use it',
+      id: _id,
       onTap: _none,
     ),
   ),
@@ -518,6 +542,7 @@ final galleryEntries = <GalleryEntry>[
       text: 'Jackson in, New Orleans out',
       action: 'Undo',
       primary: false,
+      id: _id,
       onTap: _none,
     ),
   ),
@@ -697,7 +722,7 @@ final galleryEntries = <GalleryEntry>[
     'one action',
     (_) => const BottomBar(
       inset: 0,
-      child: PillButton('Pick Buffalo', onTap: _none),
+      child: PillButton('Pick Buffalo', id: _id, onTap: _none),
     ),
   ),
   GalleryEntry(
@@ -844,8 +869,12 @@ final galleryEntries = <GalleryEntry>[
       Sizes.strip,
       const Row(
         children: [
-          Expanded(child: Scrim(onTap: _none)),
-          Expanded(child: Scrim(onTap: _none, deep: true)),
+          Expanded(
+            child: Scrim(id: _id, onTap: _none),
+          ),
+          Expanded(
+            child: Scrim(id: _id, onTap: _none, deep: true),
+          ),
         ],
       ),
     ),
@@ -905,11 +934,13 @@ final galleryEntries = <GalleryEntry>[
     (_) => Column(
       children: [
         InputField(
+          id: _id,
           label: 'Name',
           controller: TextEditingController(text: 'Jordan Lee'),
         ),
         const Gap.h(Space.s16),
         InputField(
+          id: _id,
           label: 'Team name',
           controller: TextEditingController(),
           error: 'Enter a name.',
@@ -934,15 +965,15 @@ final galleryEntries = <GalleryEntry>[
     'AvatarDot',
     'chosen, not chosen, large',
     (_) => _row(const [
-      AvatarDot(CastModel.snowmanAvatar, selected: true, onTap: _none),
-      AvatarDot(CastModel.penguinAvatar, onTap: _none),
+      AvatarDot(CastModel.snowmanAvatar, selected: true, id: _id, onTap: _none),
+      AvatarDot(CastModel.penguinAvatar, id: _id, onTap: _none),
       AvatarDot(CastModel.yetiAvatar, size: Sizes.mascotSmall),
     ]),
   ),
   GalleryEntry(
     'TextLink',
     'a second way',
-    (_) => _row(const [TextLink('Look around first', onTap: _none)]),
+    (_) => _row(const [TextLink('Look around first', id: _id, onTap: _none)]),
   ),
   GalleryEntry(
     'StepPage',
@@ -953,8 +984,8 @@ final galleryEntries = <GalleryEntry>[
         padding: EdgeInsets.zero,
         onBack: _none,
         step: 2,
-        action: PillButton('Continue', onTap: _none),
-        below: TextLink('Look around the sample league', onTap: _none),
+        action: PillButton('Continue', id: _id, onTap: _none),
+        below: TextLink('Look around the sample league', id: _id, onTap: _none),
         children: [
           Headline(['Weather', 'makes points.']),
         ],

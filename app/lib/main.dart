@@ -32,6 +32,9 @@ import 'globe/share.dart';
 const _photoEdge = 192.0;
 const _photoQuality = 80;
 
+// The properties of an event that name a city. Each goes out as its id.
+const _cityKeys = {'city', 'other_city', 'add_city', 'drop_city'};
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
@@ -45,6 +48,7 @@ Future<void> main() async {
   // one the app runs on its bundled sample, with no network.
   Session? session;
   LeagueRepository? sample;
+  ProblemReporter? reporter;
   if (BackendConfig.fromBuild case final config?) {
     final source = await FirebaseSource.start(config);
     // Dev builds and agents only: an account that the build names. On the
@@ -63,29 +67,21 @@ Future<void> main() async {
       token: source.token,
       // A failed call is one event, under the reference that the person
       // sees.
-      onFailure: (failure) {
-        // Not for the events route itself: a record of a record that did
-        // not go out would wait with it, and grow with each try.
-        if (failure.route.endsWith('/events')) return;
-        tracker.track(
-          'client.api.failed',
-          properties: {
-            'ref': failure.ref,
-            'code': failure.code,
-            'status': failure.status,
-            'route': failure.route,
-          },
-        );
-      },
+      onFailure: (failure) => tracker.apiFailed(failure),
     );
     tracker = ApiTracker(
       api: api,
       token: source.token,
+      // What waits for the network lives here across a kill.
+      store: File(
+        '${Directory.systemTemp.parent.path}'
+        '/Library/Application Support/events-waiting.json',
+      ),
       // A batch that the server will never take is one more problem.
       onFailed: (error, stack) =>
           problems.report(error, stack, kind: 'track_failed'),
     );
-    problems = ProblemReporter(api: api, tracker: tracker);
+    reporter = problems = ProblemReporter(api: api, tracker: tracker);
     // What the phone is, from the native side. Nothing waits for it.
     unawaited(
       DeviceInfo.read().then((device) {
@@ -93,8 +89,31 @@ Future<void> main() async {
         problems.device = device;
       }),
     );
-    // What waits goes out when the app leaves the screen.
-    AppLifecycleListener(onHide: () => unawaited(tracker.flush()));
+    // The one door of the screens leads here. A city goes by its id, as
+    // the backend knows it.
+    Telemetry.sink = (event, properties) => tracker.track(
+      event,
+      properties: {
+        for (final entry in properties.entries)
+          if (entry.value case final String name
+              when _cityKeys.contains(entry.key))
+            '${entry.key}_id': cityId(name)
+          else
+            entry.key: entry.value,
+      },
+    );
+    // The app on the screen and off it. What waits goes out, and to the
+    // disk, when the app leaves the screen.
+    bool? reduced() => WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
+    tracker.shown(cold: true, reduceMotion: reduced());
+    AppLifecycleListener(
+      onHide: () => unawaited(tracker.hidden()),
+      onShow: () => tracker.shown(reduceMotion: reduced()),
+    );
     // What no screen caught: Flutter's own errors, and the rest.
     final shown = FlutterError.onError;
     FlutterError.onError = (details) {
@@ -141,14 +160,21 @@ Future<void> main() async {
         brightness: Brightness.dark,
         primaryColor: Ink.accentBright,
       ),
-      home: GameScreen(repository: sample, session: session),
+      home: GameScreen(
+        repository: sample,
+        session: session,
+        problems: reporter,
+      ),
     ),
   );
 }
 
 /// The live globe with the game above it.
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, this.repository, this.session});
+  const GameScreen({super.key, this.repository, this.session, this.problems});
+
+  /// Reports what no screen caught. It asks this screen where the person is.
+  final ProblemReporter? problems;
 
   /// The bundled sample league, in a build with no backend.
   final LeagueRepository? repository;
@@ -182,19 +208,8 @@ class _GameScreenState extends State<GameScreen> {
           ? null
           : (GameController(repository: league, globe: globe)
               ..addListener(_leagueCame)
-              ..onEvent = (event, properties) {
-                final city = properties['city'];
-                widget.session?.tracker.track(
-                  'client.$event',
-                  leagueId: widget.session?.leagueId,
-                  properties: {
-                    for (final entry in properties.entries)
-                      if (entry.key != 'city') entry.key: entry.value,
-                    // The backend knows a city by its id.
-                    if (city is String) 'city_id': cityId(city),
-                  },
-                );
-              });
+              ..onEvent = (event, properties) =>
+                  Telemetry.event('client.$event', properties));
     }
     return _game;
   }
@@ -207,16 +222,68 @@ class _GameScreenState extends State<GameScreen> {
     final page = game.page?.name ?? game.tab.name;
     if (page != _viewed) {
       _viewed = page;
-      session.tracker.track(
-        'client.page.viewed',
-        leagueId: session.leagueId,
-        properties: {'page': page},
-      );
+      Telemetry.event('client.page.viewed', {'page': page});
     }
     if (mounted && session.drafted) setState(() {});
   }
 
   String? _viewed;
+
+  /// Where the person is now, for the stamp on every event: the screen,
+  /// the league, the week that shows, and who they are.
+  Map<String, Object> _where() {
+    final session = widget.session, game = _game;
+    final String screen;
+    if (session == null) {
+      screen = 'sample';
+    } else if (game == null) {
+      screen = session.stage == Stage.signIn ? 'sign_in' : session.stage.name;
+    } else if (session.drafted) {
+      screen = 'draft_done';
+    } else {
+      final page = game.page;
+      screen = [
+        page == null ? game.tab.name : '${game.tab.name}.${page.name}',
+        if (game.city != null) '+city' else if (game.duel != null) '+duel',
+      ].join();
+    }
+    return {
+      'screen': screen,
+      'league_id': ?session?.leagueId,
+      'week': ?game?.shown?.week,
+      if (game?.shown != null) 'past': game!.past != null,
+      if (session?.account case final account?)
+        'account': account.anonymous ? 'anonymous' : 'account',
+      'looking': session?.looking ?? false,
+    };
+  }
+
+  final _started = Stopwatch()..start();
+  bool _globeSaid = false;
+
+  // One record of how the globe started: ready, or the error that shows.
+  void _globeChanged() {
+    if (_globeSaid) return;
+    if (controller.error case final message?) {
+      _globeSaid = true;
+      Telemetry.event('client.globe.failed', {'message': message});
+    } else if (controller.ready) {
+      _globeSaid = true;
+      Telemetry.event('client.globe.ready', {
+        'ms_from_launch': _started.elapsedMilliseconds,
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.session?.tracker case final ApiTracker tracker) {
+      tracker.context = _where;
+    }
+    widget.problems?.where = _where;
+    controller.addListener(_globeChanged);
+  }
 
   @override
   void dispose() {
@@ -285,7 +352,18 @@ class _GameScreenState extends State<GameScreen> {
                       OnboardingPage(
                         session: session,
                         cast: controller.ready ? controller.cast : null,
-                        share: (text) => unawaited(shareResult(text: text)),
+                        share: (text) => unawaited(
+                          shareResult(text: text).then(
+                            (_) =>
+                                Telemetry.event('client.invite.share_closed'),
+                            onError: (Object error) =>
+                                Telemetry.event('client.invite.share_failed', {
+                                  'code': error is PlatformException
+                                      ? error.code
+                                      : '${error.runtimeType}',
+                                }),
+                          ),
+                        ),
                       ),
                   ],
                 )

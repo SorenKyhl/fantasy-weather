@@ -4,19 +4,29 @@ import 'package:flutter/widgets.dart';
 import '../design.dart';
 
 /// The one way to make a part of the screen a tap target. It gives the tap
-/// its [haptic] before it calls [onTap], so a new target cannot be silent:
-/// a rule test fails on a tap target that is made without it. With [press]
+/// its [haptic] and its record (one `client.ui.tapped` with [id]) before
+/// it calls [onTap], so a new target can be neither silent nor unseen: a
+/// rule test fails on a tap target that is made without it. With [press]
 /// the part gets a little smaller while a finger is on it.
 class Tap extends StatefulWidget {
   const Tap({
     super.key,
+    required this.id,
+    this.data,
     required this.onTap,
     required this.child,
     this.haptic = Haptic.select,
     this.press = false,
   });
 
-  /// Null turns the target off: no call and no haptic.
+  /// The control's name in the record: `page.control`.
+  final String id;
+
+  /// What else the record says about this tap: flat, and never a text
+  /// that a person typed.
+  final Map<String, Object>? data;
+
+  /// Null turns the target off: no call, no haptic and no record.
   final VoidCallback? onTap;
 
   /// [Haptic.none] only where another owner speaks for the tap.
@@ -47,6 +57,7 @@ class _TapState extends State<Tap> {
           ? null
           : () {
               Haptics.play(widget.haptic);
+              Telemetry.tap(widget.id, widget.data);
               onTap();
             },
       child: widget.press
@@ -75,12 +86,36 @@ class Pressed extends StatelessWidget {
 
 /// A finger that stays down on a part and can slide over it: [onHeld] gets
 /// the finger's place in the part while it is down, and null when it
-/// lifts. The phone ticks when the hold starts.
-class Hold extends StatelessWidget {
-  const Hold({super.key, required this.onHeld, required this.child});
+/// lifts. The phone ticks when the hold starts. One `client.ui.held` with
+/// [id] is recorded when the finger lifts, with what [data] says then.
+class Hold extends StatefulWidget {
+  const Hold({
+    super.key,
+    required this.id,
+    this.data,
+    required this.onHeld,
+    required this.child,
+  });
 
+  final String id;
+  final Map<String, Object> Function()? data;
   final ValueChanged<Offset?> onHeld;
   final Widget child;
+
+  @override
+  State<Hold> createState() => _HoldState();
+}
+
+class _HoldState extends State<Hold> {
+  final _time = Stopwatch();
+
+  void _lift() {
+    if (_time.isRunning) {
+      _time.stop();
+      Telemetry.held(widget.id, _time.elapsedMilliseconds, widget.data?.call());
+    }
+    widget.onHeld(null);
+  }
 
   @override
   Widget build(BuildContext context) => RawGestureDetector(
@@ -92,13 +127,17 @@ class Hold extends StatelessWidget {
             (hold) => hold
               ..onLongPressStart = (at) {
                 Haptics.play(Haptic.select);
-                onHeld(at.localPosition);
+                _time
+                  ..reset()
+                  ..start();
+                widget.onHeld(at.localPosition);
               }
-              ..onLongPressMoveUpdate = ((at) => onHeld(at.localPosition))
-              ..onLongPressEnd = ((_) => onHeld(null))
-              ..onLongPressCancel = (() => onHeld(null)),
+              ..onLongPressMoveUpdate = ((at) =>
+                  widget.onHeld(at.localPosition))
+              ..onLongPressEnd = ((_) => _lift())
+              ..onLongPressCancel = _lift,
           ),
     },
-    child: child,
+    child: widget.child,
   );
 }

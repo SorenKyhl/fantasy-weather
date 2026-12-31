@@ -45,6 +45,7 @@ class StepPage extends StatelessWidget {
                   if (onBack != null)
                     RoundButton(
                       GameIcon.back,
+                      id: 'step.back',
                       label: 'Back',
                       color: Ink.second,
                       onTap: onBack!,

@@ -8,6 +8,7 @@ class ActionBanner extends StatelessWidget {
     super.key,
     required this.text,
     required this.action,
+    required this.id,
     required this.onTap,
     this.lead,
     this.primary = true,
@@ -15,6 +16,9 @@ class ActionBanner extends StatelessWidget {
 
   final String? lead;
   final String text, action;
+
+  /// The name of the banner's button in the record.
+  final String id;
   final VoidCallback onTap;
   final bool primary;
 
@@ -48,6 +52,7 @@ class ActionBanner extends StatelessWidget {
         const SizedBox(width: 8),
         PillButton(
           action,
+          id: id,
           onTap: onTap,
           // Its action makes a change: the best lineup, or Undo.
           haptic: Haptic.confirm,

@@ -11,14 +11,21 @@ class AvatarDot extends StatelessWidget {
     super.key,
     this.size = 44,
     this.selected = false,
+    this.id,
     this.onTap,
     this.photo,
-  });
+  }) : assert(
+         onTap == null || id != null,
+         'A dot that can be tapped has a name',
+       );
 
   final CastModel model;
   final double size;
   final bool selected;
   final VoidCallback? onTap;
+
+  /// The control's name in the record, where the dot can be tapped.
+  final String? id;
 
   /// The person's own photo, in place of the character.
   final ImageProvider? photo;
@@ -70,7 +77,14 @@ class AvatarDot extends StatelessWidget {
       selected: selected,
       label: photo == null ? nameOf(model) : 'Your photo',
       excludeSemantics: true,
-      child: onTap == null ? dot : Tap(onTap: onTap, child: dot),
+      child: onTap == null
+          ? dot
+          : Tap(
+              id: id!,
+              data: {'character': model.name},
+              onTap: onTap,
+              child: dot,
+            ),
     );
   }
 }

@@ -37,6 +37,27 @@ class OnboardingPage extends StatelessWidget {
       top: Space.top(inset.top),
       bottom: inset.bottom,
     );
+    // A step that has a Back takes the system's Back too (Android): one
+    // step back, not out of the app.
+    final step = const {
+      Stage.rules,
+      Stage.signIn,
+      Stage.you,
+      Stage.start,
+      Stage.join,
+    }.contains(session.stage);
+    return PopScope(
+      canPop: !step,
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) return;
+        Telemetry.tap('system.back', {'closed': 'step'});
+        session.back();
+      },
+      child: _pages(padding, context),
+    );
+  }
+
+  Widget _pages(EdgeInsets padding, BuildContext context) {
     return AnimatedSwitcher(
       duration: Motion.unless(
         MediaQuery.disableAnimationsOf(context),
@@ -125,17 +146,20 @@ class WelcomePage extends StatelessWidget {
                 const Gap.h(Space.s20),
                 PillButton(
                   'Start a league',
+                  id: 'welcome.start',
                   onTap: () => session.want(Goal.start),
                 ),
                 const Gap.h(Space.s10),
                 PillButton(
                   'I have an invite code',
+                  id: 'welcome.join',
                   primary: false,
                   onTap: () => session.want(Goal.join),
                 ),
                 Center(
                   child: TextLink(
                     'Look around first',
+                    id: 'welcome.look_around',
                     onTap: session.lookAround,
                   ),
                 ),
@@ -198,7 +222,11 @@ class DraftDonePage extends StatelessWidget {
                 style: Txt.body.tint(Ink.soft),
               ),
               const Gap.h(Space.s20),
-              PillButton('Choose my 7', onTap: onChoose),
+              PillButton(
+                'Choose my 7',
+                id: 'draft_done.choose',
+                onTap: onChoose,
+              ),
             ],
           ),
         ),
@@ -217,7 +245,7 @@ class StalledPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => StepPage(
     padding: padding,
-    action: PillButton('Try again', onTap: session.begin),
+    action: PillButton('Try again', id: 'stalled.retry', onTap: session.begin),
     children: [
       const Center(child: CastArt(CastModel.mascot, size: Sizes.mascot)),
       const Gap.h(Space.s16),
@@ -242,7 +270,7 @@ class RulesPage extends StatelessWidget {
     padding: padding,
     onBack: session.back,
     step: 1,
-    action: PillButton('Continue', onTap: session.next),
+    action: PillButton('Continue', id: 'rules.continue', onTap: session.next),
     children: [
       const Headline(['Weather', 'makes points.']),
       const Gap.h(Space.s20),
@@ -288,13 +316,19 @@ class SignInPage extends StatelessWidget {
     step: 2,
     action: PillButton(
       'Continue with Google',
+      id: 'sign_in.google',
       onTap: session.busy ? null : session.google,
     ),
     below: session.testAccount == null
-        ? TextLink('Look around the sample league', onTap: session.lookAround)
+        ? TextLink(
+            'Look around the sample league',
+            id: 'sign_in.look_around',
+            onTap: session.lookAround,
+          )
         // A dev build, while Google sign-in is not turned on there.
         : TextLink(
             'Use the test account',
+            id: 'sign_in.test_account',
             onTap: session.busy ? null : session.useTestAccount,
           ),
     children: [
@@ -344,6 +378,8 @@ class _YouPageState extends State<YouPage> {
       _teamError = Session.nameProblem(_team.text);
     });
     if (_nameError != null || _teamError != null) {
+      _refused('you.name', _name.text, _nameError);
+      _refused('you.team', _team.text, _teamError);
       return Haptics.play(Haptic.warning);
     }
     unawaited(widget.session.saveYou(_name.text, _team.text));
@@ -356,7 +392,11 @@ class _YouPageState extends State<YouPage> {
       padding: widget.padding,
       onBack: session.back,
       step: 3,
-      action: PillButton('Continue', onTap: session.busy ? null : _continue),
+      action: PillButton(
+        'Continue',
+        id: 'you.continue',
+        onTap: session.busy ? null : _continue,
+      ),
       children: [
         const Headline(['Who’s', 'playing?']),
         const Gap.h(Space.s20),
@@ -369,11 +409,18 @@ class _YouPageState extends State<YouPage> {
               final file? => MemoryImage(file.readAsBytesSync()),
               null => null,
             },
+            id: 'you.photo',
             onTap: session.pickPhoto == null ? null : session.choosePhoto,
           ),
         ),
         if (session.pickPhoto != null)
-          Center(child: TextLink('Choose a photo', onTap: session.choosePhoto)),
+          Center(
+            child: TextLink(
+              'Choose a photo',
+              id: 'you.choose_photo',
+              onTap: session.choosePhoto,
+            ),
+          ),
         const Gap.h(Space.s6),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -382,12 +429,14 @@ class _YouPageState extends State<YouPage> {
               AvatarDot(
                 model,
                 selected: model == session.character && session.photo == null,
+                id: 'you.character',
                 onTap: () => session.choose(model),
               ),
           ],
         ),
         const Gap.h(Space.s20),
         InputField(
+          id: 'you.name',
           label: 'Name',
           controller: _name,
           error: _nameError,
@@ -395,6 +444,7 @@ class _YouPageState extends State<YouPage> {
         ),
         const Gap.h(Space.s16),
         InputField(
+          id: 'you.team',
           label: 'Team name',
           controller: _team,
           error:
@@ -439,6 +489,7 @@ class _StartLeaguePageState extends State<StartLeaguePage> {
 
   void _create() {
     setState(() => _error = Session.nameProblem(_name.text));
+    _refused('start.league_name', _name.text, _error);
     if (_error != null) return Haptics.play(Haptic.warning);
     unawaited(widget.session.create(_name.text, _size));
   }
@@ -452,6 +503,7 @@ class _StartLeaguePageState extends State<StartLeaguePage> {
       step: 4,
       action: PillButton(
         'Create league',
+        id: 'start.create',
         haptic: Haptic.confirm,
         onTap: session.busy ? null : _create,
       ),
@@ -459,6 +511,7 @@ class _StartLeaguePageState extends State<StartLeaguePage> {
         const Headline(['Name', 'your', 'league.']),
         const Gap.h(Space.s20),
         InputField(
+          id: 'start.league_name',
           label: 'League name',
           controller: _name,
           autofocus: true,
@@ -481,6 +534,8 @@ class _StartLeaguePageState extends State<StartLeaguePage> {
                 padding: const EdgeInsets.only(right: Space.s8),
                 child: ChipButton(
                   '$size',
+                  id: 'start.size',
+                  data: {'size': size},
                   label: '$size teams',
                   accent: size == _size,
                   onTap: () => setState(() => _size = size),
@@ -520,6 +575,7 @@ class _JoinLeaguePageState extends State<JoinLeaguePage> {
 
   void _join() {
     setState(() => _error = _code.text.trim().isEmpty ? 'Enter a code.' : null);
+    _refused('join.code', _code.text, _error);
     if (_error != null) return Haptics.play(Haptic.warning);
     unawaited(widget.session.join(_code.text));
   }
@@ -533,6 +589,7 @@ class _JoinLeaguePageState extends State<JoinLeaguePage> {
       step: 4,
       action: PillButton(
         'Join league',
+        id: 'join.join',
         haptic: Haptic.confirm,
         onTap: session.busy ? null : _join,
       ),
@@ -540,6 +597,7 @@ class _JoinLeaguePageState extends State<JoinLeaguePage> {
         const Headline(['Enter', 'your code.']),
         const Gap.h(Space.s20),
         InputField(
+          id: 'join.code',
           label: 'Invite code',
           controller: _code,
           autofocus: true,
@@ -587,6 +645,7 @@ class _LobbyPageState extends State<LobbyPage> {
     final session = widget.session;
     if (session.busy) return;
     if (session.leavingDeletes && !_asking) {
+      Telemetry.event('client.league.leave_asked', {'deletes': true});
       return setState(() => _asking = true);
     }
     unawaited(session.leaveLeague());
@@ -603,10 +662,15 @@ class _LobbyPageState extends State<LobbyPage> {
         step: 5,
         action: PillButton(
           'Delete league',
+          id: 'lobby.delete',
           haptic: Haptic.confirm,
           onTap: session.busy ? null : _leave,
         ),
-        below: TextLink('Cancel', onTap: () => setState(() => _asking = false)),
+        below: TextLink(
+          'Cancel',
+          id: 'lobby.delete_cancel',
+          onTap: () => setState(() => _asking = false),
+        ),
         children: [
           Headline(['Delete', '“$name”?']),
           const Gap.h(Space.s16),
@@ -632,6 +696,7 @@ class _LobbyPageState extends State<LobbyPage> {
                 session.full
                     ? 'Start the draft'
                     : 'Waiting for $open more ${open == 1 ? 'team' : 'teams'}',
+                id: 'lobby.start_draft',
                 haptic: Haptic.confirm,
                 onTap: session.full && !session.busy
                     ? session.startDraft
@@ -647,7 +712,11 @@ class _LobbyPageState extends State<LobbyPage> {
             ),
       // A league that never fills must not hold a person: the way out.
       // The seat is free again, and the code still works for a way back.
-      below: TextLink('Leave league', onTap: session.busy ? null : _leave),
+      below: TextLink(
+        'Leave league',
+        id: 'lobby.leave',
+        onTap: session.busy ? null : _leave,
+      ),
       children: [
         Headline([name]),
         const Gap.h(Space.s20),
@@ -670,13 +739,17 @@ class _LobbyPageState extends State<LobbyPage> {
           code: session.inviteCode,
           copied: _copied,
           onShare: switch (widget.share) {
-            final share? => () => share(session.inviteText),
+            final share? => () {
+              Telemetry.event('client.invite.share_opened');
+              share(session.inviteText);
+            },
             null => null,
           },
           onCopy: () {
             unawaited(
               Clipboard.setData(ClipboardData(text: session.inviteCode)),
             );
+            Telemetry.event('client.invite.copied');
             setState(() => _copied = true);
           },
         ),
@@ -689,57 +762,13 @@ class _LobbyPageState extends State<LobbyPage> {
   }
 }
 
-/// A league's draft: the same board as the sample draft, with the turns
-/// and the picks of the league itself.
-class LeagueDraftPage extends StatefulWidget {
-  const LeagueDraftPage({
-    super.key,
-    required this.session,
-    required this.padding,
+// A form refused what the person typed, before any call: one record with
+// the field and the reason, never the text.
+void _refused(String field, String text, String? error) {
+  if (error == null) return;
+  Telemetry.event('client.form.refused', {
+    'field': field,
+    'reason': text.trim().isEmpty ? 'empty' : 'too_long',
+    'length': text.trim().length,
   });
-
-  final Session session;
-  final EdgeInsets padding;
-
-  @override
-  State<LeagueDraftPage> createState() => _LeagueDraftPageState();
-}
-
-class _LeagueDraftPageState extends State<LeagueDraftPage> {
-  String? _selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final session = widget.session;
-    final turn = session.turn;
-    final wait = session.turnsUntilMine;
-    return ColoredBox(
-      color: Ink.ground,
-      child: DraftPage(
-        padding: widget.padding,
-        mine: [for (final city in session.myPicks) session.cityName(city)],
-        left: session.freeCities,
-        choosing: session.myTurn ? null : turn?.data['name'] as String? ?? '',
-        wait: session.myTurn || wait == null
-            ? session.failure?.userMessage
-            : 'You pick in $wait ${wait == 1 ? 'turn' : 'turns'}.',
-        selected: _selected,
-        onSelect: (name) => setState(() => _selected = name),
-        onPick: () {
-          final name = _selected;
-          if (name == null || session.busy) return;
-          // The choice stays when the pick fails, for one more try.
-          unawaited(
-            session.pick(session.cityId(name)).then((_) {
-              if (mounted && session.failure == null) {
-                setState(() => _selected = null);
-              }
-            }),
-          );
-        },
-        // The season opens by itself when the last team has its eight.
-        onDone: () {},
-      ),
-    );
-  }
 }

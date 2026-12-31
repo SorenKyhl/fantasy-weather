@@ -8,6 +8,7 @@ import '../design.dart';
 class InputField extends StatefulWidget {
   const InputField({
     super.key,
+    required this.id,
     required this.label,
     required this.controller,
     this.error,
@@ -18,6 +19,10 @@ class InputField extends StatefulWidget {
   });
 
   final String label;
+
+  /// The field's name in the record: `page.field`. The record says that
+  /// the text changed and how long it is, never the text.
+  final String id;
   final TextEditingController controller;
   final String? error;
   final ValueChanged<String>? onChanged, onSubmitted;
@@ -30,11 +35,25 @@ class InputField extends StatefulWidget {
 
 class _InputFieldState extends State<InputField> {
   final _focus = FocusNode();
+  String _before = '';
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() => setState(() {}));
+    _focus.addListener(() {
+      // One record for each visit to the field, when the cursor leaves.
+      if (_focus.hasFocus) {
+        _before = widget.controller.text;
+      } else {
+        final text = widget.controller.text;
+        Telemetry.event('client.field.edited', {
+          'field': widget.id,
+          'length': text.length,
+          'changed': text != _before,
+        });
+      }
+      setState(() {});
+    });
   }
 
   @override
@@ -55,6 +74,7 @@ class _InputFieldState extends State<InputField> {
           textField: true,
           label: widget.label,
           child: Tap(
+            id: widget.id,
             onTap: _focus.requestFocus,
             // A field is not a choice: the keyboard speaks for it.
             haptic: Haptic.none,

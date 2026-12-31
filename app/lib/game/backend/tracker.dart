@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'api.dart';
@@ -77,25 +79,45 @@ String uuidV7([math.Random? random, DateTime? now]) {
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
+/// One event that waits: who it belongs to (null before an account
+/// exists), and its body for the API.
+class _Waiting {
+  _Waiting(this.uid, this.event);
+  String? uid;
+  final Map<String, Object?> event;
+
+  Map<String, Object?> toJson() => {'uid': uid, 'event': event};
+}
+
 /// Sends each event to the API (`POST /events`) in small batches. The
 /// server names the person from the token, stores the event, and sends it
 /// on to Mixpanel where a token exists: the app has no other sink.
 ///
-/// An event belongs to the person who was signed in when it happened. It
-/// goes out with that person's token, or not at all: when the identity
-/// changes, what is still waiting is sent first ([flush]) or dropped.
-/// A send that fails never breaks a screen.
+/// Every event gets the same stamp here, in one place: where the person
+/// was ([context]), a count that rises by one in a session (`seq`), the
+/// phone's own time (`client_ts`), and what the phone is. No caller sets
+/// these again.
+///
+/// An event belongs to the person who was signed in when it happened, and
+/// goes out with that person's token. One made before an account exists
+/// waits for the account of this phone. Nothing is lost in silence: what
+/// waits lives in [store] across a kill, a refused batch waits and goes
+/// again, and what must be dropped is counted in one
+/// `client.telemetry.dropped`. A send that fails never breaks a screen.
 class ApiTracker implements Tracker {
   ApiTracker({
     required this.api,
     required this.token,
     DeviceInfo? device,
-    Duration? every = const Duration(seconds: _seconds),
+    this.context,
+    this.store,
+    this.every = const Duration(seconds: _everySeconds),
+    DateTime Function()? now,
     this.onFailed,
-  }) : device = device ?? DeviceInfo.fallback() {
-    if (every != null) {
-      _timer = Timer.periodic(every, (_) => unawaited(flush()));
-    }
+  }) : device = device ?? DeviceInfo.fallback(),
+       _now = now ?? DateTime.now {
+    _shown = _now();
+    if (store != null) unawaited(_load());
   }
 
   final ApiClient api;
@@ -103,41 +125,92 @@ class ApiTracker implements Tracker {
   /// The ID token of the account that is signed in now.
   final Future<String?> Function() token;
 
-  /// What the phone is. It can come a moment after the start: events made
-  /// before it carry the defaults.
+  /// What the phone is. It can come a moment after the start: an event
+  /// made before it gets what is known when it is sent.
   DeviceInfo device;
+
+  /// Where the person is now: `screen`, `league_id`, `week`, `past`,
+  /// `account`, `looking`. Read once for each event.
+  Map<String, Object> Function()? context;
+
+  /// Where the events that wait are kept across a kill. Null: memory only.
+  final File? store;
+
+  /// How long an event waits at most before it is sent. Null: no timer,
+  /// only [flush] sends.
+  final Duration? every;
+  final DateTime Function() _now;
   final void Function(Object error, StackTrace stack)? onFailed;
 
-  static const _seconds = 5;
+  static const _everySeconds = 20, _restSeconds = 60, _awayMinutes = 30;
+  static const _minute = Duration(minutes: _one);
+  static const _saveAfter = Duration(seconds: _one);
+  static const _one = 1;
 
   /// The API's limits for a batch and for the properties of one event.
   static const batch = 20, keys = 30, keyLength = 64, textLength = 1000;
 
   /// More than this waits only when nothing can be sent for a long time:
-  /// the oldest go first.
-  static const most = 200;
+  /// the oldest go first, and are counted.
+  static const most = 1000;
 
-  Timer? _timer;
+  /// After the server said "too many": the batch waits this long.
+  static const rest = Duration(seconds: _restSeconds);
+
+  /// Away for longer than this, the next use is a new session.
+  static const away = Duration(minutes: _awayMinutes);
+
+  /// The same failure more often than this in a minute is counted, not
+  /// sent again each time.
+  static const sameFailures = 10;
+
+  Timer? _timer, _saving;
   String? _uid;
   String _session = uuidV7();
-  final _waiting = <(String uid, Map<String, Object> event)>[];
+  int _seq = 0;
+  final _waiting = <_Waiting>[];
+  final _lost = <String, int>{};
+  DateTime? _restUntil;
+  late DateTime _shown;
+  DateTime? _hidden;
   Future<void>? _sending;
+  Future<void> _writes = Future.value();
+  final _failures = <String, (DateTime, int)>{};
 
   /// How many events wait to be sent.
   int get waiting => _waiting.length;
 
   @override
   void identify(String uid) {
-    // Another person: nothing of the one before may go out as them.
-    if (_uid != null && _uid != uid) _waiting.clear();
+    // Another person: nothing of the one before may go out as them. What
+    // was made with no account is this phone's, so it is this person's.
+    final before = _waiting.length;
+    _waiting.removeWhere((entry) => entry.uid != null && entry.uid != uid);
+    _lose(before - _waiting.length, 'other_account');
+    for (final entry in _waiting) {
+      entry.uid = uid;
+    }
     _uid = uid;
+    _changed();
   }
 
   @override
   void reset() {
-    _waiting.clear();
+    final before = _waiting.length;
+    _waiting.removeWhere((entry) => entry.uid != null);
+    _lose(before - _waiting.length, 'signed_out');
     _uid = null;
+    _newSession();
+    _changed();
+  }
+
+  void _newSession() {
     _session = uuidV7();
+    _seq = 0;
+  }
+
+  void _lose(int count, String reason) {
+    if (count > 0) _lost[reason] = (_lost[reason] ?? 0) + count;
   }
 
   /// Text, numbers and true or false only, within the API's limits. What
@@ -160,28 +233,143 @@ class ApiTracker implements Tracker {
     int? week,
     Map<String, Object> properties = const {},
   }) {
-    final uid = _uid;
-    // Before an account exists there is nobody to record it for.
-    if (uid == null) return;
-    _waiting.add((
-      uid,
-      {
+    final Map<String, Object> where;
+    try {
+      where = {...?context?.call()};
+    } on Object catch (error, stack) {
+      // The record of a tap must never break the tap.
+      onFailed?.call(error, stack);
+      return _add(event, leagueId, week, properties);
+    }
+    final league = leagueId ?? where.remove('league_id');
+    final shown = week ?? where.remove('week');
+    where
+      ..remove('league_id')
+      ..remove('week');
+    _add(event, league is String ? league : null, shown is int ? shown : null, {
+      ...where,
+      ...properties,
+    });
+  }
+
+  void _add(
+    String event,
+    String? leagueId,
+    int? week,
+    Map<String, Object> properties,
+  ) {
+    _waiting.add(
+      _Waiting(_uid, {
         'event_id': uuidV7(),
         'event': event,
         'session_id': _session,
         'league_id': ?leagueId,
         'week': ?week,
-        'platform': device.platform,
-        'app_version': ?device.version,
         'properties': flat({
-          // Once for each sign-in: the phone and its system.
-          if (event == 'client.auth.signed_in') ...device.properties,
+          'seq': ++_seq,
+          'client_ts': _now().millisecondsSinceEpoch,
           ...properties,
         }),
-      },
-    ));
-    if (_waiting.length > most) _waiting.removeAt(0);
+      }),
+    );
+    if (_waiting.length > most) {
+      _waiting.removeAt(0);
+      _lose(1, 'queue_full');
+    }
+    _changed();
     if (_waiting.length >= batch) unawaited(flush());
+  }
+
+  /// One failed API call. A failure that repeats (a listener in a loop) is
+  /// counted after the first [sameFailures] in a minute, and one event
+  /// says how many more there were.
+  void apiFailed(ApiFailure failure) {
+    // Not for the events route itself: a record of a record that did not
+    // go out would wait with it, and grow with each try.
+    if (failure.route.endsWith('/events')) return;
+    final key = '${failure.route} ${failure.code}';
+    final now = _now();
+    var (since, count) = _failures[key] ?? (now, 0);
+    if (now.difference(since) >= _minute) {
+      if (count > sameFailures) {
+        track(
+          'client.api.failed',
+          properties: {
+            'code': failure.code,
+            'route': failure.route,
+            'repeated': count - sameFailures,
+          },
+        );
+      }
+      (since, count) = (now, 0);
+    }
+    _failures[key] = (since, count + 1);
+    if (count >= sameFailures) return;
+    track(
+      'client.api.failed',
+      properties: {
+        'ref': failure.ref,
+        'code': failure.code,
+        'status': failure.status,
+        'route': failure.route,
+      },
+    );
+  }
+
+  /// The app left the screen: one event, and what waits goes out and to
+  /// the disk now, because the system can end the app at any time after.
+  Future<void> hidden() async {
+    if (_hidden != null) return;
+    final now = _hidden = _now();
+    track(
+      'client.app.backgrounded',
+      properties: {'foreground_ms': now.difference(_shown).inMilliseconds},
+    );
+    // First the disk, which is sure; then the network, and the disk again
+    // with what is left.
+    await save();
+    await flush();
+    await save();
+  }
+
+  /// The app is on the screen: at the start ([cold]), and each time it
+  /// comes back. After a long time away it is a new session.
+  void shown({bool cold = false, bool? reduceMotion}) {
+    final now = _now();
+    final left = _hidden;
+    if (left == null && !cold) return;
+    final gone = left == null ? Duration.zero : now.difference(left);
+    if (gone >= away) _newSession();
+    _hidden = null;
+    _shown = now;
+    track(
+      'client.app.foregrounded',
+      properties: {
+        'away_ms': gone.inMilliseconds,
+        'cold': cold,
+        'reduce_motion': ?reduceMotion,
+      },
+    );
+  }
+
+  // Something waits, or stopped waiting: the disk hears of it soon, and
+  // the timer runs only while there is something to send.
+  void _changed() {
+    if (store != null) {
+      _saving ??= Timer(_saveAfter, () => unawaited(save()));
+    }
+    _arm();
+  }
+
+  void _arm() {
+    final every = this.every;
+    if (every == null || _timer != null) return;
+    if (_uid == null || (_waiting.isEmpty && _lost.isEmpty)) return;
+    final until = _restUntil?.difference(_now()) ?? Duration.zero;
+    _timer = Timer(until > every ? until : every, () {
+      _timer = null;
+      unawaited(flush());
+    });
   }
 
   /// Sends what waits, now. Call it before the identity changes and when
@@ -189,10 +377,27 @@ class ApiTracker implements Tracker {
   @override
   Future<void> flush() => _sending ??= _flush().whenComplete(() {
     _sending = null;
+    _changed();
   });
 
+  // What the phone is, on an event that was made before the native side
+  // answered. An event keeps the build that made it.
+  Map<String, Object?> _stamped(Map<String, Object?> event) => {
+    'platform': device.platform,
+    'app_version': ?device.version,
+    ...event,
+    'properties': flat({
+      'build': ?device.appBuild,
+      'os_version': ?device.osVersion,
+      'device_model': ?device.model,
+      ...(event['properties']! as Map).cast<String, Object>(),
+    }),
+  };
+
   Future<void> _flush() async {
-    while (_waiting.isNotEmpty) {
+    while (_waiting.isNotEmpty || _lost.isNotEmpty) {
+      final rest = _restUntil;
+      if (rest != null && _now().isBefore(rest)) return;
       final uid = _uid;
       final String? id;
       try {
@@ -201,31 +406,114 @@ class ApiTracker implements Tracker {
         return;
       }
       // The token is this person's only when the identity did not change
-      // while it was fetched, and the batch is theirs.
+      // while it was fetched.
       if (uid == null || id == null || uid != _uid) return;
+      // What had to be dropped since the last send, as one event each.
+      for (final reason in _lost.keys.toList()) {
+        final count = _lost.remove(reason)!;
+        _waiting.add(
+          _Waiting(uid, {
+            'event_id': uuidV7(),
+            'event': 'client.telemetry.dropped',
+            'session_id': _session,
+            'properties': <String, Object>{
+              'seq': ++_seq,
+              'client_ts': _now().millisecondsSinceEpoch,
+              'count': count,
+              'reason': reason,
+            },
+          }),
+        );
+      }
       final sent = [
-        for (final (who, event) in _waiting.take(batch))
-          if (who == uid) event,
-      ];
-      if (sent.isEmpty) return _waiting.clear();
+        for (final entry in _waiting)
+          if (entry.uid == uid) entry,
+      ].take(batch).toList();
+      if (sent.isEmpty) return;
+      for (final entry in sent) {
+        final stamped = _stamped(entry.event);
+        entry.event
+          ..clear()
+          ..addAll(stamped);
+      }
       try {
-        await api.post('/events', {'events': sent}, id);
+        await api.post('/events', {
+          'events': [for (final entry in sent) entry.event],
+        }, id);
       } on ApiFailure catch (failure) {
-        // Too many, or a batch that the server will never take: dropped,
-        // with no loop. Anything else waits for the next try, with the
-        // same ids, so nothing is stored twice.
-        if (failure.code == 'events/too_many' ||
-            failure.code == 'request/invalid') {
-          _waiting.removeWhere((entry) => sent.contains(entry.$2));
-          if (failure.code == 'request/invalid') {
-            onFailed?.call(failure, StackTrace.current);
-          }
+        if (failure.code == 'events/too_many') {
+          // The server wants a pause. The batch waits and goes again,
+          // with the same ids, so nothing is stored twice.
+          _restUntil = _now().add(ApiTracker.rest);
+        } else if (failure.code == 'request/invalid') {
+          // A batch that the server will never take: dropped, with no
+          // loop, counted, and one problem report.
+          _waiting.removeWhere(sent.contains);
+          _lose(sent.length, 'refused');
+          onFailed?.call(failure, StackTrace.current);
+          // The count goes out with the next event, not in a loop now.
+          return;
         }
         return;
       }
-      _waiting.removeWhere((entry) => sent.contains(entry.$2));
+      _restUntil = null;
+      _waiting.removeWhere(sent.contains);
     }
   }
 
-  void dispose() => _timer?.cancel();
+  /// Writes what waits to [store], now. It never throws.
+  Future<void> save() {
+    _saving?.cancel();
+    _saving = null;
+    final file = store;
+    if (file == null) return Future.value();
+    final text = jsonEncode([for (final entry in _waiting) entry.toJson()]);
+    return _writes = _writes.then((_) async {
+      try {
+        await file.parent.create(recursive: true);
+        await file.writeAsString(text, flush: true);
+      } on FileSystemException {
+        // Not saved: the events live while the app does.
+      }
+    });
+  }
+
+  // What the last run of the app could not send. It goes first.
+  Future<void> _load() async {
+    final file = store!;
+    try {
+      if (!await file.exists()) return;
+      final kept = [
+        for (final entry in jsonDecode(await file.readAsString()) as List)
+          _Waiting(
+            (entry as Map)['uid'] as String?,
+            (entry['event'] as Map).cast<String, Object?>(),
+          ),
+      ];
+      final uid = _uid;
+      final mine = [
+        for (final entry in kept)
+          if (uid == null || entry.uid == null || entry.uid == uid)
+            entry..uid = uid ?? entry.uid,
+      ];
+      _lose(kept.length - mine.length, 'other_account');
+      _waiting.insertAll(0, mine);
+      while (_waiting.length > most) {
+        _waiting.removeAt(0);
+        _lose(1, 'queue_full');
+      }
+      _changed();
+    } on FileSystemException {
+      // Nothing kept.
+    } on FormatException {
+      // A file that was cut off in a kill: nothing kept.
+    } on TypeError {
+      // A file of another shape: nothing kept.
+    }
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _saving?.cancel();
+  }
 }

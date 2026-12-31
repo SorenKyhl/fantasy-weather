@@ -43,6 +43,7 @@ class GameTabBar extends StatelessWidget {
               label: tab.label,
               excludeSemantics: true,
               child: Tap(
+                id: 'tab.${tab.name}',
                 onTap: () => onChanged(tab),
                 child: SizedBox(
                   width: 96,

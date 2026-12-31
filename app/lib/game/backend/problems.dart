@@ -18,6 +18,10 @@ class ProblemReporter {
   final Tracker tracker;
   DeviceInfo device;
 
+  /// Where the person is now, as the tracker has it: the report gets its
+  /// `screen` and its league from here when the caller names none.
+  Map<String, Object> Function()? where;
+
   /// A fault that repeats in each frame must not flood the backend.
   static const most = 5;
   int _sent = 0;
@@ -39,6 +43,20 @@ class ProblemReporter {
   }) {
     if (_sent >= most) return null;
     _sent++;
+    Map<String, Object> now = const {};
+    try {
+      now = where?.call() ?? const {};
+    } on Object {
+      // A report of a fault must not be one more fault.
+    }
+    leagueId ??= switch (now['league_id']) {
+      final String id => id,
+      _ => null,
+    };
+    screen ??= switch (now['screen']) {
+      final String name => name,
+      _ => null,
+    };
     final ref = clientRef();
     tracker.track(
       'client.problem.reported',

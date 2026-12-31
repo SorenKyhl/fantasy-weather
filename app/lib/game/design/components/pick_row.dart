@@ -26,6 +26,8 @@ class PickRow extends StatelessWidget {
       label: '${city.name}, ${city.usualKind.label}, usually $usual a week',
       excludeSemantics: true,
       child: Tap(
+        id: 'draft.city',
+        data: {'city': city.name, 'selected': !selected},
         onTap: onTap,
         child: Container(
           height: 60,

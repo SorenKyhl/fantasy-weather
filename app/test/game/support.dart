@@ -262,9 +262,13 @@ class FakeSource implements BackendSource {
 
   bool googleFails = false;
 
+  /// The person closes Google's sheet.
+  bool googleCancels = false;
+
   @override
   Future<bool> signInWithGoogle() async {
     if (googleFails) throw Exception('No client id');
+    if (googleCancels) return false;
     who = const Account(uid: 'anonymous-1', anonymous: false, name: 'Sam');
     changed();
     return true;

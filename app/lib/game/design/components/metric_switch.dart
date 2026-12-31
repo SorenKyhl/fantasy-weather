@@ -42,6 +42,7 @@ class MetricSwitch extends StatelessWidget {
                 label: item?.label ?? 'All',
                 excludeSemantics: true,
                 child: Tap(
+                  id: 'filter.${item?.name ?? 'all'}',
                   onTap: () => onChanged(item),
                   // The drawn pill is 40 high as on the board. The target
                   // is the full 48 of the switch.

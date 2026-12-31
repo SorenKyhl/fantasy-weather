@@ -42,6 +42,8 @@ class WeekRow extends StatelessWidget {
       String label,
       VoidCallback? onTap,
       Widget child, {
+      required String id,
+      RosterCity? about,
       Haptic haptic = Haptic.select,
     }) => onTap == null
         ? child
@@ -49,12 +51,23 @@ class WeekRow extends StatelessWidget {
             button: true,
             label: label,
             excludeSemantics: true,
-            child: Tap(onTap: onTap, haptic: haptic, child: child),
+            child: Tap(
+              id: id,
+              data: {
+                'city': (about ?? mine).name,
+                if (about == null) 'other_city': theirs.name,
+              },
+              onTap: onTap,
+              haptic: haptic,
+              child: child,
+            ),
           );
 
     Widget name(RosterCity city, {required bool left, required bool wins}) =>
         Expanded(
           child: target(
+            id: 'duel.city',
+            about: city,
             city.name,
             onScores == null ? null : () => onCity(city.name),
             SizedBox(
@@ -101,6 +114,7 @@ class WeekRow extends StatelessWidget {
       parts = [
         name(mine, left: true, wins: ahead),
         target(
+          id: 'duel.scores',
           '${show(a)} to ${show(b)}, all cities',
           onScores,
           SizedBox(
@@ -126,6 +140,8 @@ class WeekRow extends StatelessWidget {
         ];
         return Expanded(
           child: target(
+            id: 'week.city',
+            about: city,
             '${city.name}, ${started ? spoken(value) : '0.0 points'}',
             onRow == null ? () => onCity(city.name) : null,
             SizedBox(
@@ -144,6 +160,7 @@ class WeekRow extends StatelessWidget {
     }
 
     return target(
+      id: 'week.row',
       '${mine.name} ${started ? spoken(a) : '0.0'}, '
       '${theirs.name} ${started ? spoken(b) : '0.0'}',
       onScores == null ? onRow : null,

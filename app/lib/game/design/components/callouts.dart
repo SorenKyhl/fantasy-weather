@@ -32,6 +32,7 @@ class Readout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tap(
+    id: 'tools.readout',
     onTap: onTap,
     child: Container(
       padding: const EdgeInsets.all(12),

@@ -156,6 +156,37 @@ Set<String> copiedBlocks(List<(String, String)> files) {
   return pairs.values.toSet();
 }
 
+/// How a control id reads (the same as Telemetry.shape).
+final controlShape = RegExp(r'^[a-z0-9_]+(\.[a-z0-9_]+)+$');
+
+/// The control ids of each file of lib/game: every `id:` argument that is
+/// a text with a period in it. A part that the code fills in reads as
+/// `<tab>`: `tab.${tab.name}` is `tab.<tab>`.
+List<(String, List<String>)> controlIds() {
+  const filled = {
+    r"filter.${item?.name ?? 'all'}": 'filter.<metric>',
+    r'tab.${tab.name}': 'tab.<tab>',
+    r'settings.${Telemetry.word(text)}': 'settings.<row>',
+  };
+  final out = <(String, List<String>)>[];
+  for (final entry in Directory('lib/game').listSync(recursive: true)) {
+    if (!entry.path.endsWith('.dart')) continue;
+    final text = File(entry.path).readAsStringSync();
+    final ids = <String>[];
+    for (final match in RegExp(r'\bid:\s*([^\n]*)').allMatches(text)) {
+      var rest = match[1]!;
+      for (final fill in filled.entries) {
+        rest = rest.replaceAll("'${fill.key}'", "'${fill.value}'");
+      }
+      for (final quoted in RegExp(r"'([^']*)'").allMatches(rest)) {
+        if (quoted[1]!.contains('.')) ids.add(quoted[1]!);
+      }
+    }
+    if (ids.isNotEmpty) out.add((entry.path, ids));
+  }
+  return out;
+}
+
 void main() {
   final sources = [
     for (final entry in Directory('lib/game').listSync(recursive: true))
@@ -312,17 +343,47 @@ void main() {
   });
 
   group('a tap cannot be silent', () {
-    test('a tap target is made with Tap', () {
+    // The two files that may hear a finger: Tap and Hold, Drag and Finger.
+    bool door(Source source) =>
+        source.path.endsWith('components/tap.dart') ||
+        source.path.endsWith('components/drag.dart');
+
+    test('a gesture has one door', () {
+      final found = [
+        for (final source in sources)
+          if (!door(source))
+            for (final match in RegExp(
+              r'(?<![\w.])(GestureDetector|Listener|RawGestureDetector|'
+              r'CupertinoButton|InkWell)\(',
+            ).allMatches(source.code))
+              '${source.path}:${source.lineOf(match.start)}: ${match[1]}',
+      ];
+      expect(
+        found,
+        isEmpty,
+        reason:
+            'Use Tap, Hold, Drag or Finger from design/components: they '
+            'give the touch its haptic and its record. A drag is no '
+            'exception.',
+      );
+    });
+
+    test('a tap, a hold and a drag have a name', () {
       final found = <String>[];
-      final taps = RegExp(r'\bon(Tap|DoubleTap|LongPress)\w*:');
       for (final source in sources) {
-        if (source.path.endsWith('components/tap.dart')) continue;
         for (final match in RegExp(
-          r'\b(GestureDetector|Listener|RawGestureDetector)\(',
+          r'(?<![\w.])(Tap|Hold|Drag)\(',
         ).allMatches(source.code)) {
+          // The classes' own constructors.
+          if (door(source) &&
+              source.code
+                  .substring(0, match.start)
+                  .trimRight()
+                  .endsWith('const')) {
+            continue;
+          }
           final args = arguments(source.code, match.end - 1);
-          // A drag is not a tap: a sheet and a caption own their drags.
-          if (args.any((arg) => taps.matchAsPrefix(arg) != null)) {
+          if (!args.any((arg) => arg.startsWith('id:'))) {
             found.add('${source.path}:${source.lineOf(match.start)}');
           }
         }
@@ -330,9 +391,112 @@ void main() {
       expect(
         found,
         isEmpty,
+        reason: 'Give the control an id: its name in client.ui.tapped.',
+      );
+    });
+
+    test('a control id has one shape, and one owner in a file', () {
+      final found = <String>[];
+      for (final (path, ids) in controlIds()) {
+        final seen = <String>{};
+        for (final id in ids) {
+          if (!controlShape.hasMatch(id.replaceAll(RegExp('<[a-z]+>'), 'x'))) {
+            found.add('$path: "$id" is not page.control in lower case');
+          }
+          if (!seen.add(id) && !path.endsWith('gallery.dart')) {
+            found.add('$path: "$id" names two controls');
+          }
+        }
+      }
+      expect(found, isEmpty);
+    });
+
+    test('the tracker has one door', () {
+      final found = <String>[];
+      for (final source in sources) {
+        if (source.path.contains('lib/game/backend/')) continue;
+        final calls = RegExp(r'\.track\(').allMatches(source.code).length;
+        // The app's start gives the door its one sink.
+        final allowed = source.path.endsWith('lib/main.dart') ? 1 : 0;
+        if (calls > allowed) {
+          found.add('${source.path}: $calls calls of .track(');
+        }
+        if (allowed == 0 &&
+            File(source.path).readAsStringSync().contains('tracker.dart')) {
+          found.add('${source.path} imports the tracker');
+        }
+      }
+      expect(
+        found,
+        isEmpty,
         reason:
-            'Use Tap from design/components/tap.dart: it gives the tap its '
-            'haptic.',
+            'A screen records through Telemetry (design/telemetry.dart) or '
+            'GameController.onEvent. Only the backend layer holds the '
+            'tracker.',
+      );
+    });
+
+    test('every event name and control id is in the catalog', () {
+      final page = File('../backend/docs/events.md').readAsStringSync();
+      final client = page.substring(page.indexOf('## Client events'));
+      final native = client.substring(
+        client.indexOf('### From the native globe'),
+        client.indexOf('### Controls'),
+      );
+      final controls = client.substring(client.indexOf('### Controls'));
+      Set<String> named(String text, RegExp what) => {
+        for (final line in text.split('\n'))
+          if (line.startsWith('| `'))
+            for (final match in what.allMatches(line.split('|')[1])) match[0]!,
+      };
+      final event = RegExp(r'client\.[a-z0-9_]+\.[a-z0-9_]+');
+      final listed = named(
+        client.substring(0, client.indexOf('### From the native globe')),
+        event,
+      );
+      final fromGlobe = named(native, event);
+      final short = RegExp(r'^[a-z_]+\.[a-z_]+$');
+      final made = {
+        for (final source in sources)
+          for (final (_, text) in source.strings)
+            if (event.matchAsPrefix(text)?.end == text.length)
+              text
+            // The game controller names its events without the surface.
+            else if (source.path.endsWith('game_controller.dart') &&
+                short.hasMatch(text) &&
+                !text.endsWith('.dart'))
+              'client.$text',
+      };
+      expect(
+        made.difference(listed).difference(fromGlobe),
+        isEmpty,
+        reason: 'Add the event to backend/docs/events.md, Client events.',
+      );
+      expect(
+        listed.difference(made),
+        isEmpty,
+        reason: 'The catalog names a client event that no code makes.',
+      );
+      final ids = {
+        for (final (_, found) in controlIds()) ...found,
+        // Not an `id:` argument: the system's Back has no control.
+        'system.back',
+        // The one name of every example in the gallery.
+        'gallery.example',
+      };
+      final table = named(
+        controls,
+        RegExp(r'[a-z0-9_]+(\.(<[a-z]+>|[a-z0-9_]+))+'),
+      );
+      expect(
+        ids.difference(table),
+        isEmpty,
+        reason: 'Add the control to backend/docs/events.md, Controls.',
+      );
+      expect(
+        table.difference(ids),
+        isEmpty,
+        reason: 'The catalog names a control that no code has.',
       );
     });
 

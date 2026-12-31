@@ -22,6 +22,7 @@ class SummaryCard extends StatelessWidget {
     label: label,
     excludeSemantics: true,
     child: Tap(
+      id: 'league.result',
       onTap: onTap,
       child: Container(
         height: 50,

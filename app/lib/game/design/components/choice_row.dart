@@ -34,6 +34,8 @@ class ChoiceRow extends StatelessWidget {
     label: '$name, ${slot.label}${guess == null ? '' : ', ${points(guess)}'}',
     excludeSemantics: true,
     child: Tap(
+      id: 'swap.out',
+      data: {'city': name},
       onTap: onTap,
       child: Container(
         height: 46,

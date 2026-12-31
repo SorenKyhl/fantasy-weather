@@ -56,7 +56,11 @@ class WeekRows extends StatelessWidget {
           button: true,
           label: 'Cities',
           hint: 'Shows or hides the list',
-          child: Tap(onTap: onHandle, child: const Grabber()),
+          child: Tap(
+            id: 'week.handle',
+            onTap: onHandle,
+            child: const Grabber(),
+          ),
         ),
         Expanded(
           child: ListView(

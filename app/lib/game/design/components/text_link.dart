@@ -4,9 +4,12 @@ import '../design.dart';
 
 /// A quiet second way, as words alone: "Look around first".
 class TextLink extends StatelessWidget {
-  const TextLink(this.text, {super.key, required this.onTap});
+  const TextLink(this.text, {super.key, required this.id, required this.onTap});
 
   final String text;
+
+  /// The control's name in the record.
+  final String id;
   final VoidCallback? onTap;
 
   @override
@@ -15,6 +18,7 @@ class TextLink extends StatelessWidget {
     label: text,
     excludeSemantics: true,
     child: Tap(
+      id: id,
       onTap: onTap,
       child: SizedBox(
         height: 44,

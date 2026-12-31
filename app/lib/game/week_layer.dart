@@ -57,17 +57,20 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
           at: WeekRows.tall,
         )
         ..onActive = ((active) => widget.game.sheetMoves(#rows, active))
-        ..onTarget = ((height) {
+        ..onTarget = ((height, fromFinger) {
           widget.onRows(height);
-          widget.game.sheetRests(
-            height == WeekRows.handle
-                ? 'handle'
-                : height == WeekRows.short
-                ? 'short'
-                : height == WeekRows.tall
-                ? 'tall'
-                : 'full',
-          );
+          // Only what a person did: a drag, or a tap on the handle. Not a
+          // week with another count of rows.
+          final by = fromFinger ? 'drag' : _restBy;
+          _restBy = null;
+          if (by != null) {
+            widget.game.sheetRests(
+              _detentName(height),
+              from: _detentName(_restFrom),
+              by: by,
+            );
+          }
+          _restFrom = height;
         });
   final _list = ScrollController();
   late final _drag = SheetDrag(rows, _list);
@@ -87,6 +90,22 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
   // Where the tapped row was, so the caption starts its move there.
   Rect? _duelFrom;
   double _swipe = 0, _pull = 0;
+
+  // What the last drag of the caption did, for its record.
+  String _did = 'none';
+
+  // The rows sheet: where it rested before, and what asked for the next
+  // rest when it was not a finger.
+  double _restFrom = WeekRows.tall;
+  String? _restBy;
+
+  static String _detentName(double height) => height == WeekRows.handle
+      ? 'handle'
+      : height == WeekRows.short
+      ? 'short'
+      : height == WeekRows.tall
+      ? 'tall'
+      : 'full';
 
   void _duelMoves(AnimationStatus status) =>
       widget.game.sheetMoves(#duel, status.isAnimating);
@@ -254,29 +273,27 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
               ),
             ),
           ),
-          child: GestureDetector(
+          child: Drag(
             key: const ValueKey('rows-sheet'),
-            behavior: HitTestBehavior.opaque,
-            // The handle and the rows speak for themselves.
-            excludeFromSemantics: true,
-            onVerticalDragDown: (_) => _drag.down(),
-            onVerticalDragUpdate: (drag) => _drag.update(drag.delta.dy),
-            onVerticalDragEnd: (drag) => _drag.up(
-              drag.velocity.pixelsPerSecond.dy,
-              animate: !widget.reduced,
-            ),
-            onVerticalDragCancel: () => _drag.up(0, animate: !widget.reduced),
+            id: 'week.rows_sheet',
+            onDown: _drag.down,
+            onVertical: _drag.update,
+            onVerticalEnd: (speed) => _drag.up(speed, animate: !widget.reduced),
+            outcome: () => _detentName(rows.target),
             child: WeekRows(
               league: league,
               scroll: _list,
               physics: const SheetListPhysics(),
               onCity: game.openCity,
-              onHandle: () => rows.rest(
-                rows.target == WeekRows.handle
-                    ? WeekRows.tall
-                    : WeekRows.handle,
-                animate: !widget.reduced,
-              ),
+              onHandle: () {
+                _restBy = 'handle';
+                rows.rest(
+                  rows.target == WeekRows.handle
+                      ? WeekRows.tall
+                      : WeekRows.handle,
+                  animate: !widget.reduced,
+                );
+              },
               onPair: (row, at) {
                 // With Reduce Motion the caption does not travel.
                 _duelFrom = widget.reduced ? null : at;
@@ -326,7 +343,10 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
                     child: child,
                   ),
                 ),
-          child: Scrim(onTap: () => game.toggleGuess(false)),
+          child: Scrim(
+            id: 'week.guess_scrim',
+            onTap: () => game.toggleGuess(false, 'scrim'),
+          ),
         ),
         Positioned(
           top: top,
@@ -361,9 +381,13 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
               label: weekLabel,
               entries: weekEntries(game.league!, league.week),
               onSelected: game.selectWeek,
-              onOpened: () => game.toggleGuess(false),
+              onOpened: () {
+                game.weekMenuOpened();
+                game.toggleGuess(false, 'week_menu');
+              },
               child: ChipButton(
                 'Week ${league.week}',
+                id: 'week.week_chip',
                 label: weekLabel,
                 menu: true,
                 accent: league.past,
@@ -388,6 +412,7 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
         if (game.weekMenu) ...[
           // A tap anywhere else closes the menu, as the system menu does.
           Tap(
+            id: 'week_menu.outside',
             onTap: () => game.setWeekMenu(false),
             child: const SizedBox.expand(),
           ),
@@ -432,25 +457,29 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
           final row = at == null || at >= league.rows.length
               ? null
               : league.rows[at];
-          return GestureDetector(
+          return Drag(
             key: const ValueKey('duel-caption'),
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) => _swipe = 0,
-            onHorizontalDragUpdate: (drag) => _swipe += drag.delta.dx,
-            onHorizontalDragEnd: (drag) {
-              final speed = drag.primaryVelocity ?? 0;
+            id: 'duel.caption',
+            onHorizontal: (dx) => _swipe += dx,
+            onHorizontalEnd: (speed) {
+              _did = 'none';
               if (_swipe.abs() > Sizes.swipe || speed.abs() > Sizes.fling) {
-                game.stepDuel(_swipe + speed / Sizes.fling < 0 ? 1 : -1);
+                final step = _swipe + speed / Sizes.fling < 0 ? 1 : -1;
+                _did = step > 0 ? 'next' : 'previous';
+                game.stepDuel(step);
               }
+              _swipe = 0;
             },
-            onVerticalDragStart: (_) => _pull = 0,
-            onVerticalDragUpdate: (drag) => _pull += drag.delta.dy,
-            onVerticalDragEnd: (drag) {
-              if (_pull < -Sizes.swipe ||
-                  (drag.primaryVelocity ?? 0) < -Sizes.fling) {
-                game.closeDuel();
+            onVertical: (dy) => _pull += dy,
+            onVerticalEnd: (speed) {
+              _did = 'none';
+              if (_pull < -Sizes.swipe || speed < -Sizes.fling) {
+                _did = 'closed';
+                game.closeDuel(by: 'pull');
               }
+              _pull = 0;
             },
+            outcome: () => _did,
             child: Stack(
               clipBehavior: Clip.none,
               fit: StackFit.expand,
@@ -479,8 +508,8 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
                         theirs: row.$2,
                         started: true,
                         first: true,
-                        onCity: game.openCity,
-                        onScores: game.closeDuel,
+                        onCity: (name) => game.openCity(name, from: 'duel'),
+                        onScores: () => game.closeDuel(by: 'scores'),
                       ),
                     ),
                   ),

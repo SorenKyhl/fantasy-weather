@@ -151,6 +151,7 @@ class ScoreBar extends StatelessWidget {
                           label: '$who ${value.toStringAsFixed(1)}',
                           hint: onTapScores == null ? null : 'Projected',
                           child: Tap(
+                            id: side ? 'week.score_mine' : 'week.score_theirs',
                             onTap: onTapScores == null
                                 ? null
                                 : () {

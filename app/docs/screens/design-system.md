@@ -180,7 +180,9 @@ Nunito for names, labels, tabs and buttons. Inter for scores and measurements (t
 - **`SubPage`** ([sub_page.dart](../../lib/game/design/components/sub_page.dart)): A page above a tab: back, a title, then its list.
 - **`SummaryCard`** ([summary_card.dart](../../lib/game/design/components/summary_card.dart)): One line that opens something: a soft lead, the fact, a number.
 - **`SystemMenu`** ([system_menu.dart](../../lib/game/design/components/system_menu.dart)): The system pull-down menu of iOS on a control. In a widget test only the control shows.
-- **`Tap`** and **`Pressed`** ([tap.dart](../../lib/game/design/components/tap.dart)): The one way to make a tap target. `Tap` gives the tap its haptic before it calls `onTap`. With `press` the part gets smaller (0.97) while a finger is on it.
+- **`Tap`**, **`Pressed`** and **`Hold`** ([tap.dart](../../lib/game/design/components/tap.dart)): The one way to make a tap target. `Tap` takes a required `id` (`page.control`), gives the tap its haptic and its record (`client.ui.tapped` with the id as `control`), then calls `onTap`. With `press` the part gets smaller (0.97) while a finger is on it. `Hold` records one `client.ui.held` when the finger lifts.
+- **`Drag`** and **`Finger`** ([drag.dart](../../lib/game/design/components/drag.dart)): The one way to hear a drag. The owner moves its part; `Drag` records one `client.ui.dragged` at finger-up with what the drag did, and nothing while it moves. `Finger` says when a finger is on a part that lies under a system control.
+- **`Telemetry`** ([telemetry.dart](../../lib/game/design/telemetry.dart)): The one door for the record of what a person does. A screen never talks to the tracker.
 - **`TableHead`** ([table_head.dart](../../lib/game/design/components/table_head.dart)): The column labels over the table.
 - **`TagPill`** ([tag_pill.dart](../../lib/game/design/components/tag_pill.dart)): A word in capitals on a small fill: a place, "YOU", "FREE".
 - **`TitleRow`** ([title_row.dart](../../lib/game/design/components/title_row.dart)): The title of a screen that has no tab, with one thing at its end.
@@ -296,7 +298,10 @@ All of them are tests in [design_rules_test.dart](../../test/game/design_rules_t
 | Every other design file is used | A token class or a layout helper that nothing uses | Delete it. |
 | A screen declares pages, not parts | Outside `design`: a private widget, painter or layout delegate, or a widget whose name ends in Row, Card, Tag, Pill, Button, Banner, Header, Tile, Chip, Cell, Label, Bar, Title or Badge | Move it to `design/components` and add it to the gallery. |
 | No block of code is written twice | Eight lines in a row that are the same in two places of `lib/game` (lines of brackets and imports do not count) | One component, or one function. |
-| A tap target is made with `Tap` | In any file but `tap.dart`: a `GestureDetector`, `Listener` or `RawGestureDetector` with `onTap…`, `onDoubleTap…` or `onLongPress…` | `Tap`: it gives the tap its haptic. A detector with drags only is allowed. |
+| A gesture has one door | In any file but `tap.dart` and `drag.dart`: a `GestureDetector`, `Listener`, `RawGestureDetector`, `CupertinoButton` or `InkWell` | `Tap`, `Hold`, `Drag` or `Finger`. A drag is no exception. |
+| A tap, a hold and a drag have a name | A `Tap(`, `Hold(` or `Drag(` with no `id:`; an id that is not `page.control` in lower case; two controls with one id in a file | Give it an id, and add it to the Controls table of `backend/docs/events.md`. |
+| The tracker has one door | `.track(` outside `lib/game/backend/` (one call in `main.dart` is the door's sink); a screen that imports `tracker.dart` | `Telemetry.event`, or `GameController.onEvent`. |
+| Every event name and control id is in the catalog | A `client.*` name or a control id in the code that `backend/docs/events.md` does not list, or the reverse | Change both in one commit. |
 | The phone's motor has one door | `HapticFeedback` in any file but `haptics.dart` | `Haptics.play(Haptic.…)`. |
 | A silent tap says who speaks for it | `Haptic.none` with no comment on the line above it | A comment that names the owner: the globe, or the controller. |
 | The wave package has one door, at a pinned version | An import of `flutter_distortion_waves` in any file but `wave_reveal.dart`, or a `pubspec.yaml` without the git tag `v0.1.0` | `WaveReveal`. |

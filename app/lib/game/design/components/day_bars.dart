@@ -37,6 +37,7 @@ class DayBars extends StatefulWidget {
 class _DayBarsState extends State<DayBars> {
   static const _letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   late int? _held = widget.held;
+  final _seen = <int>{};
 
   double? _day(int i) => i < widget.daily.length ? widget.daily[i] : null;
 
@@ -61,6 +62,7 @@ class _DayBarsState extends State<DayBars> {
     final next = at == null
         ? null
         : (at.dx / width * 7).floor().clamp(0, 6).toInt();
+    if (next != null) _seen.add(next);
     if (next == _held) return;
     // The hold itself gave the first tick.
     if (next != null && _held != null) Haptics.play(Haptic.select);
@@ -88,6 +90,12 @@ class _DayBarsState extends State<DayBars> {
     );
     return LayoutBuilder(
       builder: (context, box) => Hold(
+        id: 'city.day_bars',
+        data: () {
+          final days = _seen.length;
+          _seen.clear();
+          return {'metric': widget.metric.name, 'days_seen': days};
+        },
         onHeld: (at) => _hold(at, box.maxWidth),
         child: SizedBox(
           height: DayBars.height,

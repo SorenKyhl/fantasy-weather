@@ -48,7 +48,12 @@ class _PageHeader extends StatelessWidget {
       height: 48,
       child: Row(
         children: [
-          RoundButton(GameIcon.back, label: 'Back', onTap: onBack),
+          RoundButton(
+            GameIcon.back,
+            id: 'page.back',
+            label: 'Back',
+            onTap: onBack,
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -64,6 +69,7 @@ class _PageHeader extends StatelessWidget {
               label: text,
               excludeSemantics: true,
               child: Tap(
+                id: 'page.link',
                 onTap: action,
                 child: SizedBox(
                   height: 44,

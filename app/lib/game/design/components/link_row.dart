@@ -7,12 +7,16 @@ class LinkRow extends StatelessWidget {
   const LinkRow({
     super.key,
     required this.child,
+    required this.id,
     required this.label,
     required this.onTap,
   });
 
   final Widget child;
   final String label;
+
+  /// The control's name in the record.
+  final String id;
   final VoidCallback onTap;
 
   @override
@@ -21,6 +25,7 @@ class LinkRow extends StatelessWidget {
     label: label,
     excludeSemantics: true,
     child: Tap(
+      id: id,
       onTap: onTap,
       child: Container(
         height: 44,

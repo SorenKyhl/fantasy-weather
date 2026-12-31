@@ -57,7 +57,7 @@ class GameShell extends StatefulWidget {
 
 class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   late final sheet = SheetMotion(this)
-    ..onClosing = widget.game.closeCity
+    ..onClosing = (() => widget.game.closeCity(by: 'drag'))
     ..onActive = (active) => widget.game.sheetMoves(#card, active);
   late final _fade = AnimationController(
     vsync: this,
@@ -275,6 +275,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             child: UnconstrainedBox(
               child: PillButton(
                 'Back to the game',
+                id: 'tools.back_to_game',
                 height: Sizes.smallButton,
                 onTap: () {
                   setState(() => _lookDevelopment = false);
@@ -299,10 +300,18 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       canPop: game.city == null && game.page == null && game.duel == null,
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
+        // The system's Back has no control of ours: it gets its own record.
+        Telemetry.tap('system.back', {
+          'closed': game.city != null
+              ? 'city'
+              : game.duel != null
+              ? 'duel'
+              : 'page',
+        });
         if (game.city != null) {
-          game.closeCity();
+          game.closeCity(by: 'system_back');
         } else if (game.duel != null) {
-          game.closeDuel();
+          game.closeDuel(by: 'system_back');
         } else {
           game.back();
         }
@@ -372,8 +381,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                     left: Space.s12,
                     child: RoundButton(
                       GameIcon.back,
+                      id: 'city.back',
                       label: 'Back',
-                      onTap: game.closeCity,
+                      onTap: () => game.closeCity(by: 'back'),
                     ),
                   ),
                 ],
@@ -537,16 +547,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
             child: Opacity(opacity: _reduced ? _fade.value : 1, child: child),
           ),
         ),
-        child: GestureDetector(
+        child: Drag(
           key: const ValueKey('city-sheet'),
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragDown: (_) => sheet.hold(),
-          onVerticalDragUpdate: (drag) => sheet.drag(drag.delta.dy),
-          onVerticalDragEnd: (drag) => sheet.release(
-            drag.velocity.pixelsPerSecond.dy,
-            animate: !_reduced,
-          ),
-          onVerticalDragCancel: () => sheet.release(0, animate: !_reduced),
+          id: 'city.sheet',
+          onDown: sheet.hold,
+          onVertical: sheet.drag,
+          onVerticalEnd: (speed) => sheet.release(speed, animate: !_reduced),
+          outcome: () => sheet.isOpen ? 'stayed' : 'closed',
           child: SheetSurface(
             child: Align(
               alignment: Alignment.topCenter,
@@ -578,7 +585,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   Widget _swap(String city, double bottom) => Stack(
     fit: StackFit.expand,
     children: [
-      Scrim(onTap: game.back, deep: true),
+      Scrim(id: 'swap.scrim', onTap: game.back, deep: true),
       Align(
         alignment: Alignment.bottomCenter,
         child: SheetSurface(

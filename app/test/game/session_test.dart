@@ -193,6 +193,7 @@ void main() {
         'client.page.viewed',
         'client.page.viewed',
         'client.page.viewed',
+        'client.auth.google_started',
         'client.auth.google_linked',
         'client.page.viewed',
         'client.user.renamed',
@@ -826,8 +827,11 @@ void main() {
     late http.Response Function(http.Request) reply;
     String? signedIn;
 
-    ApiTracker tracker0() {
+    var clock = DateTime.utc(2026, 12, 30, 12);
+
+    ApiTracker tracker0({File? store, Duration? every}) {
       sent = [];
+      clock = DateTime.utc(2026, 12, 30, 12);
       reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
       signedIn = 'a';
       final tracker = ApiTracker(
@@ -847,7 +851,9 @@ void main() {
           appVersion: '0.1.0',
           appBuild: '1',
         ),
-        every: null,
+        every: every,
+        store: store,
+        now: () => clock,
       );
       addTearDown(tracker.dispose);
       return tracker;
@@ -863,12 +869,8 @@ void main() {
     test(
       'one batch to POST /events, in the shape that the API takes',
       () async {
-        final tracker = tracker0();
-        // Before an account exists there is nobody to record it for.
-        tracker.track('client.page.viewed', properties: {'page': 'welcome'});
-        expect(tracker.waiting, 0);
+        final tracker = tracker0()..identify('a');
         tracker
-          ..identify('a')
           ..track(
             'client.lineup.saved',
             leagueId: 'porch',
@@ -900,7 +902,16 @@ void main() {
             ),
           ),
         );
-        expect(batch.first['properties'], {'changed_slots': 2});
+        final properties = batch.first['properties'] as Map<String, dynamic>;
+        expect(properties['changed_slots'], 2);
+        // The stamp of every event: its place in the session, the phone's
+        // own time, and what the phone is.
+        expect(properties['seq'], 1);
+        expect(properties['client_ts'], clock.millisecondsSinceEpoch);
+        expect(properties['build'], '1');
+        expect(properties['os_version'], '27.2');
+        expect(properties['device_model'], 'iPhone16,1');
+        expect((batch.last['properties'] as Map)['seq'], 2);
         // Optional fields are left out, never sent as null. No user id: the
         // server names the person from the token.
         expect(batch.last.containsKey('league_id'), isFalse);
@@ -917,28 +928,189 @@ void main() {
       },
     );
 
-    test(
-      'each event says what the phone is, and a sign-in says more',
-      () async {
-        final tracker = tracker0()
-          ..identify('a')
-          ..track('client.auth.signed_in', properties: {'provider': 'google'})
-          ..track('client.page.viewed', properties: {'page': 'week'});
-        await tracker.flush();
-        final batch = events(sent.single);
-        for (final event in batch) {
-          expect(event['platform'], 'ios');
-          expect(event['app_version'], '0.1.0+1');
+    test('an event carries its context, from one place', () async {
+      final tracker = tracker0()
+        ..context = (() => {
+          'screen': 'week+city',
+          'league_id': 'porch',
+          'week': 3,
+          'past': false,
+          'account': 'account',
+          'looking': false,
+        })
+        ..identify('a')
+        ..track('client.ui.tapped', properties: {'control': 'city.back'})
+        // What a caller names itself wins over the context.
+        ..track('client.lineup.saved', leagueId: 'other', week: 4);
+      await tracker.flush();
+      final batch = events(sent.single);
+      for (final event in batch) {
+        expect(event['platform'], 'ios');
+        expect(event['app_version'], '0.1.0+1');
+        final properties = event['properties'] as Map<String, dynamic>;
+        for (final key in [
+          'seq',
+          'client_ts',
+          'screen',
+          'build',
+          'account',
+          'looking',
+          'past',
+          'os_version',
+          'device_model',
+        ]) {
+          expect(properties.containsKey(key), isTrue, reason: key);
         }
-        expect(batch.first['properties'], {
-          'os_version': '27.2',
-          'device_model': 'iPhone16,1',
-          'app_build': '1',
-          'provider': 'google',
-        });
-        expect(batch.last['properties'], {'page': 'week'});
-      },
-    );
+        expect(properties['screen'], 'week+city');
+        expect(properties.length, lessThanOrEqualTo(ApiTracker.keys));
+      }
+      expect(batch.first['league_id'], 'porch');
+      expect(batch.first['week'], 3);
+      expect(batch.last['league_id'], 'other');
+      expect(batch.last['week'], 4);
+      // The count rises by one, so a gap says that an event was lost.
+      expect(
+        [for (final event in batch) (event['properties'] as Map)['seq']],
+        [1, 2],
+      );
+    });
+
+    test('an event from before the account waits, and goes as it', () async {
+      final tracker = tracker0()
+        ..track('client.page.viewed', properties: {'page': 'stalled'});
+      expect(tracker.waiting, 1);
+      await tracker.flush();
+      expect(sent, isEmpty);
+      tracker.identify('a');
+      await tracker.flush();
+      expect(sent.single.headers['Authorization'], 'Bearer token-of-a');
+      expect(events(sent.single).single['event'], 'client.page.viewed');
+    });
+
+    test('what waits lives on the disk across a kill', () async {
+      final folder = Directory.systemTemp.createTempSync('events');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final store = File('${folder.path}/events-waiting.json');
+      final first = tracker0(store: store);
+      reply = (_) => http.Response('{"code":"server/internal"}', 500);
+      first
+        ..identify('a')
+        ..track('client.ui.tapped', properties: {'control': 'tab.week'});
+      await first.hidden();
+      expect(first.waiting, 2);
+      first.dispose();
+      // The app starts again: the same events go out, with the same ids.
+      final ids = [for (final e in events(sent.last)) e['event_id']];
+      final second = tracker0(store: store);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(second.waiting, 2);
+      second.identify('a');
+      await second.flush();
+      expect([for (final e in events(sent.single)) e['event_id']], ids);
+      expect(second.waiting, 0);
+      // Another person on this phone gets none of them, and a count.
+      await first.save();
+      final third = tracker0(store: store);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      signedIn = 'b';
+      third.identify('b');
+      await third.flush();
+      final got = events(sent.single).single;
+      expect(got['event'], 'client.telemetry.dropped');
+      expect((got['properties'] as Map)['count'], 2);
+      expect((got['properties'] as Map)['reason'], 'other_account');
+    });
+
+    test('the queue keeps 1,000, and counts what it drops', () async {
+      final tracker = tracker0()..identify('a');
+      reply = (_) => http.Response('{"code":"server/internal"}', 500);
+      for (var i = 0; i < ApiTracker.most + 7; i++) {
+        tracker.track('client.ui.tapped', properties: {'control': 'a.b'});
+      }
+      await tracker.flush();
+      expect(tracker.waiting, ApiTracker.most + 1);
+      sent.clear();
+      reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
+      await tracker.flush();
+      final all = [for (final request in sent) ...events(request)];
+      final dropped = all.singleWhere(
+        (event) => event['event'] == 'client.telemetry.dropped',
+      );
+      expect((dropped['properties'] as Map)['count'], 7);
+      expect((dropped['properties'] as Map)['reason'], 'queue_full');
+    });
+
+    test('the timer sends only when something waits', () async {
+      const every = Duration(milliseconds: 60);
+      Future<void> wait(int ms) =>
+          Future<void>.delayed(Duration(milliseconds: ms));
+      final tracker = tracker0(every: every)..identify('a');
+      await wait(150);
+      expect(sent, isEmpty);
+      tracker.track('client.ui.tapped', properties: {'control': 'a.b'});
+      await wait(20);
+      expect(sent, isEmpty);
+      await wait(120);
+      expect(sent, hasLength(1));
+      // Never an empty batch.
+      await wait(200);
+      expect(sent, hasLength(1));
+    });
+
+    test('away and back: one event each, a new session after 30 min', () async {
+      final tracker = tracker0()
+        ..identify('a')
+        ..shown(cold: true, reduceMotion: false);
+      clock = clock.add(const Duration(seconds: 90));
+      await tracker.hidden();
+      clock = clock.add(const Duration(minutes: 5));
+      tracker.shown();
+      clock = clock.add(const Duration(seconds: 1));
+      await tracker.hidden();
+      clock = clock.add(const Duration(minutes: 31));
+      tracker.shown();
+      await tracker.flush();
+      final all = [for (final request in sent) ...events(request)];
+      expect(
+        [for (final event in all) event['event']],
+        [
+          'client.app.foregrounded',
+          'client.app.backgrounded',
+          'client.app.foregrounded',
+          'client.app.backgrounded',
+          'client.app.foregrounded',
+        ],
+      );
+      expect((all[1]['properties'] as Map)['foreground_ms'], 90000);
+      expect((all[2]['properties'] as Map)['away_ms'], 300000);
+      expect(all[2]['session_id'], all[0]['session_id']);
+      expect(all[4]['session_id'], isNot(all[0]['session_id']));
+      expect((all[4]['properties'] as Map)['seq'], 1);
+    });
+
+    test('a failure that repeats is counted, not sent each time', () async {
+      final tracker = tracker0()..identify('a');
+      const failure = ApiFailure(
+        code: 'server/internal',
+        userMessage: 'x',
+        ref: 'R-1',
+        status: 500,
+        route: 'GET /x',
+      );
+      for (var i = 0; i < 25; i++) {
+        tracker.apiFailed(failure);
+      }
+      expect(tracker.waiting, ApiTracker.sameFailures);
+      clock = clock.add(const Duration(minutes: 2));
+      tracker.apiFailed(failure);
+      await tracker.flush();
+      final all = [for (final request in sent) ...events(request)];
+      expect(all, hasLength(ApiTracker.sameFailures + 2));
+      expect(
+        (all[ApiTracker.sameFailures]['properties'] as Map)['repeated'],
+        15,
+      );
+    });
 
     test('the native side answers, or the defaults stand', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
@@ -1039,7 +1211,7 @@ void main() {
       );
     });
 
-    test('too many: the batch is dropped, with no loop', () async {
+    test('too many: the batch waits 60 s and goes again', () async {
       final tracker = tracker0()
         ..identify('a')
         ..track('client.page.viewed', properties: {'page': 'week'});
@@ -1048,8 +1220,37 @@ void main() {
         429,
       );
       await tracker.flush();
-      expect(tracker.waiting, 0);
+      expect(tracker.waiting, 1);
       expect(sent, hasLength(1));
+      // No loop: nothing goes before the pause is over.
+      reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
+      clock = clock.add(const Duration(seconds: 59));
+      await tracker.flush();
+      expect(sent, hasLength(1));
+      clock = clock.add(const Duration(seconds: 2));
+      await tracker.flush();
+      expect(tracker.waiting, 0);
+      expect(
+        events(sent.last).single['event_id'],
+        events(sent.first).single['event_id'],
+      );
+    });
+
+    test('a batch that the server will never take is counted', () async {
+      final tracker = tracker0()
+        ..identify('a')
+        ..track('client.page.viewed', properties: {'page': 'week'});
+      reply = (_) => http.Response(
+        '{"code":"request/invalid","userMessage":"x","ref":"R-22222222"}',
+        400,
+      );
+      await tracker.flush();
+      expect(tracker.waiting, 0);
+      reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
+      await tracker.flush();
+      final got = events(sent.last).single;
+      expect(got['event'], 'client.telemetry.dropped');
+      expect((got['properties'] as Map)['reason'], 'refused');
     });
 
     test(
@@ -1063,13 +1264,15 @@ void main() {
         tracker
           ..reset()
           ..identify('b');
-        await tracker.flush();
-        expect(sent, isEmpty);
-        // The next person's own event goes out as them.
+        // The next person's own event goes out as them, with the count of
+        // what was dropped and nothing of what it was.
         tracker.track('client.page.viewed', properties: {'page': 'week'});
         await tracker.flush();
         expect(sent.single.headers['Authorization'], 'Bearer token-of-b');
-        expect(events(sent.single).single['event'], 'client.page.viewed');
+        expect(
+          [for (final event in events(sent.single)) event['event']],
+          ['client.page.viewed', 'client.telemetry.dropped'],
+        );
       },
     );
 

@@ -48,6 +48,7 @@ class CodeCard extends StatelessWidget {
                 copied ? 'Copied' : 'Copy',
                 primary: false,
                 height: Sizes.smallButton,
+                id: 'invite.copy',
                 onTap: onCopy,
               ),
             ),
@@ -57,6 +58,7 @@ class CodeCard extends StatelessWidget {
                 child: PillButton(
                   'Share',
                   height: Sizes.smallButton,
+                  id: 'invite.share',
                   onTap: onShare,
                 ),
               ),

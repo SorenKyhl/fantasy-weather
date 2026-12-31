@@ -71,6 +71,8 @@ class FreeRow extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: RoundButton(
                     GameIcon.plus,
+                    id: 'free.add',
+                    data: {'city': name},
                     label: 'Swap in $name',
                     onTap: onAdd!,
                     color: Ink.accent,

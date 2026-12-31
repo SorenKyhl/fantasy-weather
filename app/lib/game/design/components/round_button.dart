@@ -7,6 +7,8 @@ class RoundButton extends StatelessWidget {
   const RoundButton(
     this.icon, {
     super.key,
+    required this.id,
+    this.data,
     required this.label,
     required this.onTap,
     this.size = 36,
@@ -16,6 +18,10 @@ class RoundButton extends StatelessWidget {
 
   final GameIcon icon;
   final String label;
+
+  /// The control's name in the record, and what else it says.
+  final String id;
+  final Map<String, Object>? data;
   final VoidCallback onTap;
   final double size;
   final Color color, ink;
@@ -27,6 +33,8 @@ class RoundButton extends StatelessWidget {
     label: label,
     excludeSemantics: true,
     child: Tap(
+      id: id,
+      data: data,
       onTap: onTap,
       press: true,
       // The drawn circle is [size]. The target is 44.

@@ -7,6 +7,7 @@ class PillButton extends StatelessWidget {
   const PillButton(
     this.text, {
     super.key,
+    required this.id,
     required this.onTap,
     this.primary = true,
     this.height = 54,
@@ -14,6 +15,9 @@ class PillButton extends StatelessWidget {
   });
 
   final String text;
+
+  /// The control's name in the record.
+  final String id;
   final VoidCallback? onTap;
   final bool primary;
   final double height;
@@ -28,6 +32,7 @@ class PillButton extends StatelessWidget {
     label: text,
     excludeSemantics: true,
     child: Tap(
+      id: id,
       onTap: onTap,
       haptic: haptic,
       press: true,

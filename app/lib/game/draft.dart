@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import 'backend/session.dart';
 import 'design/design.dart';
 import 'game_controller.dart';
 import 'model.dart';
@@ -205,17 +206,73 @@ class DraftPage extends StatelessWidget {
         BottomBar(
           inset: padding.bottom,
           child: done
-              ? PillButton('Done', onTap: onDone)
+              ? PillButton('Done', id: 'draft.done', onTap: onDone)
               : Opacity(
                   opacity: selected == null ? 0.4 : 1,
                   child: PillButton(
                     selected == null ? 'Pick a city' : 'Pick $selected',
+                    id: 'draft.pick',
                     haptic: Haptic.confirm,
                     onTap: selected == null ? null : onPick,
                   ),
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// A league's draft: the same board as the sample draft, with the turns
+/// and the picks of the league itself.
+class LeagueDraftPage extends StatefulWidget {
+  const LeagueDraftPage({
+    super.key,
+    required this.session,
+    required this.padding,
+  });
+
+  final Session session;
+  final EdgeInsets padding;
+
+  @override
+  State<LeagueDraftPage> createState() => _LeagueDraftPageState();
+}
+
+class _LeagueDraftPageState extends State<LeagueDraftPage> {
+  String? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    final turn = session.turn;
+    final wait = session.turnsUntilMine;
+    return ColoredBox(
+      color: Ink.ground,
+      child: DraftPage(
+        padding: widget.padding,
+        mine: [for (final city in session.myPicks) session.cityName(city)],
+        left: session.freeCities,
+        choosing: session.myTurn ? null : turn?.data['name'] as String? ?? '',
+        wait: session.myTurn || wait == null
+            ? session.failure?.userMessage
+            : 'You pick in $wait ${wait == 1 ? 'turn' : 'turns'}.',
+        selected: _selected,
+        onSelect: (name) => setState(() => _selected = name),
+        onPick: () {
+          final name = _selected;
+          if (name == null || session.busy) return;
+          // The choice stays when the pick fails, for one more try.
+          unawaited(
+            session.pick(session.cityId(name)).then((_) {
+              if (mounted && session.failure == null) {
+                setState(() => _selected = null);
+              }
+            }),
+          );
+        },
+        // The season opens by itself when the last team has its eight.
+        onDone: () {},
+      ),
     );
   }
 }

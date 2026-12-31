@@ -299,3 +299,16 @@ Google sign-in (on since December 30, 20:15 ET):
 - Proved on the simulator up to Google's own sheet ("Sign in to continue to Fantasy Snowfall"), and that closing the sheet leaves the page clean. A full Google login needs a person's own account: not proved by me.
 
 A dry run on dev on December 30 (simulator, two test accounts, league "TEST dry run screens") passed: sign in with the test account, choose a photo, create a league of two, the short code, the second person joins, sixteen picks, the celebration, Choose my 7 with projections, a saved exchange, and a restart that opens the league.
+
+## Telemetry: every tap and action is an event
+
+The audit is `inbox-screens/telemetry-audit.md` in the orchestrator's folder. The catalog of names is [backend/docs/events.md](../../../backend/docs/events.md): Client events, the stamp, and the Controls table.
+
+- **A tap** is one `client.ui.tapped {control}`. `Tap` makes it, so a control cannot be without one: its `id` is a required argument. `Hold` makes `client.ui.held` and `Drag` makes `client.ui.dragged`, each one time when the finger lifts.
+- **A state change** is one event from `GameController.onEvent` or from `Session`, whatever caused it (a tap, a swipe, a pinch on the globe, the system's Back, the backend): a pair opened, stepped or closed, a week selected, the filter, the guess, a city card closed (with `by` and `open_ms`), the swap sheet, a pick, a refusal.
+- **What is not a tap:** a text field (`client.field.edited`, never the text), a form that refuses, the photo picker, Google's sheet, the share sheet, the app on and off the screen, the globe ready or failed.
+- **The stamp:** `ApiTracker.track` adds `seq`, `client_ts`, `screen`, the league and the week on screen, `account`, `looking`, `past` and what the phone is. `main.dart` gives it one `context` callback. No call site sets these.
+- **No silent loss:** an event made before an account exists waits for it. What waits lives in `Library/Application Support/events-waiting.json` across a kill (1,000 at most). The app sends when 20 wait, 20 s after the first one that waits, and when it leaves the screen. On `events/too_many` the batch waits 60 s and goes again. What must be dropped is counted in one `client.telemetry.dropped`.
+- **Tests:** `test/game/telemetry_test.dart` presses every enabled control of every page, every step of the way in and every gallery entry, and expects one event with a control id for each. Four rule tests keep the doors closed (see design-system.md).
+- **Not from the app yet:** the gestures on the native globe (`client.globe.gesture` and the three renderer events) come through `GlobeController.onTelemetry` when lane globe ships it. The system week menu does not say when it closes with no choice, and the share sheet does not say whether the person sent or cancelled.
+- A build with no backend (the bundled sample) has no tracker and sends nothing.

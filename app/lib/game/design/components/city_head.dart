@@ -42,6 +42,8 @@ class CityHead extends StatelessWidget {
               label: city.slot.label,
               excludeSemantics: true,
               child: Tap(
+                id: 'city.slot_tag',
+                data: {'city': city.name},
                 onTap: onTag,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8, bottom: 14, right: 24),

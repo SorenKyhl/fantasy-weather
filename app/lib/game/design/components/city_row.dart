@@ -33,6 +33,8 @@ class CityRow extends StatelessWidget {
         '${guess == null ? '' : ', ${points(guess)}'}',
     excludeSemantics: true,
     child: Tap(
+      id: 'cities.city',
+      data: {'city': name, 'slot': slot.name},
       onTap: onTap,
       // The controller knows the outcome: a pick, a change or a refusal.
       haptic: Haptic.none,

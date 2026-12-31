@@ -48,6 +48,8 @@ class WeekMenu extends StatelessWidget {
             label: [entry.title, ?entry.detail].join(', '),
             excludeSemantics: true,
             child: Tap(
+              id: 'week_menu.week',
+              data: {'chosen_week': entry.id},
               onTap: () => onSelected(entry.id),
               child: Container(
                 height: 44,

@@ -14,6 +14,7 @@ void main() {
 
   const chip = ChipButton(
     'Week 4',
+    id: 'test.chip',
     label: 'Week 4, choose a week',
     menu: true,
     onTap: _none,

@@ -80,6 +80,7 @@ class MyCitiesPage extends StatelessWidget {
                 child: switch ((game.swapped, best)) {
                   (final swap?, _) => ActionBanner(
                     key: const ValueKey('undo'),
+                    id: 'cities.undo',
                     text: swap,
                     action: 'Undo',
                     primary: false,
@@ -87,6 +88,7 @@ class MyCitiesPage extends StatelessWidget {
                   ),
                   (_, final best?) => ActionBanner(
                     key: const ValueKey('best'),
+                    id: 'cities.use_best',
                     lead: 'Best lineup: ',
                     text: describe(league, best),
                     action: 'Use it',
@@ -109,6 +111,7 @@ class MyCitiesPage extends StatelessWidget {
               for (final entry in sits) row(entry),
               const Gap.h(Space.s8),
               LinkRow(
+                id: 'cities.free',
                 label: 'Free cities',
                 onTap: () => game.open(GamePage.free),
                 child: Text(
@@ -279,12 +282,18 @@ class _SwapSheetState extends State<SwapSheet> {
             children: [
               SizedBox(
                 width: Sizes.cancelButton,
-                child: PillButton('Cancel', primary: false, onTap: game.back),
+                child: PillButton(
+                  'Cancel',
+                  id: 'swap.cancel',
+                  primary: false,
+                  onTap: game.back,
+                ),
               ),
               const Gap.w(Space.s10),
               Expanded(
                 child: PillButton(
                   'Swap',
+                  id: 'swap.confirm',
                   haptic: Haptic.confirm,
                   onTap: () => game.swapIn(widget.city, _out),
                 ),

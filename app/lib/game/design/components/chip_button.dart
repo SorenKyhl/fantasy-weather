@@ -8,6 +8,8 @@ class ChipButton extends StatelessWidget {
   const ChipButton(
     this.text, {
     super.key,
+    required this.id,
+    this.data,
     required this.label,
     required this.onTap,
     this.accent = false,
@@ -18,6 +20,10 @@ class ChipButton extends StatelessWidget {
 
   /// What a screen reader says: the text alone can be too short.
   final String label;
+
+  /// The control's name in the record, and what else it says.
+  final String id;
+  final Map<String, Object>? data;
   final VoidCallback onTap;
 
   /// Its text in the accent colour: the week it names is not the week in
@@ -35,6 +41,8 @@ class ChipButton extends StatelessWidget {
     label: label,
     excludeSemantics: true,
     child: Tap(
+      id: id,
+      data: data,
       onTap: onTap,
       press: true,
       child: SizedBox(
