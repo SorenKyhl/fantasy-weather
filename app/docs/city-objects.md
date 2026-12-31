@@ -36,11 +36,13 @@ The [model registry](../tool/cast/city_catalog.py) is ordered like `globeCities`
 
 After the full build, run [`python3 tool/cast/review_cities.py`](../tool/cast/review_cities.py) with FFmpeg available. It produces the 48-second `idles.mp4` in the same folder, eight groups of nine in roster order. The studio renders 360 frames per model at 60 fps and checks a separate endpoint against the first frame pixel for pixel. It also checks for motion, blank frames and cropped edges. The frame rate here describes the offline render. Device frame times require a separate run.
 
-Open `/#cities` in the local gallery to play the loop and expand the alphabetical size comparisons. The 18 strips in `rows/` each show four cities at 96, 44 and 28 points. The tables use the original 3× assets at 280 CSS pixels across. Only the models and transparent WebPs ship with the app.
+Open `/#cities` in the local gallery to play the loop and expand the alphabetical size comparisons. The 18 strips in `rows/` each show four cities at 96, 44 and 28 points. The tables use the original 3× assets at 280 CSS pixels across. Open `/#cheyenne` to play the bronco on its own and compare it with Billings and Louisville at the same three sizes. Only the models and transparent WebPs ship with the app.
 
 ## Motion and small sizes
 
-All 72 move gently on the same six-second display clock. The 54 with moving parts also have individual gestures. Boston lifts its claws in turn, the bridge span rises in Sacramento, and Tulsa’s pump rod stays upright as the walking beam tilts. The baked list art holds a neutral pose. The app loads a mesh only when a screen requests it.
+All 72 move gently on the same six-second display clock. The 55 with moving parts also have individual gestures. Boston lifts its claws in turn, the bridge span rises in Sacramento, and Tulsa’s pump rod stays upright as the walking beam tilts. The baked list art holds a neutral pose. The app loads a mesh only when a screen requests it.
+
+Cheyenne’s coral bronco rocks forward, nods and flicks its tail. Four staggered white hooves keep the kick readable at 28 pt. Its arched neck and curled tail distinguish it from Billings’ gold hat and Louisville’s horseshoe. It takes the old Wyoming slot without changing the other cities or their order.
 
 The 28 pt review led to thicker tower legs, a wider trumpet throat, extra clearance around deep models and a broader crest on the St. Louis arch. The plate builder measures the rendered silhouette before cropping. The [catalog test](../tool/city-objects.test.mjs) checks scorer IDs, Swift cases, the inventory and all assets. Flutter checks the last selection at 320 × 568. The native suite opens every package, verifies pigment and triangle limits, and checks the loop boundary, Reduce Motion and every moving joint separately.
 
@@ -93,7 +95,7 @@ The first eight subjects come from the approved D1 reference sheet. Michael acce
 | Dallas | `dallas` | Lone star | accepted |
 | San Diego | `san-diego` | Striped surfboard | accepted |
 | Burlington | `burlington` | Maple leaf | accepted |
-| Jackson | `jackson` | Ski goggles | accepted |
+| Cheyenne | `cheyenne` | Bucking bronco | accepted |
 | Charleston | `charleston` | Pineapple | accepted |
 | St. Louis | `st-louis` | Gateway Arch | accepted |
 | Syracuse | `syracuse` | Snowplow | accepted |

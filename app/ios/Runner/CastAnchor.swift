@@ -64,7 +64,7 @@ enum CastModel: String, CaseIterable {
     case cityNewYork, cityRaleigh, cityHouston, cityBillings
     case cityOmaha, citySpokane, cityTampa, cityElPaso
     case cityMilwaukee, cityPhiladelphia, cityDallas, citySanDiego
-    case cityBurlington, cityJackson, cityCharleston, cityStLouis
+    case cityBurlington, cityCheyenne, cityCharleston, cityStLouis
     case citySyracuse, cityRochester, cityErie, cityDuluth
     case cityIndianapolis, cityColumbus, cityWashington, cityCaribou
     case cityCharlotte, cityMemphis, cityJacksonville, cityMobile

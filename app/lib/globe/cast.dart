@@ -57,7 +57,7 @@ enum CastModel {
   cityDallas('dallas'),
   citySanDiego('san-diego'),
   cityBurlington('burlington'),
-  cityJackson('jackson'),
+  cityCheyenne('cheyenne'),
   cityCharleston('charleston'),
   cityStLouis('st-louis'),
   citySyracuse('syracuse'),

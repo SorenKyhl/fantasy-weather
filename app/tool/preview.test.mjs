@@ -81,6 +81,10 @@ test('only the review, stills and seekable video are available', async t => {
     assert.ok(links.has('/cast/' + shelf + '/proof.png'))
   }
   assert.ok(html.includes('id="cities"'))
+  assert.ok(html.includes('id="cheyenne"') && html.includes('href="#cheyenne"'))
+  for (const file of ['cheyenne.png','cheyenne.mp4','western.png']) {
+    assert.ok(links.has('/cast/city-objects/' + file))
+  }
   assert.ok(links.has('/cast/city-objects/idles.mp4'))
   assert.ok(links.has('/cast/city-objects/idles.png'))
   const strips = [...links].filter(url => url.startsWith('/cast/city-objects/rows/'))

@@ -15,7 +15,7 @@ OBJECTS = {
     "Dallas": "Lone star",
     "San Diego": "Striped surfboard",
     "Burlington": "Maple leaf",
-    "Jackson": "Ski goggles",
+    "Cheyenne": "Bucking bronco",
     "Charleston": "Pineapple",
     "St. Louis": "Gateway Arch",
     "Syracuse": "Snowplow",
@@ -175,24 +175,50 @@ def burlington(t):
                 t.bar(GOLD, (0, .703, .152), (s*.631, 1.066, .151), .051)
 
 
-def jackson(t):
-    # Curve a single shield around the face, including the nose notch
-    # and its reflected light. The hollow band connects the temple pieces.
-    with t.orient(yaw=12, roll=-13, pitch=18):
-        t.hoop(BLUE, (0, .604, -.064), .911, .121, pitch=0, n=32, scale=(1, 1.744, .723))
-        index = len(t.verts)
-        side = [(.28, .102), (.732, .113), (1.004, .288), (1.059, .973), (.69, 1.106)]
-        frame = [(0, .42), *side, (0, 1.094), *((-x, y) for x, y in reversed(side))]
-        t.cut(WHITE, (0, 0, .657), frame, .149, .074, .19, smooth=5)
-        with t.orient(center=(0, .666, 0), scale=(.872, .756, 1)):
-            t.cut(BLUE, (0, 0, .801), frame, .082, .054, .194, smooth=5)
-        for x in (.282, .525):
-            t.bar(ICE, (x, .471, .877), (x+.184, .815, .875), .056)
-        for v in t.verts[index:]:
-            x = v["POSITION"][:, 0]
-            v["POSITION"][:, 2] -= .471*x*x
-            v["NORMAL"][:, 0] += .942*x*v["NORMAL"][:, 2]
-            v["NORMAL"] = unit(v["NORMAL"])
+def cheyenne(t):
+    coat, mane = CORAL, WHITE
+    with t.orient(yaw=21, roll=6):
+        with t.move("swing", (.015, 1.014, 0)):
+            # A curved crest, chest and barrel share one continuous surface.
+            torso = [(-.558, 1.618, 0), (-.41, 1.503, 0), (-.321, 1.377, 0),
+                     (-.282, 1.235, 0), (-.268, 1.128, 0), (-.215, 1.015, 0),
+                     (-.098, .917, 0), (.051, .856, 0), (.239, .806, 0), (.426, .795, 0)]
+            t.pipe(coat, torso, [.244, .259, .268, .302, .337, .363, .38, .368, .361, .368],
+                   n=24, flatten=.915)
+            with t.move("nod", (-.446, 1.474, 0)):
+                t.ball(coat, (-.556, 1.617, 0), (.339, .322, .306), roll=28, n=24, rows=16)
+                t.pipe(coat, [(-.639, 1.614, 0), (-.791, 1.493, 0), (-.951, 1.38, 0)],
+                       [.264, .227, .231], n=22, flatten=1.06)
+                for side in (-1, 1):
+                    t.pipe(coat, [(-.49, 1.794, .145*side), (-.453, 1.955, .181*side),
+                           (-.406, 2.104, .216*side)], [.092, .104, .035], flatten=.704, n=14)
+                    t.ball(NAVY, (-.673, 1.645, .283*side), (.075, .09, .053), n=18, finish="polish")
+                    t.ball(mane, (-.696, 1.676, .326*side), .026, n=12)
+                    t.ball(NAVY, (-1.059, 1.421, .201*side), (.047, .039, .028), roll=-19, n=12, finish="satin")
+                t.pipe(mane, bezier([(-.45, 1.829, 0), (-.722, 2.038, 0), (-.86, 1.727, .04)]),
+                       np.linspace(.119, .055, 9), flatten=1.53, n=16)
+                for x, y, angle, r in [(-.185, 1.786, -16, .282), (-.083, 1.584, -20, .263),
+                                       (-.042, 1.38, -32, .229)]:
+                    t.ball(mane, (x, y, 0), (r, .156, .19), roll=angle, n=20)
+            with t.move("tail", (.65, .937, 0)):
+                arc = bezier([(.62, .928, 0), (.751, 1.474, 0), (.961, 1.581, 0),
+                              (1.138, 1.278, 0), (1.343, 1.37, 0)], 15)
+                t.pipe(mane, arc, [.105, .116, .13, .155, .18, .193, .205, .206, .202,
+                                   .191, .176, .144, .106, .075, .04], flatten=.895, n=20)
+            # Stagger the knees to keep the hooves apart in the 28-point view.
+            for side, points in [
+                (-1, [(-.316, 1.015), (-.824, .849), (-.998, .552)]),
+                (1, [(-.366, .924), (-.634, .671), (-.523, .336)]),
+                (-1, [(.44, .774), (.88, .68), (1.184, .805)]),
+                (1, [(.386, .79), (.245, .409), (.567, .108)]),
+            ]:
+                z = .171*side
+                p, q, r = [np.array([x, y, z]) for x, y in points]
+                bend = q+.17*(2*q-p-r)
+                t.pipe(coat, bezier([p, bend, bend, r]),
+                       [.192, .176, .16, .149, .134, .123, .116, .11, .105], n=16)
+                t.drum(mane, r, .147, .117, .049, n=16,
+                       roll=np.rad2deg(np.arctan2(r[0]-q[0], q[1]-r[1])))
 
 
 def charleston(t):

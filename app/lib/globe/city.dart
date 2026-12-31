@@ -4,8 +4,8 @@ enum DraftRoster { mine, opponent, none }
 String cityId(String name) =>
     name.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '-');
 
-/// Names and states from public/cities.js. Locations are the matching
-/// stations in public/data/weather-weekly.json, the web game's map source.
+/// Names, state codes and station coordinates follow backend/data/cities.json.
+/// Keep globe order independent of pool order to preserve the sample teams.
 class City {
   const City(this.name, this.state, this.latitude, this.longitude)
     : roster = DraftRoster.mine;
@@ -86,7 +86,7 @@ const globeCities = <City>[
   City.neutral('Dallas', 'TX', 32.8975, -97.0219),
   City.neutral('San Diego', 'CA', 32.7336, -117.1831),
   City.neutral('Burlington', 'VT', 44.4683, -73.15),
-  City.neutral('Jackson', 'WY', 43.4864, -110.7617),
+  City.neutral('Cheyenne', 'WY', 41.1519, -104.8061),
   City.neutral('Charleston', 'SC', 32.8994, -80.0408),
   City.neutral('St. Louis', 'MO', 38.7525, -90.3733),
   City.neutral('Syracuse', 'NY', 43.1111, -76.1039),

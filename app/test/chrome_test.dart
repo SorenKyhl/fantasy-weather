@@ -291,6 +291,9 @@ void main() {
     expect(CastModel.forCity('kansas-city'), CastModel.cityKansasCity);
     expect(CastModel.forCity('st-louis'), CastModel.cityStLouis);
     expect(CastModel.forCity('san-francisco'), CastModel.citySanFrancisco);
+    expect(CastModel.forCity('cheyenne'), CastModel.cityCheyenne);
+    expect(CastModel.forCity('jacksonville'), CastModel.cityJacksonville);
+    expect(CastModel.forCity('jackson'), isNull);
     expect(CastModel.forCity('../mascot'), isNull);
     expect(CastModel.forCity(''), isNull);
     expect(CastModel.sunAvatar.art(points: 28), 'assets/cast/sunAvatar.webp');

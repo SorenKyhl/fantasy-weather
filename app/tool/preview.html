@@ -168,6 +168,16 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 .cast-shelf img { height:auto; margin-bottom:10px }
 .cast-shelf article > a { display:block; border-radius:14px }
 .cast-shelf .film-links { margin:0 }
+#cheyenne { display:grid; gap:16px 36px; justify-items:center }
+#cheyenne video { width:min(100%,30svh,286px); aspect-ratio:1; border-radius:18px; background:#0f1522 }
+#cheyenne figure { width:100%; background:#0f1522; border-radius:18px; padding:6px 2px }
+#cheyenne img { width:min(100%,280px); margin:auto; border:0; border-radius:0 }
+@media (min-width:720px) {
+ #cheyenne { grid-template-columns:1.1fr 1fr; align-items:center }
+ #cheyenne div { align-self:end; justify-self:start }
+ #cheyenne video { width:min(100%,336px); align-self:start }
+ #cheyenne figure { grid-column:2; grid-row:1 / span 2 }
+}
 #cities .city-review { display:grid; align-items:center; gap:18px 28px }
 /* Reserve a strip below the 9:10 frame so paused playback controls
    don't cover the last three names on a narrow display. */
@@ -427,12 +437,25 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
     </div>
   </section>
 
+  <section class="cast-shelf" id="cheyenne">
+    <div>
+      <div class="eyebrow">Cheyenne · Wyoming</div>
+      <h2>A bucking bronco</h2>
+      <p>Watch the little kick and tail flick. Compare the four white hooves with the gold hat and horseshoe at list size.</p>
+    </div>
+    <video controls loop muted playsinline preload="none" poster="/cast/city-objects/cheyenne.png" src="/cast/city-objects/cheyenne.mp4" aria-label="Cheyenne’s coral bronco rocks, nods and flicks its tail"></video>
+    <figure>
+      <img loading="lazy" src="/cast/city-objects/western.png" width="840" height="1407" alt="Cheyenne’s bronco, Billings’ cowboy hat and Louisville’s horseshoe compared at 96, 44 and 28 pt">
+    </figure>
+  </section>
+
   <section class="cast-shelf" id="cities">
     <div class="city-review">
       <div class="city-label">
         <div class="eyebrow">City objects · Blender and Metal</div>
         <h2>72 cities in motion</h2>
         <p>Watch the bison nod in Buffalo and the trumpet valves dance in New Orleans. Each group of nine plays for six seconds.</p>
+        <a class="in-app" href="#cheyenne">See Cheyenne’s bronco ↑</a>
       </div>
       <video controls loop muted playsinline preload="none" poster="/cast/city-objects/idles.png" src="/cast/city-objects/idles.mp4" aria-label="All 72 city toys in their idle poses, nine at a time"></video>
       <div class="pair">
@@ -455,24 +478,24 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
         </div>
       </details>
       <details>
-        <summary>Boston <span>to</span> Cincinnati</summary>
+        <summary>Boston <span>to</span> Chicago</summary>
         <div class="city-rows">
           <img loading="lazy" src="/cast/city-objects/rows/03.png" width="840" height="1836" alt="Boston, Buffalo, Burlington, Caribou at 96, 44 and 28 points">
-          <img loading="lazy" src="/cast/city-objects/rows/04.png" width="840" height="1836" alt="Charleston, Charlotte, Chicago, Cincinnati at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/04.png" width="840" height="1836" alt="Charleston, Charlotte, Cheyenne, Chicago at 96, 44 and 28 points">
         </div>
       </details>
       <details>
-        <summary>Cleveland <span>to</span> El Paso</summary>
+        <summary>Cincinnati <span>to</span> Duluth</summary>
         <div class="city-rows">
-          <img loading="lazy" src="/cast/city-objects/rows/05.png" width="840" height="1836" alt="Cleveland, Columbus, Dallas, Denver at 96, 44 and 28 points">
-          <img loading="lazy" src="/cast/city-objects/rows/06.png" width="840" height="1836" alt="Des Moines, Detroit, Duluth, El Paso at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/05.png" width="840" height="1836" alt="Cincinnati, Cleveland, Columbus, Dallas at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/06.png" width="840" height="1836" alt="Denver, Des Moines, Detroit, Duluth at 96, 44 and 28 points">
         </div>
       </details>
       <details>
-        <summary>Erie <span>to</span> Jacksonville</summary>
+        <summary>El Paso <span>to</span> Jacksonville</summary>
         <div class="city-rows">
-          <img loading="lazy" src="/cast/city-objects/rows/07.png" width="840" height="1836" alt="Erie, Fairbanks, Fargo, Honolulu at 96, 44 and 28 points">
-          <img loading="lazy" src="/cast/city-objects/rows/08.png" width="840" height="1836" alt="Houston, Indianapolis, Jackson, Jacksonville at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/07.png" width="840" height="1836" alt="El Paso, Erie, Fairbanks, Fargo at 96, 44 and 28 points">
+          <img loading="lazy" src="/cast/city-objects/rows/08.png" width="840" height="1836" alt="Honolulu, Houston, Indianapolis, Jacksonville at 96, 44 and 28 points">
         </div>
       </details>
       <details>

@@ -18,6 +18,7 @@ const captures = [
   ...['turntable', 'dance', 'shuffle'].map(name => 'cast/mascot/' + name + '.mp4'),
   'cast/gauges/proof.png', 'cast/avatars/proof.png', 'cast/city-objects/proof.png',
   'cast/city-objects/idles.mp4', 'cast/city-objects/idles.png',
+  'cast/city-objects/cheyenne.mp4', 'cast/city-objects/cheyenne.png', 'cast/city-objects/western.png',
   ...Array.from({length: 18}, (_, i) =>
     'cast/city-objects/rows/' + String(i + 1).padStart(2, '0') + '.png'),
   ...['snowGauge', 'rainGauge', 'heatGauge', 'coldGauge', 'lightning'].flatMap(name => [
