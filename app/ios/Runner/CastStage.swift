@@ -8,9 +8,33 @@ private final class CastLoader {
     let store: TextureStore
     private var library: MTLLibrary?
     private var shadow: MTLRenderPipelineState?
-    init(store: TextureStore) { self.store = store }
+    let cues: CastCueLibrary
+    private struct CachedPiece { weak var figure: CastFigure? }
+    private var pieces = [String:CachedPiece]()
+
+    init(store: TextureStore) {
+        self.store = store
+        cues = CastCueLibrary(assets: store.assets)
+    }
 
     func load(_ name: CastModel) throws -> (CastFigure,MTLRenderPipelineState) {
+        let pair = try load(stem: name.rawValue)
+        guard name != .snowGauge || pair.0.sockets != nil,
+              name != .mascot || pair.0.hands != nil else { throw CastMesh.Failure.skin }
+        return pair
+    }
+
+    func prepare(_ request: CastCueRequest, model: CastModel, joints: [CastMesh.Joint]) throws
+        -> (CastTracks,CastFigure?) {
+        let tracks = try cues.load(request,model: model,joints: joints)
+        guard let part = tracks.companion else { return (tracks,nil) }
+        let figure = try pieces[part.rig]?.figure ?? load(stem: part.rig).0
+        try part.check(model: part.rig,bones: figure.joints)
+        pieces[part.rig] = CachedPiece(figure: figure)
+        return (tracks,figure)
+    }
+
+    private func load(stem: String) throws -> (CastFigure,MTLRenderPipelineState) {
         let gpu = store.device
         if library == nil {
             let text = try ["Earth","Cast"].map {
@@ -34,11 +58,9 @@ private final class CastLoader {
             shadow = try gpu.makeRenderPipelineState(descriptor: p)
         }
         guard let shadow else { throw CastMesh.Failure.resources }
-        let bytes = try store.assets.load("cast/\(name.rawValue).cast")
+        let bytes = try store.assets.load("cast/\(stem).cast")
         let asset = try CastAsset(device: gpu,package: bytes)
         let model = try CastFigure(device: gpu,library: library,mesh: asset.mesh,asset: asset)
-        guard name != .snowGauge || model.sockets != nil,
-              name != .mascot || model.hands != nil else { throw CastMesh.Failure.skin }
         return (model,shadow)
     }
 }
@@ -72,8 +94,48 @@ private final class CastActor {
     var currentClip: CastClip { motion.clip }
     var pending: CastInteraction?
     var waitedForGauge = false
+    var cue: CastCueRequest?
+    var ticket: UUID?
+    var awaitingTake = false
+    var playback: CastPlayback?
+    var companion: CastFigure?
+    var lastPose: CastPose?
+    private var outgoing: CastPose?
+    private var switchedAt: Double?
+
+    func transition() {
+        outgoing = lastPose
+        switchedAt = nil
+    }
+
+    func blend(_ next: CastPose, at time: Double, reduced: Bool) -> CastPose {
+        var result = next
+        if let source = outgoing, !reduced {
+            let start = switchedAt ?? time
+            switchedAt = start
+            // All authored impacts follow this short transition. Do not
+            // stretch a take or offset its companion to blend an interruption.
+            let dt = Float(time-start)
+            if dt < 0.08 {
+                result = source.mix(next,CastBeat.ease(0,0.08,max(0,dt)))
+            } else { outgoing = nil }
+        } else { outgoing = nil }
+        lastPose = result
+        return result
+    }
+
+    func cancelCue() {
+        if playback != nil { transition() }
+        cue = nil
+        awaitingTake = false
+        playback = nil
+        companion = nil
+        ticket = nil
+    }
+
     var paired: Bool {
-        pending != nil || motion.action != nil || (model == .mascot && currentClip == .gauge)
+        guard cue == nil else { return false }
+        return pending != nil || motion.action != nil || (model == .mascot && currentClip == .gauge)
     }
 
     func bind(_ figure: CastFigure, gauge: CastFigure?, at now: Double, reduced: Bool) {
@@ -137,10 +199,20 @@ final class CastStage {
     private var draws = [CastDraw]()
     private var stills = [CastStill]()
     private var reel: CastReel?
+    private var demoTracks: (CastTracks,CastFigure?)?
     private(set) var moving = false
     var visible: Bool { !draws.isEmpty }
     var hasForeground: Bool { draws.contains(where: \.foreground) }
     var reportStills: (([CastStill]) -> Void)?
+    var reportHit: (([String:Any]) -> Void)?
+    private var contacts = [(CastPlayback,Double,Bool)]()
+
+    func committed() {
+        for (playback,now,reduced) in contacts {
+            playback.committed(at: now,reduced: reduced) { reportHit?($0) }
+        }
+        contacts.removeAll(keepingCapacity: true)
+    }
 
     /// Flutter lays out variable-width city pills on either side of a
     /// reported roof. Reserve their rows for the whole motion, including
@@ -186,13 +258,74 @@ final class CastStage {
                 let now = CACurrentMediaTime()
                 for a in actors where a.model == model { a.beginPlayback(at: now) }
             }
+            for actor in actors where actor.model == model && actor.cue != nil {
+                bindCue(actor)
+            }
         case .failure(let error):
             fallback.insert(model)
             print("Cast fallback for \(model.rawValue) (\(error))")
         }
     }
 
+    /// Wait for the primary rig and its optional companion, then start
+    /// both on the same display tick. A superseded worker cannot restart
+    /// a cleared or replaced slot, or deliver its impact.
+    private func cue(_ request: CastCueRequest, on actor: CastActor, restart: Bool) {
+        if restart || actor.cue != request {
+            actor.ticket = nil
+            actor.cue = request
+            actor.awaitingTake = true
+            // Freeze the outgoing pose during I/O. Never emit contacts from
+            // a take that has already been interrupted by the next command.
+            actor.playback = nil
+            actor.companion = nil
+        } else if actor.playback != nil || actor.ticket != nil { return }
+        bindCue(actor)
+    }
+
+    private func bindCue(_ actor: CastActor) {
+        guard let request = actor.cue, let figure = residents[actor.model],
+              actor.ticket == nil,
+              actor.awaitingTake || actor.playback?.tracks.companion != nil else { return }
+        let ticket = UUID()
+        actor.ticket = ticket
+        let joints = figure.joints, model = actor.model
+        worker.async { [loader,display,weak actor,weak self] in
+            let result = Result { try autoreleasepool {
+                try loader.prepare(request,model: model,joints: joints)
+            } }
+            display.post { [weak self,weak actor] in
+                guard let self, let actor, actor.ticket == ticket,
+                      self.actors.contains(where: { $0 === actor }) else { return }
+                actor.ticket = nil
+                switch result {
+                case .success(let (tracks,piece)):
+                    // Recovery replaces only the GPU piece. Keep the CPU
+                    // playhead and its consumed contacts through a reset.
+                    if actor.awaitingTake {
+                        actor.transition()
+                        actor.playback = CastPlayback(tracks,slot: actor.slot)
+                        actor.awaitingTake = false
+                    }
+                    actor.companion = piece
+                case .failure:
+                    // An older bundle may have only the ordinary clip.
+                    actor.cancelCue()
+                    if !actor.motion.celebrated {
+                        actor.motion.beginPlayback(at: CACurrentMediaTime())
+                    }
+                }
+            }
+        }
+    }
+
     private func releaseModels() {
+        contacts.removeAll()
+        for a in actors {
+            a.ticket = nil
+            a.companion = nil
+        }
+        worker.async { [loader] in loader.cues.trim() }
         loading = CastLoads()
         draws.removeAll()
         residents.removeAll()
@@ -201,6 +334,7 @@ final class CastStage {
     /// Transfer scene state only. Old requests, meshes and pipelines
     /// belong to the retired queue. A landing must not start a second time.
     func resume(from old: CastStage) {
+        old.releaseModels()
         actors = old.actors
         reel = old.reel
         stills = old.stills
@@ -255,10 +389,12 @@ final class CastStage {
                 actors.removeAll { $0.preview != nil }
                 if actors.isEmpty { releaseModels() }
             }
-        case .place(let slot,let name,let anchor,let clip,let fill):
+        case .place(let slot,let name,let anchor,let clip,let fill,let take):
             if let a = find(slot), a.model == name {
                 a.anchor = anchor
                 // Layout changes must not restart an active interaction.
+                if take == nil && a.cue != nil { a.cancelCue() }
+                if take != nil { a.pending = nil }
                 if name == .mascot && clip != a.currentClip {
                     a.pending = nil
                     a.motion.play(clip,at: now,reduced: reduced)
@@ -270,6 +406,9 @@ final class CastStage {
                 actors.append(CastActor(name,slot: slot,anchor: anchor,clip: clip,fill: fill,now: now))
             }
             request(name)
+            if let take, let actor = find(slot) {
+                cue(take,on: actor,restart: false)
+            }
             if name == .mascot && clip == .gauge { request(.snowGauge) }
         case .interact(let slot,let action,let reading):
             guard let a = find(slot),
@@ -277,16 +416,20 @@ final class CastStage {
             if let value = reading ?? (action == .hug ? 1 : nil) {
                 a.level.set(value,at: now,reduced: reduced)
             }
+            a.cancelCue()
             request(.snowGauge)
             a.pending = action
             if let figure = residents[a.model] {
                 a.bind(figure,gauge: residents[.snowGauge],at: now,reduced: reduced)
             }
-        case .play(let slot,let clip):
-            guard let a = find(slot), a.model == .mascot else { return false }
+        case .play(let slot,let clip,let take):
+            guard let a = find(slot), a.model == .mascot || take != nil else { return false }
             a.pending = nil
-            if clip == .gauge { request(.snowGauge) }
-            a.motion.play(clip,at: now,reduced: reduced)
+            if let take { cue(take,on: a,restart: true) } else { a.cancelCue() }
+            if a.model == .mascot && clip == .gauge { request(.snowGauge) }
+            if a.model == .mascot || a.motion.action != nil {
+                a.motion.play(clip,at: now,reduced: reduced)
+            }
         case .score(let slot):
             guard let a = find(slot) else { return false }
             a.motion.score(at: now)
@@ -313,6 +456,9 @@ final class CastStage {
             fallback.insert(demo.model)
         } else {
             complete(demo.model,Result { try loader.load(demo.model) })
+            if let cue = demo.cue, let model = residents[demo.model] {
+                demoTracks = try? loader.prepare(cue,model: demo.model,joints: model.joints)
+            }
             if demo.needsProp {
                 complete(.snowGauge,Result { try loader.load(.snowGauge) })
             }
@@ -325,7 +471,14 @@ final class CastStage {
         reel.start = t+reel.delay
         if !reel.control {
             apply(.place("demo",reel.model,reel.anchor,reel.initial,reel.fill),now: reel.start,reduced: false)
-            if let move = reel.move {
+            if let cue = reel.cue, let (tracks,piece) = demoTracks,
+               let actor = actors.first(where: { $0.slot == "demo" }) {
+                actor.cue = cue
+                actor.companion = piece
+                actor.playback = CastPlayback(tracks,slot: actor.slot)
+                actor.playback?.begin(at: reel.start)
+                demoTracks = nil
+            } else if let move = reel.move {
                 apply(.interact("demo",move,reel.fill),now: reel.start,reduced: reel.reduced)
                 actors.first { $0.slot == "demo" }?.motion.beginPlayback(at: reel.start)
             }
@@ -334,6 +487,7 @@ final class CastStage {
 
     func sample(now: Double, view: Projection, hot: Bool, reduced: Bool) -> CastReading? {
         moving = false
+        contacts.removeAll(keepingCapacity: true)
         guard !actors.isEmpty || !stills.isEmpty || !draws.isEmpty || reel != nil else { return nil }
         draws.removeAll(keepingCapacity: true)
         let time = reel?.tick(now,stage: self,reduced: reduced) ?? now
@@ -355,6 +509,8 @@ final class CastStage {
                 continue
             }
             guard let figure = residents[a.model] else { continue }
+            guard !a.awaitingTake || a.lastPose != nil,
+                  a.playback?.tracks.companion == nil || a.companion != nil else { continue }
             let gauge = residents[.snowGauge]
             a.bind(figure,gauge: gauge,at: time,reduced: quiet)
             if a.pending != nil && a.preview != nil { continue }
@@ -368,23 +524,48 @@ final class CastStage {
             let reading = a.motion.value
             let elapsed = max(0,time-(reel?.start ?? a.motion.started))
             let clock = quiet ? 0 : Float(elapsed.truncatingRemainder(dividingBy: 600))
-            let pose = a.model == .mascot || a.motion.action != nil
-                ? a.motion.pose(at: time,reduced: quiet)
-                : CastPose.object(figure.joints,fill: reading,at: clock,still: quiet,model: a.model.rawValue,
-                                  response: a.level.response(time,reduced: quiet))
+            func object() -> CastPose {
+                CastPose.object(figure.joints,fill: reading,at: clock,still: quiet,model: a.model.rawValue,
+                                response: a.level.response(time,reduced: quiet))
+            }
+            let take = a.playback
+            take?.begin(at: time)
+            let pair = take?.sample(at: time,quiet: quiet,city: object())
+            let pose: CastPose
+            if a.awaitingTake, let held = a.lastPose {
+                pose = held
+            } else {
+                let target = pair?.0 ?? (a.model == .mascot || a.motion.action != nil
+                    ? a.motion.pose(at: time,reduced: quiet) : object())
+                pose = a.blend(target,at: time,reduced: quiet)
+            }
+            if let take, take.hasContacts { contacts.append((take,time,quiet)) }
             let angle = !quiet ? reel?.angle ?? 0 : 0
             let fit = a.model.fit
             var frame = CastFrame(model: anchor.model(view,foot: p,rise: pose.rise,angle: angle,pitch: fit.pitch))
             frame.expression = pose.expression
-            frame.mesh.z = quiet ? 0 : pose.studio ?? clock
+            frame.mesh.z = quiet && take == nil ? 0 : pose.studio ?? clock
             let event = quiet ? 0 : a.motion.shine(at: time,reduced: false)
             frame.mesh.w = quiet ? 0 : max(pose.light,event)
             frame.detail = pose.detail
-            frame.detail.x = reading
+            // Authored meter takes can key the fill itself.
+            if take == nil && !a.awaitingTake { frame.detail.x = reading }
             frame.accent = pose.accent
             if event > pose.light { frame.accent.z = a.motion.reflection(at: time) }
             let plane: Float = anchor.plane == .card ? 0 : 1
-            if let prop = pose.prop, let gauge {
+            if let paired = pair?.1, let piece = a.companion {
+                // Authored in the hero's space. Do not re-fit, duplicate
+                // the contact shadow or apply a second camera transform.
+                var tool = CastFrame(model: frame.model)
+                tool.mesh.z = paired.studio ?? clock
+                tool.mesh.w = paired.light
+                tool.expression = paired.expression
+                tool.detail = paired.detail
+                tool.accent = paired.accent
+                draws.append(CastDraw(bounds: .zero,options: .zero,foreground: !anchor.allowCityOverlap,
+                                      figure: piece,frame: tool,bones: paired.matrices(piece.joints)))
+                triangles += piece.triangles
+            } else if let prop = pose.prop, let gauge {
                 let paired = prop.pose
                 var tool = CastFrame(model: frame.model*prop.matrix)
                 tool.mesh.z = frame.mesh.z
@@ -406,7 +587,7 @@ final class CastStage {
             draws.append(CastDraw(bounds: shape,options: options,foreground: !anchor.allowCityOverlap,
                                   figure: figure,frame: frame,
                                   bones: pose.matrices(figure.joints)))
-            moving = !quiet
+            moving = moving || (!quiet && (a.model.isCity || take?.moving(at: time) != false || event > 0))
             triangles += figure.triangles
         }
         if flat != stills {
@@ -427,7 +608,7 @@ final class CastStage {
         guard let shadow, !draws.isEmpty else { return }
         encoder.setDepthStencilState(shadowDepth)
         encoder.setRenderPipelineState(shadow)
-        for var draw in draws {
+        for var draw in draws where draw.bounds.z > 0 {
             encoder.setVertexBytes(&draw.bounds,length: 16,index: 5)
             encoder.setFragmentBytes(&draw.options,length: 16,index: 5)
             encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4)

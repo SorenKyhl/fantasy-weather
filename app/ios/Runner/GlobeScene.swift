@@ -132,6 +132,7 @@ final class GlobeScene {
     private func connect(_ engine: GlobeRenderer) {
         renderer = engine
         engine.cast.reportStills = castStills
+        engine.cast.reportHit = { [weak self] in self?.emit?("castHit",$0) }
         if let heldCast {
             engine.cast.resume(from: heldCast)
             self.heldCast = nil

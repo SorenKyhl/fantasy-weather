@@ -100,6 +100,50 @@ await controller.clearFocus();
 - Native owns the single light haptic for an animated row request. `animate: false` applies a cut without haptics. iOS Reduce Motion replaces flight with a 220 ms dissolve. Horizontal paging belongs on the Flutter caption. A vertical map drag changes elevation. Pinching either way or twisting both fingers gives a small, elastic camera response. Reducing the starting span to 60% commits the exit with one light haptic. All smaller gestures spring back silently. The underlying camera stays parked. During the duel, refrain from sending map offsets or focus/pose commands for the caption.
 - Completion of the method acknowledges acceptance. Listen for a **new** `controller.pair` object (compare by identity). `PairState.settled` means the camera has arrived. `PairState.cleared` covers both the command and a pinch exit. A superseded flight never emits a stale completion. The normal `moving` event hides all map labels until fresh `anchors` arrive after exit. No per-frame messages.
 
+## Cast playback and feedback
+
+Call `controller.cast.place` or `controller.cast.play` after the view is ready. Both use the existing `cast` method. A place requires a model, an anchor and a height. Play targets an existing slot. The default slot is `hero`. On iOS the optional `cue` key selects an authored [motion take](../tool/cast/studio/README.md) for that rig. Keep the existing `clip` as the mascot fallback. An older bundle can still display its native clip or the non-mascot model’s idle motion when an asset is unavailable or incompatible.
+
+```dart
+final actor = controller.cast;
+actor.onHit = (hit) {
+  if (hit.slot != 'hero' || hit.reduced) return;
+  // Trigger the screen's feedback here. The display clock owns the timing.
+};
+await actor.place(clip: CastClip.cheer, cue: 'stamp');
+await actor.play(CastClip.cheer, cue: 'win'); // On a later user action.
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `cue` | Key in the [motion catalog](../assets/cast/motion-catalog.json). The rig must match the model stem, or `city` for any city. |
+| `prop`, `propCue` | Optional pair of catalog keys. Both must match the entry. Omit both for the default. Names allow 1–64 ASCII letters, digits or underscores. Files, paths and URLs are never accepted. |
+| `clip` | Existing mascot clip. Does not affect the duration of the authored take. |
+| `slot` | Existing local identifier of up to 48 UTF-8 bytes. A repeated placement of the same model and cue in that slot moves it without restarting it. Play explicitly restarts a take. |
+
+The first submitted frame to reach a contact sends **`castHit`** to Flutter on `earth/<viewId>`. Register `actor.onHit` before placing the actor. The callback is independent of widget rebuilds. This feedback channel is separate from telemetry. On a dropped frame contacts wait for the next submission. A command’s future acknowledges scheduling only. Clear, replacement or another play cancels pending hits. A loop reports contacts once on the first cycle. A take with no authored impacts stays silent.
+
+| Field | Type and units |
+| --- | --- |
+| `slot`, `cue` | Placement slot and primary take name |
+| `index`, `tick` | Zero-based contact number and integer offset at 600 ticks per second |
+| `hit`, `seconds` | Contact offset and total take duration in seconds |
+| `reduced` | True when Reduce Motion selects the authored still. No animated light. A single first contact lets the interface suppress flash and motion. |
+
+The native asset worker validates curves and joint names before playback. Both skins share the primary anchor, scale, clock and depth policy. A graphics rebuild replaces the GPU resources and preserves the contact cursor. An unavailable drawable, a thermal fallback plate or a hidden geographic anchor cannot fire a hit by itself.
+
+| Primary | Model | Secondary track | First hit |
+| --- | --- | --- | --- |
+| `stamp` | mascot | stamp / stampStrike, automatic | 252 ticks, 0.420 s |
+| `win` | mascot | crown / crownLift, automatic | 540 ticks, 0.900 s |
+| `drop` | any city | snowPuff / puffBurst, opt in | 132 ticks, 0.220 s |
+| `leanClose` | mascot | snowGauge / gaugeLean, automatic | 426 ticks, 0.710 s |
+| `spinFront` | mascot | snowGauge / gaugeSpin, automatic | 1574 ticks, 2.623 s |
+
+Use `cue: 'drop', prop: 'snowPuff', propCue: 'puffBurst'` for a city with a puff. Omit the pair where Flutter already draws dust. City motion overlays the toy's own moving parts. The interface schedules the 60 ms stagger between separate `lineUp` slots. The four `fillPulse` tracks animate a sample fill inside the model without writing game readings.
+
+For repeatable iOS simulator stills use `GLOBE_CAST_DEMO=on`, `GLOBE_CAST_MODEL`, `GLOBE_CAST_CUE` and `GLOBE_CAST_TIME` in seconds. Optional `GLOBE_CAST_PROP` and `GLOBE_CAST_PROP_CUE` select the pair. Set `GLOBE_CAST_REDUCED=1` for the still. Prefix each variable with `SIMCTL_CHILD_` for `tool/capture-simulator.sh`.
+
 ## System week menu
 
 [PullDownMenu.swift](../ios/Runner/PullDownMenu.swift) registers a transparent UIKit button over the Flutter chip. Use a 44 pt or taller hit area. Exclude duplicate chip semantics when the platform view is present. Use the Flutter fallback in widget tests.

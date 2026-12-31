@@ -121,8 +121,8 @@ enum CastModel: String, CaseIterable {
 enum CastCommand {
     case prepare(CastModel)
     case preview(Bool,CastModel,Float)
-    case place(String,CastModel,CastAnchor,CastClip,Float)
-    case play(String,CastClip)
+    case place(String,CastModel,CastAnchor,CastClip,Float,cue: CastCueRequest? = nil)
+    case play(String,CastClip,cue: CastCueRequest? = nil)
     case interact(String,CastInteraction,Float?)
     case previewGauge(CastInteraction?,Float)
     case fill(String,Float)
@@ -158,6 +158,13 @@ enum CastCommand {
         }
         guard let slot = key, !slot.isEmpty, slot.utf8.count <= 48 else { return nil }
         let clip = CastClip(rawValue: args["clip"] as? String ?? "wave")
+        var cue: CastCueRequest?
+        if operation == "place" || operation == "play" {
+            if args["cue"] != nil || args["prop"] != nil || args["propCue"] != nil {
+                guard let request = CastCueRequest(args) else { return nil }
+                cue = request
+            }
+        }
         switch operation {
         case "interact":
             guard args["prop"] as? String == CastModel.snowGauge.rawValue,
@@ -166,7 +173,7 @@ enum CastCommand {
             if args["fill"] != nil, fill.map({ (0...1).contains($0) }) != true { return nil }
             return .interact(slot,action,fill)
         case "clear": return .clear(slot)
-        case "play": return clip.map { .play(slot,$0) }
+        case "play": return clip.map { .play(slot,$0,cue: cue) }
         case "score": return .score(slot)
         case "fill":
             guard let value = number("value"), (0...1).contains(value) else { return nil }
@@ -185,7 +192,7 @@ enum CastCommand {
                 guard let value = flag as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
                 point.allowCityOverlap = value.boolValue
             }
-            return .place(slot,model,point,clip,value)
+            return .place(slot,model,point,clip,value,cue: cue)
         default: return nil
         }
     }

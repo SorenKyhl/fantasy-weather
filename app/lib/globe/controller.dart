@@ -453,6 +453,12 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     _sheetActive = false;
     _channel = channel;
     channel.setMethodCallHandler((call) async {
+      if (_disposed || _channel != channel) return;
+      if (call.method == 'castHit') {
+        final contact = CastHit.tryParse(call.arguments);
+        if (contact != null) cast.onHit?.call(contact);
+        return;
+      }
       if (call.method == 'telemetry') {
         _telemetry(call.arguments);
         return;
@@ -675,6 +681,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     _repository?.close();
     _stations?.close();
     onTelemetry = null;
+    cast.onHit = null;
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }

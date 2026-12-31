@@ -176,21 +176,104 @@ final class CastAnchor {
   }
 }
 
-/// Commands only. The display link on iOS owns the pose and playback clock.
+final _castName = RegExp(r'^[A-Za-z0-9_]{1,64}$');
+
+/// The first submitted frame that crosses a contact in an authored cue.
+/// [hit] is the contact offset in seconds, [seconds] the total duration.
+/// Under Reduce Motion a single callback accompanies the still pose.
+final class CastHit {
+  const CastHit._(
+    this.slot,
+    this.cue,
+    this.index,
+    this.tick,
+    this.hit,
+    this.seconds,
+    this.reduced,
+  );
+
+  final String slot, cue;
+  final int index, tick;
+  final double hit, seconds;
+  final bool reduced;
+
+  static CastHit? tryParse(Object? data) {
+    if (data is! Map) return null;
+    final slot = data['slot'], cue = data['cue'];
+    final index = data['index'], tick = data['tick'];
+    final hit = data['hit'], seconds = data['seconds'];
+    final reduced = data['reduced'];
+    if (slot is! String ||
+        slot.isEmpty ||
+        slot.length > 48 ||
+        cue is! String ||
+        !_castName.hasMatch(cue) ||
+        index is! int ||
+        index < 0 ||
+        tick is! int ||
+        tick < index ||
+        tick > 12000 ||
+        hit is! num ||
+        !hit.isFinite ||
+        (hit - tick / 600).abs() > 0.000001 ||
+        seconds is! num ||
+        !seconds.isFinite ||
+        seconds <= 0 ||
+        seconds > 20 ||
+        seconds < hit ||
+        reduced is! bool) {
+      return null;
+    }
+    return CastHit._(
+      slot,
+      cue,
+      index,
+      tick,
+      hit.toDouble(),
+      seconds.toDouble(),
+      reduced,
+    );
+  }
+}
+
+/// The native display link owns the pose and playback clock.
 final class GlobeCast {
-  const GlobeCast(this._send);
+  GlobeCast(this._send);
+
+  /// Optional synchronous feedback, independent of widget rebuilds.
+  void Function(CastHit hit)? onHit;
+
   final Future<void> Function(Map<String, Object>) _send;
+
+  Map<String, String> _cue(String? cue, String? prop, String? propCue) {
+    if (cue == null && prop == null && propCue == null) return const {};
+    if (cue == null ||
+        !_castName.hasMatch(cue) ||
+        (prop == null) != (propCue == null) ||
+        prop != null && !_castName.hasMatch(prop) ||
+        propCue != null && !_castName.hasMatch(propCue)) {
+      throw ArgumentError(
+        'Expected a cue name and an optional prop and propCue pair',
+      );
+    }
+    return {'cue': cue, 'prop': ?prop, 'propCue': ?propCue};
+  }
 
   Future<void> prepare(CastModel model) =>
       _send({'action': 'prepare', 'model': model.name});
 
   /// By default the model and its props stay in front of city annotations.
+  /// [cue] names a bundled take. Required props follow the catalog. Pass
+  /// [prop] and [propCue] together to include an optional companion.
   /// Set [allowCityOverlap] for an actor in the scene that a closer bar
   /// may occlude and that markers and labels may cover.
   Future<void> place({
     String slot = 'hero',
     CastModel model = CastModel.mascot,
     CastClip clip = CastClip.wave,
+    String? cue,
+    String? prop,
+    String? propCue,
     CastAnchor anchor = const CastAnchor.globe(),
     double fill = 0,
     bool allowCityOverlap = false,
@@ -199,15 +282,26 @@ final class GlobeCast {
     'slot': slot,
     'model': model.name,
     'clip': clip.name,
+    ..._cue(cue, prop, propCue),
     'fill': _level(fill),
     if (allowCityOverlap) 'allowCityOverlap': true,
     ...anchor._payload(),
   });
 
-  /// The mascot owns the gesture and dance clips. Every other model uses its
-  /// idle animation and accepts score events without a playback command.
-  Future<void> play(CastClip clip, {String slot = 'hero'}) =>
-      _send({'action': 'play', 'slot': slot, 'clip': clip.name});
+  /// [clip] is the mascot fallback. A [cue] may animate any compatible model.
+  /// Repeating play restarts a take. A layout-only place keeps its clock.
+  Future<void> play(
+    CastClip clip, {
+    String slot = 'hero',
+    String? cue,
+    String? prop,
+    String? propCue,
+  }) => _send({
+    'action': 'play',
+    'slot': slot,
+    'clip': clip.name,
+    ..._cue(cue, prop, propCue),
+  });
 
   /// Play against an existing cast slot. Keep the current fill when
   /// omitted, except for the full-gauge celebration.

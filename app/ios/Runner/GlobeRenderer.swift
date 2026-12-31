@@ -842,5 +842,8 @@ final class GlobeRenderer {
         sample?.encoded = CACurrentMediaTime()
         cmd.commit()
         sample?.submitted = CACurrentMediaTime()
+        // Delivery follows a real submission. A missed drawable or a
+        // skipped frame leaves every pending contact on its actor.
+        if drawCast && zBuffer != nil { cast.committed() }
     }
 }

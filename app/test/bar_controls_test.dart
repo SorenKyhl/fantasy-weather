@@ -127,6 +127,98 @@ void main() {
       },
     );
 
+    test('cast cues travel as keys and props are always paired', () async {
+      await globe.cast.place(clip: CastClip.landing, cue: 'stamp');
+      expect(calls.single.arguments['cue'], 'stamp');
+      expect(calls.single.arguments['clip'], 'landing');
+      expect(calls.single.arguments.containsKey('prop'), isFalse);
+      await globe.cast.place(
+        slot: 'city',
+        model: CastModel.cityCheyenne,
+        cue: 'drop',
+        prop: 'snowPuff',
+        propCue: 'puffBurst',
+      );
+      expect(calls.last.arguments, containsPair('propCue', 'puffBurst'));
+      await globe.cast.play(
+        CastClip.cheer,
+        cue: 'win',
+        prop: 'crown',
+        propCue: 'crownLift',
+      );
+      expect(calls.last.arguments, {
+        'action': 'play',
+        'slot': 'hero',
+        'clip': 'cheer',
+        'cue': 'win',
+        'prop': 'crown',
+        'propCue': 'crownLift',
+      });
+      for (final name in ['', '../stamp', 'a' * 65, 'win.cue', 'bad key']) {
+        expect(() => globe.cast.place(cue: name), throwsArgumentError);
+      }
+      expect(
+        () => globe.cast.play(CastClip.cheer, cue: 'win', prop: 'crown'),
+        throwsArgumentError,
+      );
+      expect(
+        () => globe.cast.place(prop: 'stamp', propCue: 'stampStrike'),
+        throwsArgumentError,
+      );
+      expect(calls, hasLength(3));
+    });
+
+    test(
+      'castHit forwards valid contacts directly without widget rebuilds',
+      () async {
+        final hits = <CastHit>[];
+        var notifications = 0;
+        globe.addListener(() => notifications++);
+        globe.cast.onHit = hits.add;
+        Future<void> send(Map<String, Object> overrides) =>
+            messenger.handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(
+                MethodCall('castHit', {
+                  'slot': 'hero',
+                  'cue': 'stamp',
+                  'index': 0,
+                  'tick': 252,
+                  'hit': 0.42,
+                  'seconds': 0.8,
+                  'reduced': false,
+                  ...overrides,
+                }),
+              ),
+              (_) {},
+            );
+        await send({});
+        await send({'reduced': true});
+        for (final bad in <Map<String, Object>>[
+          {'cue': '../win'},
+          {'tick': -1},
+          {'slot': ''},
+          {'index': -2},
+          {'hit': 0.421},
+          {'seconds': 0.1},
+          {'hit': double.nan},
+          {'reduced': 1},
+        ]) {
+          await send(bad);
+        }
+        expect(hits, hasLength(2));
+        expect(hits.first.cue, 'stamp');
+        expect(hits.first.slot, 'hero');
+        expect(hits.first.tick, 252);
+        expect(hits.first.hit, 0.42);
+        expect(hits.first.seconds, 0.8);
+        expect(hits.first.index, 0);
+        expect(hits.last.reduced, isTrue);
+        expect(notifications, 0);
+        expect(calls, isEmpty);
+      },
+    );
+
     test(
       'each gauge interaction sends one command including a live reading',
       () async {

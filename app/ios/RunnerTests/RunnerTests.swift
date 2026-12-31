@@ -2418,7 +2418,7 @@ struct CastCommandTests {
         for value: Bool? in [nil,true,false] {
             request["allowCityOverlap"] = value
             let command = try #require(CastCommand.read(request))
-            guard case .place(_,_,let anchor,_,_) = command else {
+            guard case .place(_,_,let anchor,_,_,_) = command else {
                 Issue.record("Expected a placement")
                 return
             }
@@ -3315,7 +3315,10 @@ struct RenderHealthTests {
         look.flags.subtract(["network","rotation","detail"])
         let scene = GlobeScene(cities: cities,display: display,layer: layer,look: look)
         var events = [String]()
+        var contacts = [String]()
         scene.emit = { name, data in
+            if name == "castHit", let value = data as? [String:Any],
+               let cue = value["cue"] as? String { contacts.append(cue) }
             if name == "telemetry", let value = data as? [String:Any],
                let event = value["event"] as? String { events.append(event) }
         }
@@ -3375,11 +3378,20 @@ struct RenderHealthTests {
         let retired = try #require(before.health)
         #expect(before.lineup.count == 16 && before.bars == 0 && before.cast && before.maps == 1)
         #expect(await perform { !events.contains("client.globe.gpu_reset") })
+        // Queue an obsolete take, then replace it before either worker
+        // posts a pose. The surviving pair must not replay on recovery.
+        let win = ["action":"play","slot":"hero","clip":"cheer","cue":"win"]
+        let stamp = ["action":"play","slot":"hero","clip":"cheer","cue":"stamp"]
+        try #require(await call("cast",win))
+        try #require(await call("cast",stamp))
+        try #require(await eventually { contacts == ["stamp"] })
         retired.failed(RenderFault("command_error","surface_cast",code: 2,simulated:true))
         retired.failed(RenderFault("command_error","markers",code: 2,simulated:true))
         try #require(await eventually {
             events.contains("client.globe.renderer_recovered") && scene.renderSnapshot.cast
         })
+        try await Task.sleep(nanoseconds: 650_000_000)
+        #expect(await perform { contacts } == ["stamp"])
         let after = await perform { scene.renderSnapshot }
         #expect(after.health != nil && after.health !== retired)
         #expect(after.lineup == before.lineup && after.bars == 0 && after.maps == 1)
@@ -3397,5 +3409,184 @@ struct RenderHealthTests {
         let restored = await perform { scene.renderSnapshot }
         #expect(restored.health != nil && restored.health !== after.health)
         #expect(restored.bars == 0 && restored.lineup == before.lineup)
+    }
+}
+
+struct CastCueTests {
+    private func take(_ name: String) throws -> CastTake {
+        try CastTake(data: Assets.bundled.load("cast/motion-\(name).cue"))
+    }
+
+    @Test func commandsNeverTreatChannelStringsAsAssetPaths() throws {
+        var command: [String:Any] = ["action":"play","slot":"hero","clip":"cheer","cue":"stamp"]
+        guard case .play("hero",.cheer,let request) = CastCommand.read(command) else {
+            Issue.record("Missing cue request")
+            return
+        }
+        #expect(request?.name == "stamp")
+        for name in ["", "..", "../stamp", "a.cue", "win/nested", String(repeating:"a",count:65)] {
+            command["cue"] = name
+            #expect(CastCommand.read(command) == nil)
+        }
+        command["cue"] = "win"
+        command["prop"] = "crown"
+        #expect(CastCommand.read(command) == nil)
+        command["propCue"] = "crownLift"
+        #expect(CastCommand.read(command) != nil)
+        command.removeValue(forKey:"cue")
+        #expect(CastCommand.read(command) == nil)
+    }
+
+    @Test func catalogMatchesTheActualSkinsAndEverySharedCity() throws {
+        let library = CastCueLibrary(assets: .bundled)
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let raw = try Assets.bundled.load("cast/motion-catalog.json")
+        let book = try #require(try JSONSerialization.jsonObject(with: raw) as? [String:Any])
+        let cues = try #require(book["cues"] as? [String:[String:Any]])
+        var joints = [String:[CastMesh.Joint]]()
+        func bones(_ rig: String) throws -> [CastMesh.Joint] {
+            if let cached = joints[rig] { return cached }
+            let item = try autoreleasepool {
+                let model = try Assets.bundled.load("cast/\(rig).cast")
+                return try CastAsset(device: gpu,package: model).mesh.joints
+            }
+            joints[rig] = item
+            return item
+        }
+        var checked = Set<String>()
+        for (name,entry) in cues {
+            let rig = try #require(entry["rig"] as? String)
+            let models = rig == "city" ? CastModel.allCases.filter(\.isCity) : [CastModel(rawValue:rig)].compactMap { $0 }
+            var args = ["cue":name]
+            if let prop = entry["prop"] as? String {
+                args["prop"] = prop
+                args["propCue"] = entry["propCue"] as? String
+            }
+            let request = try #require(CastCueRequest(args))
+            for model in models {
+                let skeleton = try bones(model.rawValue)
+                let tracks = try library.load(request,model: model,joints: skeleton)
+                checked.insert(tracks.primary.name)
+                if let piece = tracks.companion {
+                    try piece.check(model: piece.rig,bones: bones(piece.rig))
+                    #expect(piece.impacts.isEmpty && piece.duration == tracks.primary.duration)
+                    checked.insert(piece.name)
+                }
+                let target = tracks.primary.sample(0.1,reduced: true)
+                #expect(target.light == 0)
+            }
+        }
+        #expect(checked == Set(cues.keys))
+        #expect(CastModel.allCases.filter(\.isCity).count == 72)
+        let drop = try #require(CastCueRequest(["cue":"drop"]))
+        let horse = try bones("cityCheyenne")
+        let solo = try library.load(drop,model:.cityCheyenne,joints:horse)
+        #expect(solo.companion == nil && solo.primary.impacts == [132])
+        let hero = try bones("mascot")
+        for name in ["stamp","win","leanClose","spinFront"] {
+            let request = try #require(CastCueRequest(["cue":name]))
+            let pair = try library.load(request,model:.mascot,joints:hero)
+            #expect(pair.companion != nil)
+        }
+        for bad in [["cue":"drop"],["cue":"unknown"],["cue":"stamp","prop":"crown","propCue":"crownLift"]] {
+            let request = try #require(CastCueRequest(bad))
+            #expect(throws: CastTake.Failure.self) {
+                _ = try library.load(request,model:.mascot,joints:hero)
+            }
+        }
+        library.trim()
+        let reloaded = try library.load(drop,model:.cityCheyenne,joints:horse)
+        #expect(reloaded.primary.name == "drop")
+    }
+
+    @Test func authoredTimingSurvivesSkipsAndReducedMotion() throws {
+        for (name,prop,tick) in [("stamp","stampStrike",252),("win","crownLift",540),("drop","puffBurst",132)] {
+            let primary = try take(name), piece = try take(prop)
+            let tracks = CastTracks(primary:primary,companion:piece)
+            let start = 1_234_567.0
+            let when = start+Double(tick)/600
+            for reduced in [false,true] {
+                let actor = CastPlayback(tracks,slot:"hero")
+                actor.begin(at:start)
+                var output = [[String:Any]]()
+                func commit(_ time: Double) {
+                    actor.committed(at: time,reduced:reduced) { output.append($0) }
+                }
+                let pair = actor.sample(at:when,quiet:reduced,city:CastPose())
+                #expect(pair.1 != nil && output.isEmpty)
+                if reduced {
+                    #expect(pair.0.light == 0 && pair.1?.light == 0)
+                    commit(start)
+                } else {
+                    commit(when-1.0/1200)
+                    #expect(output.isEmpty)
+                    actor.begin(at:when) // A rebind may not reset the clock.
+                    commit(when)
+                }
+                #expect(output.count == 1)
+                commit(when+5)
+                #expect(output.count == 1 && !actor.hasContacts)
+                let event = try #require(output.first)
+                #expect(event["slot"] as? String == "hero")
+                #expect(event["cue"] as? String == name)
+                #expect(event["tick"] as? Int == tick && event["index"] as? Int == 0)
+                #expect(event["hit"] as? Double == Double(tick)/600)
+                #expect(event["seconds"] as? Double == Double(primary.duration)/600)
+                #expect(event["reduced"] as? Bool == reduced)
+            }
+        }
+    }
+
+    @Test func multiContactLoopsNeverReplayOrEmitIdleFeedback() throws {
+        let sheet = CastTake.Sheet(version:1,rig:"city",name:"steps",duration:600,still:300,
+                                  impacts:[120,240,360],hit:0.2,seconds:1,loop:true,
+                                  curves:["base.t":[0,0,0,0,600,10000,0,0]])
+        let compressed = try (JSONEncoder().encode(sheet) as NSData).compressed(using: .lzfse)
+        let tracks = CastTracks(primary:try CastTake(data:compressed as Data),companion:nil)
+        for quiet in [false,true] {
+            let actor = CastPlayback(tracks,slot:"toy")
+            actor.begin(at:10)
+            var hits = [Int]()
+            for t in [10.03,10.51,11.5,12,13] {
+                actor.committed(at:t,reduced:quiet) { if let tick = $0["tick"] as? Int { hits.append(tick) } }
+            }
+            #expect(hits == (quiet ? [120] : [120,240,360]))
+            var idle = CastPose()
+            idle["tail"].shift.x = 0.4
+            let sampled = actor.sample(at:11.25,quiet:quiet,city:idle).0
+            #expect(sampled["base"].shift.x == (quiet ? 0.5 : 0.25))
+            #expect(sampled["tail"].shift.x == (quiet ? 0 : 0.4))
+        }
+        let silent = CastPlayback(CastTracks(primary:try take("idleBreath"),companion:nil),slot:"hero")
+        silent.begin(at:1)
+        #expect(!silent.hasContacts)
+    }
+
+    @Test func pairedDrawsAreAtomicAndFallbackCannotProducePhantomHits() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let store = TextureStore(device:gpu,queue:queue,assets:.bundled)
+        let view = Projection(pose:Pose(0,0),size:V2(390,844),tilt:false)
+        let stage = CastStage(store: store,display:DisplayLoop())
+        stage.configure(["GLOBE_CAST_DEMO":"on","GLOBE_CAST_CUE":"stamp"])
+        stage.begin(at:10)
+        var hits = [String]()
+        stage.reportHit = { if let cue = $0["cue"] as? String { hits.append(cue) } }
+        func frame(_ tick:Double,hot:Bool = false) -> Int? {
+            stage.sample(now:10+tick/600,view:view,hot:hot,reduced:false)?.count
+        }
+        #expect(frame(251) == 2)
+        stage.committed()
+        #expect(frame(252) == 2) // Simulated missed drawable, no commit.
+        #expect(frame(254,hot:true) == 0)
+        stage.committed()
+        #expect(hits.isEmpty)
+        #expect(frame(260) == 2)
+        stage.committed()
+        #expect(hits == ["stamp"])
+        stage.apply(.clear("demo"),now:11,reduced:false)
+        #expect(frame(601) == 0)
+        stage.committed()
+        #expect(hits == ["stamp"])
     }
 }

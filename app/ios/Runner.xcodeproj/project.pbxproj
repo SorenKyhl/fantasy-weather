@@ -47,6 +47,8 @@
 		AA1700AB0000B00000000064 /* CastAsset.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000064 /* CastAsset.swift */; };
 		AA1700AB0000B00000000060 /* CastMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000060 /* CastMesh.swift */; };
 		AA1700AB0000B00000000061 /* CastPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000061 /* CastPose.swift */; };
+		AA1700AB0000B000000000A2 /* CastCue.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F000000000A2 /* CastCue.swift */; };
+		AA1700AB0000B000000000A1 /* Take.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F000000000A1 /* Take.swift */; };
 		FA4BC00C26DBB00000000061 /* RenderHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA4BC00C26DBF00000000061 /* RenderHealth.swift */; };
 		AA1700AB0000B00000000062 /* CastRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000062 /* CastRenderer.swift */; };
 		AA1700AB0000B00000000063 /* CastStudy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000063 /* CastStudy.swift */; };
@@ -136,6 +138,8 @@
 		AA1700AB0000F00000000064 /* CastAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastAsset.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000060 /* CastMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastMesh.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000061 /* CastPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastPose.swift; sourceTree = "<group>"; };
+		AA1700AB0000F000000000A2 /* CastCue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastCue.swift; sourceTree = "<group>"; };
+		AA1700AB0000F000000000A1 /* Take.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Take.swift; path = "../tool/cast/studio/Take.swift"; sourceTree = SOURCE_ROOT; };
 		FA4BC00C26DBF00000000061 /* RenderHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderHealth.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000062 /* CastRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastRenderer.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000063 /* CastStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastStudy.swift; sourceTree = "<group>"; };
@@ -251,6 +255,8 @@
 				AA1700AB0000F00000000064 /* CastAsset.swift */,
 				AA1700AB0000F00000000060 /* CastMesh.swift */,
 				AA1700AB0000F00000000061 /* CastPose.swift */,
+				AA1700AB0000F000000000A2 /* CastCue.swift */,
+				AA1700AB0000F000000000A1 /* Take.swift */,
 				FA4BC00C26DBF00000000061 /* RenderHealth.swift */,
 				AA1700AB0000F00000000062 /* CastRenderer.swift */,
 				AA1700AB0000F00000000063 /* CastStudy.swift */,
@@ -458,6 +464,8 @@
 				AA1700AB0000B00000000064 /* CastAsset.swift in Sources */,
 				AA1700AB0000B00000000060 /* CastMesh.swift in Sources */,
 				AA1700AB0000B00000000061 /* CastPose.swift in Sources */,
+				AA1700AB0000B000000000A2 /* CastCue.swift in Sources */,
+				AA1700AB0000B000000000A1 /* Take.swift in Sources */,
 				FA4BC00C26DBB00000000061 /* RenderHealth.swift in Sources */,
 				AA1700AB0000B00000000062 /* CastRenderer.swift in Sources */,
 				AA1700AB0000B00000000063 /* CastStudy.swift in Sources */,

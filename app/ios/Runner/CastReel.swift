@@ -17,6 +17,7 @@ final class CastReel {
     let move: CastInteraction?
     var needsProp: Bool { move != nil || tour || initial == .gauge }
     let initial: CastClip
+    let cue: CastCueRequest?
     let fill: Float
     let control, flat, reduced, fault: Bool
     let anchor: CastAnchor
@@ -28,6 +29,7 @@ final class CastReel {
     var start: Double = 0
     var angle: Float = 0
     var action: String {
+        if let cue { return cue.name }
         if let move { return move.rawValue }
         if model != .mascot { return spin ? "turntable" : "idle" }
         return tour ? Self.cues[last].clip.rawValue : initial.rawValue
@@ -45,7 +47,12 @@ final class CastReel {
         let single = CastClip(rawValue: env["GLOBE_CAST_CLIP"] ?? "")
         initial = single ?? .welcome
         move = CastInteraction(rawValue: env["GLOBE_CAST_ACTION"] ?? "")
-        tour = model == .mascot && single == nil && move == nil
+        var args = [String:Any]()
+        args["cue"] = env["GLOBE_CAST_CUE"]
+        args["prop"] = env["GLOBE_CAST_PROP"]
+        args["propCue"] = env["GLOBE_CAST_PROP_CUE"]
+        cue = CastCueRequest(args)
+        tour = model == .mascot && single == nil && move == nil && cue == nil
         spin = env["GLOBE_CAST_SPIN"] == "1"
         fixed = Double(env["GLOBE_CAST_TIME"] ?? "")
         delay = env["GLOBE_MODE"] == "capture" ? Double(env["GLOBE_CAST_DELAY"] ?? "") ?? 0 : 0
