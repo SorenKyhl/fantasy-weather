@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:fantasy_weather/game/backend/device.dart';
 import 'package:fantasy_weather/game/design/telemetry.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/shell.dart';
@@ -64,6 +65,46 @@ Future<Uint8List> scoreCard() async {
   return Uint8List.sublistView(png!);
 }
 
+Future<Map<String, String>> deviceContext() async {
+  const channel = MethodChannel('fantasy_weather/device');
+  const keys = {
+    'platform',
+    'os_version',
+    'device_model',
+    'app_version',
+    'app_build',
+  };
+  final fields = await channel.invokeMapMethod<String, String>('info');
+  if (fields == null ||
+      !setEquals(fields.keys.toSet(), keys) ||
+      fields.values.any((value) => value.trim().isEmpty)) {
+    throw StateError('Unexpected device context fields');
+  }
+  final info = await DeviceInfo.read();
+  if (info.platform != fields['platform'] ||
+      info.osVersion != fields['os_version'] ||
+      info.model != fields['device_model'] ||
+      info.version != fields['app_version'] ||
+      info.build != fields['app_build']) {
+    throw StateError('Tracker disagrees with native context');
+  }
+  try {
+    await channel.invokeMethod<void>('info', <String, Object>{});
+    throw StateError('Accepted non-null arguments');
+  } on PlatformException catch (e) {
+    if (e.code != 'device_arguments' ||
+        e.message != 'Expected null' ||
+        e.details != null)
+      rethrow;
+  }
+  try {
+    await channel.invokeMethod<void>('unknown');
+    throw StateError('Unexpected device method');
+  } on MissingPluginException {
+    return fields;
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final root = Directory.systemTemp;
@@ -73,6 +114,16 @@ Future<void> main() async {
   final log = <Object>[];
   final reply = File('${root.path}/earth-result.json');
   final events = File('${root.path}/earth-events.jsonl');
+  final contextProbe = spec['deviceContext'] == true;
+  final contexts = <String, Map<String, String>>{};
+  if (contextProbe) {
+    try {
+      contexts['before'] = await deviceContext();
+    } catch (e) {
+      reply.writeAsStringSync(jsonEncode({'error': '$e'}));
+      return;
+    }
+  }
   final injection = spec['injectLoss'];
   final terminal = injection?['count'] == 3 && spec['foregroundRetry'] != true
       ? 'client.globe.renderer_failed'
@@ -93,6 +144,7 @@ Future<void> main() async {
   }
 
   Future<void> done() async {
+    if (contextProbe) contexts['attached'] = await deviceContext();
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     final size = view.physicalSize;
     reply.writeAsStringSync(
@@ -104,6 +156,7 @@ Future<void> main() async {
         'pixels': [size.width, size.height],
         'density': view.devicePixelRatio,
         'events': log,
+        if (contextProbe) 'device': contexts,
       }),
     );
     // Let the platform view tear down all driver resources before the
@@ -116,6 +169,15 @@ Future<void> main() async {
     runApp(const SizedBox.shrink());
     await WidgetsBinding.instance.endOfFrame;
     events.writeAsStringSync('{"type":"disposed"}\n', mode: FileMode.append);
+    if (contextProbe) {
+      // The host also waits for the Android render thread to exit.
+      while (finish.readAsStringSync().trim() != 'read-device') {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      contexts['after'] = await deviceContext();
+      File('${root.path}/earth-device.json')
+          .writeAsStringSync(jsonEncode(contexts));
+    }
   }
 
   void record(String type, dynamic args) {

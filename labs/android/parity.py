@@ -245,6 +245,7 @@ def fixtures():
                settleMs=2200,expect=['pair'],haptics=[.52])
     yield case('haptics','muted',mode='offline',disable=scoring+['haptics'],
                commands=[*base,['focus',0]],settleMs=1700,expect=['city'],haptics=[])
+    yield case('diagnostics','device-info',deviceContext=True,**defaults)
     yield case('diagnostics','cancel',commands=[['cancelMeasure']],**defaults)
     yield case('diagnostics','route',commands=[['measure','route']],**defaults)
     yield case('diagnostics','bar-route',pose=(6,-86.5,1),mode='bars',disable=scoring,
@@ -513,6 +514,7 @@ def ios(sim, spec, folder):
     data.mkdir(exist_ok=True)
     result = data/'earth-result.json'
     result.unlink(missing_ok=True)
+    (data/'earth-device.json').unlink(missing_ok=True)
     (data/'earth-events.jsonl').write_text('')
     (data/'earth-input.txt').write_text('')
     (data/'earth-finished.txt').write_text('')
@@ -558,6 +560,11 @@ def ios(sim, spec, folder):
         until(lambda:'"type":"disposed"' in (data/'earth-events.jsonl').read_text(),
               'Flutter view disposal',6)
         time.sleep(.20)
+        if spec.get('deviceContext'):
+            (data/'earth-finished.txt').write_text('read-device')
+            log['device']=until(lambda:json.loads((data/'earth-device.json').read_text()),
+                                'Engine channel after iOS view disposal',6)
+            (folder/'ios.json').write_text(json.dumps(log,indent=2))
         errors = err.read_text(errors='replace')+out.read_text(errors='replace')
         if any(s in errors for s in ['Validation Error','failed assertion','Earth frame failed','Earth startup:']):
             raise RuntimeError(f'Metal error in {folder}')
@@ -588,7 +595,7 @@ def android(serial, spec, folder):
     local('mkdir','-p','cache','code_cache')
     local('rm','-f','code_cache/earth-result.json','code_cache/earth-events.jsonl',
           'code_cache/earth-pinch.txt','code_cache/earth-pinch-result.txt',
-          'code_cache/earth-input.txt','code_cache/earth-finished.txt')
+          'code_cache/earth-input.txt','code_cache/earth-finished.txt','code_cache/earth-device.json')
     adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
     local('cp','cache/earth-spec.json','code_cache/earth-spec.json')
     since=device_log.before_launch(adb)
@@ -629,6 +636,12 @@ def android(serial, spec, folder):
             input=spec['id'].encode())
         until(lambda:renderer_stopped(pid,trace(),local('ls',f'/proc/{pid}/task')),
               'Vulkan view disposal and render thread exit',8)
+        if spec.get('deviceContext'):
+            adb('shell','-T','run-as',APP,'sh','-c',"'cat > code_cache/earth-finished.txt'",
+                input=b'read-device')
+            log['device']=until(lambda:json.loads(local('cat','code_cache/earth-device.json')),
+                                'Engine channel after Vulkan view disposal',6)
+            (folder/'android.json').write_text(json.dumps(log,indent=2))
     finally:
         (folder/'android.log').write_bytes(trace())
         if local('cat',f'/proc/{pid}/cmdline').split(b'\0')[0] == APP.encode():

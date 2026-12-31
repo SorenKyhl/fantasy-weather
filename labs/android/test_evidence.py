@@ -28,10 +28,31 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn('landing',full['clip'])
         self.assertIn(('action','interact'),cases)
         for omit in ('center','play-all','interact-all','model-cityChicago','move-hug',
-                     'share-card','share-text','week-three','muted','matched-return',
+                     'share-card','share-text','week-three','muted','matched-return','device-info',
                      'miss','repeat-roof','clear-selection','double-tap','empty-day','empty-night'):
             with self.assertRaises(ValueError):
                 audit.coverage([f for f in fixtures if f['id']!=omit])
+
+    def test_device_context_precedes_and_outlives_view(self):
+        def readings(**fields):
+            return dict(device=dict.fromkeys(['before','attached','after'],fields))
+        android=dict(platform='android',device_model='emulator',os_version='16',
+                     app_version='0.1.0+1',app_build='1')
+        ios=readings(**dict(android,platform='ios',device_model='simulator'))
+        checks.check_device(ios,readings(**android))
+        for override in [dict(platform='ios'),dict(app_build=1),dict(app_version='0.1.0'),
+                         dict(device_model=''),dict(os_version=False),dict(unexpected='extra'),
+                         dict(app_build='2'),dict(app_build='2',app_version='0.1.0+2')]:
+            with self.assertRaises(ValueError):
+                checks.check_device(ios,readings(**dict(android,**override)))
+        for step in ('before','attached','after'):
+            log=readings(**android)
+            del log['device'][step]
+            with self.assertRaises(ValueError):
+                checks.check_device(ios,log)
+            log['device'][step]=dict(android,os_version='15')
+            with self.assertRaises(ValueError):
+                checks.check_device(ios,log)
 
     def test_disposal_waits_for_the_actual_render_thread(self):
         log=b'12-30 20:07:50.940 29558 29594 I Snowfall: View disposed\n'

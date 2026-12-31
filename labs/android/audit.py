@@ -16,6 +16,7 @@ from proof import sources
 
 APP=ROOT/'app'
 PLATFORM_CASES={
+    'Device context': ('device-info',),
     'shareResult': ('share-card','share-text'),
     'Week picker': ('week-menu','week-three'),
     'Haptic requests': ('roof','fly-pair','pinch-exit','muted'),

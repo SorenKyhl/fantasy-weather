@@ -74,15 +74,17 @@ class MainActivity : FlutterActivity() {
         // public model, OS and app versions, never device identifiers.
         device = MethodChannel(messenger, "fantasy_weather/device").also { channel ->
             channel.setMethodCallHandler { call, result ->
-                if (call.method == "info" && call.arguments == null) {
-                    result.success(mapOf(
+                when {
+                    call.method != "info" -> result.notImplemented()
+                    call.arguments != null -> result.error("device_arguments", "Expected null", null)
+                    else -> result.success(mapOf(
                         "platform" to "android",
                         "os_version" to Build.VERSION.RELEASE,
                         "device_model" to Build.MODEL,
                         "app_version" to "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}",
                         "app_build" to BuildConfig.VERSION_CODE.toString()
                     ))
-                } else result.notImplemented()
+                }
             }
         }
         share = ResultShare(this, messenger)

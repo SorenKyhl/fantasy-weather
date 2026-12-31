@@ -18,7 +18,7 @@ const names = {
   'double-tap':'Double tap to zoom', 'before-draft':'Before the draft',
   'empty-day':'No reports · day', 'empty-night':'No reports · night',
   'empty-landing':'First week · landing', 'after-landing':'First week · return',
-  'reset-day':'Restore maps', 'surface-night':'Night surface',
+  'device-info':'Device context', 'reset-day':'Restore maps', 'surface-night':'Night surface',
   'lost-clock':'Resume drawing', 'reset-landing':'Restore mascot', 'reset-duel':'Restore a duel',
   'matched-recovery':'Seattle after reset',
   'week-recovery':'Week after reset',

@@ -47,6 +47,24 @@ def values(records, name):
     return [e['args'] for e in records if e['type']==name]
 
 
+def check_device(ios, android):
+    versions=set()
+    for platform,log in [('ios',ios),('android',android)]:
+        readings=log.get('device',{})
+        need(set(readings)=={'before','attached','after'}, 'Incomplete engine lifecycle')
+        fields=readings['before']
+        need(readings['attached']==fields==readings['after'], 'Device changed with globe lifetime')
+        need(set(fields)=={'platform','device_model','os_version','app_version','app_build'},
+             'Unexpected device context keys')
+        need(all(isinstance(v,str) and v.strip() for v in fields.values()), 'Expected strings only')
+        need(fields['platform']==platform, 'Wrong platform')
+        build=fields['app_build']
+        version,_,suffix=fields['app_version'].partition('+')
+        need(version and build.isdecimal() and suffix==build, 'Invalid version and build')
+        versions.add(fields['app_version'])
+    need(len(versions)==1, 'Different test builds')
+
+
 def state(records):
     return next((r for r in reversed(records) if r['type'] in ('anchors','moving')), None)
 
@@ -216,6 +234,8 @@ def verify_pair(folder, spec, metrics):
         need(log.get('source')==source, 'Stale study. Rebuild and recapture both sides.')
         need(log['pixels']==[1206,2622] and log['density']==3, 'Unexpected study viewport')
     metrics['source'] = source
+    if spec.get('deviceContext'):
+        check_device(ios,android)
     metal='\n'.join((folder/p).read_text(errors='replace') for p in ('ios.err','ios.log'))
     vk=(folder/'android.log').read_text(errors='replace')
     need('Metal API Validation Enabled' in metal and 'Earth ready' in metal,'No validated Metal frame')

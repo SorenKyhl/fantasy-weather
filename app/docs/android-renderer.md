@@ -49,7 +49,9 @@ The engine-wide `MethodChannel('fantasy_weather/device')` is available before a 
 | `app_version` | Installed version name and numeric build joined by `+` |
 | `app_build` | Version code as a decimal string |
 
-The channel reads no identifier and needs no permission. It makes no network call. The release rehearsal reads the map before app startup and again with the globe attached. It compares both reads to the system properties and the APK manifest. Extra keys fail the test.
+The channel reads no identifier and needs no permission. It makes no network call. Non-null arguments to `info` return `device_arguments` with the message `Expected null`. An unknown method returns Flutter's unimplemented response.
+
+Run the paired study below with `--only device-info`. The driver compares the raw channel to `DeviceInfo.read()` before opening the globe, with it attached and after disposal. On Android the host waits for the Vulkan thread to exit before allowing that last read. All three phases exercise malformed arguments and unknown methods too. Inspect the device maps in `diagnostics/device-info/{ios,android}.json` beside `android-pair.png`. The Android release rehearsal independently compares the map to system properties and the installed APK manifest. Extra keys fail both tests.
 
 After each route the isolated app exercises the shared Flutter reader, tracker and problem reporter against an in-memory HTTP client. The tracker must identify Android before the channel replies. Each queued event is stamped with separate top-level version, build, OS and model fields when sent. Problem reports retain the combined version and include OS, model and build in the detail. The rehearsal checks the session, platform and build headers on both routes and verifies two consecutive taps have distinct event IDs and successive sequence numbers. Only the six pass flags in `contextChecks` and the five public device strings leave this check through local adb. No requests reach a server.
 
