@@ -330,7 +330,7 @@ Michael's words: "there weren't enough beautiful stunning animations / haptics /
 
 - **The stage** (`MomentStage`, `lib/game/moments.dart`): the native cast draws under Flutter, so a page that is opaque fades to the live globe (120 ms) for the length of the moment, and comes back. The page stays built in the same place in the tree: it keeps its scroll and its state, and only the stage is built again at a moment's edge.
 - **A touch ends a moment at once**, and the touch goes on to the control under it. A person who picks fast never waits.
-- **No stage** when the globe is not ready, while it recovers from a GPU reset, with Reduce Motion, or where the cast cannot play a take (Android today). The page keeps the screen, and the record says why (`client.moment.finished {shown: false, why}`).
+- **No stage** when the globe is not ready, while it recovers from a GPU reset, with Reduce Motion, or on a platform whose renderer cannot play a take (iOS and Android can). The page keeps the screen, and the record says why (`client.moment.finished {shown: false, why}`).
 - **Haptics come from the contact** (`cast.onHit`, on the frame that shows it), never from a timer: heavy for the stamp and the big cheer (`Haptic.impact`), medium for a great pick, a tick for each toy of the line, light for the rest. Under Reduce Motion the contact is quiet.
 - **Events:** `client.moment.started` says what the game asked for and why (the city, the strength), `client.moment.hit` each contact, `client.moment.finished` how it ended. What the cast played is the globe's own record (`client.globe.cast`).
 - **Sizes** follow lane cast's fit: the mascot is 164 points high in a take (132 under 360 points of width), so a stamp, a crown and a jump stay on the screen.

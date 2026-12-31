@@ -208,9 +208,12 @@ class _GameScreenState extends State<GameScreen> {
   late final globe = NativeGlobe(controller);
 
   // The big moments of the person's own, which the cast plays over the
-  // globe. An authored take plays on iOS only today.
+  // globe. The Metal renderer and the Vulkan renderer play an authored
+  // take; no other platform has one.
   final moments = MomentDirector(
-    cues: defaultTargetPlatform == TargetPlatform.iOS,
+    cues:
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android,
   );
 
   // What the way into a league says happened, as a moment.

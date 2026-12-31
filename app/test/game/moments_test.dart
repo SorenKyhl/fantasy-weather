@@ -146,12 +146,12 @@ void main() {
       });
       held.dispose();
     }
-    // Android today: the cast cannot play an authored take.
-    final android = MomentDirector(cues: false)..cast = cast;
-    android.play(Moment.yourTurn());
-    expect(android.now, isNull);
+    // A renderer that cannot play an authored take (iOS and Android can).
+    final other = MomentDirector(cues: false)..cast = cast;
+    other.play(Moment.yourTurn());
+    expect(other.now, isNull);
     expect(last('client.moment.finished')['why'], 'no_cues');
-    android.dispose();
+    other.dispose();
   });
 
   testWidgets('a touch ends the moment at once, and still counts', (
@@ -309,11 +309,30 @@ void main() {
   testWidgets('the headline ends over the stamp at the top of its lift', (
     tester,
   ) async {
-    for (final size in const [Size(390, 844), Size(375, 667), Size(320, 568)]) {
+    // The last one is a common Android phone: a short status bar and a
+    // 48 dp bar of three buttons at the foot.
+    for (final (size, bar, foot) in const [
+      (Size(390, 844), 47.0, 34.0),
+      (Size(375, 667), 47.0, 34.0),
+      (Size(320, 568), 47.0, 34.0),
+      (Size(360, 800), 24.0, 48.0),
+    ]) {
       tester.view.physicalSize = size * 2;
       tester.view.devicePixelRatio = 2;
-      tester.view.padding = const FakeViewPadding(top: 94, bottom: 68);
+      tester.view.padding = FakeViewPadding(top: bar * 2, bottom: foot * 2);
       addTearDown(tester.view.reset);
+      // Every actor stands over the bar at the foot, with its whole reach
+      // on the screen.
+      for (final stand in [Cues.centre, Cues.answer, Cues.toy, Cues.bench]) {
+        expect(
+          stand(size.width).y * size.height,
+          lessThan(size.height - foot - Space.s24),
+          reason: '$size',
+        );
+      }
+      for (final top in [Cues.stampTop, Cues.dropTop, Cues.centreTop]) {
+        expect(top(size), greaterThan(bar), reason: '$size');
+      }
       for (final moment in [
         Moment.leagueCreated('Peaks'),
         Moment.leagueCreated('The Very Long League Name'),
@@ -342,7 +361,7 @@ void main() {
           lessThanOrEqualTo(moment.top(size) - Cues.headGap + 0.01),
           reason: why,
         );
-        expect(title.top, greaterThanOrEqualTo(47), reason: why);
+        expect(title.top, greaterThanOrEqualTo(bar), reason: why);
         expect(title.left, greaterThanOrEqualTo(0), reason: why);
         expect(title.right, lessThanOrEqualTo(size.width), reason: why);
         expect(tester.takeException(), isNull, reason: why);
