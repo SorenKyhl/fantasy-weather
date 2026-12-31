@@ -296,190 +296,194 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final page = league == null ? null : _page(pagePadding, bottom);
     final week = game.tab == GameTab.week && game.page == null;
     final bar = game.page != GamePage.draft;
-    return PopScope(
-      canPop: game.city == null && game.page == null && game.duel == null,
-      onPopInvokedWithResult: (popped, _) {
-        if (popped) return;
-        // The system's Back has no control of ours: it gets its own record.
-        Telemetry.tap('system.back', {
-          'closed': game.city != null
-              ? 'city'
-              : game.duel != null
-              ? 'duel'
-              : 'page',
-        });
-        if (game.city != null) {
-          game.closeCity(by: 'system_back');
-        } else if (game.duel != null) {
-          game.closeDuel(by: 'system_back');
-        } else {
-          game.back();
-        }
-      },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          widget.background,
-          if (error != null)
-            Center(child: Text(error, style: Txt.body.tint(Ink.soft))),
-          // A shade under the scores keeps the type readable. It is shorter
-          // over an open city card.
-          AnimatedBuilder(
-            animation: sheet.position,
-            builder: (context, child) => Align(
-              alignment: Alignment.topCenter,
-              child: SizedBox(
-                height:
-                    top +
-                    lerpDouble(
-                      Sizes.shadeTall,
-                      Sizes.shadeShort,
-                      sheet.progress,
-                    )!,
-                child: child,
-              ),
-            ),
-            child: const ScoreShade(),
-          ),
-          if (league != null) ...[
-            // This week: the scores and the rows. They fade as
-            // the city card rises, on the sheet's own position.
-            SheetFade(
-              sheet: sheet,
-              shownWhenOpen: false,
-              // The veil of the other tabs is not opaque: This week goes
-              // out from under it.
-              child: Shown(
-                shown: week,
-                // At once: its glass cannot fade in a layer of its own
-                // without the cost of one late frame.
-                time: Duration.zero,
-                child: WeekLayer(
-                  game: game,
-                  league: league,
-                  top: top,
-                  tabHeight: tabHeight,
-                  size: size,
-                  reduced: _reduced,
-                  onRows: (shown) {
-                    _rowsRest = shown;
-                    _place();
-                  },
-                ),
-              ),
-            ),
-            // City card: back, and the amount beside the bar.
-            SheetFade(
-              sheet: sheet,
-              shownWhenOpen: true,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ..._callouts(game.find(_card)),
-                  Positioned(
-                    top: top,
-                    left: Space.s12,
-                    child: RoundButton(
-                      GameIcon.back,
-                      id: 'city.back',
-                      label: 'Back',
-                      onTap: () => game.closeCity(by: 'back'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_warm)
-              const WarmUp(
-                children: [
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
-                      height: Sizes.waveHeight,
-                      child: WaveReveal(play: false, at: 0.5),
-                    ),
-                  ),
-                  // The glyphs of the result page.
-                  Text('You won lost. Tied', style: Txt.result),
-                  Text('0123456789. to', style: Txt.numResult),
-                ],
-              ),
-            // My cities, League and the pages above them, over the live
-            // globe under its veil. The veil is no part of the fade: a blur
-            // of what is behind cannot fade with its own layer.
-            IgnorePointer(
-              ignoring: week,
-              child: GlobeVeil(shown: !week, time: quick),
-            ),
-            Shown(
-              shown: !week,
-              time: quick,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Both tab pages stay laid out, so a tab change never
-                  // pays for a first build.
-                  for (final (tab, base) in [
-                    (
-                      GameTab.cities,
-                      MyCitiesPage(game: game, padding: pagePadding),
-                    ),
-                    (
-                      GameTab.league,
-                      LeaguePage(game: game, padding: pagePadding),
-                    ),
-                  ])
-                    Offstage(
-                      offstage: game.tab != tab || game.page != null,
-                      child: base,
-                    ),
-                  AnimatedSwitcher(
-                    duration: quick,
-                    child: KeyedSubtree(
-                      key: ValueKey(game.page),
-                      child: page ?? const SizedBox.shrink(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    // One record when a list of any page comes to rest.
+    return ScrollWatch(
+      id: 'page.list',
+      child: PopScope(
+        canPop: game.city == null && game.page == null && game.duel == null,
+        onPopInvokedWithResult: (popped, _) {
+          if (popped) return;
+          // The system's Back has no control of ours: it gets its own record.
+          Telemetry.tap('system.back', {
+            'closed': game.city != null
+                ? 'city'
+                : game.duel != null
+                ? 'duel'
+                : 'page',
+          });
+          if (game.city != null) {
+            game.closeCity(by: 'system_back');
+          } else if (game.duel != null) {
+            game.closeDuel(by: 'system_back');
+          } else {
+            game.back();
+          }
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.background,
+            if (error != null)
+              Center(child: Text(error, style: Txt.body.tint(Ink.soft))),
+            // A shade under the scores keeps the type readable. It is shorter
+            // over an open city card.
             AnimatedBuilder(
               animation: sheet.position,
-              builder: (context, child) => Transform.translate(
-                offset: Offset(0, tabHeight * sheet.progress),
-                child: child,
+              builder: (context, child) => Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  height:
+                      top +
+                      lerpDouble(
+                        Sizes.shadeTall,
+                        Sizes.shadeShort,
+                        sheet.progress,
+                      )!,
+                  child: child,
+                ),
               ),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: IgnorePointer(
-                  ignoring: !bar,
-                  child: AnimatedOpacity(
-                    opacity: bar ? 1 : 0,
-                    duration: quick,
-                    child: GameTabBar(
-                      height: tabHeight,
-                      current: game.tab,
-                      glass: week,
-                      onChanged: game.show,
+              child: const ScoreShade(),
+            ),
+            if (league != null) ...[
+              // This week: the scores and the rows. They fade as
+              // the city card rises, on the sheet's own position.
+              SheetFade(
+                sheet: sheet,
+                shownWhenOpen: false,
+                // The veil of the other tabs is not opaque: This week goes
+                // out from under it.
+                child: Shown(
+                  shown: week,
+                  // At once: its glass cannot fade in a layer of its own
+                  // without the cost of one late frame.
+                  time: Duration.zero,
+                  child: WeekLayer(
+                    game: game,
+                    league: league,
+                    top: top,
+                    tabHeight: tabHeight,
+                    size: size,
+                    reduced: _reduced,
+                    onRows: (shown) {
+                      _rowsRest = shown;
+                      _place();
+                    },
+                  ),
+                ),
+              ),
+              // City card: back, and the amount beside the bar.
+              SheetFade(
+                sheet: sheet,
+                shownWhenOpen: true,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ..._callouts(game.find(_card)),
+                    Positioned(
+                      top: top,
+                      left: Space.s12,
+                      child: RoundButton(
+                        GameIcon.back,
+                        id: 'city.back',
+                        label: 'Back',
+                        onTap: () => game.closeCity(by: 'back'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_warm)
+                const WarmUp(
+                  children: [
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: SizedBox(
+                        height: Sizes.waveHeight,
+                        child: WaveReveal(play: false, at: 0.5),
+                      ),
+                    ),
+                    // The glyphs of the result page.
+                    Text('You won lost. Tied', style: Txt.result),
+                    Text('0123456789. to', style: Txt.numResult),
+                  ],
+                ),
+              // My cities, League and the pages above them, over the live
+              // globe under its veil. The veil is no part of the fade: a blur
+              // of what is behind cannot fade with its own layer.
+              IgnorePointer(
+                ignoring: week,
+                child: GlobeVeil(shown: !week, time: quick),
+              ),
+              Shown(
+                shown: !week,
+                time: quick,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Both tab pages stay laid out, so a tab change never
+                    // pays for a first build.
+                    for (final (tab, base) in [
+                      (
+                        GameTab.cities,
+                        MyCitiesPage(game: game, padding: pagePadding),
+                      ),
+                      (
+                        GameTab.league,
+                        LeaguePage(game: game, padding: pagePadding),
+                      ),
+                    ])
+                      Offstage(
+                        offstage: game.tab != tab || game.page != null,
+                        child: base,
+                      ),
+                    AnimatedSwitcher(
+                      duration: quick,
+                      child: KeyedSubtree(
+                        key: ValueKey(game.page),
+                        child: page ?? const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedBuilder(
+                animation: sheet.position,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(0, tabHeight * sheet.progress),
+                  child: child,
+                ),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: IgnorePointer(
+                    ignoring: !bar,
+                    child: AnimatedOpacity(
+                      opacity: bar ? 1 : 0,
+                      duration: quick,
+                      child: GameTabBar(
+                        height: tabHeight,
+                        current: game.tab,
+                        glass: week,
+                        onChanged: game.show,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (card != null) _sheet(league, card, sheetHeight),
-            if (game.adding case final city?) _swap(city, bottom),
-          ],
-          if (_measured != null)
-            Positioned(
-              top: top + Sizes.readoutTop,
-              left: Space.screen,
-              right: Space.screen,
-              child: Readout(
-                _measured!,
-                onTap: () => setState(() => _measured = null),
+              if (card != null) _sheet(league, card, sheetHeight),
+              if (game.adding case final city?) _swap(city, bottom),
+            ],
+            if (_measured != null)
+              Positioned(
+                top: top + Sizes.readoutTop,
+                left: Space.screen,
+                right: Space.screen,
+                child: Readout(
+                  _measured!,
+                  onTap: () => setState(() => _measured = null),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

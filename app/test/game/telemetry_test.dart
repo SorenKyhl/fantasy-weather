@@ -409,6 +409,22 @@ void main() {
       expect(last('swap.cancelled'), {'add_city': game.free.first.name});
     });
 
+    testWidgets('a list that comes to rest is one event', (tester) async {
+      await start(tester);
+      game
+        ..show(GameTab.cities)
+        ..open(GamePage.all);
+      await tester.pumpAndSettle();
+      events.clear();
+      await tester.dragFrom(const Offset(195, 600), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      final scrolled = of('client.ui.scrolled').single;
+      expect(scrolled['control'], 'page.list');
+      expect(scrolled['from'], 0);
+      expect(scrolled['to'], greaterThan(200));
+      expect(scrolled['percent'], isA<int>());
+    });
+
     testWidgets('a hold on the day bars is one event at release', (
       tester,
     ) async {

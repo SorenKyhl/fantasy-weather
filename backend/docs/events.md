@@ -118,6 +118,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.ui.tapped` | A finger tapped a control. One for each tap, from the one tap door of the app. | `control` (see Controls below), and what the control adds (`city_id`, `size`, `chosen_week`, `closed`) |
 | `client.ui.held` | A finger stayed on a control and lifted. | `control`, `ms`, `metric`, `days_seen` |
 | `client.ui.dragged` | A finger dragged a sheet or a caption and lifted. One at finger-up, none while it moves. | `control`, `dx`, `dy`, `ms`, `outcome` (a detent, `stayed`, `closed`, `next`, `previous`, `none`) |
+| `client.ui.scrolled` | A list came to rest at another place. One at the end of a scroll, none while it moves. | `control`, `from`, `to` (points), `percent` |
 | `client.field.edited` | The cursor left a text field. Never the text. | `field`, `length`, `changed` |
 | `client.form.refused` | The app refused what was typed, before any call. | `field`, `reason` (`empty`, `too_long`), `length` |
 | `client.app.foregrounded` | The app is on the screen: at the start (`cold`) and each time it comes back. After 30 minutes away it starts a new `session_id`. | `away_ms`, `cold`, `reduce_motion` |
@@ -205,7 +206,7 @@ The native globe view makes these and the app passes them on unchanged (`GlobeCo
 
 ### Controls
 
-The `control` of `client.ui.tapped`, `client.ui.held` and `client.ui.dragged`. A test in the app (`app/test/game/design_rules_test.dart`) fails when this list and the code differ.
+The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged` and `client.ui.scrolled`. A test in the app (`app/test/game/design_rules_test.dart`) fails when this list and the code differ.
 
 | Control | What it is |
 | --- | --- |
@@ -230,7 +231,7 @@ The `control` of `client.ui.tapped`, `client.ui.held` and `client.ui.dragged`. A
 | `city.back`, `city.sheet`, `city.slot_tag`, `city.day_bars` | The city card: Back, a drag of the card, the place tag, a hold on the day bars. |
 | `cities.city`, `cities.use_best`, `cities.undo`, `cities.free` | My cities. |
 | `free.add`, `swap.out`, `swap.confirm`, `swap.cancel`, `swap.scrim` | Free cities and the swap sheet. |
-| `page.back`, `page.link` | Back on a page, and the link in its title row. `screen` says which page. |
+| `page.back`, `page.link`, `page.list` | Back on a page, the link in its title row, and a scroll of a list of the game. `screen` says which page. |
 | `league.result`, `league.scoring`, `league.settings` | League. |
 | `result.back`, `result.share`, `result.choose_cities` | The result page. |
 | `settings.<row>` | A row of Settings, by its label: `settings.sign_out`, `settings.how_scoring_works`. |
