@@ -105,8 +105,22 @@ class FirebaseSource implements BackendSource {
   );
 
   @override
-  Future<String?> token({bool fresh = false}) async =>
-      _auth.currentUser?.getIdToken(fresh);
+  Future<String?> token({bool fresh = false}) async {
+    try {
+      return await _auth.currentUser?.getIdToken(fresh);
+    } on FirebaseAuthException catch (error) {
+      // Only these say that the account itself is gone. A lost connection
+      // is another error, and the person stays signed in.
+      const gone = {
+        'user-not-found',
+        'user-disabled',
+        'user-token-expired',
+        'invalid-user-token',
+      };
+      if (gone.contains(error.code)) throw const AccountGone();
+      rethrow;
+    }
+  }
 
   @override
   Future<void> signInAnonymously() => _auth.signInAnonymously();

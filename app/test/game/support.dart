@@ -241,12 +241,22 @@ class FakeSource implements BackendSource {
   @override
   Stream<Account?> account() => _watch(() => who);
 
+  /// No connection: what needs the network throws.
+  bool offline = false;
+
+  /// The backend no longer has the account that the phone kept.
+  bool gone = false;
+
   @override
-  Future<String?> token({bool fresh = false}) async =>
-      who == null ? null : 'token-of-${who!.uid}${fresh ? '-fresh' : ''}';
+  Future<String?> token({bool fresh = false}) async {
+    if (gone) throw const AccountGone();
+    if (offline && fresh) throw Exception('offline');
+    return who == null ? null : 'token-of-${who!.uid}${fresh ? '-fresh' : ''}';
+  }
 
   @override
   Future<void> signInAnonymously() async {
+    if (offline) throw Exception('offline');
     who = const Account(uid: 'anonymous-1', anonymous: true);
     changed();
   }
@@ -281,7 +291,10 @@ class FakeSource implements BackendSource {
   Stream<List<Doc>> collection(String path) => _watch(() => _in(path));
 
   @override
-  Future<Map<String, dynamic>?> getDocument(String path) async => docs[path];
+  Future<Map<String, dynamic>?> getDocument(String path) async {
+    if (offline) throw Exception('offline');
+    return docs[path];
+  }
 
   @override
   Future<List<Doc>> getCollection(String path) async => _in(path);

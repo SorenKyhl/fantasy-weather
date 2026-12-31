@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../globe/cast.dart';
+import 'backend/api.dart';
 import 'backend/session.dart';
 import 'design/design.dart';
 import 'draft.dart';
@@ -45,6 +46,7 @@ class OnboardingPage extends StatelessWidget {
         key: ValueKey(session.stage),
         child: switch (session.stage) {
           Stage.loading || Stage.playing => const SizedBox.expand(),
+          Stage.stalled => StalledPage(session: session, padding: padding),
           Stage.welcome => WelcomePage(
             session: session,
             padding: padding,
@@ -200,6 +202,29 @@ class DraftDonePage extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    ],
+  );
+}
+
+/// The first start found no connection: one line, and one way on.
+class StalledPage extends StatelessWidget {
+  const StalledPage({super.key, required this.session, required this.padding});
+
+  final Session session;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => StepPage(
+    padding: padding,
+    action: PillButton('Try again', onTap: session.begin),
+    children: [
+      const Center(child: CastArt(CastModel.mascot, size: Sizes.mascot)),
+      const Gap.h(Space.s16),
+      Text(
+        ApiClient.noAnswer,
+        textAlign: TextAlign.center,
+        style: Txt.body.tint(Ink.soft),
       ),
     ],
   );
@@ -581,6 +606,8 @@ class _LobbyPageState extends State<LobbyPage> {
               textAlign: TextAlign.center,
               style: Txt.body.tint(Ink.soft),
             ),
+      // A league that never fills must not hold a person: the way out.
+      below: TextLink('Sign out', onTap: session.busy ? null : session.signOut),
       children: [
         Headline([session.league?['name'] as String? ?? '']),
         const Gap.h(Space.s20),
@@ -661,8 +688,14 @@ class _LeagueDraftPageState extends State<LeagueDraftPage> {
         onPick: () {
           final name = _selected;
           if (name == null || session.busy) return;
-          setState(() => _selected = null);
-          unawaited(session.pick(session.cityId(name)));
+          // The choice stays when the pick fails, for one more try.
+          unawaited(
+            session.pick(session.cityId(name)).then((_) {
+              if (mounted && session.failure == null) {
+                setState(() => _selected = null);
+              }
+            }),
+          );
         },
         // The season opens by itself when the last team has its eight.
         onDone: () {},

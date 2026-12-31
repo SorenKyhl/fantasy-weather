@@ -422,6 +422,244 @@ void main() {
     expect(session.busy, isFalse);
   });
 
+  group('what a friend hits on day one', () {
+    test(
+      'no connection at the first launch: one line, then Try again',
+      () async {
+        final session = open();
+        source.offline = true;
+        await session.begin();
+        expect(session.stage, Stage.stalled);
+        source.offline = false;
+        await session.begin();
+        expect(session.stage, Stage.welcome);
+        expect(session.account!.anonymous, isTrue);
+      },
+    );
+
+    test('no connection never signs a person out', () async {
+      final session = open(
+        who: const Account(uid: 'seed-soren', anonymous: false),
+      );
+      source.docs['users/seed-soren'] = {
+        'leagues': {
+          'fisher-hall': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      source.offline = true;
+      await session.begin();
+      expect(session.stage, Stage.stalled);
+      expect(session.account!.uid, 'seed-soren');
+      source.offline = false;
+      await session.begin();
+      await pumpEventQueue();
+      expect(session.stage, Stage.playing);
+      expect(session.account!.uid, 'seed-soren');
+    });
+
+    test('an account that the backend no longer has starts again', () async {
+      final session = open(
+        who: const Account(uid: 'seed-soren', anonymous: false),
+      );
+      source.gone = true;
+      final begun = session.begin();
+      // The sign-out lets a new account in.
+      source.gone = false;
+      await begun;
+      expect(session.stage, Stage.welcome);
+    });
+
+    for (final (what, status, code, sentence) in [
+      (
+        'a wrong code',
+        404,
+        'league/invite_not_found',
+        'That invite code is not valid.',
+      ),
+      ('a full league', 409, 'league/full', 'This league is full.'),
+      (
+        'five wrong codes',
+        429,
+        'league/too_many_attempts',
+        'Too many wrong codes. Wait a few minutes, then try again.',
+      ),
+    ]) {
+      test('$what: the server’s sentence, and the page stays', () async {
+        final session = open();
+        await session.begin();
+        session.want(Goal.join);
+        await session.google();
+        await session.saveYou('Sam', 'Squall Line');
+        answer = (_) => http.Response.bytes(
+          utf8.encode(
+            '{"code":"$code","userMessage":"$sentence","ref":"R-ABCDEFGH"}',
+          ),
+          status,
+        );
+        // Typed in lower case with a space: sent as it was typed.
+        await session.join(' k7m 2qx ');
+        expect(
+          (jsonDecode(calls.last.body) as Map<String, dynamic>)['invite_code'],
+          'k7m 2qx',
+        );
+        expect(session.failure!.userMessage, sentence);
+        expect(session.stage, Stage.join);
+        expect(session.busy, isFalse);
+        // The way back is open.
+        session.back();
+        expect(session.stage, Stage.you);
+        expect(session.failure, isNull);
+      });
+    }
+
+    test(
+      'a code of a league that the person is in opens that league',
+      () async {
+        final session = open();
+        await session.begin();
+        session.want(Goal.join);
+        await session.google();
+        await session.saveYou('Sam', 'Lake Effect Mob');
+        formLeague();
+        source.docs['users/anonymous-1'] = {
+          'leagues': {
+            'porch': {'role': 'owner', 'team_id': 'team-1'},
+          },
+        };
+        answer = (_) => http.Response(
+          '{"code":"league/already_member","userMessage":"You are in this '
+          'league.","ref":"R-ABCDEFGH"}',
+          409,
+        );
+        await session.join('K7M2QX');
+        await pumpEventQueue();
+        expect(session.stage, Stage.lobby);
+        expect(session.failure, isNull);
+      },
+    );
+
+    test(
+      'a pick with no connection, or out of turn, changes nothing',
+      () async {
+        final session = open(
+          who: const Account(uid: 'anonymous-1', anonymous: false),
+        );
+        formLeague(status: 'drafting');
+        source.docs['leagues/porch/teams/team-2'] = {
+          'name': 'Squall Line',
+          'seat': 1,
+        };
+        source.docs['users/anonymous-1'] = {
+          'leagues': {
+            'porch': {'role': 'owner', 'team_id': 'team-1'},
+          },
+        };
+        await session.begin();
+        await pumpEventQueue();
+        answer = (_) => throw http.ClientException('offline');
+        await session.pick('buffalo');
+        expect(session.failure!.code, 'client/no_answer');
+        expect(session.stage, Stage.draft);
+        expect(session.myPicks, isEmpty);
+        answer = (_) => http.Response(
+          '{"code":"draft/not_your_turn","userMessage":"It is not your '
+          'turn.","ref":"R-ABCDEFGH"}',
+          409,
+        );
+        await session.pick('buffalo');
+        expect(session.failure!.userMessage, 'It is not your turn.');
+        expect(session.busy, isFalse);
+      },
+    );
+
+    test('the app killed in a lobby or a draft opens there again', () async {
+      for (final (status, stage) in [
+        ('forming', Stage.lobby),
+        ('drafting', Stage.draft),
+      ]) {
+        final session = open(
+          who: const Account(uid: 'anonymous-1', anonymous: false),
+        );
+        formLeague(status: status);
+        source.docs['users/anonymous-1'] = {
+          'leagues': {
+            'porch': {'role': 'owner', 'team_id': 'team-1'},
+          },
+        };
+        await session.begin();
+        await pumpEventQueue();
+        expect(session.stage, stage);
+      }
+    });
+
+    test('a second phone on the account sees each pick of the first', () async {
+      final a = open(who: const Account(uid: 'anonymous-1', anonymous: false));
+      formLeague(status: 'drafting');
+      source.docs['leagues/porch/teams/team-2'] = {
+        'name': 'Squall Line',
+        'seat': 1,
+      };
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'porch': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      final shared = source;
+      final b = Session(
+        source: shared,
+        api: ApiClient(
+          base: Uri.parse('http://api.test'),
+          token: shared.token,
+          client: MockClient((_) async => http.Response('{}', 200)),
+        ),
+      );
+      addTearDown(b.dispose);
+      await a.begin();
+      await b.begin();
+      await pumpEventQueue();
+      shared.docs['leagues/porch'] = {
+        ...shared.docs['leagues/porch']!,
+        'draft_picks': [
+          {'team_id': 'team-1', 'city_id': 'buffalo'},
+        ],
+      };
+      shared.changed();
+      await pumpEventQueue();
+      expect(a.myPicks, ['buffalo']);
+      expect(b.myPicks, ['buffalo']);
+      expect(b.myTurn, isFalse);
+    });
+
+    test('a lost connection at a call is not a lost account', () async {
+      var fail = true;
+      final api = ApiClient(
+        base: Uri.parse('http://api.test'),
+        token: ({bool fresh = false}) async =>
+            fail ? throw Exception('offline') : 'token',
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      await expectLater(
+        api.post('/leagues'),
+        throwsA(
+          isA<ApiFailure>()
+              .having((f) => f.code, 'code', 'client/no_answer')
+              .having((f) => f.signedOut, 'signed out', isFalse),
+        ),
+      );
+      fail = false;
+      expect(await api.post('/leagues'), isEmpty);
+      final gone = ApiClient(
+        base: Uri.parse('http://api.test'),
+        token: ({bool fresh = false}) async => throw const AccountGone(),
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      await expectLater(
+        gone.post('/leagues'),
+        throwsA(isA<ApiFailure>().having((f) => f.signedOut, 'gone', isTrue)),
+      );
+    });
+  });
+
   test('an event goes to /events in the shape that the rules take', () async {
     final source = FakeSource();
     final tracker = BackendTracker(source: source, appVersion: '0.1.0+1');

@@ -20,6 +20,12 @@ class Account {
   final String? name, photo;
 }
 
+/// The account that the phone kept is gone on the backend, or its sign-in
+/// can never be renewed. Not thrown for a lost connection.
+class AccountGone implements Exception {
+  const AccountGone();
+}
+
 /// What the app reads from the backend and how it signs in, with no word
 /// about Firebase. The game depends on this, so tests run on plain maps and
 /// one file holds the Firebase SDK (firebase_source.dart).
@@ -28,6 +34,7 @@ abstract interface class BackendSource {
   Stream<Account?> account();
 
   /// The ID token for a call to the API. [fresh] asks for a new one.
+  /// Throws [AccountGone] when the account no longer exists.
   Future<String?> token({bool fresh = false});
 
   Future<void> signInAnonymously();

@@ -20,6 +20,9 @@ const sampleLeagueId = 'fisher-hall';
 enum Stage {
   loading,
 
+  /// The first start found no connection: one line and Try again.
+  stalled,
+
   /// Start a league, enter a code, or look around.
   welcome,
 
@@ -223,14 +226,34 @@ class Session extends ChangeNotifier {
   /// Signs in with no name when nobody is signed in, then opens the
   /// person's league, or the welcome when they have none.
   Future<void> begin() async {
+    stage = Stage.loading;
+    notifyListeners();
+    try {
+      await _begin();
+    } on Exception {
+      // No connection at the start. Nothing is lost: the person stays
+      // signed in, and Try again starts here again.
+      stage = Stage.stalled;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _begin() async {
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
+    _subs.clear();
     account = await source.account().first;
-    // An account that the phone kept and the backend no longer has.
+    // An account that the phone kept and the backend no longer has. A
+    // lost connection says nothing about the account: it stays.
     if (account != null) {
       try {
         await source.token(fresh: true);
-      } on Exception {
+      } on AccountGone {
         await source.signOut();
         account = null;
+      } on Exception {
+        // Not known now.
       }
     }
     final isNew = account == null;
@@ -300,7 +323,7 @@ class Session extends ChangeNotifier {
         source.document('leagues/$id').listen((doc) {
           league = doc;
           _place();
-        }),
+        }, onError: _lost),
       )
       ..add(
         source.collection('leagues/$id/teams').listen((docs) {
@@ -312,7 +335,7 @@ class Session extends ChangeNotifier {
             );
           notifyListeners();
           unawaited(_readPhotos());
-        }),
+        }, onError: _lost),
       );
     if (cities.isEmpty) {
       unawaited(
@@ -322,6 +345,16 @@ class Session extends ChangeNotifier {
         }),
       );
     }
+  }
+
+  // The league can no longer be read: the person is not in it any more,
+  // or the backend refused. Back to the start, which finds what is true.
+  void _lost(Object error) {
+    onProblem?.call(error, StackTrace.current);
+    _close();
+    leagueId = teamId = null;
+    looking = false;
+    unawaited(begin());
   }
 
   void _close() {
@@ -424,6 +457,7 @@ class Session extends ChangeNotifier {
     failure = null;
     stage = switch (stage) {
       Stage.rules => Stage.welcome,
+      Stage.stalled => Stage.stalled,
       Stage.signIn => Stage.rules,
       Stage.you => Stage.rules,
       Stage.start || Stage.join => Stage.you,
@@ -432,7 +466,10 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(
+    Future<void> Function() action, {
+    Future<void> Function(ApiFailure failure)? also,
+  }) async {
     if (busy) return;
     busy = true;
     failure = null;
@@ -441,6 +478,7 @@ class Session extends ChangeNotifier {
       await action();
     } on ApiFailure catch (error) {
       failure = error;
+      await also?.call(error);
       // A sign-in that is gone: the app starts again, at the welcome.
       if (error.signedOut) {
         busy = false;
@@ -508,18 +546,29 @@ class Session extends ChangeNotifier {
     _open(made['league_id'] as String, made['team_id'] as String);
   });
 
-  Future<void> join(String code) => _run(() async {
-    final joined = await api.post('/leagues/join', {
-      // The server takes any letter case, spaces and hyphens.
-      'invite_code': code.trim(),
-      'team_name': teamName,
-    });
-    tracker.track(
-      'client.league.joined',
-      leagueId: joined['league_id'] as String,
-    );
-    _open(joined['league_id'] as String, joined['team_id'] as String);
-  });
+  Future<void> join(String code) => _run(
+    () async {
+      final joined = await api.post('/leagues/join', {
+        // The server takes any letter case, spaces and hyphens.
+        'invite_code': code.trim(),
+        'team_name': teamName,
+      });
+      tracker.track(
+        'client.league.joined',
+        leagueId: joined['league_id'] as String,
+      );
+      _open(joined['league_id'] as String, joined['team_id'] as String);
+    },
+    also: (failure) async {
+      // In this league already: open it.
+      if (failure.code != 'league/already_member') return;
+      final mine = await _myLeague();
+      if (mine != null) {
+        this.failure = null;
+        _open(mine.$1, mine.$2);
+      }
+    },
+  );
 
   Future<void> startDraft() => _run(() async {
     await api.post('/leagues/$leagueId/draft/start');

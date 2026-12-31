@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
+import 'source.dart';
+
 /// A call to the API that failed, in the API's own error contract
 /// (backend/docs/flutter-contract.md): [code] is stable, [userMessage] can
 /// be shown as it is, and [ref] is what support asks for.
@@ -79,8 +81,7 @@ class ApiClient {
     final String? id;
     try {
       id = await token(fresh: again);
-    } on Exception {
-      // The account is gone or its sign-in cannot be renewed.
+    } on AccountGone {
       throw _failed(
         ApiFailure(
           code: 'auth/invalid_token',
@@ -90,6 +91,9 @@ class ApiClient {
           route: '$method $route',
         ),
       );
+    } on Exception {
+      // No token and no word about the account: a lost connection.
+      throw _failed(_noAnswer('$method $route'));
     }
     try {
       final request = http.Request(method, base.resolve(route));
@@ -102,15 +106,7 @@ class ApiClient {
         await _client.send(request).timeout(_patience),
       );
     } on Exception {
-      throw _failed(
-        ApiFailure(
-          code: 'client/no_answer',
-          userMessage: 'Couldn’t reach the server. Check the connection.',
-          ref: clientRef(),
-          status: 0,
-          route: '$method $route',
-        ),
-      );
+      throw _failed(_noAnswer('$method $route'));
     }
     Map<String, dynamic> json = const {};
     try {
@@ -138,6 +134,17 @@ class ApiClient {
       ),
     );
   }
+
+  static ApiFailure _noAnswer(String route) => ApiFailure(
+    code: 'client/no_answer',
+    userMessage: noAnswer,
+    ref: clientRef(),
+    status: 0,
+    route: route,
+  );
+
+  /// What a person reads when the server gave no answer.
+  static const noAnswer = 'Couldn’t reach the server. Check the connection.';
 
   ApiFailure _failed(ApiFailure failure) {
     onFailure?.call(failure);
