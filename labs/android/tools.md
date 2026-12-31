@@ -11,6 +11,7 @@ All commands run from the waves worktree. Use `source labs/android/env.sh` for t
 | Host CMake 3.31.6 and Ninja 1.11.1.4 | `~/Library/Android/fantasy/venv` | New private Python environment |
 | Host glslc 2026.4 and Vulkan headers/loader | `/opt/homebrew` | Already installed |
 | idb and idb_companion | `~/.local/bin` | Already installed, used with a private local socket to drive the assigned reference simulator |
+| Python 3.11.9, NumPy 2.4.2 and Pillow 12.1.1 | `~/.pyenv/versions/3.11.9` | Existing workstation Python for the parity, rig and camera tools |
 
 The Android target compiles for Java 17. With the new Firebase plugins and the Flutter template's Android Gradle plugin 9.3.1, release lint crashed in JavaDocParser on JDK 17 (`java.util.List.removeLast()`). Run Gradle on the isolated JDK 21 by sourcing the environment file. Set `GLOBE_GRADLE_JDK` to another local JDK 21 home if needed. Run one Android build at a time because Flutter's included Gradle build shares its Kotlin compilation cache across apps.
 
@@ -54,3 +55,19 @@ hw.audioInput=no
 ```
 
 `bash labs/android/emulator.sh` starts only this AVD, headless, on port 5562 with Vulkan enabled, host graphics and no snapshots, metrics, microphone or camera. The script records its PID under `$GLOBE_TOOLS/emulator.pid`. Select it explicitly with `adb -s emulator-5562`. Confirm `ro.kernel.qemu`, `wm size`, `wm density`, `pm list features` and `cmd gpu vkjson` before a run. The initial AVD reports Vulkan 1.3 and ASTC LDR. It is a compatibility and visual target. Frame rate needs a physical Android phone.
+
+## Local reference
+
+Use only the assigned iPhone 17 simulator. For this lane the UUID is `4676E042-A117-4B03-8ABF-8E9F44D53D1E`. The independent reference and Android emulator each have a 1206 × 2622 framebuffer. Check status first. If both the simulator and the private input companion are stopped, run these commands from a shell that stays open.
+
+```sh
+source labs/android/env.sh
+sim=4676E042-A117-4B03-8ABF-8E9F44D53D1E
+xcrun simctl boot "$sim"
+xcrun simctl bootstatus "$sim"
+idb_companion --udid "$sim" --only simulator --grpc-domain-sock "$GLOBE_TOOLS/idb.sock" \
+  --log-level info --terminate-offline 1 > "$GLOBE_TOOLS/idb.log" 2>&1 &
+echo $! > "$GLOBE_TOOLS/idb.pid"
+```
+
+See [the renderer guide](../../app/docs/android-renderer.md) for building, installing, running the device comparisons and measuring a physical phone. The touch runner uses the companion's Unix socket. No shared simulator or input daemon is needed. When done, shut down only the assigned simulator that this run booted. Verify each saved PID against its command line before stopping your own processes. Keep the comparison gallery separate from the app processes.
