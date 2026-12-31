@@ -270,7 +270,8 @@ exception description, an encoder debug string or a screenshot.
 for both iOS and Android as a sorted JSON array. From `app/`, regenerate it
 with `dart tool/globe_events.dart` after changing a native name. The exporter
 reads the Swift emitter calls. The Flutter tests compare those calls with
-the JSON, the tables below and the [native catalog](../../backend/docs/events.md#from-the-native-globe)
+the Android emitters in Kotlin and C++, the JSON, the tables below and
+the [native catalog](../../backend/docs/events.md#from-the-native-globe)
 in both directions. A second check sends each name through the platform codec.
 
 Flutter owns `client.globe.ready` and `client.globe.failed`. These stay in

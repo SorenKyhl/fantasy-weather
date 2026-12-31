@@ -27,6 +27,11 @@ void main() {
 
   test('native calls, JSON export and both globe tables agree both ways', () {
     final emitted = catalog.nativeEvents();
+    expect(
+      catalog.androidEvents(),
+      emitted,
+      reason: 'Android and iOS must match',
+    );
     final json = jsonDecode(File(catalog.manifest).readAsStringSync());
     expect(json, emitted, reason: 'Run dart tool/globe_events.dart from app/');
 
@@ -72,6 +77,20 @@ void main() {
         throwsFormatException,
       );
     }
+    expect(
+      catalog.globeEvents(r'''
+      private fun telemetry(name: String, data: Map<String, Any>) {}
+      telemetry("gpu_reset", row)
+      track("frame_budget", row);
+      x.track(velocity, dt, omega);
+      emit({{"event", "client.globe.cast"}, {"properties", data}});
+    ''', android: true),
+      [
+        'client.globe.cast',
+        'client.globe.frame_budget',
+        'client.globe.gpu_reset',
+      ],
+    );
   });
 
   test('system share accepts a card or text with no globe attached', () async {
