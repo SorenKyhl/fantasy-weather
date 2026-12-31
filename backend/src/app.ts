@@ -7,7 +7,8 @@ import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify'
 import {DEBUG_ACCOUNT_CLAIM, assertMayPlay, bearerToken} from './auth.ts'
 import type {Actor, Deps} from './deps.ts'
 import {limiter} from './limit.ts'
-import type {ClientEvent} from './track.ts'
+import {requestClient} from './track.ts'
+import type {ClientContext, ClientEvent, EventProperties} from './track.ts'
 import {AppError} from './errors.ts'
 import type {ErrorBody} from './errors.ts'
 import {SLOT_KEYS} from './game.ts'
@@ -29,6 +30,23 @@ interface RequestState {
   league_id: string | null
   week: number | null
   failure: {ref: string; error: AppError} | null
+  client: ClientContext
+}
+
+// docs/flutter-contract.md, "Headers". A value that does not look like a version, a
+// platform name or an id is left out, not stored.
+const CLIENT_HEADERS: [keyof ClientContext, string][] = [['session_id', 'x-session-id'], ['platform', 'x-platform'], ['app_version', 'x-app-version'], ['app_build', 'x-app-build']]
+const CLIENT_HEADER_VALUE = /^[\w.+-]{1,64}$/
+
+// The details of a refusal that an event can carry: its flat values, cut to a sane size.
+function flatDetails(details: Record<string, unknown>): EventProperties {
+  const out: EventProperties = {}
+  for (const [key, value] of Object.entries(details).slice(0, 20)) {
+    if (['ref', 'code', 'status', 'method', 'route'].includes(key)) continue
+    if (typeof value === 'number' || typeof value === 'boolean') out[key] = value
+    else if (typeof value === 'string') out[key] = value.slice(0, 300)
+  }
+  return out
 }
 
 declare module 'fastify' {
@@ -50,8 +68,15 @@ export function buildApp(deps: Deps): FastifyInstance {
   })
 
   app.decorateRequest('state')
-  app.addHook('onRequest', async request => {
-    request.state = {started_ms: Date.now(), actor: null, sign_in_provider: null, is_debug_account: false, league_id: (request.params as {league_id?: string}).league_id ?? null, week: null, failure: null}
+  app.addHook('onRequest', (request, _reply, done) => {
+    // What the app says about itself. Everything this request tracks or logs carries it.
+    const client: ClientContext = {}
+    for (const [field, header] of CLIENT_HEADERS) {
+      const value = request.headers[header]
+      if (typeof value === 'string' && CLIENT_HEADER_VALUE.test(value)) client[field] = value
+    }
+    request.state = {started_ms: Date.now(), actor: null, sign_in_provider: null, is_debug_account: false, league_id: (request.params as {league_id?: string}).league_id ?? null, week: null, failure: null, client}
+    requestClient.run(client, done)
   })
 
   app.setNotFoundHandler(() => {
@@ -66,13 +91,15 @@ export function buildApp(deps: Deps): FastifyInstance {
     const ref = newErrorRef()
     const {actor, league_id} = request.state
     request.state.failure = {ref, error: known}
-    // The event is for a failure a signed-in person met, and for every failure of ours.
-    // A caller with no sign-in or an anonymous one gets the log line only: anyone can
-    // send those requests, at any rate, and each event is a Firestore write and a Mixpanel call.
-    if ((actor && request.state.sign_in_provider !== 'anonymous') || known.status >= 500) {
+    // Every refusal is an event, with what the log line says about it. Anyone can send
+    // requests that fail, at any rate, and each event is a Firestore write and a Mixpanel
+    // call: so an account (and all callers with no sign-in together) has a cap, after
+    // which the log line is the only record. A failure of ours is always an event.
+    if (known.status >= 500 || failureEventAllowed(actor?.uid ?? 'no-sign-in')) {
       const week = request.state.week ?? (typeof known.details.week === 'number' ? known.details.week : null)
       await deps.track('server.request.failed', {user_id: actor?.uid, league_id, week, request_id: request.id},
-        {ref, code: known.code, status: known.status, method: request.method, route: request.routeOptions.url ?? null})
+        {...flatDetails(known.details), ref, code: known.code, status: known.status, method: request.method, route: request.routeOptions.url ?? null,
+          sign_in_provider: request.state.sign_in_provider})
     }
     const answer: ErrorBody = {code: known.code, userMessage: known.userMessage, ref}
     return reply.status(known.status).send(answer)
@@ -83,7 +110,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     // What the request never learned is left out, so an error's own week or league stays.
     const learned = Object.fromEntries(Object.entries({user_id: actor?.uid, sign_in_provider, league_id, week}).filter(([, value]) => value != null))
     const fields = {
-      ...learned, request_id: request.id, method: request.method, route: request.routeOptions.url ?? null, path: request.url.split('?')[0],
+      ...learned, ...request.state.client, request_id: request.id, method: request.method, route: request.routeOptions.url ?? null, path: request.url.split('?')[0],
       status: reply.statusCode, duration_ms: Date.now() - started_ms,
     }
     if (!failure) return deps.log.info('api.request.completed', fields)
@@ -112,8 +139,13 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   // For each account, in ten minutes.
   const problemAllowed = limiter(20, 600_000, deps.now), photoAllowed = limiter(10, 600_000, deps.now)
-  // 120 batches of at most 20 events: far above an app in use, far below a loop.
-  const eventsAllowed = limiter(120, 600_000, deps.now)
+  // 3,000 events in ten minutes is five a second without a pause: far above a person in
+  // the app, far below a loop. It counts events, so a timer that sends small batches often
+  // never reaches it.
+  const eventsAllowed = limiter(3000, 600_000, deps.now)
+  // Refusals that become events, for each account. Callers with no sign-in share one count.
+  const failureEvents = limiter(60, 600_000, deps.now), anonymousFailureEvents = limiter(300, 600_000, deps.now)
+  const failureEventAllowed = (key: string) => key === 'no-sign-in' ? anonymousFailureEvents(key) : failureEvents(key)
 
   async function player(request: FastifyRequest): Promise<void> {
     await signedIn(request)
@@ -169,9 +201,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     if (league_id) request.state.league_id = league_id
     const context = {user_id: actor.uid, league_id: league_id ?? null, request_id: request.id}
     deps.log.warn('client.problem.reported', {...context, error_ref: ref, ...rest, problem_message: message, detail})
-    // An anonymous account gets the log line only, as with a failed request: anyone can
-    // make such an account, and each event is a Firestore write and a Mixpanel call.
-    if (request.state.sign_in_provider !== 'anonymous') await deps.track('server.client_problem.received', context, {ref, ...rest, problem_message: message})
+    await deps.track('server.client_problem.received', context, {ref, ...rest, problem_message: message})
     return reply.status(202).send({ref})
   })
 
@@ -182,15 +212,19 @@ export function buildApp(deps: Deps): FastifyInstance {
     properties: {
       event_id: {type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'},
       event: {type: 'string', maxLength: 100, pattern: '^client\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$'},
-      session_id: str(64), league_id: str(64), week: {type: 'integer'}, platform: str(32), app_version: str(32),
+      session_id: str(64), league_id: str(64), week: {type: 'integer'}, platform: str(32), app_version: str(32), app_build: str(32),
+      // Where the person was and in which order: the app's tracker adds these to every event.
+      seq: {type: 'integer', minimum: 0}, client_ts: {type: 'integer', minimum: 0}, screen: str(64), os_version: str(32), device_model: str(64),
+      past: {type: 'boolean'}, account: {enum: ['anonymous', 'google', 'password']}, looking: {type: 'boolean'},
       properties: {type: 'object', maxProperties: 30, propertyNames: {maxLength: 64},
         additionalProperties: {anyOf: [{type: 'string', maxLength: 1000}, {type: 'number'}, {type: 'boolean'}]}},
     },
   }}})
   app.post('/events', {preValidation: signedIn, schema: clientEvents}, async (request, reply) => {
     const actor = request.state.actor!
-    if (!eventsAllowed(actor.uid)) throw new AppError(429, 'events/too_many', 'Too many events. Try again later.')
-    return reply.status(202).send(await deps.recordClientEvents(actor.uid, request.id, (request.body as {events: ClientEvent[]}).events))
+    const {events} = request.body as {events: ClientEvent[]}
+    if (!eventsAllowed(actor.uid, events.length)) throw new AppError(429, 'events/too_many', 'Too many events. Try again later.', {events_dropped: events.length})
+    return reply.status(202).send(await deps.recordClientEvents(actor.uid, request.id, events))
   })
 
   // Cloud Scheduler only.

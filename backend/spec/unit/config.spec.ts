@@ -79,14 +79,34 @@ test('the Mixpanel sink sends the event with its id for de-duplication, and fail
     sent.push({url: String(url), body: JSON.parse(String(init!.body))})
     return new Response(text, {status})
   }) as typeof fetch
-  await mixpanelSink('token', answer('1')).send(record)
-  assert.equal(sent[0]!.url, 'https://api.mixpanel.com/track')
+  const ok = '{"status":1,"error":null}', at = Date.parse('2026-12-27T18:00:00Z')
+  await mixpanelSink('token', answer(ok)).send(record)
+  assert.equal(sent[0]!.url, 'https://api.mixpanel.com/track?verbose=1&ip=0')
   assert.deepEqual(sent[0]!.body, [{event: 'server.score.completed', properties: {
-    token: 'token', distinct_id: 'server', time: Date.parse('2026-12-27T18:00:00Z'), $insert_id: record.event_id,
+    token: 'token', distinct_id: 'server', time: at, $insert_id: record.event_id, received_at: at,
     source: 'server', session_id: null, league_id: 'fisher-hall', week: 4, request_id: 'req-1', documents_written: 3,
   }}])
-  await assert.rejects(mixpanelSink('token', answer('0')).send(record), /Mixpanel refused/)
+  await assert.rejects(mixpanelSink('token', answer('{"status":0,"error":"token"}')).send(record), /Mixpanel refused track.*token/)
   await assert.rejects(mixpanelSink('token', answer('nope', 500)).send(record), /HTTP 500/)
+
+  // A client event keeps the time of the tap, so order and gaps survive a batch. A phone
+  // with a wrong clock must not move the event outside what Mixpanel accepts.
+  const time = async (client_ts: number) => {
+    await mixpanelSink('token', answer(ok)).send({...record, client_ts})
+    return (sent.at(-1)!.body as {properties: {time: number}}[])[0]!.properties.time
+  }
+  assert.equal(await time(at - 4000), at - 4000)
+  assert.equal(await time(at + 60_000), at) // the future
+  assert.equal(await time(at - 6 * 86_400_000), at) // older than Mixpanel takes
+
+  // The person's profile, under the same id as their events: one request, one operation each.
+  await mixpanelSink('token', answer(ok)).profile('u1', {set: {$email: 'a@example.test', $name: 'Ann'}, set_once: {$created: '2026-12-01T15:00:00.000Z'}, union: {team_names: ['One']}})
+  assert.equal(sent.at(-1)!.url, 'https://api.mixpanel.com/engage?verbose=1&ip=0')
+  assert.deepEqual(sent.at(-1)!.body, [
+    {$token: 'token', $distinct_id: 'u1', $set: {$email: 'a@example.test', $name: 'Ann'}},
+    {$token: 'token', $distinct_id: 'u1', $set_once: {$created: '2026-12-01T15:00:00.000Z'}},
+    {$token: 'token', $distinct_id: 'u1', $union: {team_names: ['One']}},
+  ])
 })
 
 test('a scheduler route accepts only a Google-signed token for our scheduler account and our URL', async () => {

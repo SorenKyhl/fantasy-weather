@@ -27,7 +27,7 @@ export interface TestApi {
   deps: Deps
   logs: LogLine[]
   setNow(iso: string): void
-  call(method: string, path: string, token?: string | null, body?: unknown): Promise<{status: number; body: any}> // eslint-disable-line @typescript-eslint/no-explicit-any
+  call(method: string, path: string, token?: string | null, body?: unknown, headers?: Record<string, string>): Promise<{status: number; body: any}> // eslint-disable-line @typescript-eslint/no-explicit-any
   // Events in Firestore /events. The test clock stands still, so ids made in the same
   // millisecond have no fixed order: compare by id, not by position.
   events(): Promise<StoredEvent[]>
@@ -51,10 +51,10 @@ export async function startApi(startAt: string, configure: (config: Config) => C
   return {
     deps, logs,
     setNow: iso => { now = new Date(iso) },
-    async call(method, path, token, body) {
+    async call(method, path, token, body, headers) {
       const res = await fetch(base + path, {
         method,
-        headers: {...(token ? {Authorization: `Bearer ${token}`} : {}), ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
+        headers: {...headers, ...(token ? {Authorization: `Bearer ${token}`} : {}), ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
         body: body === undefined ? undefined : JSON.stringify(body),
       })
       return {status: res.status, body: await res.json()}

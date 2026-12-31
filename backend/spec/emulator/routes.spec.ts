@@ -63,18 +63,58 @@ async function assertRefused(res: {status: number; body: {code: string; userMess
 }
 
 test('a call without a token is refused with code, userMessage and ref', async () => {
-  // It leaves a log line and no event: anyone can send these, at any rate, and an event
-  // is a Firestore write and a Mixpanel call.
-  await assertRefused(await api.call('POST', '/leagues', null, {name: 'A', team_name: 'B', size: 2}), 401, 'auth/missing_token', false)
-  const line = await assertRefused(await api.call('POST', '/leagues', 'not-a-token', {name: 'A', team_name: 'B', size: 2}), 401, 'auth/invalid_token', false)
+  // It leaves a log line and an event: a person whose sign-in broke must be findable in
+  // the events, not only in the log.
+  await assertRefused(await api.call('POST', '/leagues', null, {name: 'A', team_name: 'B', size: 2}), 401, 'auth/missing_token')
+  const line = await assertRefused(await api.call('POST', '/leagues', 'not-a-token', {name: 'A', team_name: 'B', size: 2}), 401, 'auth/invalid_token')
   // The line says why the token was refused, not only that it was.
   assert.match(String(line.error_cause), /token/i)
 })
 
+test('every event and log line of a request says which app, build and session sent it', async () => {
+  // A server event with no session cannot be put in line with the taps before it, and a
+  // failure with no build cannot be tied to a release. The app says it once, in headers.
+  const about = {'X-Session-Id': '019b0000-0000-7000-8000-00000000aaaa', 'X-Platform': 'ios', 'X-App-Version': '1.2.0', 'X-App-Build': '57'}
+  const expected = {session_id: about['X-Session-Id'], platform: 'ios', app_version: '1.2.0', app_build: '57'}
+  const pick = (o: Record<string, unknown>) => ({session_id: o.session_id, platform: o.platform, app_version: o.app_version, app_build: o.app_build})
+
+  const made = await api.call('POST', '/leagues', owner.token, {name: 'Headers', team_name: 'Header Team', size: 2}, about)
+  assert.equal(made.status, 201)
+  const event = (await api.events()).find(e => e.event === 'server.league.created' && e.league_id === made.body.league_id)!
+  assert.deepEqual(pick(event as never), expected)
+  const done = api.logs.find(l => l.message === 'api.request.completed' && labelsOf(l).league_id === made.body.league_id)!
+  assert.deepEqual(pick(done), expected)
+
+  // A refusal carries them too, with the details that say why: not only that a pick failed.
+  const refused = await api.call('POST', `/leagues/${made.body.league_id}/draft/start`, owner.token, {}, about)
+  const line = await assertRefused(refused, 409, 'draft/league_not_full')
+  const failed = (await api.events()).find(e => e.properties.ref === refused.body.ref)!
+  assert.deepEqual(pick(failed as never), expected)
+  assert.deepEqual([failed.properties.route, failed.properties.sign_in_provider, failed.properties.teams_joined, line.teams_joined], ['/leagues/:league_id/draft/start', 'password', 1, 1])
+
+  // A header that is not a plain version or id is left out, not stored.
+  const odd = await api.call('PUT', '/me', owner.token, {display_name: 'Owner'}, {'X-Platform': '<script>', 'X-App-Version': 'x'.repeat(65)})
+  assert.equal(odd.status, 200)
+  const renamed = (await api.events()).filter(e => e.event === 'server.user.renamed' && e.user_id === owner.uid).at(-1)!
+  assert.deepEqual([renamed.platform, renamed.app_version], [undefined, undefined])
+})
+
+test('refusals cannot be used to fill the database: after the cap an account gets the log line only', async () => {
+  // Every refusal is an event, and anyone can make an account and send bad requests in a
+  // loop. Sixty in ten minutes for one account is far above a person; the log keeps all.
+  const noisy = await anonymousUser()
+  let last = await api.call('POST', '/leagues', noisy.token, {})
+  for (let i = 1; i < 60; i++) last = await api.call('POST', '/leagues', noisy.token, {})
+  await assertRefused(last, 403, 'auth/google_required')
+  await assertRefused(await api.call('POST', '/leagues', noisy.token, {}), 403, 'auth/google_required', false)
+  // Another account still gets its event.
+  await assertRefused(await api.call('POST', '/leagues', (await anonymousUser()).token, {}), 403, 'auth/google_required')
+})
+
 test('an anonymous account cannot create or join a league: that needs Google', async () => {
   const anon = await anonymousUser()
-  // An anonymous account costs nothing to make, so its refusals leave no event either.
-  const line = await assertRefused(await api.call('POST', '/leagues', anon.token, {name: 'A', team_name: 'B', size: 2}), 403, 'auth/google_required', false)
+  // A person who only looks around and taps "Create league" is telemetry too.
+  const line = await assertRefused(await api.call('POST', '/leagues', anon.token, {name: 'A', team_name: 'B', size: 2}), 403, 'auth/google_required')
   assert.equal(labelsOf(line).user_id, anon.uid)
   assert.equal(line.sign_in_provider, 'anonymous')
 })
@@ -133,7 +173,7 @@ test('a request that does not fit its schema is refused, not trimmed or converte
   // A season cannot start in the past: its weather would be known at the draft.
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, season_start_date: '2026-11-30'}), 400, 'league/invalid_start')
   // No route, so no sign-in step ran: a log line, no event.
-  await assertRefused(await api.call('GET', '/nothing-here', owner.token), 404, 'request/not_found', false)
+  await assertRefused(await api.call('GET', '/nothing-here', owner.token), 404, 'request/not_found')
 })
 
 test('two people racing for the last seat: one gets it', async () => {
@@ -264,7 +304,7 @@ test('a rename goes through the API, which refuses a taken name and records the 
   await api.call('PUT', '/me', owner.token, {display_name: 'The Owner'})
   const me = (await api.deps.db.doc(`users/${owner.uid}`).get()).data()!
   assert.deepEqual([me.display_name, me.leagues[l.id].role, me.leagues[l.id].team_id], ['The Owner', 'owner', 'team-1'])
-  await assertRefused(await api.call('PUT', '/me', (await anonymousUser()).token, {display_name: 'Anon'}), 403, 'auth/google_required', false)
+  await assertRefused(await api.call('PUT', '/me', (await anonymousUser()).token, {display_name: 'Anon'}), 403, 'auth/google_required')
 })
 
 test('a client problem leaves a log line and an event under the client\'s own ref', async () => {
@@ -277,21 +317,22 @@ test('a client problem leaves a log line and an event under the client\'s own re
   const event = (await api.events()).find(e => e.event === 'server.client_problem.received' && e.properties.ref === 'C-ABCD2345')!
   assert.deepEqual([event.user_id, event.properties.kind, event.properties.api_error_ref], [reporter.uid, 'api_call_failed', 'R-ABCD2345'])
   await assertRefused(await api.call('POST', '/client-problems', reporter.token, {...report, ref: 'made-up'}), 400, 'request/invalid')
-  await assertRefused(await api.call('POST', '/client-problems', null, report), 401, 'auth/missing_token', false)
+  await assertRefused(await api.call('POST', '/client-problems', null, report), 401, 'auth/missing_token')
 })
 
-test('problem reports cannot be used to fill the database: anonymous ones are logged only, and every account has a cap', async () => {
+test('problem reports cannot be used to fill the database: every account has a cap, and an anonymous report is an event too', async () => {
   // Anyone can make an anonymous account with the app's public key. If each of its
   // reports were a Firestore write and a Mixpanel call, a loop would cost money.
   const anon = await anonymousUser()
   const report = (ref: string) => ({ref, kind: 'crash', message: 'It stopped'})
   assert.equal((await api.call('POST', '/client-problems', anon.token, report('C-ANQN2345'))).status, 202)
   assert.ok(api.logs.some(l => l.message === 'client.problem.reported' && labelsOf(l).error_ref === 'C-ANQN2345'))
-  assert.equal((await api.events()).some(e => e.properties.ref === 'C-ANQN2345'), false)
+  // A person who only looks around is a person too: their problem is an event.
+  assert.equal((await api.events()).find(e => e.properties.ref === 'C-ANQN2345')?.user_id, anon.uid)
 
-  // Twenty in ten minutes for one account; the next is refused and writes no event.
+  // Twenty in ten minutes for one account; the next is refused and stores no report.
   for (let i = 1; i < 20; i++) assert.equal((await api.call('POST', '/client-problems', anon.token, report('C-ANQN2346'))).status, 202)
-  await assertRefused(await api.call('POST', '/client-problems', anon.token, report('C-ANQN2347')), 429, 'problem/too_many', false)
+  await assertRefused(await api.call('POST', '/client-problems', anon.token, report('C-ANQN2347')), 429, 'problem/too_many')
   assert.equal(api.logs.some(l => l.message === 'client.problem.reported' && labelsOf(l).error_ref === 'C-ANQN2347'), false)
   // Another account is not affected, and the cap ends with its ten minutes.
   assert.equal((await api.call('POST', '/client-problems', owner.token, report('C-QWNR2345'))).status, 202)
@@ -344,7 +385,7 @@ test('an analytics outage does not undo the action, and is loud in the log', asy
   const {createTracker} = await import('../../src/track.ts')
   const {createLogger} = await import('../../src/log.ts')
   const lines: {message: string; severity: string; target: string; error_message: string; 'logging.googleapis.com/labels': Record<string, string>}[] = []
-  const track = createTracker(api.deps.db, {send: async () => { throw Error('Mixpanel is down') }}, createLogger(l => lines.push(JSON.parse(l))), () => new Date())
+  const track = createTracker(api.deps.db, {profile: async () => {}, send: async () => { throw Error('Mixpanel is down') }}, createLogger(l => lines.push(JSON.parse(l))), () => new Date())
   await track('server.score.completed', {request_id: 'req-outage', league_id: 'l1'}, {documents_written: 1})
   // The event's own line is there whatever happens to the two writes.
   assert.deepEqual(lines.map(l => [l.message, l.severity]), [['server.score.completed', 'INFO'], ['track.failed', 'ERROR']])
@@ -680,16 +721,23 @@ test('the app sends its events to the API, which stores each one once and keeps 
 
   // Not an event of the app, too large, nested, or with a field the app may not set.
   for (const bad of [event(4, {event: 'server.score.completed'}), event(5, {properties: {note: 'x'.repeat(1001)}}), event(6, {properties: {deep: {a: 1}}}), event(7, {user_id: 'someone-else'}), event(8, {event_id: 'not-a-uuid'})])
-    await assertRefused(await send([event(9), bad]), 400, 'request/invalid', false)
+    await assertRefused(await send([event(9), bad]), 400, 'request/invalid')
   assert.equal((await api.events()).some(e => e.event_id === event(9).event_id), false) // one bad event refuses the batch
-  await assertRefused(await send(Array.from({length: 21}, (_, i) => event(30 + i))), 400, 'request/invalid', false)
-  await assertRefused(await api.call('POST', '/events', null, {events: [event(10)]}), 401, 'auth/missing_token', false)
+  await assertRefused(await send(Array.from({length: 21}, (_, i) => event(30 + i))), 400, 'request/invalid')
+  await assertRefused(await api.call('POST', '/events', null, {events: [event(10)]}), 401, 'auth/missing_token')
 
-  // The cap: 120 batches in ten minutes for one account.
+  // The cap counts events, not batches: 3,000 in ten minutes for one account. An app that
+  // sends a small batch every few seconds never reaches it; a loop does.
   const loud = await anonymousUser()
-  let last = await send([event(60)], loud)
-  for (let i = 1; i < 120; i++) last = await send([event(60)], loud)
-  assert.equal(last.status, 202)
-  await assertRefused(await send([event(61)], loud), 429, 'events/too_many', false)
+  const full = Array.from({length: 20}, (_, i) => event(70 + i))
+  for (let round = 0; round < 15; round++) {
+    const answers = await Promise.all(Array.from({length: 10}, () => send(full, loud)))
+    assert.deepEqual(answers.map(a => a.status), Array(10).fill(202))
+  }
+  // The refusal says how many events were lost, in the log line and in the event.
+  const dropped = await send([event(61), event(62)], loud)
+  const line = await assertRefused(dropped, 429, 'events/too_many')
+  assert.equal(line.events_dropped, 2)
+  assert.equal((await api.events()).find(e => e.properties.ref === dropped.body.ref)!.properties.events_dropped, 2)
   assert.equal((await send([event(11)])).status, 202) // another account is not affected
 })

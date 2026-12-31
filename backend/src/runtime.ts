@@ -27,7 +27,7 @@ export function createDeps(overrides: {config?: Config; now?: () => Date; write?
   if (config.mixpanelToken) sink = mixpanelSink(config.mixpanelToken)
   else if (config.eventSinkPath) sink = fileSink(config.eventSinkPath)
   else {
-    sink = {async send() {}}
+    sink = {async send() {}, async profile() {}}
     log.warn('api.mixpanel.off', {reason: 'MIXPANEL_TOKEN is not set. Events go to Firestore /events and to the log only.'})
   }
   return {
