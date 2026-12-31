@@ -137,6 +137,8 @@ def index():
     stages = "stage-fit/film.mp4" in reels
     specials = []
     for key,title,cover,style,description in [
+        ("cut","Size study","cover","lab",
+         "Today and the lossless test match above. Compare the smaller files for the current readers below. The last view amplifies the color difference 8×."),
         ("store","Store drafts","cover","portrait",
          "Silent local pitch with six staged shots. Every poster uses a frame of this cut. The app ships none of the store artwork."),
         ("title","Title beat","lockup","lab",

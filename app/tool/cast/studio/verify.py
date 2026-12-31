@@ -88,7 +88,7 @@ def overview(report):
                "cities/all.mp4":"cities/all.json","pickClock/film.mp4":"pickClock/review.json",
                "framing/film.mp4":"framing/review.json","reward-fit/film.mp4":"reward-fit/review.json"}
     paths = [MEDIA,MEDIA/"cities",MEDIA/"pickClock",MEDIA/"framing",MEDIA/"reward-fit"]
-    for group in ("store","title","rivalry","weather","signatures","stage-fit","flow","lab","lab-rewards"):
+    for group in ("cut","store","title","rivalry","weather","signatures","stage-fit","flow","lab","lab-rewards"):
         if (MEDIA/group/"review.json").exists():
             sources[group+"/film.mp4"] = group+"/review.json"
             paths.append(MEDIA/group)
@@ -129,7 +129,11 @@ def overview(report):
             chapters = info["chapters"]
             assert chapters[0]["start"]==0 and chapters[-1]["end"]==n
             assert all(a["end"] == b["start"] for a,b in zip(chapters,chapters[1:]))
-        if path=="store/film.mp4":
+        if path=="cut/film.mp4":
+            from packing_notes import verify as check_packing
+            check_packing(info)
+            assert (MEDIA/"cut/index.md").is_file() and (MEDIA/"cut/index.html").is_file()
+        elif path=="store/film.mp4":
             from store_reel import MOVIE, SCENES, SIZES, file_info, record
             directory = MEDIA/"store"
             assert n==1200 and len(chapters)==len(SCENES)==6
@@ -166,6 +170,16 @@ def overview(report):
             assert (MEDIA/"rivalry/grips.png").is_file() and (MEDIA/"rivalry/contact-sheet.png").is_file()
             assert all((MEDIA/"rivalry"/(beat+".png")).is_file() for beat in BEATS)
             names, clock, cues = [], 0, catalog()
+            # The default opponent can be replaced by any avatar, including
+            # the same player. Validate all 256 ordered tracks and clocks.
+            for beat in BEATS:
+                for left in OPPONENT:
+                    hero = cues["duel"+beat+left]
+                    assert hero["rig"]==left.lower()+"Avatar" and len(hero["impacts"])==1
+                    for right in OPPONENT:
+                        mate = cues["rival"+beat+right]
+                        assert mate["rig"]==right.lower()+"Avatar" and not mate["impacts"]
+                        assert all(mate[k]==hero[k] for k in ("duration","still","loop"))
             for row in info["matches"]:
                 assert row["start"]==clock and row["contactFrame"]==(row["hit"]+9)//10
                 assert len(row["names"])==2

@@ -1,4 +1,4 @@
-"""Two simultaneous matchups, one playhead per pair. The grip grid tests extra casts only in the studio."""
+"""Two simultaneous matchups, one playhead per pair. The grip grid compares all eight opponents."""
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -32,7 +32,7 @@ def grips(book):
     d = ImageDraw.Draw(sheet)
     text(d,(52,62),"FANTASY SNOWFALL    /    STUDIO GRIP TEST",35,MINT,True)
     text(d,(50,149),"64 handshakes",78,PAPER,True)
-    text(d,(2510,152),"Teal marks the 8 catalog pairs. All other cells are studio tests.",37,MUTED,anchor="rm")
+    text(d,(2510,152),"Teal marks the 8 defaults. All 64 pairs share the same clock.",37,MUTED,anchor="rm")
     players = list(OPPONENT)
     for i,who in enumerate(players):
         text(d,(368+285*i,256),who,34,PAPER,True,"mm")
@@ -147,14 +147,20 @@ def main():
     prices = duel_costs()
     data = dict(film=movie,matches=record,opponents=OPPONENT,costs=prices)
     (DEST/"review.json").write_text(json.dumps(data,indent=2)+"\n")
+    notes(book,prices)
+    print(movie,sum(v["total"] for v in prices.values()),"bytes")
+
+
+def notes(book,prices):
     lines = ["# Rivalry","","[Film](film.mp4) · [32 quiet pairs](contact-sheet.png) · [64 grip tests](grips.png) · [Clock](review.json)","",
              "Two matchups at once. The four beats run at their original speed. The hit label lights on the first film frame "
              "at or after the authored tick. The pair starts and finishes in the same pose. All feedback belongs to the left track.",
-             "","The current v1 readers bind one right partner per left cue. Each player can lead and win on either side. "
-             "The teal frames in the grip test show the eight orderings in the catalog. The other cells test the independent "
-             "tracks locally. The comparison films on each left cue show the starting poses beside the performance. The right "
+             "","The teal frames mark the eight defaults. Omit both partner fields to select the default. With globe’s rivalry "
+             "override, set both fields to play any of the 64 pairs, including mirrors. Use the same beat on both sides. "
+             "For example, place or play `bearAvatar` with `duelFlexBear`, `prop: yetiAvatar` and `propCue: rivalFlexYeti`. "
+             "Only the left sends feedback. These are offline renders. The left cue films compare with the start. The right "
              "cue films isolate the other player beside the same performance.","",
-             "Use the left character’s model as the anchor and request its primary. The catalog provides the right track. "
+             "Use the left character’s model as the anchor and request its primary. The rows below show the catalog defaults. "
              "Each pair adds zero mesh bytes and triangles. The last column is the geometry drawn for the two actors.","",
              "| Match | Primary | Partner | Seconds | Hit | Quiet | Cues in bytes | Catalog bytes | Total bytes | Triangles |",
              "|---|---|---|---:|---:|---:|---:|---:|---:|---:|"]
@@ -168,7 +174,6 @@ def main():
                      f'{c["seconds"]} | {c["impacts"][0]} | {c["still"]} | {price["cues"]:,} | '
                      f'{price["index"]:,} | {price["total"]:,} | {triangles:,} |')
     (DEST/"index.md").write_text("\n".join(lines)+"\n")
-    print(movie,sum(v["total"] for v in prices.values()),"bytes")
 
 
 if __name__=="__main__":

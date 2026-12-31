@@ -165,6 +165,12 @@ function play(index,time=0,start=true){
   feature.poster=reels[index][3]
   feature.className=reels[index][5]||""
   by("caption").textContent=reels[index][4]
+  if(reels[index][2]==="cut/film.mp4"){
+    const nav=put(by("caption"),"span","","menu")
+    link(nav,"Compare savings","cut/index.html")
+    link(nav,"Full proposal","cut/index.md")
+    link(nav,"Fallbacks","cut/fallbacks.png")
+  }
   if(reels[index][2]==="store/film.mp4"){
     const nav=put(by("caption"),"span","","menu")
     link(nav,"Six posters","store/index.html")
@@ -199,7 +205,7 @@ const sheets={"12 poses":"contact-sheet","Avatars":"portraits","Cities":"cities/
 for(const [title,,path] of data.specials){
   const key=path.split("/")[0]
   sheets[title]=key+"/contact-sheet"
-  link(document.querySelector("footer"),title,key+(key==="store"?"/index.html":"/index.md"))
+  link(document.querySelector("footer"),title,key+(["store","cut"].includes(key)?"/index.html":"/index.md"))
 }
 if(data.flow) {
   sheets["In the game"]="flow/contact-sheet"

@@ -60,6 +60,25 @@ The optional launch take uses `snowGauge` with `titleBeat`, `prop: titleGauge` a
 
 The title adds 201,697 bytes including its catalog rows and 12,402 triangles for the lettering. The pair draws 35,486 triangles. Try a centred anchor at 71.5% of screen height with a height of floor(0.53 × screen width). All nine measured layouts from 320 × 568 through 440 × 956 retained 28.9 pt or more on either side. The `studio/title/` film shows the pitch with camera movement and background art. See the neutral paired proof at `studio/titleBeat/` and the lettering in `studio/titleGauge/`. Lane feel owns the decision to use it.
 
+### Two megabyte cut proposal
+
+Keep the full cast. A reversible change to triangle index storage would save **3,267,166 bytes**. Globe and Android would both need to approve and support the storage before any rollout. The study added zero app bytes and zero triangles. All 584 files remain identical to the title build `27a9c36` (17,096,293 bytes).
+
+| Separate option | Bytes saved | Bytes left | Consequence |
+|---|---:|---:|---|
+| Index deltas on all models | 3,267,166 | 13,829,127 | Recommended. A running sum recovers the original UInt16 indices. |
+| Index deltas on 72 cities and eight avatars | 2,260,291 | 14,836,002 | Same two reader changes, smaller rollout. |
+| Deltas on indices and vertex columns | 5,763,008 | 11,333,285 | Larger saving with extra memory and decoding work. |
+| Both transforms on cities alone | 2,417,850 | 14,678,443 | Same complexity on 72 models. |
+| Keep the existing readers | 2,115,091 | 14,981,202 | Some pixels change. Review small icons, motion and edges on both phones. |
+| Remove all four round 2 groups | 2,071,709 | 15,024,584 | Loses the new performances and misses 2 MiB by 25,443 bytes. |
+
+These estimates overlap. The first four include the lab headers and restore the same CST1 bytes. A future rollout would need a versioned envelope, validated spans, dual readers first, release-build sizes and tests of cold start, scratch memory and frame time. GPU geometry and textures stay the same. The present-reader trial saves 856,733 bytes on mesh precision, 294,002 on smaller fits of 162 tracks and 964,356 on fallback quality. All 244 alpha planes match, including every 28 and 44 pt crop. The largest gap across 64 handshakes stays at 0.000132 units with the original mittens.
+
+See `studio/cut/index.html` for the six scenarios, `index.md` for the decision and `review.json` for per-file sizes. The 18.6 s film and 100-model sheets compare the shipped assets, restored bytes and the current-reader trial. All 1,216 shipped and restored views matched before encoding. The [local test](../tool/cast/studio/README.md#optional-storage-study) runs independently of the app build.
+
+A separate host comparison used the Swift and sanitized Android C++ rig programs on both the restored and current-reader trials. Each passed 1,019 cue and rig combinations, 88,512 sampled poses and all 64 grip combinations. Maximum absolute disagreement on the cue samples was below 0.00000334. These are Mac runs. Both phones still need visual and frame-time checks.
+
 ### Local store art
 
 `media/store/index.html` has six draft posters, each at 1290 × 2796 and 1320 × 2868, and a 20 s silent preview at 1080 × 2340 (60 fps). `studio/store/comparison.png` places the stills beside the matching decoded frames. The local shot list records the model names, existing catalog cues, triangle counts and file sizes. The sets and typography belong to these renders. No new model or cue, zero added app bytes and zero added triangles. See the [local build](../tool/cast/studio/README.md#local-store-drafts).
@@ -75,9 +94,9 @@ The two avatars share one anchor at the centre of the stage. The left actor owns
 | `duelSlumpBear` | `rivalSlumpBolt` | Bolt flexes, Bear slumps | 1.65 | 330 | 369 |
 | `duelShakeBear` | `rivalShakeBolt` | Meet, shake twice and release | 1.50 | 288 | 429 |
 
-Substitute the left avatar’s capitalized name in the primary. Both directions are available for Bear and Bolt (48,590 triangles), Cactus and Penguin (45,264), Sun and Snowman (40,542), and Yeti and Drop (56,149). The two v1 readers bind one opponent per primary. Use only a catalog match in the game. The other pairings in `studio/rivalry/grips.png` are independent studio tests. The 64 tracks and their catalog entries add 961,406 bytes. They reuse all eight meshes and add zero triangles.
+Substitute the left avatar’s capitalized name in the primary. The catalog defaults run both ways for Bear and Bolt (48,590 triangles), Cactus and Penguin (45,264), Sun and Snowman (40,542), and Yeti and Drop (56,149). Omit both partner fields to use the default. With globe’s rivalry override, `place` and `play` can pair any two avatars, including mirrors. For example, use `model: bearAvatar`, `cue: duelFlexBear`, `prop: yetiAvatar`, `propCue: rivalFlexYeti`. Both partners must use the same beat (`Stare`, `Flex`, `Slump` or `Shake`). Use `duel<Beat><Left>` on the exact left avatar and `rival<Beat><Right>` on the exact right one. Only the left sends `castHit`. All other pair bindings stay exact. The 64 tracks and their catalog entries add 961,406 bytes. They reuse all eight meshes and add zero triangles.
 
-In nine offline native layouts from 320 to 440 pt wide, a centred anchor of height floor(0.27 × screen width) left at least 21.7 pt free on each side. Reserve 1.62 anchor heights to the left and right, 1.38 above and 0.14 below the foot. Extra tests at widths 320 and 390 pt used anchor heights 44, 96 and 132. Check placement on the actual stage before use. The maximum separation of the supporting mitten vertices was 0.000132 model units for all 332 grip ticks and 64 combinations. `studio/rivalry/index.md` lists every v1 pairing, clock and cost.
+In nine offline native layouts from 320 to 440 pt wide, a centred anchor of height floor(0.27 × screen width) left at least 21.7 pt free on each side. Reserve 1.62 anchor heights to the left and right, 1.38 above and 0.14 below the foot. Extra tests at widths 320 and 390 pt used anchor heights 44, 96 and 132. Check placement on the actual stage before use. The maximum separation of the supporting mitten vertices was 0.000132 model units for all 332 grip ticks and 64 combinations. `studio/rivalry/index.md` lists each default pair, clock and cost. `studio/rivalry/grips.png` shows all 64 ordered pairs in the offline tool.
 
 ### Big weather rewards
 
@@ -138,7 +157,7 @@ Compare off/on at the same camera and brightness. Measure cold load, touch-to-fi
 Models and fallbacks change the bundle by **+2,068,605 bytes** against `3dbbcb5`. Studio adds **4,971,269 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
 The full cast directory grew from 12,027,808 to **17,096,293 bytes** (**+5,068,485 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
 
-The studio has passed 3 MB. First consider the density and encoding trials below. Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog and both readers before removing files.
+The studio has passed 3 MB. See the [measured cut options](#two-megabyte-cut-proposal) first. Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog and both readers before removing files.
 
 Portraits already exceed 3 MB in meshes and stills (3,482,482 bytes). To trim that set, replace the 512 px fallbacks with 384 px after a visual check. A trial with the same encoder settings saved 69,796 bytes.
 Cities already exceed 3 MB in meshes and stills (5,977,278 bytes). To trim that set, drop the separate 28 and 44 pt WebPs (723,508 bytes) only after both readers can downsample the 96 pt plates and pass row scrolling checks.
@@ -388,7 +407,7 @@ The 238 motion files use **2,872,300 bytes**. The catalog adds **30,364 bytes**.
 
 #### Paired performances
 
-Each pair shares a clock. These totals sum both cue files and both skinned models, including geometry temporarily hidden by the choreography. The primary owns the impact.
+Each pair shares a clock. These totals use the default opponents and sum both cue files and both skinned models, including geometry temporarily hidden by the choreography. The primary owns the impact.
 
 | Primary | Companion | Both cues in bytes | Both models in triangles |
 |---|---|---:|---:|

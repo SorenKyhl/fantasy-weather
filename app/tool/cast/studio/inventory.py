@@ -161,7 +161,7 @@ def costs(meshes, motion_bytes):
         rows.append(f'Other cast files changed by {audit["other"]:+,} bytes.')
     rows += [f'The full cast directory grew from {audit["baseline"]:,} to **{audit["total"]:,} bytes** '
              f'(**{audit["net"]:+,} bytes**) before store compression. Films, PNGs and Blender files stay outside the app.',
-             "", "The studio has passed 3 MB. First consider the density and encoding trials below. "
+             "", "The studio has passed 3 MB. See the [measured cut options](#two-megabyte-cut-proposal) first. "
              "Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog "
              "and both readers before removing files.",""]
     small = sum(f.stat().st_size for pt in (28,44) for f in OUT.glob(f"city*-{pt}.webp"))
@@ -177,7 +177,7 @@ def costs(meshes, motion_bytes):
 
 def draws(meshes, measured, index):
     rows = ["", "#### Paired performances", "",
-            "Each pair shares a clock. These totals sum both cue files and both skinned models, "
+            "Each pair shares a clock. These totals use the default opponents and sum both cue files and both skinned models, "
             "including geometry temporarily hidden by the choreography. The primary owns the impact.",
             "", "| Primary | Companion | Both cues in bytes | Both models in triangles |",
             "|---|---|---:|---:|"]

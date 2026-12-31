@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fantasy Snowfall · Cast size study</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ice:#f4f8ff;--muted:#b6c8df;--mint:#3be6d2;--sun:#ffc54b;--line:#304965}
+body{margin:0;background:#101a2b;color:var(--ice);font:1rem/1.45 system-ui,sans-serif}
+main{max-width:1130px;margin:0 auto;padding:0 clamp(15px,4vw,36px) 32px}
+a{color:var(--mint);text-underline-offset:.2em;min-height:46px;display:inline-flex;align-items:center;padding:4px 0}
+small{font-size:.77rem;text-transform:uppercase;letter-spacing:.07em;font-weight:800;color:var(--muted)}
+header,nav,.row{display:flex;align-items:center;gap:0 1rem;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding:10px 0 14px}
+h1,h2,p{margin:0 0 .65rem}
+h1{font-size:clamp(1.85rem,6vw,3rem);line-height:1.07;letter-spacing:-.04em}
+p{color:var(--muted);text-wrap:pretty}
+select{font:inherit;min-height:52px;color:var(--ice);background:#192c43;display:block;width:100%;margin:.4rem 0 1rem;padding:8px;border:1px solid var(--line);border-radius:10px}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.row{font-variant-numeric:tabular-nums;margin:.45rem 0}
+.row strong{font-size:1.15rem}
+.track{height:14px;border-radius:10px;background:var(--line);position:relative;margin:.65rem 0 1rem}
+#bar{background:var(--mint);height:100%;border-radius:10px}
+#target{position:absolute;width:3px;border-radius:3px;top:-5px;height:24px;background:var(--ice)}
+#margin{font-size:.94rem;font-weight:650}
+section{min-width:0}
+section+section{margin-top:1.4rem}
+video{width:100%;max-height:76svh;aspect-ratio:1170/1512;border:1px solid var(--line);border-radius:15px;display:block;margin:.45rem 0 1rem}
+footer{margin-top:1rem;border-top:1px solid var(--line);padding-top:1.2rem}
+@media(min-width:850px){
+ article{display:grid;grid-template-columns:1.05fr 1fr;gap:5%;align-items:start}
+ section+section{margin:0}
+}
+</style>
+<main>
+<header><a href="../index.html#cut">← Cast studio</a><small>Local study · No app change</small></header>
+<article>
+<section>
+<h1>Keep the full cast.</h1>
+<p>Index packing clears the 2 MiB goal without changing a single rendered pixel in this test. It needs approval and updated readers on iOS and Android.</p>
+<label for="route"><small>Compare one option at a time</small></label>
+<select id="route"></select>
+<div aria-live="polite">
+<div class="row"><span>Today</span><strong id="base"></strong></div>
+<div class="row"><span>After</span><strong id="left"></strong></div>
+<div class="row"><span>Saved</span><strong id="saved"></strong></div>
+<div class="track" aria-hidden="true"><div id="bar"></div><span id="target"></span></div>
+<p id="margin"></p>
+<p id="note"></p>
+</div>
+<p>File bytes before store compression. The white line marks 2,097,152 saved bytes. No decoder code is included.</p>
+<nav><a href="index.md">Full proposal</a><a href="review.json">Per-file data</a></nav>
+</section>
+<section>
+<small>One clock · 12 scenes · 60 fps</small>
+<video src="film.mp4" controls playsinline muted preload="none" poster="cover.png" aria-label="Original, restored, current reader trial and amplified difference"></video>
+<p id="comparison"></p>
+<nav><a href="contact-sheet.png">Hit frames</a><a href="fallbacks.png">Fallbacks</a><a href="film.mp4">Open film</a></nav>
+</section>
+</article>
+<footer>
+<h2>All 100 models</h2>
+<p>Every page shows the shipped model, the restored one, the rounded mesh in the current reader and its color change at 8×. Savings use index packing alone.</p>
+<nav id="sheets" aria-label="Model sheets"></nav>
+</footer>
+</main>
+<script>
+const study=@@RESULTS@@
+const el=id=>document.getElementById(id), bytes=n=>n.toLocaleString("en-US")+" B"
+const route=el("route"), budget=study.budget
+const maximum=Math.max(...Object.values(budget.options).map(row=>row.save))
+for(const [key,[label]] of Object.entries(study.options))route.add(new Option(label,key))
+el("base").textContent=bytes(budget.total)
+el("target").style.left=budget.target*100/maximum+"%"
+function select(){
+  const data=budget.options[route.value], success=data.margin>=0
+  const color=success?"var(--mint)":"var(--sun)"
+  el("saved").textContent=bytes(data.save)
+  el("left").textContent=bytes(data.remaining)
+  el("bar").style.width=data.save*100/maximum+"%"
+  el("bar").style.background=color
+  el("saved").style.color=el("margin").style.color=color
+  el("margin").textContent=bytes(Math.abs(data.margin))+(success?" beyond the goal":" short of the goal")
+  el("note").textContent=study.options[route.value][1]
+}
+route.onchange=select
+route.value="indices"
+select()
+el("comparison").textContent="The top views matched in all "+study.exact.toLocaleString("en-US")+" raw comparisons. Below, the trial with today’s readers changes some pixels. The last pane amplifies those changes 8×."
+study.pages.forEach((path,i)=>{
+  const link=document.createElement("a")
+  link.href=path
+  link.textContent="Models "+(i*20+1)+"–"+(i*20+20)
+  el("sheets").append(link)
+})
+</script>
+</html>
