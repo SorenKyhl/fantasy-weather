@@ -38,11 +38,15 @@ def sources():
     return dict(renderer=digest(parts['renderer']), game=digest(parts))
 
 
-def check_copy(root, platform):
+def check_copy(root, platform, phone=False):
     special = {'lab/drive.dart':'tool/android_evidence.dart', 'lab/matched_layout.dart':'tool/matched_layout.dart'}
     if platform=='android':
         special.update({'lab/Pinch.java':'android/app/src/debug/java/com/mcmackmedia/fantasysnowfall/Pinch.java',
                         'lab/study-manifest.xml':'android/app/src/debug/AndroidManifest.xml'})
+    if phone:
+        special = {}
+        if (root/'tool/phone.dart').read_bytes() != (LAB/'phone.dart').read_bytes():
+            raise ValueError('Out of date route driver')
     for name, source in inputs():
         if name.startswith(('android/','ios/')) and not name.startswith(platform+'/'):
             continue
@@ -55,6 +59,14 @@ def check_copy(root, platform):
         for path in (root/folder).rglob('*'):
             if path.is_file() and not path.name.startswith('.') and not (APP/path.relative_to(root)).exists():
                 raise ValueError(f'Obsolete file in the isolated build: {path}')
+
+
+@cache
+def phone_source():
+    """Only the Android app and the local release route driver affect this APK."""
+    files = [(name, path) for name, path in inputs() if not name.startswith(('ios/', 'lab/'))]
+    files.extend(('lab/'+name, LAB/name) for name in ('phone.dart','build-phone.sh'))
+    return sha256(json.dumps({n:sha256(p.read_bytes()).hexdigest() for n,p in files}, sort_keys=True).encode()).hexdigest()
 
 
 if __name__ == '__main__':
