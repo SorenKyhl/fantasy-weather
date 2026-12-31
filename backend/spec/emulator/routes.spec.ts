@@ -15,7 +15,8 @@ let n = 0
 
 before(async () => {
   await clearEmulators()
-  api = await startApi('2026-12-01T15:00:00Z')
+  // These tests make many leagues with two accounts. The limit has its own test.
+  api = await startApi('2026-12-01T15:00:00Z', c => ({...c, maxLeaguesPerPerson: 1000}))
   owner = await emailUser('owner@example.test')
   friend = await emailUser('friend@example.test')
   outsider = await emailUser('outsider@example.test')
@@ -267,16 +268,36 @@ test('a rename goes through the API, which refuses a taken name and records the 
 })
 
 test('a client problem leaves a log line and an event under the client\'s own ref', async () => {
-  const anon = await anonymousUser()
+  const reporter = await emailUser('reporter@example.test')
   const report = {ref: 'C-ABCD2345', kind: 'api_call_failed', message: 'PUT /lineup returned 409', screen: 'lineup', app_version: '1.0.0', platform: 'ios', api_error_ref: 'R-ABCD2345', detail: 'stack...'}
-  const res = await api.call('POST', '/client-problems', anon.token, report)
+  const res = await api.call('POST', '/client-problems', reporter.token, report)
   assert.deepEqual([res.status, res.body], [202, {ref: 'C-ABCD2345'}])
   const line = api.logs.find(l => l.message === 'client.problem.reported' && labelsOf(l).error_ref === 'C-ABCD2345')!
-  assert.deepEqual([line.severity, labelsOf(line).user_id, line.kind, line.screen, line.api_error_ref, line.problem_message, line.detail], ['WARNING', anon.uid, 'api_call_failed', 'lineup', 'R-ABCD2345', 'PUT /lineup returned 409', 'stack...'])
+  assert.deepEqual([line.severity, labelsOf(line).user_id, line.kind, line.screen, line.api_error_ref, line.problem_message, line.detail], ['WARNING', reporter.uid, 'api_call_failed', 'lineup', 'R-ABCD2345', 'PUT /lineup returned 409', 'stack...'])
   const event = (await api.events()).find(e => e.event === 'server.client_problem.received' && e.properties.ref === 'C-ABCD2345')!
-  assert.deepEqual([event.user_id, event.properties.kind, event.properties.api_error_ref], [anon.uid, 'api_call_failed', 'R-ABCD2345'])
-  await assertRefused(await api.call('POST', '/client-problems', anon.token, {...report, ref: 'made-up'}), 400, 'request/invalid', false)
+  assert.deepEqual([event.user_id, event.properties.kind, event.properties.api_error_ref], [reporter.uid, 'api_call_failed', 'R-ABCD2345'])
+  await assertRefused(await api.call('POST', '/client-problems', reporter.token, {...report, ref: 'made-up'}), 400, 'request/invalid')
   await assertRefused(await api.call('POST', '/client-problems', null, report), 401, 'auth/missing_token', false)
+})
+
+test('problem reports cannot be used to fill the database: anonymous ones are logged only, and every account has a cap', async () => {
+  // Anyone can make an anonymous account with the app's public key. If each of its
+  // reports were a Firestore write and a Mixpanel call, a loop would cost money.
+  const anon = await anonymousUser()
+  const report = (ref: string) => ({ref, kind: 'crash', message: 'It stopped'})
+  assert.equal((await api.call('POST', '/client-problems', anon.token, report('C-ANQN2345'))).status, 202)
+  assert.ok(api.logs.some(l => l.message === 'client.problem.reported' && labelsOf(l).error_ref === 'C-ANQN2345'))
+  assert.equal((await api.events()).some(e => e.properties.ref === 'C-ANQN2345'), false)
+
+  // Twenty in ten minutes for one account; the next is refused and writes no event.
+  for (let i = 1; i < 20; i++) assert.equal((await api.call('POST', '/client-problems', anon.token, report('C-ANQN2346'))).status, 202)
+  await assertRefused(await api.call('POST', '/client-problems', anon.token, report('C-ANQN2347')), 429, 'problem/too_many', false)
+  assert.equal(api.logs.some(l => l.message === 'client.problem.reported' && labelsOf(l).error_ref === 'C-ANQN2347'), false)
+  // Another account is not affected, and the cap ends with its ten minutes.
+  assert.equal((await api.call('POST', '/client-problems', owner.token, report('C-QWNR2345'))).status, 202)
+  api.setNow('2026-12-01T15:10:01Z')
+  assert.equal((await api.call('POST', '/client-problems', anon.token, report('C-ANQN2348'))).status, 202)
+  api.setNow('2026-12-01T15:00:00Z')
 })
 
 test('when the weather source fails, the run says which day failed and why', async () => {
@@ -464,6 +485,39 @@ test('an invite code is short, forgiving to type, and cannot be guessed at speed
   api.setNow('2026-12-01T15:10:01Z')
   assert.equal((await join(guesser, created.invite_code)).status, 200)
   api.setNow('2026-12-01T15:00:00Z')
+  // Many guesses sent at the same instant count one by one. If each read the count before
+  // any wrote it, all of them would be allowed.
+  const burst = await emailUser('burst@example.test')
+  const answers = await Promise.all(Array.from({length: 8}, (_, i) => join(burst, `WRQNG${i + 2}`)))
+  const kinds = answers.map(a => a.body.code)
+  assert.deepEqual(kinds.filter(k => !['league/invite_not_found', 'league/too_many_attempts', 'request/busy'].includes(k)), [])
+  const counted = kinds.filter(k => k === 'league/invite_not_found').length
+  assert.ok(counted <= 5, `${counted} wrong codes were answered as "not found"`)
+  assert.equal((await api.deps.db.doc(`join_attempts/${burst.uid}`).get()).data()!.failed_at.length, counted)
+})
+
+test('a person can be in five leagues at most', async () => {
+  // Each league is documents and hourly work. Without a limit one account could make thousands.
+  const limited = await startApi('2026-12-01T15:00:00Z')
+  try {
+    const keen = await emailUser('keen@example.test')
+    const create = () => limited.call('POST', '/leagues', keen.token, {name: `Keen ${++n}`, team_name: 'Mine', size: 2})
+    const made = []
+    for (let i = 0; i < 5; i++) made.push((await create()).body)
+    assert.deepEqual(made.map(m => typeof m.league_id), Array(5).fill('string'))
+    const sixth = await create()
+    assert.deepEqual([sixth.status, sixth.body.code], [409, 'league/too_many_leagues'])
+    // Joining counts the same as making one.
+    const host = await emailUser('host@example.test')
+    const other = (await limited.call('POST', '/leagues', host.token, {name: `Other ${++n}`, team_name: 'One', size: 2})).body
+    const join = () => limited.call('POST', '/leagues/join', keen.token, {invite_code: other.invite_code, team_name: 'Two'})
+    assert.equal((await join()).body.code, 'league/too_many_leagues')
+    // Leaving one makes room.
+    assert.equal((await limited.call('DELETE', `/leagues/${made[0].league_id}/membership`, keen.token)).status, 200)
+    assert.equal((await join()).status, 200)
+  } finally {
+    await limited.close()
+  }
 })
 
 test('a profile picture goes through the API, which keeps it small and a real image', async () => {
@@ -488,6 +542,11 @@ test('a profile picture goes through the API, which keeps it small and a real im
   const chosen = await api.call('PUT', '/me/character', friend.token, {character: 'yeti'})
   assert.deepEqual([chosen.status, chosen.body, (await profile())!.character], [200, {character: 'yeti'}, 'yeti'])
   await assertRefused(await api.call('PUT', '/me/character', friend.token, {character: 'dragon'}), 400, 'profile/invalid_character')
+
+  // Ten picture changes in ten minutes: each one is up to 40 KB written.
+  let last = set
+  for (let i = 0; i < 10 && last.status === 200; i++) last = await put(jpeg)
+  await assertRefused(last, 429, 'photo/too_many')
 
   assert.equal((await api.call('DELETE', '/me/photo', friend.token)).status, 200)
   const removed = (await profile())!
@@ -567,6 +626,7 @@ test('a person can leave a league before its draft, and the seat is free again',
   assert.equal((await db.doc(`users/${friend.uid}`).get()).data()!.leagues[id], undefined)
   await assertRefused(await leave(friend), 403, 'league/not_member')
   // The freed seat is the one the next person gets, as a member.
+  api.setNow('2026-12-01T15:01:00Z') // the test clock stands still: this join is later than the third person's
   assert.equal((await join(friend, 'Two again')).body.team_id, 'team-2')
 
   // The owner leaves: the member who joined first owns the league now, so it can still start.
@@ -588,6 +648,7 @@ test('a person can leave a league before its draft, and the seat is free again',
   assert.equal((await db.doc(`invite_codes/${created.invite_code}`).get()).exists, false)
   assert.deepEqual(await seats(), [])
   await assertRefused(await join(friend, 'Late'), 404, 'league/invite_not_found')
+  api.setNow('2026-12-01T15:00:00Z')
 })
 
 test('after the draft starts nobody can leave: the team is part of the schedule', async () => {

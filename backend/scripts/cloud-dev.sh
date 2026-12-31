@@ -29,8 +29,9 @@ for name in PROJECT_ID BILLING_ACCOUNT ACCOUNT REGION; do
 done
 BUDGET_USD=${BUDGET_USD:-25}
 # Who may play with an email and password account: open (anyone who signs up), our_accounts
-# (only accounts made by the debug-account mode), off. It takes effect at the next release.
-PASSWORD_SIGN_IN=${PASSWORD_SIGN_IN:-open}
+# (only accounts made by the debug-account mode; the default), off. It takes effect at the next
+# release. Anyone with the app's API key can sign up, so open is for a short test only.
+PASSWORD_SIGN_IN=${PASSWORD_SIGN_IN:-our_accounts}
 [[ $PASSWORD_SIGN_IN == open || $PASSWORD_SIGN_IN == our_accounts || $PASSWORD_SIGN_IN == off ]] || { echo "PASSWORD_SIGN_IN must be open, our_accounts or off." >&2; exit 2; }
 SERVICE=fs-api
 REPO=fs

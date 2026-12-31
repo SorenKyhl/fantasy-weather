@@ -6,6 +6,7 @@ import Fastify from 'fastify'
 import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify'
 import {DEBUG_ACCOUNT_CLAIM, assertMayPlay, bearerToken} from './auth.ts'
 import type {Actor, Deps} from './deps.ts'
+import {limiter} from './limit.ts'
 import {AppError} from './errors.ts'
 import type {ErrorBody} from './errors.ts'
 import {SLOT_KEYS} from './game.ts'
@@ -108,6 +109,9 @@ export function buildApp(deps: Deps): FastifyInstance {
     }
   }
 
+  // For each account, in ten minutes.
+  const problemAllowed = limiter(20, 600_000, deps.now), photoAllowed = limiter(10, 600_000, deps.now)
+
   async function player(request: FastifyRequest): Promise<void> {
     await signedIn(request)
     assertMayPlay(request.state.sign_in_provider!, request.state.is_debug_account, deps.config.passwordSignIn)
@@ -143,7 +147,10 @@ export function buildApp(deps: Deps): FastifyInstance {
   action('PUT', '/me', 200, body({display_name: str(64)}), (actor, input: {display_name: string}) => renameUser(deps, actor, input))
   action('PUT', '/me/character', 200, body({character: str(32)}), (actor, input: {character: string}) => setCharacter(deps, actor, input.character))
   // The schema allows more than the limit, so that a large picture gets its own answer.
-  action('PUT', '/me/photo', 200, body({image_base64: str(4 * PHOTO_MAX_BYTES)}), (actor, input: {image_base64: string}) => setPhoto(deps, actor, input))
+  action('PUT', '/me/photo', 200, body({image_base64: str(4 * PHOTO_MAX_BYTES)}), (actor, input: {image_base64: string}) => {
+    if (!photoAllowed(actor.uid)) throw new AppError(429, 'photo/too_many', 'Too many picture changes. Try again later.')
+    return setPhoto(deps, actor, input)
+  })
   action('DELETE', '/me/photo', 200, {}, actor => removePhoto(deps, actor))
 
   // A problem the app met (a crash, a failed call, a screen that would not load). The app
@@ -154,11 +161,14 @@ export function buildApp(deps: Deps): FastifyInstance {
   }, ['ref', 'kind', 'message'])
   app.post('/client-problems', {preValidation: signedIn, schema: problem}, async (request, reply) => {
     const actor = request.state.actor! // an anonymous account may report too
+    if (!problemAllowed(actor.uid)) throw new AppError(429, 'problem/too_many', 'Too many reports. Try again later.')
     const {ref, league_id, detail, message, ...rest} = request.body as {ref: string; kind: string; message: string; league_id?: string; detail?: string} & Record<string, string>
     if (league_id) request.state.league_id = league_id
     const context = {user_id: actor.uid, league_id: league_id ?? null, request_id: request.id}
     deps.log.warn('client.problem.reported', {...context, error_ref: ref, ...rest, problem_message: message, detail})
-    await deps.track('server.client_problem.received', context, {ref, ...rest, problem_message: message})
+    // An anonymous account gets the log line only, as with a failed request: anyone can
+    // make such an account, and each event is a Firestore write and a Mixpanel call.
+    if (request.state.sign_in_provider !== 'anonymous') await deps.track('server.client_problem.received', context, {ref, ...rest, problem_message: message})
     return reply.status(202).send({ref})
   })
 

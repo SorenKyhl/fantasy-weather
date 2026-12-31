@@ -14,6 +14,8 @@ function passwordSignIn(value: string | undefined): PasswordSignIn {
   return value as PasswordSignIn
 }
 
+const MAX_LEAGUES_PER_PERSON = 5
+
 export interface Config {
   runtimeEnv: 'emulator' | 'dev'
   projectId: string
@@ -23,6 +25,7 @@ export interface Config {
   //   our_accounts  only an account that carries the claim debug_account, which only we can set
   //   off           none
   passwordSignIn: PasswordSignIn
+  maxLeaguesPerPerson: number
   ingestSource: 'fixtures' | 'live'
   // Local file that stands in for Mixpanel on the emulator.
   eventSinkPath: string | null
@@ -52,14 +55,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     need('FIRESTORE_EMULATOR_HOST')
     need('FIREBASE_AUTH_EMULATOR_HOST')
     forbid('MIXPANEL_TOKEN', 'the emulator must never send events to Mixpanel')
-    return {runtimeEnv, projectId, port, passwordSignIn: 'open', ingestSource, eventSinkPath: need('EVENT_SINK_PATH'), mixpanelToken: null, scheduler: null}
+    return {runtimeEnv, projectId, port, passwordSignIn: 'open', maxLeaguesPerPerson: MAX_LEAGUES_PER_PERSON, ingestSource, eventSinkPath: need('EVENT_SINK_PATH'), mixpanelToken: null, scheduler: null}
   }
   if (runtimeEnv === 'dev') {
     if (projectId.startsWith('demo-')) throw Error('RUNTIME_ENV=dev needs a real project id')
     forbid('FIRESTORE_EMULATOR_HOST', 'RUNTIME_ENV=dev talks to the cloud project')
     forbid('FIREBASE_AUTH_EMULATOR_HOST', 'RUNTIME_ENV=dev talks to the cloud project')
     return {
-      runtimeEnv, projectId, port, passwordSignIn: passwordSignIn(env.PASSWORD_SIGN_IN), ingestSource,
+      runtimeEnv, projectId, port, passwordSignIn: passwordSignIn(env.PASSWORD_SIGN_IN), maxLeaguesPerPerson: MAX_LEAGUES_PER_PERSON, ingestSource,
       // No Mixpanel project exists yet (ruling of December 30). Without a token, events go
       // to Firestore and the log only, and the start line api.mixpanel.off says so.
       eventSinkPath: null, mixpanelToken: env.MIXPANEL_TOKEN || null,

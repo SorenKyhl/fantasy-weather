@@ -125,13 +125,10 @@ Anyone who has the app's API key can sign up with an email and a password while 
 
 | `PASSWORD_SIGN_IN` | Who may create or join a league with an email and password account |
 | --- | --- |
-| `open` | Anyone who signs up. Today's value in dev. |
-| `our_accounts` | Only accounts made or marked by `make debug-account-dev`. Other accounts get `403 auth/google_required`, and the log line says `password_sign_in` and `debug_account`. |
+| `open` | Anyone who signs up. For a short test only. |
+| `our_accounts` | The script's default, and the value in dev since December 30. Only accounts made or marked by `make debug-account-dev`. Other accounts get `403 auth/google_required`, and the log line says `password_sign_in` and `debug_account`. |
 | `off` | Nobody. The value for a release, with the provider turned off in the console as well. |
 
-To close sign-up in dev (not done; the orchestrator applies it):
-
-1. Mark each account that must keep working: `make debug-account-dev … EMAIL=<address> PASSWORD_OUT=<file>`. A marked account must sign in again once.
-2. Release with the setting: `make deploy-dev … PASSWORD_SIGN_IN=our_accounts RUN=1 CONFIRM=<project id>`. Give the setting at every later release too: the default is `open`.
+A new debug account: `make debug-account-dev … EMAIL=<address> PASSWORD_OUT=<file>`. An account that was marked after it signed in must sign in again once, because the mark is in the token.
 
 What stays possible for an account that is not ours: it exists in the project, and it reads what an anonymous account reads (the sample league, cities, reports), plus one profile at a time if it knows the uid. It cannot list profiles and cannot read a league.

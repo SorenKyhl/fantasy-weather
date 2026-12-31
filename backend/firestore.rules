@@ -85,8 +85,13 @@ service cloud.firestore {
         && request.resource.data.event.matches('^client\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$')
         && request.resource.data.source == 'client'
         && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.event.size() <= 100
         && request.resource.data.properties is map
         && request.resource.data.properties.size() <= 30
+        // Small, flat properties: text, numbers and true or false. The two joins bound the
+        // size of the whole document, so nobody can store megabytes as an "event".
+        && request.resource.data.properties.keys().join(',').size() <= 1000
+        && request.resource.data.properties.values().join(',').size() <= 4000
         && request.resource.data.session_id is string && request.resource.data.session_id.size() <= 64
         && (!('league_id' in request.resource.data) || request.resource.data.league_id == null || (request.resource.data.league_id is string && request.resource.data.league_id.size() <= 64))
         && (!('week' in request.resource.data) || request.resource.data.week == null || request.resource.data.week is int)

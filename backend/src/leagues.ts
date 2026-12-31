@@ -28,13 +28,11 @@ const lostRace = (error: unknown) => {
   return code === 10 || (code === 3 && /Transaction is invalid or closed/.test(message ?? ''))
 }
 
-async function act<C extends {league_id?: string}, A extends Answer>(deps: Deps, actor: Actor, event: string, context: C, fn: (tx: Transaction, now: Date) => Promise<A>): Promise<C & A> {
-  const now = deps.now()
-  let answer: A
+// One transaction, tried again when it lost a race with another one.
+async function transact<T>(deps: Deps, actor: Actor, event: string, context: {league_id?: string}, fn: (tx: Transaction) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      answer = await deps.db.runTransaction(tx => fn(tx, now))
-      break
+      return await deps.db.runTransaction(fn)
     } catch (error) {
       // A refusal names its league on the log line, also where the route does not (join).
       if (error instanceof AppError) Object.assign(error.details, context)
@@ -46,6 +44,11 @@ async function act<C extends {league_id?: string}, A extends Answer>(deps: Deps,
       await new Promise(resolve => setTimeout(resolve, 100 + Math.random() * 400))
     }
   }
+}
+
+async function act<C extends {league_id?: string}, A extends Answer>(deps: Deps, actor: Actor, event: string, context: C, fn: (tx: Transaction, now: Date) => Promise<A>): Promise<C & A> {
+  const now = deps.now()
+  const answer = await transact(deps, actor, event, context, tx => fn(tx, now))
   const {week, ...properties} = answer
   await deps.track(event, {user_id: actor.uid, request_id: actor.request_id, week, ...context}, properties as EventProperties)
   return {...context, ...answer}
@@ -95,6 +98,13 @@ function takeSeat(tx: Transaction, r: LeagueRefs, actor: Actor, now: Date, write
   return team_id
 }
 
+// A person plays in a few leagues, not in hundreds: each league is documents and hourly
+// work for the score run.
+async function assertRoomForLeague(tx: Transaction, deps: Deps, actor: Actor): Promise<void> {
+  const leagues = Object.keys((await tx.get(refs(deps.db).user(actor.uid))).data()?.leagues ?? {}).length, max = deps.config.maxLeaguesPerPerson
+  if (leagues >= max) throw new AppError(409, 'league/too_many_leagues', `You can be in ${max} leagues at most. Leave one first.`, {leagues, max})
+}
+
 function assertNameFree(others: QueryDocumentSnapshot[], name: string): void {
   if (others.some(t => (t.data() as TeamDoc).name.toLowerCase() === name.toLowerCase()))
     throw new AppError(409, 'league/team_name_taken', 'That team name is taken.')
@@ -124,6 +134,7 @@ export async function createLeague(deps: Deps, actor: Actor, input: CreateLeague
     // The code's own document makes it unique: a code in use is drawn again.
     do invite_code = newInviteCode()
     while ((await tx.get(all.inviteCode(invite_code))).exists)
+    await assertRoomForLeague(tx, deps, actor)
     const writeUser = await userWriter(tx, deps, actor, now)
     tx.create(all.inviteCode(invite_code), {league_id: r.league.id, created_at: now})
     tx.create(r.league, {
@@ -143,20 +154,22 @@ const JOIN_WINDOW_MS = 10 * 60 * 1000
 export async function joinLeague(deps: Deps, actor: Actor, input: {invite_code: string; team_name: string}) {
   const name = cleanName(input.team_name, 'team')
   const all = refs(deps.db)
-  // A code is short, so guessing is limited: a few wrong codes, then a wait.
+  // A code is short, so guessing is limited: a few wrong codes, then a wait. The count is
+  // read and written in one transaction, so many guesses sent at once count one by one.
   const now = deps.now(), attempts = all.joinAttempts(actor.uid)
-  const failed: Timestamp[] = (await attempts.get()).data()?.failed_at ?? []
-  const recent = failed.map(t => t.toDate()).filter(at => now.getTime() - at.getTime() < JOIN_WINDOW_MS)
-  if (recent.length >= JOIN_WRONG_CODES) {
-    const retry_after_s = Math.ceil((recent[0]!.getTime() + JOIN_WINDOW_MS - now.getTime()) / 1000)
-    throw new AppError(429, 'league/too_many_attempts', 'Too many wrong codes. Wait a few minutes, then try again.', {retry_after_s})
-  }
   const code = readInviteCode(input.invite_code)
-  const leagueId: string | undefined = code ? (await all.inviteCode(code).get()).data()?.league_id : undefined
-  if (!leagueId) {
-    await attempts.set({failed_at: [...recent, now]})
-    throw new AppError(404, 'league/invite_not_found', 'That invite code is not valid.', {wrong_codes: recent.length + 1})
-  }
+  const found = await transact(deps, actor, 'server.league.joined', {}, async tx => {
+    const failed: Timestamp[] = (await tx.get(attempts)).data()?.failed_at ?? []
+    const recent = failed.map(t => t.toDate()).filter(at => now.getTime() - at.getTime() < JOIN_WINDOW_MS)
+    if (recent.length >= JOIN_WRONG_CODES) return {retry_after_s: Math.ceil((recent[0]!.getTime() + JOIN_WINDOW_MS - now.getTime()) / 1000)}
+    const leagueId: string | undefined = code ? (await tx.get(all.inviteCode(code))).data()?.league_id : undefined
+    if (leagueId) return {leagueId}
+    tx.set(attempts, {failed_at: [...recent, now]})
+    return {wrong_codes: recent.length + 1}
+  })
+  if (found.retry_after_s !== undefined) throw new AppError(429, 'league/too_many_attempts', 'Too many wrong codes. Wait a few minutes, then try again.', {retry_after_s: found.retry_after_s})
+  if (!found.leagueId) throw new AppError(404, 'league/invite_not_found', 'That invite code is not valid.', {wrong_codes: found.wrong_codes})
+  const leagueId = found.leagueId
   const r = all.league(leagueId)
   return act(deps, actor, 'server.league.joined', {league_id: leagueId}, async (tx, now) => {
     const league = await mustGet<LeagueDoc>(tx, r.league)
@@ -164,6 +177,7 @@ export async function joinLeague(deps: Deps, actor: Actor, input: {invite_code: 
     const teams = (await tx.get(r.teams)).docs
     if (league.status !== 'forming' || teams.length >= league.size) throw new AppError(409, 'league/full', 'This league has no open seat.')
     assertNameFree(teams, name)
+    await assertRoomForLeague(tx, deps, actor)
     const writeUser = await userWriter(tx, deps, actor, now)
     // The write to the league makes two people who join at once take turns.
     tx.update(r.league, {updated_at: now})

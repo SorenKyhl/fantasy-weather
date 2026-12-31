@@ -11,7 +11,7 @@ import {clearEmulators, emailUser, startApi} from '../emulator/support.ts'
 
 const ROUNDS = Number(process.env.ROUNDS ?? 50), LEAGUES = 4, RACERS = 6
 await clearEmulators()
-const api = await startApi('2026-12-01T15:00:00Z')
+const api = await startApi('2026-12-01T15:00:00Z', c => ({...c, maxLeaguesPerPerson: 100_000}))
 const owner = await emailUser('stress-owner@example.test')
 const racers = await Promise.all(Array.from({length: LEAGUES * RACERS}, (_, i) => emailUser(`stress-${i}@example.test`)))
 const seen: Record<string, number> = {}

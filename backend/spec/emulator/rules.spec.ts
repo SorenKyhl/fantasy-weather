@@ -150,3 +150,17 @@ test('a profile picture is for people with an account: read only, and not for th
   // A list of every profile would be a list of every person in the game.
   await assertFails(getDocs(collection(ann(), 'profiles')))
 })
+
+test('a client event is small: nobody stores megabytes as an event', async () => {
+  // Any account, also an anonymous one, may write events. Without a size limit a loop of
+  // 1 MiB events fills the database and the bill.
+  const id = (n: number) => `events/019b0000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`
+  await assertSucceeds(setDoc(doc(ann(), id(1)), clientEvent({properties: {screen: 'league', count: 3, ok: true, ratio: 0.5, note: 'x'.repeat(3000)}})))
+  await assertSucceeds(setDoc(doc(ann(), id(2)), clientEvent({properties: {}})))
+  await assertFails(setDoc(doc(ann(), id(3)), clientEvent({properties: {note: 'x'.repeat(5000)}})))
+  await assertFails(setDoc(doc(ann(), id(4)), clientEvent({properties: {['k'.repeat(1100)]: 1}})))
+  await assertFails(setDoc(doc(ann(), id(5)), clientEvent({event: `client.page.${'v'.repeat(120)}`})))
+  // A nested value could hide any size, so properties are flat.
+  await assertFails(setDoc(doc(ann(), id(6)), clientEvent({properties: {deep: {note: 'x'.repeat(5000)}}})))
+  await assertFails(setDoc(doc(ann(), id(7)), clientEvent({properties: {list: ['x'.repeat(5000)]}})))
+})

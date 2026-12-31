@@ -103,6 +103,8 @@ Notes:
 - **Profile picture.** Crop to a square and shrink to 192 × 192 before upload (JPEG quality about 80 is 5 to 15 KB). The server stores it in `profiles/{uid}`: `{photo: Blob, content_type, updated_at}`. Read that document for the owner of each team (`teams/{id}.owner_uid`); no document = no picture, so show the Google account picture or initials. Listen to it, or cache by `updated_at`. Only accounts that are not anonymous may read a profile: in the anonymous look-around do not ask, and show the sample's characters. A person finishes onboarding without a picture.
 - **Character.** `PUT /me/character` stores it in `profiles/{uid}.character`, beside the picture. Show the picture if `photo` is there, else the character, else initials. Removing the picture keeps the character.
 - **Seen results.** When the person has looked at a final week's result, send `PUT /leagues/{id}/seen`. Read `leagues/{id}/members/{own uid}.last_seen_result_week` (absent = none): a final week above it is new. It only moves forward, so a late call from another phone is harmless.
+- **Client events (direct Firestore writes).** The rules now refuse an event that is not small and flat: `event` at most 100 characters; `properties` at most 30 keys, values only text, numbers and true or false (no map, no list), all keys together at most 1,000 characters and all values together at most 4,000.
+- **Problem reports.** A report from an anonymous account leaves the log line and no event.
 - **Debug sign-in.** Email and password is for agents and debugging. In dev it may be limited to accounts that backend made (`make debug-account-dev`); another account then gets `403 auth/google_required` on every route that changes something. Ask lane backend for an account.
 - **Leave a league.** `DELETE /leagues/{id}/membership` works while the league is `forming` (the lobby). The seat is free again and the invite code works for it. If the owner leaves, the member who joined first becomes owner (`new_owner_uid`; their `members` document and `users/{uid}.leagues` entry change, so a listener sees it). The last person to leave removes the league and its code (`league_deleted: true`): expect the league document to disappear under a listener. After the draft starts the answer is `409 league/leave_after_draft`.
 - **More than one league.** A person may be in many leagues. Each entry of `users/{uid}.leagues` has `joined_at` (entries made before December 30 have none: treat as oldest). Open the newest, or offer a choice.
@@ -149,6 +151,9 @@ Every failure answers with a 4xx or 5xx and this body:
 | `seen/week_not_final` | 400 | That week is not final yet. |
 | `photo/invalid_type` | 400 | The bytes are not a JPEG or a PNG. |
 | `photo/too_large` | 413 | More than 40 KB. Shrink it and send again. |
+| `league/too_many_leagues` | 409 | The person is in 5 leagues already (made or joined). Leaving one makes room. |
+| `photo/too_many` | 429 | More than 10 picture changes in ten minutes. |
+| `problem/too_many` | 429 | More than 20 problem reports in ten minutes from one account. Drop the report; do not retry in a loop. |
 | `league/leave_after_draft` | 409 | The draft has started; a team is part of the schedule. |
 | `request/busy` | 409 | Several people changed the same league at the same instant and Firestore gave up, also after the server's own three tries. Nothing was written. Send the same request again. |
 | `draft/city_unavailable` | 409 | Taken, or not in this league's pool. |
