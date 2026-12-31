@@ -44,6 +44,12 @@ final class DuelInk {
         }
     }
 
+    /// Use the same measured score and name rectangles used by the shader.
+    func label(at point: V2, in labels: DuelLabelFrame) -> Int? {
+        guard labels.alpha > 0, let stamp = stamps.first(where: { $0.words == labels.words }) else { return nil }
+        return labels.city(at:point,widths:stamp.widths)
+    }
+
     func encode(_ encoder: MTLRenderCommandEncoder, pipeline: MTLRenderPipelineState,
                 labels: DuelLabelFrame, pixels: V2) {
         guard labels.alpha > 0, let stamp = stamps.first(where: { $0.words == labels.words }) else { return }

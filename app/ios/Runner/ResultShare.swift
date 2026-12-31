@@ -91,6 +91,22 @@ final class ResultImage: NSObject, UIActivityItemSource {
 }
 
 enum ResultShare {
+    /// No third-party bundle ID, recipient, text or image in the result.
+    static func outcome(_ completed: Bool, _ activity: UIActivity.ActivityType?) -> [String:Any] {
+        var fields: [String:Any] = ["completed":completed]
+        guard let activity else { return fields }
+        switch activity {
+        case .copyToPasteboard: fields["activity"] = "copy"
+        case .saveToCameraRoll: fields["activity"] = "save"
+        case .print: fields["activity"] = "print"
+        case .airDrop: fields["activity"] = "airdrop"
+        case .message: fields["activity"] = "messages"
+        case .mail: fields["activity"] = "mail"
+        default: fields["activity"] = "other"
+        }
+        return fields
+    }
+
     // Scope presentation to the engine displaying this card. No global
     // window search, disk file, photo permission or plugin dependency.
     static func register(with registrar: FlutterPluginRegistrar) {
@@ -123,15 +139,15 @@ enum ResultShare {
                 popover.sourceRect = card.anchor(in: view.bounds)
             }
             presenting = true
-            sheet.completionWithItemsHandler = { _, _, _, error in
+            sheet.completionWithItemsHandler = { activity, completed, _, error in
                 presenting = false
                 if error != nil {
                     reply(
                         FlutterError(
                             code: "share_failed", message: "The activity could not complete", details: nil))
                 } else {
-                    reply(nil)
-                }  // Includes cancellation.
+                    reply(outcome(completed,activity))
+                }
             }
             host.present(sheet, animated: true)
         }

@@ -270,6 +270,16 @@ struct GlobeCamera {
         return V2(Float(yaw.velocity + anchorRate.x + idleRate),
                   Float((north.velocity + anchorRate.y)/(1+beyond*beyond)))
     }
+    var flying: Bool { flight != nil }
+    var resisting: Bool {
+        !Self.latitudes.contains(north.goal) || (elasticity &&
+            (!Self.zoomRange.contains(lens.goal) || !Self.zoomRange.contains(lens.position)))
+    }
+    var coasting: Bool {
+        !held && !flying && inertia && !reducedMotion &&
+            (abs(lens.velocity)+abs(yaw.velocity)+abs(north.velocity) > 0.0002 ||
+             yaw.hasInput || north.hasInput || lens.hasInput)
+    }
     var zoomSpeed: Double { exp(lens.position)*lens.velocity }
     var zoomTarget: Double { exp(lens.goal) }
     var tiltWeight: Float { Float(pitch.position) }
@@ -477,8 +487,9 @@ struct GlobeCamera {
         }
     }
 
-    mutating func doubleTap(_ point: V2, at time: Double) {
-        guard let n = projection.hit(point) else { return }
+    @discardableResult
+    mutating func doubleTap(_ point: V2, at time: Double) -> Bool {
+        guard let n = projection.hit(point) else { return false }
         let zoom: Float = pose.zoom > Self.maxZoom*0.95 ? 1 : min(Self.maxZoom, max(2.35,pose.zoom*2.35))
         var target = pose
         target.latitude = clamp(asin(n.y),-Self.poleLimit,Self.poleLimit)
@@ -486,6 +497,7 @@ struct GlobeCamera {
         target.zoom = zoom
         let octaves = abs(log2(zoom / pose.zoom))
         fly(to: target, at: time, duration: 0.86+0.14*max(0,octaves-1.5))
+        return true
     }
 
     mutating func step(at time: Double) {

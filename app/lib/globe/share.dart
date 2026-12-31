@@ -3,15 +3,18 @@ import 'dart:ui' show Rect;
 
 import 'package:flutter/services.dart' show MethodChannel;
 
-/// Present the iOS share sheet and complete on dismissal, including cancel.
+/// Only the completion flag and a bounded class of activity cross back.
+typedef ShareOutcome = ({bool completed, String? activity});
+
+/// Present the share sheet. Older platform implementations can return null.
 /// The optional iPad anchor is the global logical bounds of the share button.
-Future<void> shareResult({
+Future<ShareOutcome?> shareResult({
   required String text,
   Uint8List? png,
   Rect? sourceRect,
-}) {
-  return const MethodChannel('fantasy_weather/share')
-      .invokeMethod<void>('shareResult', {
+}) async {
+  final result = await const MethodChannel('fantasy_weather/share')
+      .invokeMethod<Object?>('shareResult', {
         'text': text,
         'png': ?png,
         if (sourceRect != null)
@@ -22,4 +25,21 @@ Future<void> shareResult({
             sourceRect.height,
           ],
       });
+  if (result is! Map || result['completed'] is! bool) return null;
+  final activity = result['activity'];
+  const allowed = {
+    'copy',
+    'save',
+    'print',
+    'airdrop',
+    'messages',
+    'mail',
+    'other',
+  };
+  return (
+    completed: result['completed'] as bool,
+    activity: activity is String && allowed.contains(activity)
+        ? activity
+        : null,
+  );
 }

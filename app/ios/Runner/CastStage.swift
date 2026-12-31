@@ -232,6 +232,22 @@ final class CastStage {
         }
     }
 
+    /// The existing cast is transparent to game input. Classify taps on
+    /// visible city plates or models without introducing a new touch layer.
+    func toy(at point: V2, in view: Projection) -> String? {
+        for actor in actors.reversed() where actor.model.isCity {
+            guard residents[actor.model] != nil && !actor.awaitingTake ||
+                    stills.contains(where: { $0.slot == actor.slot && $0.model == actor.model }) else { continue }
+            let anchor = actor.preview?.anchor(in:view,for:actor.model) ?? actor.anchor
+            guard let foot = anchor.resolve(view) else { continue }
+            let rect = actor.model.fit.rect(at:foot,height:anchor.height)
+            if rect.contains(CGPoint(x:CGFloat(point.x),y:CGFloat(point.y))) {
+                return actor.model.cityID
+            }
+        }
+        return nil
+    }
+
     init(store: TextureStore, display: DisplayLoop) {
         self.display = display
         loader = CastLoader(store: store)

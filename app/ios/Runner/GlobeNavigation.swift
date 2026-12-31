@@ -5,6 +5,7 @@ import simd
 /// shift separate from the saved camera so Back cannot restore a closed sheet.
 struct GlobeNavigation {
     private var saved: (pose: Pose, low: Bool)?
+    var canGoBack: Bool { saved != nil }
     private(set) var low = false
     var sheet = V2.zero
 

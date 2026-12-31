@@ -56,6 +56,15 @@ struct DuelLabelFrame {
     let arc: DuelLine?
     var alpha: Float
 
+    func city(at point: V2, widths: [Float]) -> Int? {
+        for (index,box) in boxes(widths:widths).enumerated() where box.z > 0 && box.w > 0 {
+            if point.x >= box.x, point.x < box.x+box.z, point.y >= box.y, point.y < box.y+box.w {
+                return bars[index%2].id
+            }
+        }
+        return nil
+    }
+
     func boxes(widths: [Float]) -> [V4] {
         guard widths.count == 4, bars.count == 2 else { return [] }
         let left = window.x+7, right = window.z-7, mid = (left+right)*0.5

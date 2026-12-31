@@ -1429,6 +1429,8 @@ struct DuelTests {
                     let boxes = frame.boxes(widths:stamp.widths)
                     try #require(boxes.count == 4)
                     for (i,v) in boxes.enumerated() {
+                        let center = V2(v.x+v.z*0.5,v.y+v.w*0.5)
+                        #expect(frame.city(at:center,widths:stamp.widths) == l.bars[i%2].id)
                         #expect(v.x >= 6 && v.y >= 214 && v.x+v.z <= size.x-6 && v.y+v.w <= size.y-194)
                         for b in boxes.prefix(i) {
                             let clear = v.x+v.z <= b.x || v.x >= b.x+b.z || v.y+v.w <= b.y || v.y >= b.y+b.w
@@ -2831,6 +2833,10 @@ struct CityObjectTests {
     @Test func everyCityHasThreeTransparentPlatesAndAContinuousIdle() throws {
         let gpu = try #require(MTLCreateSystemDefaultDevice())
         let ids = CastModel.allCases.filter(\.isCity)
+        #expect(Set(ids.compactMap(\.cityID)).count == 72)
+        #expect(CastModel.cityStLouis.cityID == "st-louis")
+        #expect(CastModel.citySaltLakeCity.cityID == "salt-lake-city")
+        #expect(CastModel.mascot.cityID == nil)
         #expect(ids.count == 72)
         for model in ids {
             let key = model.rawValue
@@ -3602,5 +3608,174 @@ struct CastCueTests {
         #expect(frame(601) == 0)
         stage.committed()
         #expect(hits == ["stamp"])
+    }
+}
+
+struct GlobeTelemetryTests {
+    private func point(_ time:Double,_ count:Int,_ x:Float=201,_ y:Float=440,
+                       span:Float=0, angle:Float=0) -> TouchSample {
+        TouchSample(point:V2(x,y),span:span,time:time,count:count,angle:angle)
+    }
+
+    @Test func aSingleStrokeOwnsOneTwoAndOneContactAndDoesNotEmitOnMoves() throws {
+        var logger = GlobeGesture()
+        var camera = GlobeCamera(pose:Pose(33,-90,2),at:1)
+        camera.begin(at:1)
+        let start = point(1,1), second = point(1.05,2,span:120)
+        let pinch = point(1.10,2,220,432,span:230,angle:.pi+0.1)
+        let last = point(1.26,1)
+        logger.begin(start,previous:nil,reading:GlobeViewReading(camera),duel:false)
+        logger.begin(second,previous:start,reading:GlobeViewReading(camera),duel:false)
+        logger.begin(pinch,previous:second,reading:GlobeViewReading(camera),duel:false)
+        logger.resistance(true)
+        logger.explore()
+        logger.begin(last,previous:pinch,reading:GlobeViewReading(camera),duel:false)
+        #expect(logger.flush(at:2) == nil)
+        let output = logger.finish(at:1.32,end:GlobeViewReading(camera),coast:true)
+        try #require(output.count == 1)
+        let row = output[0]
+        #expect(row["kind"] as? String == "pinch")
+        #expect(row["fingers"] as? Int == 2 && row["duration_ms"] as? Int == 320)
+        #expect(row["start_zoom"] as? Double == 2 && row["end_lon"] as? Double == -90)
+        for name in ["coast","panned","pinched","rotated","explored","rubber_band"] {
+            #expect(row[name] as? Bool == true)
+        }
+        #expect(row.count <= 30)
+        #expect(logger.finish(at:1.4,end:GlobeViewReading(camera)).isEmpty)
+        #expect(!row.keys.contains("point") && !row.keys.contains("slot"))
+    }
+
+    @Test func doubleTapReplacesPendingSingleAndSinglesRetainTheirOwnFingerUpTime() throws {
+        var logger = GlobeGesture()
+        let frame = GlobeViewReading(GlobeCamera(pose:Pose(41,-86),at:0))
+        func touch(_ time:Double) {
+            logger.begin(point(time,1),previous:nil,reading:frame,duel:false)
+        }
+        touch(0)
+        #expect(logger.finish(at:0.08,end:frame,hit:GlobeHit(target:.bar,city:"chicago"),tap:true,until:0.34).isEmpty)
+        #expect(logger.flush(at:0.3) == nil)
+        let queued = logger.flush(at:0.35)
+        let tap = try #require(queued)
+        #expect(tap["duration_ms"] as? Int == 80 && tap["city_id"] as? String == "chicago")
+        #expect(logger.flush(at:1) == nil)
+        touch(1)
+        #expect(logger.finish(at:1.03,end:frame,tap:true,until:1.34).isEmpty)
+        touch(1.14)
+        let events = logger.finish(at:1.2,end:frame,double:true)
+        try #require(events.count == 1)
+        #expect(events[0]["kind"] as? String == "double_tap")
+        #expect(events[0]["duration_ms"] as? Int == 200)
+        #expect(logger.flush(at:2) == nil)
+    }
+
+    @Test func tiltAndTwistUseTheActualComparisonCameraAndUnorderedTouches() throws {
+        let pose = DuelPose(normal:V3(0,0,1),right:V3(1,0,0),elevation:13*radians,distance:0.6,center:V2(0.5,0.4))
+        let frame = GlobeViewReading(pose)
+        var logger = GlobeGesture()
+        let single = point(0,1)
+        logger.begin(single,previous:nil,reading:frame,duel:true)
+        logger.begin(point(0.1,1,201,363),previous:single,reading:frame,duel:true)
+        let tilt = try #require(logger.finish(at:0.2,end:frame).first)
+        #expect(tilt["kind"] as? String == "tilt" && tilt["start_tilt"] as? Double == 77)
+        let pair = point(1,2,span:150)
+        let reversed = point(1.1,2,span:150,angle:.pi)
+        logger.begin(pair,previous:nil,reading:frame,duel:true)
+        logger.begin(reversed,previous:pair,reading:frame,duel:true)
+        #expect(logger.active?.rotated == false)
+        logger.begin(point(1.2,2,span:150,angle:0.4),previous:reversed,reading:frame,duel:true)
+        let turn = try #require(logger.finish(at:1.3,end:frame).first)
+        #expect(turn["kind"] as? String == "rotate")
+        #expect(turn["duel"] as? Bool == true && turn["rubber_band"] as? Bool == true)
+    }
+
+    @Test func bothLensLimitsAreRecordedWithoutWaitingForTheSpring() {
+        for ratio: Float in [0.01,150] {
+            var camera = GlobeCamera(pose:Pose(25,0,2),at:1)
+            camera.beginPinch(at:1)
+            #expect(!camera.resisting)
+            camera.pinch(ratio:ratio,around:V2(201,437),at:1.01)
+            #expect(camera.resisting)
+        }
+    }
+
+    @MainActor @Test func realSceneHandlesCancelDuelPinchExitSheetAndFlightEdgesOnce() throws {
+        var look = Look()
+        look.mode = "offline"
+        look.flags.insert("flight")
+        let cities = try ["seattle","portland"].enumerated().map { index,key in
+            try #require(CityPoint(["name":key,"id":key,"latitude":47-index*2,"longitude":-122]))
+        }
+        let scene = GlobeScene(cities:cities,display:DisplayLoop(),layer:CAMetalLayer(),look:look)
+        var events = [(String,[String:Any])]()
+        scene.emit = { name,payload in
+            guard name == "telemetry", let packet = payload as? [String:Any],
+                  let event = packet["event"] as? String, let data = packet["properties"] as? [String:Any]
+            else { return }
+            events.append((event,data))
+        }
+        func rows(_ name:String) -> [[String:Any]] {
+            events.compactMap { $0.0 == "client.globe."+name ? $0.1 : nil }
+        }
+        func call(_ name:String,_ payload:Any? = nil) {
+            scene.command(FlutterMethodCall(methodName:name,arguments:payload)) { value in
+                #expect(!(value is FlutterError))
+            }
+        }
+        let t = CACurrentMediaTime()
+        func touch(_ dt:Double,_ count:Int,_ phase:UITouch.Phase,_ span:Float=0) {
+            scene.input(point(t+dt,count,201,437,span:span),phase,received:t+dt)
+        }
+        call("attach",[:])
+        call("sheetActive",true)
+        call("sheetActive",true)
+        call("sheetActive",false)
+        #expect(rows("sheet_active").compactMap { $0["active"] as? Bool } == [true,false])
+        call("focus",0)
+        touch(0,1,.began)
+        touch(0.02,0,.cancelled)
+        #expect(rows("flight").compactMap { $0["phase"] as? String } == ["start","cancel"])
+        #expect(rows("flight").first?["city_id"] as? String == "seattle")
+        #expect(rows("gesture").first?["cancelled"] as? Bool == true)
+        scene.reducedMotion = true
+        call("effects",Array(look.flags))
+        call("back")
+        #expect(rows("flight").last?["phase"] as? String == "finish")
+        let pair:[String:Any] = ["left":["id":"seattle","metric":"snow","points":2] as [String:Any],
+                                "right":["id":"portland","metric":"snow","points":5] as [String:Any],
+                                "insets":[0,200,0,190],"animate":false]
+        call("focusPair",pair)
+        touch(0.2,2,.began,120)
+        touch(0.3,2,.moved,68)
+        touch(0.33,1,.ended)
+        #expect(rows("gesture").count == 1)
+        touch(0.36,0,.ended)
+        let exit = try #require(rows("gesture").last)
+        #expect(rows("gesture").count == 2)
+        #expect(exit["kind"] as? String == "pinch")
+        #expect(exit["pinch_exit"] as? Bool == true && exit["rubber_band"] as? Bool == true)
+        #expect(rows("duel").compactMap { $0["source"] as? String } == ["button","pinch"])
+        call("clearFocus")
+        #expect(rows("duel").count == 2)
+        touch(1,1,.began)
+        scene.suspend()
+        scene.suspend()
+        #expect(rows("gesture").count == 3 && rows("gesture").last?["cancelled"] as? Bool == true)
+    }
+
+    @Test func menuCloseAndShareOutcomeAreBounded() throws {
+        var session = MenuSession()
+        let t1 = session.begin()
+        session.selected()
+        let afterChoice = session.dismissed(t1)
+        let t2 = session.begin()
+        let obsolete = session.dismissed(t1)
+        let cancelledOnce = session.dismissed(t2)
+        let repeated = session.dismissed(t2)
+        #expect(!afterChoice && !obsolete && cancelledOnce && !repeated)
+        let cancelled = ResultShare.outcome(false,nil)
+        #expect(cancelled["completed"] as? Bool == false && cancelled["activity"] == nil)
+        #expect(ResultShare.outcome(true,.copyToPasteboard)["activity"] as? String == "copy")
+        let custom = UIActivity.ActivityType(rawValue:"example.private")
+        #expect(ResultShare.outcome(true,custom)["activity"] as? String == "other")
     }
 }

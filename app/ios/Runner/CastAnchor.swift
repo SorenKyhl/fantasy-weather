@@ -77,6 +77,15 @@ enum CastModel: String, CaseIterable {
     // End city models
 
     var isCity: Bool { rawValue.hasPrefix("city") }
+    var cityID: String? {
+        guard isCity else { return nil }
+        var key = ""
+        for ch in rawValue.dropFirst(4) {
+            if ch.isUppercase && !key.isEmpty { key.append("-") }
+            key.append(ch.lowercased())
+        }
+        return key
+    }
 
     /// Previewing a reward in the Camera shelf plays its own reveal.
     /// The game always chooses its own cue and feedback destination.

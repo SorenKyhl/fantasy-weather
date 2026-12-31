@@ -50,6 +50,59 @@ struct PullDownItems {
     }
 }
 
+/// UIAction and the dismissal animator can finish in either order. Relate
+/// the end callback to its own opening and give selection one run-loop turn.
+struct MenuSession {
+    private(set) var open: UUID?
+
+    mutating func begin() -> UUID {
+        let token = UUID()
+        open = token
+        return token
+    }
+
+    mutating func selected() { open = nil }
+
+    mutating func dismissed(_ token: UUID) -> Bool {
+        guard open == token else { return false }
+        open = nil
+        return true
+    }
+}
+
+private final class WeekButton: UIButton {
+    var report: ((String,String?) -> Void)?
+    private var session = MenuSession()
+
+    func picked(_ id: String) {
+        session.selected()
+        report?("selected",id)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+        willDisplayMenuFor configuration: UIContextMenuConfiguration,
+        animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction,willDisplayMenuFor:configuration,animator:animator)
+        if let prior = session.open, session.dismissed(prior) { report?("closed",nil) }
+        _ = session.begin()
+        report?("opened",nil)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+        willEndFor configuration: UIContextMenuConfiguration,
+        animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction,willEndFor:configuration,animator:animator)
+        guard let token = session.open else { return }
+        let check = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.session.dismissed(token) else { return }
+                self.report?("closed",nil)
+            }
+        }
+        if let animator { animator.addCompletion(check) } else { check() }
+    }
+}
+
 final class PullDownFactory: NSObject, FlutterPlatformViewFactory {
     private let messenger: FlutterBinaryMessenger
     init(_ messenger: FlutterBinaryMessenger) { self.messenger = messenger }
@@ -64,7 +117,7 @@ final class PullDownFactory: NSObject, FlutterPlatformViewFactory {
 }
 
 final class PullDownMenu: NSObject, FlutterPlatformView {
-    private let button = UIButton(type: .custom)
+    private let button = WeekButton(type: .custom)
     private let channel: FlutterMethodChannel
 
     init(frame: CGRect, identifier: Int64, messenger: FlutterBinaryMessenger, args: Any?) {
@@ -78,10 +131,14 @@ final class PullDownMenu: NSObject, FlutterPlatformView {
             // UIKit places the first item closest to a chip above or below the menu.
             button.preferredMenuElementOrder = .priority
         }
-        button.addAction(
-            UIAction { [weak self] _ in
-                self?.channel.invokeMethod("opened", arguments: nil)
-            }, for: .menuActionTriggered)
+        button.report = { [weak self] event, id in
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["GLOBE_TRACE_TELEMETRY"] == "1" {
+                print("Week menu "+event)
+            }
+            #endif
+            self?.channel.invokeMethod(event,arguments:id)
+        }
         button.isEnabled = false
         if let initial = PullDownItems(args) { update(initial) }
         channel.setMethodCallHandler { [weak self] call, reply in
@@ -99,9 +156,7 @@ final class PullDownMenu: NSObject, FlutterPlatformView {
     }
 
     private func update(_ model: PullDownItems) {
-        model.apply(to: button) { [weak self] id in
-            self?.channel.invokeMethod("selected", arguments: id)
-        }
+        model.apply(to: button) { [weak self] id in self?.button.picked(id) }
     }
 
     func view() -> UIView { button }

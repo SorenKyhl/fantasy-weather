@@ -47,6 +47,8 @@ final class DuelSession {
     private var lastPitch: Float
     private var last: Double?
     private var holding = false
+    var resisting: Bool { !layout.pitchRange.contains(pitch.goal) }
+    var coasting: Bool { settled && !returning && (lens.moving || abs(pitch.velocity) > 0.0001) }
     private var lens = DuelElasticLens()
     private var notified = false
     private(set) var settled = false

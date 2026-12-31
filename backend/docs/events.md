@@ -202,6 +202,10 @@ The native globe view makes these and the app passes them on unchanged (`GlobeCo
 | `client.globe.gpu_reset` | The GPU was reset under the globe. | `reason`, `pass`, `gpu_code`, `simulated`, `attempt`, `roster_size`, `bars`, `foreground_cast`, `motion`, `active`, `thermal` |
 | `client.globe.renderer_recovered` | The globe draws again after a reset. | `attempt`, `duration_ms`, `simulated` |
 | `client.globe.renderer_failed` | The globe could not draw again. | `reason`, `pass`, `gpu_code`, `simulated` |
+| `client.globe.gesture` | One virtual camera summary at final finger-up or cancel. | `kind`, `target`, `city_id` (optional), `duration_ms`, `fingers`, `start_lat`, `start_lon`, `start_zoom`, `start_tilt`, `start_bearing`, `end_lat`, `end_lon`, `end_zoom`, `end_tilt`, `end_bearing`, `rubber_band`, `cancelled`, `duel`, `pinch_exit`, `coast`, `panned`, `pinched`, `tilted`, `rotated`, `explored`, `limit_feedback`, `radar_changed` |
+| `client.globe.flight` | The camera starts, finishes or cancels a flight. | `phase`, `source`, `duration_ms`, `city_id` (optional) |
+| `client.globe.duel` | A pair enters, settles, exits or clears. | `phase`, `source`, `left_id`, `right_id` |
+| `client.globe.sheet_active` | The combined sheet movement flag changes. | `active` |
 
 Lane globe adds each new `client.globe.*` row here in the push that adds the native code for it. `/events` already takes what such an event carries: text, decimal numbers and true/false, 30 keys at most; a number must be finite, and a key with no value is left out, never null. A periodic summary (frame timing) comes at most once every 10 seconds and not while the globe rests, so it stays far below the account's cap of 3,000 events in ten minutes.
 

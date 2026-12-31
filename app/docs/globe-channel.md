@@ -169,6 +169,7 @@ UiKitView(
     menu = MethodChannel('pull-down-menu/$id');
     menu.setMethodCallHandler((call) async {
       if (call.method == 'opened') onOpen();
+      if (call.method == 'closed') onCancel();
       if (call.method == 'selected') pick(int.parse(call.arguments as String));
     });
   },
@@ -180,7 +181,7 @@ await menu.invokeMethod<void>('items', entries);
 
 The platform channel is scoped to this menu, independent of the Earth view. Each entry carries a unique, nonempty string ID, a nonempty title, an optional string subtitle and a Boolean checked state. Keep the current week first. UIKit places the first item nearest the button even when the menu opens upward. The checked title supplies the accessibility value. To refresh a label that includes the week, pass `{'label': 'Week 3, choose a week', 'items': entries}` to `items`. An empty list disables the button. A malformed update returns `menu_items` and leaves the menu intact.
 
-The button sends `opened` with null and `selected` with just the string ID. Canceling a menu sends no selection. Flutter owns the haptic. On disposal clear the Dart method handler on that channel. Changing `creationParams` alone will not update an existing native view.
+The button sends `opened` with null and then either `selected` with the string ID or `closed` with null when dismissed without a choice. Flutter owns the haptic. On disposal clear the Dart method handler on that channel. Changing `creationParams` alone will not update an existing native view.
 
 ## Sharing the result
 
@@ -197,7 +198,7 @@ await shareResult(
 );
 ```
 
-Omit `png` for text only. The [iOS method](../ios/Runner/ResultShare.swift) presents `UIActivityViewController`. It passes the card and caption as separate items, with local preview metadata. The receiving activity chooses which items it supports. Dismissal and cancellation both complete `Future<void>`. A second call while presenting returns `share_busy`. Invalid input returns `share_arguments` and an activity failure returns `share_failed`.
+Omit `png` for text only. The [iOS method](../ios/Runner/ResultShare.swift) presents `UIActivityViewController`. It passes the card and caption as separate items, with local preview metadata. The receiving activity chooses which items it supports. The iOS reply is `{completed: bool, activity?: String}`. The Dart wrapper returns `Future<ShareOutcome?>` with null for an older host. Cancellation sets completed to false. Activity is limited to copy, save, print, airdrop, messages, mail or other. No application identifier, user text, file or recipient is returned. A second call while presenting returns `share_busy`. Invalid input returns `share_arguments` and an activity failure returns `share_failed`.
 
 Raw channel `fantasy_weather/share`, method `shareResult`, arguments `{text: String, png?: Uint8List, sourceRect?: [left, top, width, height]}`. The presenter clips the iPad anchor to the view and falls back to its center for an absent, empty or offscreen rect. The app creates no file, requests no photo-library permission and sends nothing to a service.
 
@@ -255,6 +256,27 @@ GlobeController.onTelemetry(event, properties) before attaching the view. The ga
 tracker owns transport. These events do not invalidate the widget tree.
 Never include a person's name, a device identifier, a URL, an arbitrary
 exception description, an encoder debug string or a screenshot.
+
+### Gestures and navigation
+
+| Event | Fields | When |
+| --- | --- | --- |
+| client.globe.gesture | kind, target, optional city_id, duration_ms, fingers, start_lat, start_lon, start_zoom, start_tilt, start_bearing, end_lat, end_lon, end_zoom, end_tilt, end_bearing, rubber_band, cancelled, duel, pinch_exit, coast, panned, pinched, tilted, rotated, explored, limit_feedback, radar_changed | One snapshot at final finger-up or system cancel. |
+| client.globe.flight | phase, source, duration_ms, optional city_id | Each camera flight emits start and then finish or cancel. A second target, a finger or entering a duel interrupts the current flight. |
+| client.globe.duel | phase, source, left_id, right_id | The pair enters, settles, exits and clears. A retarget exits the old pair and enters the new one directly. |
+| client.globe.sheet_active | active | A change in the combined Flutter sheet state, including a return to false on suspension. Repeated values are silent. |
+
+**Gesture**. Kind is tap, double_tap, pan, pinch, tilt or rotate. One stroke includes changes from one finger to two and back. Fingers is the peak count. The primary kind describes the dominant motion. The four movement flags preserve combined gestures. Turn uses an unordered axis modulo 180°, so iOS enumerating touches in reverse cannot create a twist. On the globe a twist is an input attempt. In a duel it also changes roll. Pinch_exit stays with the gesture through the last finger even if the comparison clears sooner.
+
+Duration measures contact time in milliseconds. Both snapshots refer to the virtual camera. Latitude, longitude, tilt from nadir and bearing are in degrees. Zoom is a factor. Coordinates are camera angles, never a device location or touch pixel. The end snapshot precedes momentum. Coast indicates continuing motion, rubber_band records resistance during contact even if the user reverses, and cancelled marks a system or scene interruption. Duel describes the beginning of the gesture. Explored records leaving a focused city by hand. Limit_feedback and radar_changed describe actual feedback and radar boundary crossings while the stroke was active. No movement callback goes to the tracker.
+
+A single tap saves its data on release. Delivery waits only for the existing 340 ms double-tap window. A matching second tap replaces the saved row with one double_tap spanning both touches. Selection and haptics still execute synchronously. Targets are bar, marker, label (the native duel name or value), toy (a city cast plate), empty or controls. A missed tap reports empty even when no city was selected. Flutter handles its own overlaid Home labels, toy buttons and sheets. The reserved inset target is for platforms receiving an ignored contact. UIKit excludes the sheet inset before delivering touches. A hit-test query alone never counts as a tap.
+
+**Flight**. Source is focus, back, double_tap, pose, home, light, skyline or bars. Only city focus includes city_id. The zero-duration path records start and finish even under Reduce Motion. Back without a saved frame and double taps off the globe have no flight.
+
+**Duel**. Phases are enter, settled, exit and cleared. Source is button for a Flutter command, pinch for the outward return to the game, or replace for a new pair. Reset is reserved for restoring a scene. Each settled or cleared event uses the cause of its transition. City IDs are catalog keys.
+
+For local simulator verification, set GLOBE_TRACE_TELEMETRY=1 to write the bounded native packets to the app console. The normal build has no analytics transport in the renderer. The week menu emits opened then selected or closed through its own channel. The result sheet returns the outcome to its caller. See the [week menu](#system-week-menu) and [share result](#sharing-the-result) sections.
 
 ### GPU faults
 

@@ -30,6 +30,15 @@ void main() {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
+      if (call.arguments['text'] == 'copied') {
+        return {'completed': true, 'activity': 'copy'};
+      }
+      if (call.arguments['text'] == 'closed') {
+        return {'completed': false};
+      }
+      if (call.arguments['text'] == 'other') {
+        return {'completed': true, 'activity': 'unexpected.activity.id'};
+      }
       if (call.arguments['text'] == 'busy') {
         throw PlatformException(code: 'share_busy');
       }
@@ -48,8 +57,17 @@ void main() {
       'png': card,
       'sourceRect': [7.0, 9.0, 44.0, 48.0],
     });
-    await shareResult(text: 'Text only');
+    expect(await shareResult(text: 'Text only'), isNull);
     expect(calls.last.arguments, {'text': 'Text only'});
+    expect(await shareResult(text: 'copied'), (
+      completed: true,
+      activity: 'copy',
+    ));
+    expect(await shareResult(text: 'closed'), (
+      completed: false,
+      activity: null,
+    ));
+    expect((await shareResult(text: 'other'))?.activity, isNull);
     await expectLater(
       shareResult(text: 'busy'),
       throwsA(

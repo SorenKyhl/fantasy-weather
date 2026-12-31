@@ -40,6 +40,7 @@ final class GlobeScene {
     private var attached = false
     #if targetEnvironment(simulator)
     private let traceLabels = ProcessInfo.processInfo.environment["GLOBE_TRACE_LABELS"] == "1"
+    private let traceTelemetry = ProcessInfo.processInfo.environment["GLOBE_TRACE_TELEMETRY"] == "1"
     #endif
     private var visibleBars: [CityBar] = []
     private var selected: Int?
@@ -47,7 +48,14 @@ final class GlobeScene {
     private var weatherPhase = ""
     private var weatherSecond = -1
     private var focused = false
-    private var sheetActive = false
+    private var sheetActive = false {
+        didSet {
+            if sheetActive != oldValue { telemetry("sheet_active",["active":sheetActive]) }
+        }
+    }
+    private var gesture = GlobeGesture()
+    private var flight: GlobeFlight?
+    private var duelSource = "button"
     private var nearRadar: Bool
     private var previousTouch, tapOrigin, lastTap: TouchSample?
     private var camera: GlobeCamera
@@ -106,7 +114,14 @@ final class GlobeScene {
     private var pendingMaps: [String:(Observation,FlutterResult)] = [:]
 
     func telemetry(_ name: String, _ properties: [String:Any]) {
-        emit?("telemetry",["event":"client.globe."+name,"properties":properties])
+        let packet: [String:Any] = ["event":"client.globe."+name,"properties":properties]
+        #if targetEnvironment(simulator)
+        if traceTelemetry, JSONSerialization.isValidJSONObject(packet),
+           let trace = try? JSONSerialization.data(withJSONObject:packet,options:[.sortedKeys]) {
+            print("Earth event "+String(decoding:trace,as:UTF8.self))
+        }
+        #endif
+        emit?("telemetry",packet)
     }
 
     func load(device: MTLDevice?, assets: Assets) {
@@ -347,11 +362,30 @@ final class GlobeScene {
 
     func input(_ sample: TouchSample, _ phase: UITouch.Phase, received: Double, scripted: Bool = false) {
         let before = probe?.manual == true && phase != .moved ? CameraReading(camera) : nil
+        let ending = sample.count == 0 || phase == .cancelled
+        var touchHit = GlobeHit()
+        var tap = false, double = false
+        if !scripted {
+            if phase == .began || gesture.active != nil {
+                gesture.begin(sample,previous:previousTouch,reading:viewReading,duel:duel != nil)
+            }
+            if phase == .began && previousTouch == nil {
+                endFlight(cancelled:true,at:received)
+            }
+        }
         defer {
             if let before {
                 probe?.handoff = CameraEvent(label: "contact\(sample.count)", before: before, after: CameraReading(camera))
             }
             if !scripted {
+                if ending, let contact = gesture.active {
+                    let cancelled = phase == .cancelled
+                    let released = !cancelled && !tap && !double && !contact.pinchExit
+                    let coast = released && (duel?.coasting ?? camera.coasting)
+                    let until = !contact.duel && tap ? lastTap.map { $0.time+0.34 } : nil
+                    reportGestures(gesture.finish(at:sample.time,end:viewReading,cancelled:cancelled,
+                                                   coast:coast,hit:touchHit,tap:tap,double:double,until:until))
+                }
                 display.input(held: sample.count > 0 && phase != .cancelled, moved: phase == .moved)
             }
         }
@@ -366,11 +400,27 @@ final class GlobeScene {
         configureCamera()
         if let duel {
             let dismiss = duel.input(sample,previous: previousTouch,cancelled: phase == .cancelled)
+            if !scripted {
+                gesture.resistance(duel.resisting)
+                if ending, phase != .cancelled, let contact = gesture.active, let last = previousTouch,
+                   contact.fingers == 1, !contact.tilted, length_squared(contact.translation) <= 49,
+                   sample.time-contact.began < 0.36 {
+                    tap = true
+                    touchHit = hit(at:last.point)
+                }
+            }
             previousTouch = sample.count > 0 && phase != .cancelled ? sample : nil
             if dismiss {
                 if look.on("haptics") { haptic?(0.48) }
-                clearFocus()
+                if !scripted { gesture.exit() }
+                clearFocus(source:"pinch")
             }
+            return
+        }
+        // A reduced-motion return can complete before the pinch is over.
+        // Its remaining contact still belongs to the original gesture.
+        if !scripted, gesture.active?.pinchExit == true {
+            previousTouch = nil
             return
         }
         if phase == .cancelled {
@@ -401,16 +451,23 @@ final class GlobeScene {
                 let point = old.point
                 if let last = lastTap, sample.time-last.time < 0.34,
                    simd_distance(point,last.point) < 28 {
-                    camera.doubleTap(point, at: sample.time)
+                    double = true
+                    touchHit = hit(at:point)
+                    if camera.doubleTap(point, at: sample.time), !scripted {
+                        beginFlight("double_tap",at:received)
+                    }
                     anchorEvents.request()
                     lastTap = nil
                 } else {
+                    tap = true
                     if look.clean {
+                        touchHit = GlobeHit(target:.controls)
                         look.clean = false
                         anchorEvents.request()
                         emit?("showControls", nil)
                     } else {
-                        chooseMarker(at: point)
+                        touchHit = hit(at:point)
+                        chooseMarker(at:point,hit:touchHit)
                     }
                     lastTap = old
                 }
@@ -427,30 +484,85 @@ final class GlobeScene {
             if !scripted { probe?.changed(at: received) }
             if focused {
                 focused = false
+                if !scripted { gesture.explore() }
                 emit?("explore", nil)
             }
             camera.pan(from: old.point,to: sample.point,at: sample.time)
             if sample.count == 2, old.span > 3, sample.span > 3 {
                 camera.pinch(ratio: sample.span/old.span, around: sample.point, at: sample.time)
             }
+            if !scripted { gesture.resistance(camera.resisting) }
         }
         previousTouch = sample
     }
 
-    private func chooseMarker(at point: V2) {
-        if let bar = CityBar.pick(point, in: visibleBars, projection: camera.projection),
-           lineup.contains(bar) {
-            select(bar)
-            return
+    private func hit(at point: V2) -> GlobeHit {
+        let view = duel == nil ? camera.projection : lastView ?? camera.projection
+        if let toy = renderer?.cast.toy(at:point,in:view) {
+            return GlobeHit(target:.toy,city:toy)
         }
+        if let labels = lastLabels, let id = renderer?.duelInk.label(at:point,in:labels),
+           cities.indices.contains(id) {
+            return GlobeHit(target:.label,city:cities[id].key)
+        }
+        return mapHit(at:point,view:view)
+    }
+
+    private func mapHit(at point: V2, view: Projection) -> GlobeHit {
+        if let id = CityBar.pick(point,in:visibleBars,projection:view), cities.indices.contains(id),
+           duel != nil || lineup.contains(id) {
+            return GlobeHit(target:.bar,city:cities[id].key)
+        }
+        guard duel == nil else { return GlobeHit() }
         let nearest = markers().filter { lineup.contains($0.id) }.min {
             simd_distance_squared($0.center,point) < simd_distance_squared($1.center,point)
         }
         if let nearest, simd_distance(nearest.center,point)<23 {
-            select(nearest.id)
-        } else {
-            select(nil)
+            return GlobeHit(target:.marker,city:cities[nearest.id].key)
         }
+        return GlobeHit()
+    }
+
+    private func chooseMarker(at point: V2, hit: GlobeHit) {
+        // Cast has always passed its touches through to the globe.
+        let map = hit.target == .toy ? mapHit(at:point,view:camera.projection) : hit
+        select(map.city.flatMap { key in lineup.first { cities[$0].key == key } })
+    }
+
+    private var viewReading: GlobeViewReading {
+        if duel != nil, let lastView { return GlobeViewReading(DuelPose(lastView,roll:lastRoll)) }
+        return GlobeViewReading(camera)
+    }
+
+    private func reportGestures(_ events: [[String:Any]]) {
+        for event in events { telemetry("gesture",event) }
+    }
+
+    private func interruptGesture() {
+        let now = CACurrentMediaTime()
+        if let first = gesture.flush(at:now,force:true) { telemetry("gesture",first) }
+        if gesture.active != nil {
+            reportGestures(gesture.finish(at:now,end:viewReading,cancelled:true))
+        }
+    }
+
+    private func beginFlight(_ source: String, city: Int? = nil, at now: Double = CACurrentMediaTime()) {
+        endFlight(cancelled:true,at:now)
+        let next = GlobeFlight(source:source,city:city.map { cities[$0].key },start:now)
+        flight = next
+        telemetry("flight",next.properties("start",at:now))
+        if !camera.flying { endFlight(cancelled:false,at:now) }
+    }
+
+    private func endFlight(cancelled: Bool, at now: Double) {
+        guard let path = flight else { return }
+        flight = nil
+        telemetry("flight",path.properties(cancelled ? "cancel" : "finish",at:now))
+    }
+
+    private func duelEvent(_ phase: String, _ request: DuelRequest, source: String) {
+        telemetry("duel",["phase":phase,"source":source,
+                          "left_id":cities[request.left.id].key,"right_id":cities[request.right.id].key])
     }
 
     private func setBars(_ metric: BarMetric, _ period: BarPeriod, animate: Bool = true) {
@@ -465,6 +577,13 @@ final class GlobeScene {
 
     private func focusPair(_ request: DuelRequest) {
         let initial = lastView ?? camera.projection
+        interruptGesture()
+        endFlight(cancelled:true,at:CACurrentMediaTime())
+        if let prior = duel, !prior.returning {
+            duelEvent("exit",prior.request,source:"replace")
+        }
+        duelSource = duel == nil ? "button" : "replace"
+        duelEvent("enter",request,source:duelSource)
         if duel == nil { camera.park(at: CACurrentMediaTime()) }
         previousTouch = nil
         tapOrigin = nil
@@ -477,8 +596,11 @@ final class GlobeScene {
         if request.animate && look.on("haptics") { haptic?(0.52) }
     }
 
-    private func clearFocus() {
+    private func clearFocus(source: String = "button") {
         guard let pair = duel, !pair.returning else { return }
+        if source != "pinch" { interruptGesture() }
+        duelSource = source
+        duelEvent("exit",pair.request,source:source)
         let base = camera.projection
         let list = bars.drawables(base,zoom: camera.pose.zoom,selected: selected,
                                   time: CACurrentMediaTime(),reduced: true)
@@ -494,6 +616,7 @@ final class GlobeScene {
     private var home: Pose { bars.enabled ? CityBars.orbit : look.pose }
 
     func suspend() {
+        interruptGesture()
         sheetActive = false
         active = false
         wasInteracting = false
@@ -790,6 +913,7 @@ final class GlobeScene {
                     setBars(bars.metric,bars.period)
                     if bars.enabled && selected == nil && camera.pose.zoom < 1.4 {
                         camera.fly(to: CityBars.orbit, at: CACurrentMediaTime(), duration: 1.0)
+                        beginFlight("bars")
                     }
                 }
             }
@@ -840,6 +964,7 @@ final class GlobeScene {
         case "skyline":
             select(nil)
             navigation.moveHome(&camera,pose: CityBars.skyline,at: CACurrentMediaTime(),duration: 1.7)
+            beginFlight("skyline")
             anchorEvents.request()
             reply(nil)
         case "clean":
@@ -871,6 +996,7 @@ final class GlobeScene {
             }
             select(nil)
             navigation.moveHome(&camera,pose: Pose(23,wrapped(lon+angle)/radians),at: CACurrentMediaTime())
+            beginFlight("light")
             anchorEvents.request()
             reply(nil)
         case "clear":
@@ -885,16 +1011,21 @@ final class GlobeScene {
             }
             select(nil)
             navigation.moveHome(&camera,at: CACurrentMediaTime())
+            beginFlight("pose")
             anchorEvents.request()
             reply(nil)
         case "back":
             select(nil)
-            navigation.back(&camera,at: CACurrentMediaTime())
+            if navigation.canGoBack {
+                navigation.back(&camera,at: CACurrentMediaTime())
+                beginFlight("back")
+            }
             anchorEvents.request()
             reply(nil)
         case "home":
             select(nil)
             navigation.moveHome(&camera,pose: home,at: CACurrentMediaTime())
+            beginFlight("home")
             anchorEvents.request()
             reply(nil)
         case "focus":
@@ -904,6 +1035,7 @@ final class GlobeScene {
                 var target = cities[id].target
                 if bars.enabled { target.zoom = 5.8 }
                 navigation.focus(&camera,target: target,at: CACurrentMediaTime())
+                beginFlight("focus",city:id)
                 anchorEvents.request()
             }
             reply(nil)
@@ -1075,16 +1207,22 @@ final class GlobeScene {
             probe?.step(camera: &camera, at: now)
         }
         camera.step(at: animationTime)
+        if flight != nil && !camera.flying { endFlight(cancelled:false,at:animationTime) }
+        if let tap = gesture.flush(at:now) { telemetry("gesture",tap) }
         if let view = probe?.viewpoint(at: now) {
             camera.restore(view)
             selected = view.selected.flatMap { cities.indices.contains($0) ? $0 : nil }
         }
         probe?.record(camera,selected: selected,at: now)
         let limitTap = camera.takeLimitFeedback() && look.on("haptics")
-        if limitTap { haptic?(0.50) }
+        if limitTap {
+            gesture.feedback()
+            haptic?(0.50)
+        }
         let inRange = camera.pose.nearRadar(retaining: nearRadar)
         if inRange != nearRadar {
             nearRadar = inRange
+            gesture.radar()
             emit?("nearRadar", inRange)
         }
         var heat = pacing.heat
@@ -1110,6 +1248,9 @@ final class GlobeScene {
         lastDots = pair?.dots ?? 1
         lastBarFrame = animationTime
         if let event = duel?.takeEvent(cities: cities) {
+            if let pair = duel {
+                duelEvent(pair.returning ? "cleared" : "settled",pair.request,source:duelSource)
+            }
             emit?("pair",event)
             if duel?.returning == true {
                 duel = nil
