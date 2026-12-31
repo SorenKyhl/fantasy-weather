@@ -1,0 +1,58 @@
+import 'package:flutter/services.dart';
+
+/// What the phone is, for each event and each problem report. The native
+/// side of each platform answers on one channel
+/// (`fantasy_weather/device`, method `info`).
+class DeviceInfo {
+  const DeviceInfo({
+    this.platform = 'ios',
+    this.osVersion,
+    this.model,
+    this.appVersion,
+    this.appBuild,
+  });
+
+  /// "ios" or "android". Until the native side answers: "ios".
+  final String platform;
+  final String? osVersion, model, appVersion, appBuild;
+
+  /// "1.0.0+12", as the backend's records have it. Null when not known.
+  String? get version => appVersion == null
+      ? null
+      : appBuild == null
+      ? appVersion
+      : '$appVersion+$appBuild';
+
+  /// The fields that have no place of their own in an event.
+  Map<String, Object> get properties => {
+    'os_version': ?osVersion,
+    'device_model': ?model,
+    'app_build': ?appBuild,
+  };
+
+  /// Asks the native side. A platform that does not answer yet gives the
+  /// defaults: nothing waits for it and nothing fails.
+  static Future<DeviceInfo> read([
+    MethodChannel channel = const MethodChannel('fantasy_weather/device'),
+  ]) async {
+    try {
+      final info = await channel.invokeMapMethod<String, Object?>('info');
+      String? text(String key) => switch (info?[key]) {
+        final String value when value.isNotEmpty => value,
+        final num value => '$value',
+        _ => null,
+      };
+      return DeviceInfo(
+        platform: text('platform') ?? 'ios',
+        osVersion: text('os_version'),
+        model: text('device_model'),
+        appVersion: text('app_version'),
+        appBuild: text('app_build'),
+      );
+    } on MissingPluginException {
+      return const DeviceInfo();
+    } on PlatformException {
+      return const DeviceInfo();
+    }
+  }
+}

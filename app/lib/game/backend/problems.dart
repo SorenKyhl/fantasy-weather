@@ -1,17 +1,22 @@
 import 'dart:async';
 
 import 'api.dart';
+import 'device.dart';
 import 'tracker.dart';
 
 /// A problem that the app itself found: an exception, a listener that
 /// failed. Each gets a reference of the app's own, one event, and one
 /// report to the API with the same reference, so one search finds both.
 class ProblemReporter {
-  ProblemReporter({required this.api, required this.tracker, this.appVersion});
+  ProblemReporter({
+    required this.api,
+    required this.tracker,
+    this.device = const DeviceInfo(),
+  });
 
   final ApiClient api;
   final Tracker tracker;
-  final String? appVersion;
+  DeviceInfo device;
 
   /// A fault that repeats in each frame must not flood the backend.
   static const most = 5;
@@ -48,9 +53,17 @@ class ProblemReporter {
             'message': _cut('$error', _message),
             'league_id': ?leagueId,
             'screen': ?screen,
-            'app_version': ?appVersion,
-            'platform': 'ios',
-            if (stack != null) 'detail': _cut('$stack', _detail),
+            'app_version': ?device.version,
+            'platform': device.platform,
+            // The phone and its system first, then the stack.
+            'detail': _cut(
+              [
+                for (final entry in device.properties.entries)
+                  '${entry.key}: ${entry.value}',
+                if (stack != null) '$stack',
+              ].join('\n'),
+              _detail,
+            ),
           })
           .then((_) {}, onError: (Object _) {}),
     );

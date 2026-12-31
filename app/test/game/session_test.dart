@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:fantasy_weather/game/backend/api.dart';
+import 'package:fantasy_weather/game/backend/device.dart';
 import 'package:fantasy_weather/game/backend/session.dart';
 import 'package:fantasy_weather/game/backend/source.dart';
 import 'package:fantasy_weather/game/backend/tracker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -839,7 +840,12 @@ void main() {
         ),
         // The token names who is signed in now.
         token: () async => signedIn == null ? null : 'token-of-$signedIn',
-        appVersion: '0.1.0+1',
+        device: const DeviceInfo(
+          osVersion: '27.2',
+          model: 'iPhone16,1',
+          appVersion: '0.1.0',
+          appBuild: '1',
+        ),
         every: null,
       );
       addTearDown(tracker.dispose);
@@ -909,6 +915,59 @@ void main() {
         );
       },
     );
+
+    test(
+      'each event says what the phone is, and a sign-in says more',
+      () async {
+        final tracker = tracker0()
+          ..identify('a')
+          ..track('client.auth.signed_in', properties: {'provider': 'google'})
+          ..track('client.page.viewed', properties: {'page': 'week'});
+        await tracker.flush();
+        final batch = events(sent.single);
+        for (final event in batch) {
+          expect(event['platform'], 'ios');
+          expect(event['app_version'], '0.1.0+1');
+        }
+        expect(batch.first['properties'], {
+          'os_version': '27.2',
+          'device_model': 'iPhone16,1',
+          'app_build': '1',
+          'provider': 'google',
+        });
+        expect(batch.last['properties'], {'page': 'week'});
+      },
+    );
+
+    test('the native side answers, or the defaults stand', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('fantasy_weather/device');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      // No native side yet (iOS today): the defaults, and no failure.
+      final none = await DeviceInfo.read();
+      expect(none.platform, 'ios');
+      expect(none.version, isNull);
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => {
+          'platform': 'android',
+          'os_version': '16',
+          'device_model': 'Pixel 9',
+          'app_version': '0.1.0',
+          'app_build': 7,
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final device = await DeviceInfo.read();
+      expect(device.platform, 'android');
+      expect(device.version, '0.1.0+7');
+      expect(device.properties, {
+        'os_version': '16',
+        'device_model': 'Pixel 9',
+        'app_build': '7',
+      });
+    });
 
     test('properties are flat and small, whatever a caller gives', () {
       final flat = ApiTracker.flat({

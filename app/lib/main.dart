@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'game/backend/api.dart';
+import 'game/backend/device.dart';
 import 'game/backend/firebase_source.dart';
 import 'game/backend/problems.dart';
 import 'game/backend/session.dart';
@@ -85,6 +86,13 @@ Future<void> main() async {
           problems.report(error, stack, kind: 'track_failed'),
     );
     problems = ProblemReporter(api: api, tracker: tracker);
+    // What the phone is, from the native side. Nothing waits for it.
+    unawaited(
+      DeviceInfo.read().then((device) {
+        tracker.device = device;
+        problems.device = device;
+      }),
+    );
     // What waits goes out when the app leaves the screen.
     AppLifecycleListener(onHide: () => unawaited(tracker.flush()));
     // What no screen caught: Flutter's own errors, and the rest.

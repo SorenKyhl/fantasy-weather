@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'api.dart';
+import 'device.dart';
 
 /// What the app records about its own use. The screens call only this.
 abstract interface class Tracker {
@@ -88,8 +89,7 @@ class ApiTracker implements Tracker {
   ApiTracker({
     required this.api,
     required this.token,
-    this.platform = 'ios',
-    this.appVersion,
+    this.device = const DeviceInfo(),
     Duration? every = const Duration(seconds: _seconds),
     this.onFailed,
   }) {
@@ -102,8 +102,10 @@ class ApiTracker implements Tracker {
 
   /// The ID token of the account that is signed in now.
   final Future<String?> Function() token;
-  final String platform;
-  final String? appVersion;
+
+  /// What the phone is. It can come a moment after the start: events made
+  /// before it carry the defaults.
+  DeviceInfo device;
   final void Function(Object error, StackTrace stack)? onFailed;
 
   static const _seconds = 5;
@@ -169,9 +171,13 @@ class ApiTracker implements Tracker {
         'session_id': _session,
         'league_id': ?leagueId,
         'week': ?week,
-        'platform': platform,
-        'app_version': ?appVersion,
-        'properties': flat(properties),
+        'platform': device.platform,
+        'app_version': ?device.version,
+        'properties': flat({
+          // Once for each sign-in: the phone and its system.
+          if (event == 'client.auth.signed_in') ...device.properties,
+          ...properties,
+        }),
       },
     ));
     if (_waiting.length > most) _waiting.removeAt(0);
