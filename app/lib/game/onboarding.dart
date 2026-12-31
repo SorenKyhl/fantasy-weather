@@ -268,7 +268,7 @@ class SignInPage extends StatelessWidget {
       id: 'sign_in.google',
       onTap: session.busy ? null : session.google,
     ),
-    below: session.testAccount == null
+    below: !Session.testAccountBuild || session.testAccount == null
         ? TextLink(
             'Look around the sample league',
             id: 'sign_in.look_around',

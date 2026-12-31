@@ -74,12 +74,13 @@ Future<void> main() async {
     // Dev builds and agents only: an account that the build names. On the
     // emulators it signs in at once. On the dev project it is one more
     // way on the sign-in page, while Google sign-in is not turned on.
-    const email = String.fromEnvironment('BACKEND_EMAIL');
     Future<void> testAccount() => source.signInWithEmail(
-      email,
+      const String.fromEnvironment('BACKEND_EMAIL'),
       const String.fromEnvironment('BACKEND_PASSWORD'),
     );
-    if (email.isNotEmpty && config.emulatorHost != null) await testAccount();
+    if (Session.testAccountBuild && config.emulatorHost != null) {
+      await testAccount();
+    }
     late final ProblemReporter problems;
     late final ApiTracker tracker;
     final api = ApiClient(
@@ -156,7 +157,7 @@ Future<void> main() async {
       ))?.path,
       onProblem: (error, stack) =>
           problems.report(error, stack, kind: 'action_failed'),
-      testAccount: email.isNotEmpty && config.emulatorHost == null
+      testAccount: Session.testAccountBuild && config.emulatorHost == null
           ? testAccount
           : null,
       photoFile: File(

@@ -61,9 +61,14 @@ class BackendConfig {
   /// the app on its bundled sample league, with no network.
   static BackendConfig? get fromBuild {
     const host = String.fromEnvironment('BACKEND_EMULATOR');
-    if (host.isNotEmpty) return BackendConfig.emulator(host);
+    if (emulatorBuild) return BackendConfig.emulator(host);
     return const String.fromEnvironment('BACKEND') == 'dev' ? dev : null;
   }
+
+  /// True only in a build for the emulators. A constant of the build: the
+  /// compiler leaves everything behind it out of every other build, so
+  /// no test person and no emulator setting is in a build for people.
+  static const emulatorBuild = String.fromEnvironment('BACKEND_EMULATOR') != '';
 
   final Uri api;
 
@@ -79,7 +84,8 @@ class FirebaseSource implements BackendSource {
 
   static Future<FirebaseSource> start(BackendConfig config) async {
     await Firebase.initializeApp(options: config.options);
-    if (config.emulatorHost case final host?) {
+    final host = config.emulatorHost;
+    if (BackendConfig.emulatorBuild && host != null) {
       FirebaseFirestore.instance.useFirestoreEmulator(
         host,
         BackendConfig._firestorePort,
@@ -159,7 +165,7 @@ class FirebaseSource implements BackendSource {
   Future<bool> signInWithGoogle() async {
     // The Auth emulator takes a Google token that nobody signed: a test
     // person, with no Google account and no network.
-    if (config.emulatorHost != null) {
+    if (BackendConfig.emulatorBuild && config.emulatorHost != null) {
       final sub = DateTime.now().microsecondsSinceEpoch;
       return _withGoogle(
         GoogleAuthProvider.credential(

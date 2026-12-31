@@ -131,6 +131,11 @@ class Session extends ChangeNotifier {
   /// Reports a problem that the app found, and gives its reference.
   final String? Function(Object error, StackTrace stack)? onProblem;
 
+  /// True only in a build that names a test account (`BACKEND_EMAIL`). A
+  /// constant of the build: the compiler leaves that way on the sign-in
+  /// page out of every other build, which offers Google only.
+  static const testAccountBuild = String.fromEnvironment('BACKEND_EMAIL') != '';
+
   /// Dev builds only: signs in with the build's test account, where Google
   /// sign-in is not turned on yet. Null in every other build.
   final Future<void> Function()? testAccount;
