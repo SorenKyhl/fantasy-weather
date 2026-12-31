@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'backend/api.dart';
@@ -19,6 +20,13 @@ enum GameTab {
 
 /// A screen that opens above a tab.
 enum GamePage { free, all, settings, scoring, result, draft, gallery }
+
+/// True where the review tools are in the app: the component gallery, the
+/// measured routes and the look development controls, in Settings. A
+/// constant of the build, the same as the lab's: a normal release build
+/// has none of them, and the compiler leaves their code out of it.
+/// `--dart-define=LOOKDEV=true` puts them in a release build for review.
+const reviewTools = !kReleaseMode || bool.fromEnvironment('LOOKDEV');
 
 /// The state the screens share: the league, the tab, the open page and the
 /// open city. It listens to the globe for taps and sends it discrete commands.

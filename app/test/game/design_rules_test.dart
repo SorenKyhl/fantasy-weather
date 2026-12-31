@@ -512,6 +512,29 @@ void main() {
         ),
       );
       expect(main, contains('lookDevelopment: _lookDev\n'));
+      // The review tools (the gallery, the measured routes) are behind
+      // the same constant, at each place that builds them.
+      String read(String name) => File('lib/game/$name').readAsStringSync();
+      expect(
+        read('game_controller.dart'),
+        contains(
+          'const reviewTools = !kReleaseMode || '
+          "bool.fromEnvironment('LOOKDEV');",
+        ),
+      );
+      expect(read('shell.dart'), contains('tools: reviewTools ? _tools : '));
+      expect(
+        RegExp(r'reviewTools\s+\? GalleryPage\(').hasMatch(read('shell.dart')),
+        isTrue,
+      );
+      expect(
+        RegExp(r'\bGalleryPage\(').allMatches(read('shell.dart')),
+        hasLength(1),
+      );
+      expect(
+        read('league_page.dart'),
+        contains('if (reviewTools && tools.isNotEmpty)'),
+      );
       // The other place that builds them is the globe's capture and
       // benchmark modes, which only a launch argument starts.
       expect(RegExp(r'\bGlobeChrome\(').allMatches(main), hasLength(2));

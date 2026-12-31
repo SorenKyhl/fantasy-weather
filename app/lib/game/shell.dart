@@ -548,7 +548,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     GamePage.settings => SettingsPage(
       game: game,
       padding: padding,
-      tools: _tools,
+      tools: reviewTools ? _tools : const [],
       account: widget.exits,
     ),
     GamePage.scoring => ScoringPage(game: game, padding: padding),
@@ -557,11 +557,14 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       game: game,
       padding: EdgeInsets.only(top: padding.top, bottom: bottom),
     ),
-    GamePage.gallery => GalleryPage(
-      league: game.league!,
-      onBack: game.back,
-      padding: padding,
-    ),
+    GamePage.gallery =>
+      reviewTools
+          ? GalleryPage(
+              league: game.league!,
+              onBack: game.back,
+              padding: padding,
+            )
+          : null,
     null => null,
   };
 

@@ -325,7 +325,7 @@ class SettingsPage extends StatelessWidget {
           row('Monday morning, result not seen', game.replayResult),
           row('Pick your 8', () => game.open(GamePage.draft)),
         ],
-        if (tools.isNotEmpty) ...[
+        if (reviewTools && tools.isNotEmpty) ...[
           title('Review tools'),
           for (final (text, action) in tools) row(text, action),
         ],
