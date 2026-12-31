@@ -311,6 +311,15 @@ Widget _button(MomentFrame f, double from, String text, {Widget? over}) =>
 
 // ---- 13. A week's trophy (the middle level) ---------------------------------
 
+/// How far the top of the week's trophy goes over its place at the top of
+/// its jump, as a share of its size: 0.34 in the films of the 3D clip
+/// (revealWeek), and the picture jumps as high.
+const trophyReach = 0.34;
+
+/// The lower edge of the week's result at the top of the trophy's screen,
+/// under the top inset, and some air.
+const _trophyHead = 98.0;
+
 /// The screen dims, the stand lights up on a drum of three, and the
 /// trophy jumps out and lands on the stand (the hit): rays, a ring on the
 /// ground, sparks. Then its plate, the headline and the button.
@@ -320,7 +329,18 @@ Widget sceneTrophy(MomentFrame f) {
   const drum = [250.0, 400.0, 550.0];
   // The size at which the 3D clip stays on the screen (lane cast).
   final big = math.min(262.0, f.w * 0.77);
-  final foot = Offset(f.w / 2, f.h * 0.585);
+  // The stand is low enough for the whole jump to stay under the week's
+  // result at the top, and high enough for the headline and the button.
+  final foot = Offset(
+    f.w / 2,
+    math.min(
+      math.max(
+        f.h * 0.585,
+        f.inset.top + _trophyHead + big * (1 + trophyReach),
+      ),
+      f.h - f.inset.bottom - 292,
+    ),
+  );
   final landed = f.ms >= hit;
 
   // The clip's stand-in: up out of the stand with two turns, and down.
@@ -397,7 +417,7 @@ Widget sceneTrophy(MomentFrame f) {
           CastModel.weekTrophy,
           foot + Offset(0, big * 0.07),
           big,
-          up: 130 * (rise - drop),
+          up: big * trophyReach * (rise - drop),
           turn: landed ? 1 : spin,
           wide: wide,
           tall: tall,
@@ -972,13 +992,17 @@ Widget sceneTicket(MomentFrame f) {
   // the square of the 3D ticket around that height.
   final side = math.min(260.0, f.w * 0.62);
   final square = side / 0.874;
-  final rest = Offset(f.w / 2, top + (bottom - top) * 0.4);
-  // The plate under the ticket, the large code under the plate, and the
-  // sheet with the line and the button.
+  // From the foot up, with one step of air between the parts: the sheet
+  // with the line and the button, the large code, the plate with the
+  // ticket. A higher screen gives the sheet and the league's name a
+  // little more room, and the rest is the air that the ticket flies in.
+  final more = ((bottom - top - 744) * 0.33).clamp(0.0, 30.0);
+  final sheetTop = bottom - 152 - more;
+  const keyTall = 96.0;
+  final codeTop = sheetTop - 28 - keyTall - 22;
+  final rest = Offset(f.w / 2, codeTop - 20 - side * 0.51);
   final plate = rest + Offset(0, side * 0.19);
-  final codeTop = rest.dy + side * 0.5 + 10;
-  final sheetTop = bottom - 152;
-  final key = math.min(54.0, (f.w - 44 - 40) / 6);
+  final key = math.min(56.0, (f.w - 44 - 40) / 6);
 
   // The clip's stand-in: in from the right with one turn, flat at the
   // hit. Its whole way is under the league's name.
@@ -1045,7 +1069,7 @@ Widget sceneTicket(MomentFrame f) {
           offset: Offset(0, -7 * ring),
           child: SizedBox(
             width: key,
-            height: 84,
+            height: keyTall,
             child: DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
@@ -1067,7 +1091,7 @@ Widget sceneTicket(MomentFrame f) {
                       scale: 1.6 - 0.6 * Fx.overshoot.transform(t),
                       child: Text(
                         _code[i],
-                        style: FeelType.number(look, 44).copyWith(
+                        style: FeelType.number(look, 48).copyWith(
                           color: Color.lerp(look.ink, look.reward, kept),
                         ),
                       ),
@@ -1109,7 +1133,7 @@ Widget sceneTicket(MomentFrame f) {
       Positioned(
         left: 16,
         right: 16,
-        top: top + 20,
+        top: top + 20 + more,
         child: FeelTitle(
           const ['Porch', 'Forecasters'],
           look: look,
@@ -1236,7 +1260,7 @@ Widget sceneTicket(MomentFrame f) {
       Positioned(
         left: 16,
         right: 16,
-        top: sheetTop + 22,
+        top: sheetTop + 22 + more * 0.6,
         child: f.rise(
           1900,
           FeelTitle(

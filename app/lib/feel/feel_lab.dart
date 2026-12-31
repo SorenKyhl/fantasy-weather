@@ -65,12 +65,16 @@ class _FeelDoorState extends State<FeelDoor> {
   String? get _capture => _order.firstOrNull;
   late bool _open = _capture != null;
 
+  /// The phone's own top inset, over the door.
+  double _inset = 0;
+
   @override
   Widget build(BuildContext context) {
     if (_open) {
       // Over the look development controls the shell keeps its own
       // "Back to the game" button on top: the lab starts under it.
       final media = MediaQuery.of(context);
+      _inset = media.padding.top;
       return MediaQuery(
         data: media.copyWith(
           padding: media.padding.copyWith(
@@ -103,6 +107,12 @@ class _FeelDoorState extends State<FeelDoor> {
           milliseconds: widget.button && _capture != null ? 3000 : 700,
         ),
         cast: widget.cast,
+        // Over the look development controls the row over the shell's
+        // button is free: the lab's controls go there, and the page has
+        // all of the screen under the button.
+        controlsTop: widget.button
+            ? Space.top(_inset) + (Sizes.underHeader - 36) / 2
+            : null,
         reduced: _order.contains('reduced') ? true : null,
         onClose: () => setState(() => _open = false),
         onFrames: (moment, frames) =>

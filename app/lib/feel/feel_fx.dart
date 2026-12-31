@@ -346,6 +346,70 @@ class _RaysPainter extends CustomPainter {
 /// white for two frames at [flash] strength (the impact frame), and it
 /// shakes with [shake] points of power.
 @immutable
+/// A layer of the interface that windows can be cut in: a 3D model of the
+/// globe stands under all of the interface, and shows through a window.
+class FeelWindows extends StatelessWidget {
+  const FeelWindows({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (box) =>
+        const LinearGradient(colors: [Color(0xffffffff), Color(0xffffffff)])
+            .createShader(box),
+    child: child,
+  );
+}
+
+/// Cuts a window in the [FeelWindows] that it is painted in: all that was
+/// painted there before goes, by [open] 0 to 1. Its place is a share of
+/// the painted box, and it can have a rim.
+class FeelWindowPainter extends CustomPainter {
+  const FeelWindowPainter(this.place, {this.open = 1, this.rim, this.sill});
+
+  final RRect Function(Size box) place;
+  final double open;
+  final Color? rim;
+
+  /// A line along the window's lower edge: what the model stands on.
+  final Color? sill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (open <= 0) return;
+    final window = place(size);
+    canvas.drawRRect(
+      window,
+      Paint()
+        ..blendMode = BlendMode.dstOut
+        ..color = Color.fromRGBO(0, 0, 0, open.clamp(0, 1)),
+    );
+    if (rim case final rim?) {
+      canvas.drawRRect(
+        window.deflate(1),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = rim.withValues(alpha: rim.a * open.clamp(0, 1)),
+      );
+    }
+    if (sill case final sill?) {
+      canvas.drawLine(
+        window.outerRect.bottomLeft + const Offset(1, -1),
+        window.outerRect.bottomRight + const Offset(-1, -1),
+        Paint()
+          ..strokeWidth = 2
+          ..color = sill.withValues(alpha: sill.a * open.clamp(0, 1)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(FeelWindowPainter old) => true;
+}
+
 class FeelImpact {
   const FeelImpact(this.at, {this.hold = 70, this.flash = 0.5, this.shake = 6});
 

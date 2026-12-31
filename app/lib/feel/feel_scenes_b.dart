@@ -27,6 +27,23 @@ Widget _at(Offset centre, Widget child) => Positioned(
   ),
 );
 
+/// [child], which fills the screen, but for a round place of [radius]
+/// at [centre]: a 3D model stands there, under the interface.
+Widget _clearRound(MomentFrame f, Offset centre, double radius, Widget child) =>
+    ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (box) => RadialGradient(
+        center: Alignment(
+          centre.dx / box.width * 2 - 1,
+          centre.dy / box.height * 2 - 1,
+        ),
+        radius: radius / box.width,
+        colors: const [Color(0x00000000), _white],
+        stops: const [0.7, 1],
+      ).createShader(box),
+      child: child,
+    );
+
 /// A toy that hops once from [from]: up, thin and tall, and down again.
 Widget _hop(MomentFrame f, double from, Widget child, {double high = 14}) {
   final up = math.sin(f.line(from, 240) * math.pi);
@@ -67,6 +84,12 @@ Widget scenePick(MomentFrame f, {required bool last}) {
   final lift = f.at(330, 90);
   final fly = Fx.ease(f.ms, 400, hit, Fx.fall);
   final arc = math.sin(fly * math.pi) * -70;
+  // With the 3D toy the picture only leaves its card: it is gone when
+  // the model comes down into the tray, through the tray's window.
+  final slot = FeelMoment.citySlot(socket);
+  final model = f.has(slot);
+  final away = model ? f.at(430, 110) : 0.0;
+  const tall = 56.0;
 
   return Stack(
     fit: StackFit.expand,
@@ -85,7 +108,11 @@ Widget scenePick(MomentFrame f, {required bool last}) {
         wake: (i) => theirs ? 1 - f.at(1150, 300) : 1,
         beadPulse: Fx.ring(f.ms, 860, 360, waves: 2).abs(),
         tagPulse: Fx.ring(f.ms, 860, 360, waves: 2).abs(),
+        arriving: model ? socket : null,
+        window: model ? f.at(330, 150) : 0,
         toy: (i, toy) {
+          // The 3D toy has its own landing and its own hop in the wave.
+          if (model && i == socket) return f.spot(slot, tall);
           // The new toy takes the hit. On the last pick, all eight then
           // hop in a wave from the left.
           final own = i == socket
@@ -143,7 +170,7 @@ Widget scenePick(MomentFrame f, {required bool last}) {
           ),
         ),
       ),
-      if (f.ms >= 330 && !landed)
+      if (f.ms >= 330 && !landed && away < 1)
         _at(
           Offset(
             lerpDouble(from.dx, to.dx, fly)!,
@@ -153,7 +180,10 @@ Widget scenePick(MomentFrame f, {required bool last}) {
             angle: 0.5 * math.sin(fly * math.pi),
             child: Transform.scale(
               scale: (1 + 0.25 * lift) * lerpDouble(1, 36 / big, fly)!,
-              child: CityToy(city, size: big),
+              child: Opacity(
+                opacity: 1 - away,
+                child: CityToy(city, size: big),
+              ),
             ),
           ),
         ),
@@ -204,19 +234,13 @@ Widget scenePick(MomentFrame f, {required bool last}) {
             color: look.reward,
             strength: 0.7 * f.at(done, 300),
           )) {
-            // The rays are round the 3D mascot, and not over it.
-            final rays when f.live && f.ms >= done => ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (box) => RadialGradient(
-                center: Alignment(
-                  0,
-                  (f.h - f.inset.bottom - 190) / f.h * 2 - 1,
-                ),
-                radius: 170 / f.w,
-                colors: const [Color(0x00000000), _white],
-                stops: const [0.7, 1],
-              ).createShader(box),
-              child: rays,
+            // The rays are round the 3D mascot and the 3D toy, and not
+            // over them.
+            final rays when f.live && f.ms >= done => _clearRound(
+              f,
+              Offset(f.w / 2, f.h - f.inset.bottom - 190),
+              170,
+              model ? _clearRound(f, to - const Offset(0, 8), 46, rays) : rays,
             ),
             final rays => rays,
           },
@@ -271,114 +295,91 @@ Widget sceneEight(MomentFrame f) {
   // The count jumps a little at each toy, and most at the eighth.
   final tick = [for (var i = 0; i < 8; i++) Fx.ring(f.ms, drop(i), 200).abs()]
       .reduce(math.max);
+  final rays = Align(
+    alignment: const Alignment(0, -0.3),
+    child: SizedBox.square(
+      dimension: f.w * 1.5,
+      child: OverflowBox(
+        maxWidth: f.w * 1.5,
+        child: Rays(
+          turn: f.ms / 12000,
+          color: look.reward,
+          strength: f.at(hit, 300),
+        ),
+      ),
+    ),
+  );
+  final panel = FeelPanel(
+    look: look,
+    sheet: true,
+    padding: EdgeInsets.fromLTRB(20, 30, 20, f.inset.bottom + 12),
+    child: _eightSheet(f, count, tick),
+  );
   return Stack(
     fit: StackFit.expand,
     children: [
-      const FeelBackdrop(rise: 0.36),
-      Align(
-        alignment: const Alignment(0, -0.3),
-        child: SizedBox.square(
-          dimension: f.w * 1.5,
-          child: OverflowBox(
-            maxWidth: f.w * 1.5,
-            child: Rays(
-              turn: f.ms / 12000,
-              color: look.reward,
-              strength: f.at(hit, 300),
-            ),
-          ),
-        ),
-      ),
+      // With the 3D models the live globe is behind, and the rays are
+      // round the mascot.
+      if (!f.live) const FeelBackdrop(rise: 0.36),
+      if (!f.live) rays,
       Column(
         children: [
-          const Spacer(),
-          Transform.translate(
-            offset: Offset(0, 22 + dip - (1 - fall) * f.h * 0.7),
-            child: Opacity(
-              opacity: f.ms < 520 ? 0 : 1,
-              child: _hop(
-                f,
-                hit,
-                Squash(
-                  x: falling ? 0.92 : sx,
-                  y: falling ? 1.1 : sy,
-                  child: const CastArt(CastModel.mascot, size: 250),
+          if (f.live)
+            // The rays end at the sheet: no ray lies in a window of the
+            // case. They are round the 3D mascot, which stands on the edge
+            // of the sheet and comes up with it. Its jump and its landing
+            // are its own.
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) => Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.bottomCenter,
+                  children: [
+                    Positioned.fill(
+                      child: ClipRect(
+                        child: _clearRound(
+                          f,
+                          Offset(f.w / 2, box.maxHeight - 127),
+                          165,
+                          OverflowBox(
+                            maxHeight: f.h,
+                            alignment: Alignment.topCenter,
+                            child: SizedBox(height: f.h, child: rays),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Transform.translate(
+                      offset: Offset(0, dip + (1 - sheet) * 460),
+                      child: f.mascot(250),
+                    ),
+                  ],
                 ),
-                high: 44,
+              ),
+            )
+          else ...[
+            const Spacer(),
+            Transform.translate(
+              offset: Offset(0, 22 + dip - (1 - fall) * f.h * 0.7),
+              child: Opacity(
+                opacity: f.ms < 520 ? 0 : 1,
+                child: _hop(
+                  f,
+                  hit,
+                  Squash(
+                    x: falling ? 0.92 : sx,
+                    y: falling ? 1.1 : sy,
+                    child: const CastArt(CastModel.mascot, size: 250),
+                  ),
+                  high: 44,
+                ),
               ),
             ),
-          ),
+          ],
           Transform.translate(
             offset: Offset(0, dip + (1 - sheet) * 460),
-            child: FeelPanel(
-              look: look,
-              sheet: true,
-              padding: EdgeInsets.fromLTRB(20, 30, 20, f.inset.bottom + 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  f.rise(
-                    900,
-                    FeelTitle(
-                      const ['You have'],
-                      look: look,
-                      center: true,
-                      color: look.ink,
-                    ),
-                  ),
-                  Opacity(
-                    opacity: f.at(1050, 120),
-                    child: Transform.scale(
-                      scale: 1 + 0.16 * tick + 0.2 * Fx.ring(f.ms, hit, 420),
-                      child: FeelTitle(
-                        ['$count ${count == 1 ? 'city' : 'cities'}.'],
-                        look: look,
-                        center: true,
-                        gold: count == 8,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  switch ((int i, Widget toy) {
-                    final at = drop(i);
-                    final (x, y) = Fx.squash(f.ms, at, length: 340);
-                    return Opacity(
-                      opacity: f.ms < at - 170 ? 0 : 1,
-                      child: Transform.translate(
-                        offset: Offset(
-                          0,
-                          -90 * (1 - Fx.ease(f.ms, at - 170, at, Fx.fall)),
-                        ),
-                        child: Squash(x: x, y: y, child: toy),
-                      ),
-                    );
-                  }) {
-                    final drops =>
-                      look.layout == FeelLayout.table
-                          ? FeelCase(look: look, toy: drops)
-                          : FeelShelf(
-                              look: look,
-                              cities: FeelSample.mine,
-                              toy: drops,
-                            ),
-                  },
-                  const SizedBox(height: 14),
-                  f.rise(
-                    2250,
-                    Text(
-                      'Choose the 7 that count by Mon 12 PM.',
-                      textAlign: TextAlign.center,
-                      style: FeelType.body(look),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  f.pop(
-                    2500,
-                    FeelButton('Choose my 7', look: look, onTap: _nothing),
-                  ),
-                ],
-              ),
-            ),
+            // Each 3D toy shows through a window of the case.
+            child: f.live ? FeelWindows(child: panel) : panel,
           ),
         ],
       ),
@@ -391,6 +392,76 @@ Widget sceneEight(MomentFrame f) {
           origin: const Alignment(0, -0.1),
         ),
       ),
+    ],
+  );
+}
+
+/// What the sheet of "You have 8 cities" holds: the count, the eight
+/// toys, the line and the button.
+Widget _eightSheet(MomentFrame f, int count, double tick) {
+  final look = f.look;
+  const hit = 1880.0;
+  double drop(int i) => 1110.0 + 110 * i;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      f.rise(
+        900,
+        FeelTitle(
+          const ['You have'],
+          look: look,
+          center: true,
+          color: look.ink,
+        ),
+      ),
+      Opacity(
+        opacity: f.at(1050, 120),
+        child: Transform.scale(
+          scale: 1 + 0.16 * tick + 0.2 * Fx.ring(f.ms, hit, 420),
+          child: FeelTitle(
+            ['$count ${count == 1 ? 'city' : 'cities'}.'],
+            look: look,
+            center: true,
+            gold: count == 8,
+          ),
+        ),
+      ),
+      const SizedBox(height: 14),
+      switch ((int i, Widget toy) {
+        final at = drop(i);
+        final (x, y) = Fx.squash(f.ms, at, length: 340);
+        return Opacity(
+          opacity: f.ms < at - 170 ? 0 : 1,
+          child: Transform.translate(
+            offset: Offset(0, -90 * (1 - Fx.ease(f.ms, at - 170, at, Fx.fall))),
+            child: Squash(x: x, y: y, child: toy),
+          ),
+        );
+      }) {
+        final drops =>
+          look.layout == FeelLayout.table
+              ? FeelCase(
+                  look: look,
+                  // A 3D toy stands in its window of the case:
+                  // its drop, its hop and its idle are its own.
+                  open: f.live,
+                  toy: (i, toy) => f.has(FeelMoment.citySlot(i))
+                      ? f.spot(FeelMoment.citySlot(i), 62)
+                      : drops(i, toy),
+                )
+              : FeelShelf(look: look, cities: FeelSample.mine, toy: drops),
+      },
+      const SizedBox(height: 14),
+      f.rise(
+        2250,
+        Text(
+          'Choose the 7 that count by Mon 12 PM.',
+          textAlign: TextAlign.center,
+          style: FeelType.body(look),
+        ),
+      ),
+      const SizedBox(height: 18),
+      f.pop(2500, FeelButton('Choose my 7', look: look, onTap: _nothing)),
     ],
   );
 }
@@ -845,8 +916,12 @@ Widget sceneWin(MomentFrame f) {
         ),
       ],
       if (f.ms >= 1250)
-        Align(
-          alignment: const Alignment(0, -0.52),
+        // Under the two scores, on the rope between them, and over the
+        // mascot: its place is from the top inset, as the scores' is.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: f.inset.top + 138,
           child: Opacity(
             opacity: f.at(1250, 80),
             child: Transform.rotate(
@@ -854,7 +929,6 @@ Widget sceneWin(MomentFrame f) {
               child: Transform.scale(
                 scale: 2.8 - 1.8 * slam + 0.07 * settle,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
                     FeelTitle(
                       const ['You won.'],

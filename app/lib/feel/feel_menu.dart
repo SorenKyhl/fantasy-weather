@@ -68,7 +68,14 @@ class FeelLabView extends StatefulWidget {
     this.onFrames,
     this.cast,
     this.wait = const Duration(milliseconds: 700),
+    this.controlsTop,
   });
+
+  /// Where a free row for the lab's controls is, from the screen's top:
+  /// in the lab's door, the row over the shell's "Back to the game"
+  /// button. The page then has the whole height under that button. Null
+  /// puts the controls at the foot, under the page.
+  final double? controlsTop;
 
   /// The still before a moment's first play.
   final Duration wait;
@@ -154,7 +161,9 @@ class _FeelLabViewState extends State<FeelLabView> {
     builder: (context, box) {
       final media = MediaQuery.of(context);
       final inset = media.padding.copyWith(
-        bottom: media.padding.bottom + (widget.bare ? 0 : 44),
+        bottom:
+            media.padding.bottom +
+            (widget.bare || widget.controlsTop != null ? 0 : 44),
       );
       // A page needs 400 by 764 points between its insets.
       final scale = [
@@ -181,7 +190,10 @@ class _FeelLabViewState extends State<FeelLabView> {
     return Positioned(
       left: 12,
       right: 12,
-      bottom: MediaQuery.paddingOf(context).bottom + 4,
+      top: widget.controlsTop,
+      bottom: widget.controlsTop == null
+          ? MediaQuery.paddingOf(context).bottom + 4
+          : null,
       child: Row(
         children: [
           FeelButton(
@@ -203,7 +215,23 @@ class _FeelLabViewState extends State<FeelLabView> {
               onTap: () => _stage.currentState?.play(),
             ),
           const SizedBox(width: 8),
-          Expanded(child: Text(_cost, style: Txt.mono)),
+          // The cost of the play, in two lines at most: on a narrow phone
+          // it gets smaller, and it stays in the row.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => SizedBox(
+                height: 36,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: box.maxWidth < 200 ? 200 : box.maxWidth,
+                    child: Text(_cost, maxLines: 2, style: Txt.mono),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

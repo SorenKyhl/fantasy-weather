@@ -807,6 +807,12 @@ Widget _seat(MomentFrame f, Widget who, String name, {required bool lit}) =>
 // ---- 6. Your turn -----------------------------------------------------------
 
 /// The draft board, as the turn and the pick moments need it.
+/// The middle of the place [index] in the draft's tray of [width], and
+/// how far under the tray's top a toy's foot is.
+double feelSocket(double width, int index) =>
+    8 + 20.9 + index * (width - 16 - 41.8) / 7;
+const feelSocketFoot = 46.0;
+
 Widget feelDraftBoard(
   MomentFrame f, {
   required String title,
@@ -820,10 +826,42 @@ Widget feelDraftBoard(
   double beadPulse = 0,
   double tagPulse = 0,
   bool gold = false,
+  int? arriving,
+  double window = 0,
   required Widget action,
 }) {
   final look = f.look;
   final table = look.layout == FeelLayout.table;
+  final tray = FeelPanel(
+    look: look,
+    well: true,
+    tint: gold
+        ? Color.alphaBlend(look.reward.withValues(alpha: 0.2), look.well)
+        : null,
+    padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+    child: Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (var i = 0; i < 8; i++)
+              FeelStand(
+                look: look,
+                size: 38,
+                lit: i < picks,
+                child: i < picks || i == arriving
+                    ? switch (CityToy(FeelSample.mine[i], size: 36)) {
+                        final plain => toy == null ? plain : toy(i, plain),
+                      }
+                    : Text('${i + 1}', style: FeelType.small(look)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FeelBeads(look: look, done: picks, of: 8, pulse: beadPulse),
+      ],
+    ),
+  );
   return ColoredBox(
     // With the 3D mascot the live globe is the ground.
     color: f.live ? const Color(0x00000000) : look.ground,
@@ -866,40 +904,33 @@ Widget feelDraftBoard(
             ),
           ),
           const SizedBox(height: 12),
-          FeelPanel(
-            look: look,
-            well: true,
-            tint: gold
-                ? Color.alphaBlend(
-                    look.reward.withValues(alpha: 0.2),
-                    look.well,
-                  )
-                : null,
-            padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    for (var i = 0; i < 8; i++)
-                      FeelStand(
-                        look: look,
-                        size: 38,
-                        lit: i < picks,
-                        child: i < picks
-                            ? switch (CityToy(FeelSample.mine[i], size: 36)) {
-                                final plain =>
-                                  toy == null ? plain : toy(i, plain),
-                              }
-                            : Text('${i + 1}', style: FeelType.small(look)),
+          // The 3D toy of the place that [arriving] names stands under the
+          // tray: the tray has a window there, open at its top, down to
+          // the stand's front.
+          if (arriving != null && window > 0)
+            FeelWindows(
+              child: CustomPaint(
+                foregroundPainter: FeelWindowPainter(
+                  (box) => RRect.fromRectAndCorners(
+                    Rect.fromCenter(
+                      center: Offset(
+                        feelSocket(box.width, arriving),
+                        feelSocketFoot / 2 - 4,
                       ),
-                  ],
+                      width: 54,
+                      height: feelSocketFoot + 8,
+                    ),
+                    bottomLeft: const Radius.circular(8),
+                    bottomRight: const Radius.circular(8),
+                  ),
+                  open: window,
+                  sill: look.accentTop,
                 ),
-                const SizedBox(height: 8),
-                FeelBeads(look: look, done: picks, of: 8, pulse: beadPulse),
-              ],
-            ),
-          ),
+                child: tray,
+              ),
+            )
+          else
+            tray,
           const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

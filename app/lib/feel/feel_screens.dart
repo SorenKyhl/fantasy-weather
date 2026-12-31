@@ -201,6 +201,10 @@ class FeelScore extends StatelessWidget {
   Widget build(BuildContext context) {
     final lead = mine - theirs;
     final share = mine + theirs == 0 ? 0.5 : mine / (mine + theirs);
+    // The sticker's plate is white: its ink is the outline's.
+    final sticker = look.depth == FeelDepth.sticker;
+    final ink = sticker ? look.outline : look.ink;
+    final soft = sticker ? look.well.withValues(alpha: 0.7) : look.soft;
     return FeelPanel(
       look: look,
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -211,7 +215,9 @@ class FeelScore extends StatelessWidget {
               Expanded(
                 child: Text(
                   'You',
-                  style: FeelType.small(look).copyWith(color: look.accentTop),
+                  style: FeelType.small(
+                    look,
+                  ).copyWith(color: sticker ? look.accentLip : look.accentTop),
                 ),
               ),
               FeelTag('WEEK 4', look: look, color: look.second),
@@ -219,7 +225,7 @@ class FeelScore extends StatelessWidget {
                 child: Text(
                   FeelSample.them,
                   textAlign: TextAlign.end,
-                  style: FeelType.small(look),
+                  style: FeelType.small(look).copyWith(color: soft),
                 ),
               ),
             ],
@@ -232,10 +238,13 @@ class FeelScore extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   mine.toStringAsFixed(1),
-                  style: FeelType.number(
-                    look,
-                    34,
-                  ).copyWith(color: Color.lerp(look.ink, look.reward, bump)),
+                  style: FeelType.number(look, 34).copyWith(
+                    color: Color.lerp(
+                      ink,
+                      sticker ? look.rewardLip : look.reward,
+                      bump,
+                    ),
+                  ),
                 ),
               ),
               Expanded(
@@ -243,13 +252,13 @@ class FeelScore extends StatelessWidget {
                   child: FeelTag(
                     '${lead >= 0 ? '+' : '−'}${lead.abs().toStringAsFixed(1)}',
                     look: look,
-                    color: lead >= 0 ? look.accent : look.soft,
+                    color: lead >= 0 ? look.accent : soft,
                   ),
                 ),
               ),
               Text(
                 theirs.toStringAsFixed(1),
-                style: FeelType.number(look, 34).copyWith(color: look.soft),
+                style: FeelType.number(look, 34).copyWith(color: soft),
               ),
             ],
           ),

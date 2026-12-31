@@ -174,9 +174,19 @@ class _ToyCard extends StatelessWidget {
 /// Direction B's "You have 8 cities": a display case of eight places, each
 /// with the colour of its city's weather behind the toy.
 class FeelCase extends StatelessWidget {
-  const FeelCase({super.key, required this.look, required this.toy});
+  const FeelCase({
+    super.key,
+    required this.look,
+    required this.toy,
+    this.open = false,
+  });
 
   final FeelLook look;
+
+  /// True where 3D toys stand in the case, under the interface: each
+  /// place is then a window in the [FeelWindows] that the case is in,
+  /// down to the front of its stand, with a rim in its weather's colour.
+  final bool open;
 
   /// Wraps the toy at an index: a moment moves each toy by itself.
   final Widget Function(int index, Widget toy) toy;
@@ -216,14 +226,34 @@ class FeelCase extends StatelessWidget {
                           look.well,
                         ),
                         padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
-                        child: Center(
-                          child: FeelStand(
-                            look: look,
-                            size: 66,
-                            lit: true,
-                            child: toy(
-                              i,
-                              CityToy(FeelSample.mine[i], size: 62),
+                        child: CustomPaint(
+                          foregroundPainter: open
+                              ? FeelWindowPainter(
+                                  // From the place's top to the foot of
+                                  // its toy: 66 * 0.13 over the stand's
+                                  // lower edge.
+                                  (box) => RRect.fromRectAndCorners(
+                                    Rect.fromLTRB(
+                                      3,
+                                      -7,
+                                      box.width - 3,
+                                      box.height - 66 * 0.13,
+                                    ),
+                                    topLeft: const Radius.circular(11),
+                                    topRight: const Radius.circular(11),
+                                  ),
+                                  rim: FeelWeather.of(_tags[i]),
+                                )
+                              : null,
+                          child: Center(
+                            child: FeelStand(
+                              look: look,
+                              size: 66,
+                              lit: true,
+                              child: toy(
+                                i,
+                                CityToy(FeelSample.mine[i], size: 62),
+                              ),
                             ),
                           ),
                         ),

@@ -6,12 +6,14 @@ import 'package:flutter/widgets.dart';
 
 import '../game/design/design.dart';
 import '../globe/cast.dart';
+import '../globe/city.dart';
 import 'feel_blocks.dart';
 import 'feel_fx.dart';
 import 'feel_look.dart';
 import 'feel_rewards.dart';
 import 'feel_scenes_a.dart';
 import 'feel_scenes_b.dart';
+import 'feel_screens.dart';
 import 'feel_sound.dart';
 
 /// The twelve big moments of the way in and of the first week, and the
@@ -433,7 +435,107 @@ enum FeelMoment {
     'revealUpset': (hit: 0.335, seconds: 0.85),
     'revealLineup': (hit: 311 / 600, seconds: 1.05),
     'showInvite': (hit: 0.45, seconds: 0.9),
+    // A city's toy: it drops, it hops in a line, it scores, it idles.
+    'drop': (hit: 0.22, seconds: 0.6),
+    'lineUp': (hit: 0.14, seconds: 0.3),
+    'idleWobble': (hit: 0.0, seconds: 2.0),
+    'idleBuffalo': (hit: 0.0, seconds: 2.4),
+    'idleSeattle': (hit: 0.0, seconds: 2.5),
+    'idlePortland': (hit: 0.0, seconds: 2.5),
+    'idleBoston': (hit: 0.0, seconds: 2.15),
+    'idleDenver': (hit: 0.0, seconds: 2.4),
+    'scoredDenver': (hit: 0.39, seconds: 1.05),
   };
+
+  /// The cast slot of the city at [index] of the sample team.
+  static String citySlot(int index) => 'feelCity$index';
+
+  /// The 3D model of the city at [index] of the sample team.
+  static CastModel cityModel(int index) =>
+      CastModel.forCity(cityId(FeelSample.mine[index]))!;
+
+  /// The idle of a city's toy: its own where the catalog has one, and
+  /// the one of all toys.
+  static String _idle(int index) =>
+      switch ('idle${FeelSample.mine[index].replaceAll(' ', '')}') {
+        final own when takes.containsKey(own) => own,
+        _ => 'idleWobble',
+      };
+
+  /// The pick: the fourth city drops into the team, then it idles. The
+  /// mascot leaves when its cheer is over, as its picture does.
+  static final _pickCast = [
+    FeelActor(
+      citySlot(3),
+      cityModel(3),
+      'drop',
+      700,
+      grow: true,
+      after: [FeelEncore(_idle(3), 1150)],
+    ),
+    const FeelActor(
+      FeelMomentView.slot,
+      CastModel.mascot,
+      'pickGreat',
+      1000,
+      grow: true,
+      leave: 1960,
+    ),
+  ];
+
+  /// The last pick: the eighth city drops, hops as the last of the wave,
+  /// scores with its own take in the fanfare, and idles.
+  static final _lastCast = [
+    FeelActor(
+      citySlot(7),
+      cityModel(7),
+      'drop',
+      700,
+      grow: true,
+      after: [
+        const FeelEncore('lineUp', 1320),
+        const FeelEncore('scoredDenver', 1700),
+        FeelEncore(_idle(7), 2450),
+      ],
+    ),
+    const FeelActor(
+      FeelMomentView.slot,
+      CastModel.mascot,
+      'cheerBig',
+      1500,
+      grow: true,
+    ),
+  ];
+
+  /// The scene's time at which each toy of "You have 8 cities" lands: the
+  /// count's own rhythm. The wave after the last one is 60 ms from city
+  /// to city (lane cast), and then each toy idles.
+  static int eightDrop(int index) => 1110 + 110 * index;
+  static const eightWave = 2140;
+  static final _eightCast = [
+    // The mascot lands on the sheet, and jumps again so that it lands
+    // with the eighth toy.
+    const FeelActor(
+      FeelMomentView.slot,
+      CastModel.mascot,
+      'cheerBig',
+      800,
+      grow: true,
+      after: [FeelEncore('cheerBig', 1880)],
+    ),
+    for (var i = 0; i < 8; i++)
+      FeelActor(
+        citySlot(i),
+        cityModel(i),
+        'drop',
+        eightDrop(i),
+        grow: true,
+        after: [
+          FeelEncore('lineUp', eightWave + 60 * i),
+          FeelEncore(_idle(i), 2800),
+        ],
+      ),
+  ];
 
   /// The 3D models of this moment over the live globe, in the play table.
   /// Empty in every other moment and look: there the pictures play. Each
@@ -445,26 +547,9 @@ enum FeelMoment {
           launch => const [
             FeelActor(FeelMomentView.slot, CastModel.mascot, 'enter', 850),
           ],
-          // The mascot leaves when its cheer is over, as its picture does.
-          pick => const [
-            FeelActor(
-              FeelMomentView.slot,
-              CastModel.mascot,
-              'pickGreat',
-              1000,
-              grow: true,
-              leave: 1960,
-            ),
-          ],
-          lastPick => const [
-            FeelActor(
-              FeelMomentView.slot,
-              CastModel.mascot,
-              'cheerBig',
-              1500,
-              grow: true,
-            ),
-          ],
+          pick => _pickCast,
+          lastPick => _lastCast,
+          eight => _eightCast,
           win => const [
             FeelActor(
               FeelMomentView.slot,
@@ -588,6 +673,9 @@ class MomentFrame {
   Widget spot(String slot, double size, {double lift = 0}) =>
       FeelSpot(key: spots?[slot], size: size, lift: lift);
 
+  /// True where the globe draws the 3D model of [slot].
+  bool has(String slot) => live && (spots?.containsKey(slot) ?? false);
+
   /// The moment's mascot at rest: its picture, or with [live] the empty
   /// place whose foot the 3D model stands on, a little above what lies
   /// under its feet.
@@ -682,7 +770,11 @@ class FeelActor {
     this.hit, {
     this.grow = false,
     this.leave,
+    this.after = const [],
   });
+
+  /// The later takes of the same model, in its slot, in their order.
+  final List<FeelEncore> after;
 
   /// The cast slot: one for each model of a moment.
   final String slot;
@@ -704,6 +796,20 @@ class FeelActor {
   /// The scene's time at which the model has left. It gets small over
   /// its last three frames. Null stays to the end.
   final int? leave;
+}
+
+/// A later take of a model that is on the globe: the scene does not wait
+/// for its contact.
+@immutable
+class FeelEncore {
+  const FeelEncore(this.cue, this.at);
+
+  /// The take of the motion catalog.
+  final String cue;
+
+  /// The scene's time of the take's contact, or of its start where it has
+  /// no contact, in milliseconds.
+  final int at;
 }
 
 /// The place of a 3D model in a scene. See [MomentFrame.spot].
@@ -749,7 +855,8 @@ class FeelMomentView extends StatefulWidget {
   static const patience = 120;
 
   /// The cast slots of the lab: no screen of the game uses them. The
-  /// mascot, a trophy, the ticket. A badge has "feelBadge" and its number.
+  /// mascot, a trophy, the ticket. A badge has "feelBadge" and its number,
+  /// a city "feelCity" and its number ([FeelMoment.citySlot]).
   static const slot = 'feelMascot';
   static const trophy = 'feelTrophy';
   static const ticket = 'feelTicket';
@@ -793,6 +900,15 @@ class FeelMomentViewState extends State<FeelMomentView>
   final _on = <FeelActor, (CastAnchor, double)>{};
   final _gone = <FeelActor>{};
   final _calm = <int>{};
+  // How many of an actor's later takes have started, and the contacts
+  // that came before their turn.
+  final _encores = <FeelActor, int>{};
+  final _early = <FeelActor>{};
+  // When each take began, in elapsed time, and how much later than its
+  // lead the globe's last contact came: the next takes start that much
+  // sooner, so a row of takes keeps its rhythm.
+  final _began = <FeelActor, double>{};
+  double _lag = 0;
   void Function(CastHit hit)? _before;
   bool _failed = false, _watching = false;
   int _met = 0, _run = 0;
@@ -863,18 +979,44 @@ class FeelMomentViewState extends State<FeelMomentView>
   /// on the next frame.
   void _onHit(CastHit hit) {
     final actor = _next;
-    if (actor == null ||
-        !_on.containsKey(actor) ||
-        hit.slot != actor.slot ||
-        hit.cue != actor.cue ||
-        hit.index != 0) {
-      _before?.call(hit);
+    bool isOf(FeelActor actor) =>
+        _on.containsKey(actor) &&
+        (_encores[actor] ?? 0) == 0 &&
+        hit.slot == actor.slot &&
+        hit.cue == actor.cue &&
+        hit.index == 0;
+    if (actor == null || !isOf(actor)) {
+      // The contact of a later model, before its turn: it counts when
+      // its turn comes.
+      final later = _actors.skip(_met + 1).where(isOf).firstOrNull;
+      if (later != null) {
+        if (hit.reduced) _calm.add(later.hit);
+        _learn(later);
+        _early.add(later);
+      } else {
+        _before?.call(hit);
+      }
       return;
     }
     if (hit.reduced) _calm.add(actor.hit);
+    _learn(actor);
     _meet(_elapsed);
     _cues();
   }
+
+  /// The contact of [actor] came now: how late is the globe?
+  void _learn(FeelActor actor) {
+    final began = _began[actor];
+    if (began == null) return;
+    final lead = FeelMoment.takes[actor.cue]!.hit * 1000;
+    _lag = (_elapsed - began - lead).clamp(0, 90);
+  }
+
+  /// The take that [actor] plays now.
+  String _cueOf(FeelActor actor) => switch (_encores[actor] ?? 0) {
+    0 => actor.cue,
+    final count => actor.after[count - 1].cue,
+  };
 
   /// The contact of the next actor is at [elapsed]: the scene goes on
   /// from its hit there, early or late.
@@ -922,7 +1064,7 @@ class FeelMomentViewState extends State<FeelMomentView>
         slot: actor.slot,
         model: actor.model,
         clip: CastClip.cheer,
-        cue: actor.cue,
+        cue: _cueOf(actor),
         anchor: anchor,
       );
 
@@ -942,10 +1084,11 @@ class FeelMomentViewState extends State<FeelMomentView>
     for (final actor in _actors) {
       if (_gone.contains(actor)) continue;
       if (!_on.containsKey(actor)) {
-        if (now < _from(actor)) continue;
+        if (now < _from(actor) - _lag) continue;
         final anchor = _measure(actor);
         if (anchor == null) return _fail();
         _on[actor] = (anchor, now);
+        _began[actor] = _elapsed;
         unawaited(
           _place(cast, actor, anchor).catchError((Object _) => _fail()),
         );
@@ -953,7 +1096,29 @@ class FeelMomentViewState extends State<FeelMomentView>
         _on.remove(actor);
         _gone.add(actor);
         unawaited(cast.clear(slot: actor.slot).catchError((Object _) {}));
+      } else {
+        // Its next take, in the same slot and place: the lead of the take
+        // before its time, as for the first.
+        final done = _encores[actor] ?? 0;
+        if (done < actor.after.length) {
+          final next = actor.after[done];
+          final lead = FeelMoment.takes[next.cue]!.hit * 1000;
+          if (now >= _plan(next.at) - lead - (lead > 0 ? _lag : 0)) {
+            _encores[actor] = done + 1;
+            // A play starts a take in a slot, also the same one again. A
+            // placement after it only moves the model.
+            unawaited(
+              cast
+                  .play(CastClip.cheer, slot: actor.slot, cue: next.cue)
+                  .catchError((Object _) {}),
+            );
+          }
+        }
       }
+    }
+    // A contact that came before its turn.
+    while (_early.remove(_next)) {
+      _meet(_elapsed);
     }
     // The moment cannot hang: with no contact from the globe (a call that
     // did not come, a model that could not show) the scene goes on by
@@ -1092,6 +1257,9 @@ class FeelMomentViewState extends State<FeelMomentView>
     _on.clear();
     _gone.clear();
     _calm.clear();
+    _encores.clear();
+    _early.clear();
+    _began.clear();
     _met = 0;
     _shift = 0;
     FeelSound.mark();
