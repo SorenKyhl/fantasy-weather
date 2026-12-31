@@ -3244,6 +3244,39 @@ struct WeatherTransportTests {
 }
 
 struct RenderHealthTests {
+    @Test func recoveryMapCountCannotArmAStudyOrShortenItsDelay() {
+        var disabled = RecoveryStudy(environment: ["GLOBE_RECOVERY_MAPS":"5"])
+        #expect(disabled.take(at: 0, acceptedMaps: 5) == nil)
+        #expect(disabled.take(at: 20, acceptedMaps: 5) == nil)
+        for value: String? in [nil, "0", "-2", "invalid"] {
+            var env = ["GLOBE_RECOVERY_STUDY":"clock"]
+            env["GLOBE_RECOVERY_MAPS"] = value
+            var study = RecoveryStudy(environment: env)
+            #expect(study.take(at: 10, acceptedMaps: 0) == nil)
+            #expect(study.take(at: 14, acceptedMaps: 0) == nil)
+            #expect(study.take(at: 14.01, acceptedMaps: 0) == "clock")
+            #expect(study.take(at: 30, acceptedMaps: 5) == nil)
+        }
+    }
+
+    #if targetEnvironment(simulator)
+    @Test func recoveryStudyWaitsForDistinctAcceptedMapsAndFiresOnce() {
+        for mode in ["frame","clock"] {
+            var study = RecoveryStudy(environment: ["GLOBE_RECOVERY_STUDY":mode,"GLOBE_RECOVERY_MAPS":"5"])
+            #expect(study.take(at: 0, acceptedMaps: 0) == nil)
+            #expect(study.take(at: 4.1, acceptedMaps: 3) == nil)
+            #expect(study.take(at: 8, acceptedMaps: 4) == nil)
+            #expect(study.take(at: 12, acceptedMaps: 4) == nil)
+            #expect(study.take(at: 12.01, acceptedMaps: 5) == mode)
+            #expect(study.take(at: 20, acceptedMaps: 5) == nil)
+        }
+        var early = RecoveryStudy(environment: ["GLOBE_RECOVERY_STUDY":"frame","GLOBE_RECOVERY_MAPS":"2"])
+        #expect(early.take(at: 1, acceptedMaps: 0) == nil)
+        #expect(early.take(at: 2, acceptedMaps: 3) == nil)
+        #expect(early.take(at: 5.1, acceptedMaps: 3) == "frame")
+    }
+    #endif
+
     @Test func aRetiredClockCannotInvalidateTheMetalLinkTwice() {
         final class Link: ClockSource {
             var isPaused = false

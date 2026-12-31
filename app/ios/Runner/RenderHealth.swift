@@ -36,6 +36,31 @@ struct RenderFault: Error {
     }
 }
 
+/// Launch-only, one-shot fault rehearsal. The timer starts on the first
+/// attached draw. Simulator pairs can also require a complete set of maps.
+struct RecoveryStudy {
+    private(set) var mode: String?
+    private let minimumMaps: Int
+    private var start: Double?
+
+    init(environment: [String:String] = ProcessInfo.processInfo.environment) {
+        mode = environment["GLOBE_RECOVERY_STUDY"]
+        #if targetEnvironment(simulator)
+        minimumMaps = max(0, Int(environment["GLOBE_RECOVERY_MAPS"] ?? "") ?? 0)
+        #else
+        minimumMaps = 0
+        #endif
+    }
+
+    mutating func take(at now: Double, acceptedMaps: Int) -> String? {
+        guard let mode else { return nil }
+        guard let start else { self.start = now; return nil }
+        guard now-start > 4, acceptedMaps >= minimumMaps else { return nil }
+        self.mode = nil
+        return mode
+    }
+}
+
 /// A separate instance belongs to each renderer. The only cross-thread
 /// state on the normal draw path is a timestamp and a first-frame callback.
 final class RenderHealth {

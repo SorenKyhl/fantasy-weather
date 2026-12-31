@@ -94,8 +94,7 @@ final class GlobeScene {
 
     // Dev launch only. Simulate loss of a completion or clock without
     // submitting invalid GPU work or exposing a public channel command.
-    private var rehearsal = ProcessInfo.processInfo.environment["GLOBE_RECOVERY_STUDY"]
-    private var studyTime: Double?
+    private var rehearsal = RecoveryStudy()
     private var assets: Assets?
     private var heldCast: CastStage?
     private var recovery = RecoveryBudget()
@@ -966,7 +965,7 @@ final class GlobeScene {
                 // the first expensive frame under the animated sheet.
                 quality = AdaptiveQuality(.efficient,zoom: camera.pose.zoom)
             }
-            if rehearsal != nil {
+            if rehearsal.mode != nil {
                 let empty = next.rows.values.filter { $0.readings.isEmpty }.count
                 let pinned = next.rows.values.filter { $0.metric != nil }.count
                 let live = (call.arguments as? [String:Any])?["liveWeather"] as? Bool == true
@@ -1185,16 +1184,12 @@ final class GlobeScene {
         if look.weatherStudy.isFixture && !attached { return }
         let now = CACurrentMediaTime()
         flushLoads(at:now)
-        if let rehearsal, attached {
-            studyTime = studyTime ?? now
-            if now-(studyTime ?? now) > 4 {
-                self.rehearsal = nil
-                print("Earth study before simulation, bars \(visibleBars.count), foreground \(renderer.cast.hasForeground), observations \(observations.count)")
-                if rehearsal == "frame" {
-                    renderer.health.failed(RenderFault("command_error","frame",code: 2,simulated: true))
-                } else if rehearsal == "clock" {
-                    display.loseClockForStudy()
-                }
+        if attached, let mode = rehearsal.take(at: now, acceptedMaps: observations.count) {
+            print("Earth study before simulation, bars \(visibleBars.count), foreground \(renderer.cast.hasForeground), observations \(observations.count)")
+            if mode == "frame" {
+                renderer.health.failed(RenderFault("command_error","frame",code: 2,simulated: true))
+            } else if mode == "clock" {
+                display.loseClockForStudy()
             }
         }
         if let began = waitingForCool {

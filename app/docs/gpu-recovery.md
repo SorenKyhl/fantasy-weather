@@ -78,11 +78,23 @@ roster sequence three times, loads the landing mesh and radar, suspends
 and resumes, then simulates a failed frame and independently loses the
 clock. Both replacements must render. No invalid GPU command is issued.
 
-For a visual rehearsal set GLOBE_RECOVERY_STUDY to frame or clock in the
+For a visual rehearsal set `GLOBE_RECOVERY_STUDY` to `frame` or `clock` in the
 launch environment. The app logs aggregate roster sizes and injects the
-condition once, four seconds after attachment. Add GLOBE_CAST_DEMO=on,
-GLOBE_CAST_CLIP=landing and GLOBE_CAST_AT=0.5,0.47,152 for foreground
-coverage. Omit those launch variables on the final normal run.
+condition once, at least four seconds after the first attached draw. Add
+`GLOBE_CAST_DEMO=on`, `GLOBE_CAST_CLIP=landing` and `GLOBE_CAST_AT=0.5,0.47,152`
+for foreground coverage. Omit the study variables on the final normal run.
+
+For simulator weather pairs, also set `GLOBE_RECOVERY_MAPS=5` (the parity
+fixture uses `env.RECOVERY_MAPS=5`). The first draw that meets **both** the
+time and map minimums triggers the rehearsal. Each successful upload counts
+once per distinct layer (clouds, goes, radar, lightning and wind). Failed
+and pending uploads do not count. If a layer never arrives the test harness
+times out without injecting an early fault. Check for `observations 5` before
+the reset and all five `Updated` names after `Earth recovered`.
+
+Leave the minimum unset for game or duel fixtures without those maps. The
+default is zero, including for malformed or negative input. This simulator
+setting cannot arm a study by itself and has no effect on a physical device.
 
 On the iPhone 18 Pro simulator, iOS 27.2, the 142-test run recovered in
 931 ms after injection and 788 ms after a missing clock was detected.
