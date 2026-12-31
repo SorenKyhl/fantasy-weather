@@ -128,6 +128,7 @@ class Session extends ChangeNotifier {
   final Future<void> Function()? testAccount;
 
   Future<void> useTestAccount() => _run(() async {
+    await tracker.flush();
     await testAccount!();
     account = await source.account().first;
     tracker.identify(account!.uid);
@@ -250,6 +251,7 @@ class Session extends ChangeNotifier {
       try {
         await source.token(fresh: true);
       } on AccountGone {
+        tracker.reset();
         await source.signOut();
         account = null;
       } on Exception {
@@ -461,9 +463,10 @@ class Session extends ChangeNotifier {
     displayName = teamName = '';
     stage = Stage.loading;
     notifyListeners();
-    tracker
-      ..track('client.auth.signed_out')
-      ..reset();
+    // What this person did goes out as this person, before they go.
+    tracker.track('client.auth.signed_out');
+    await tracker.flush();
+    tracker.reset();
     await source.signOut();
     await source.signInAnonymously();
     account = await source.account().first;
@@ -534,6 +537,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> google() => _run(() async {
+    await tracker.flush();
     if (!await source.signInWithGoogle()) return;
     account = await source.account().first;
     tracker

@@ -219,7 +219,6 @@ class FakeSource implements BackendSource {
 
   final docs = <String, Map<String, dynamic>>{};
   final _changes = StreamController<void>.broadcast();
-  final events = <Map<String, dynamic>>[];
   Account? who = const Account(uid: 'seed-soren', anonymous: false);
 
   void changed() => _changes.add(null);
@@ -313,8 +312,4 @@ class FakeSource implements BackendSource {
           doc.data,
     ],
   );
-
-  @override
-  Future<void> addEvent(String id, Map<String, dynamic> event) async =>
-      events.add({'id': id, ...event});
 }

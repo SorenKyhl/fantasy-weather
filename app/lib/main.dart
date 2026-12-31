@@ -56,29 +56,37 @@ Future<void> main() async {
     );
     if (email.isNotEmpty && config.emulatorHost != null) await testAccount();
     late final ProblemReporter problems;
-    final tracker = BackendTracker(
-      source: source,
-      // An event that cannot be written never breaks a screen: it is
-      // one more problem to report.
-      onFailed: (error, stack) =>
-          problems.report(error, stack, kind: 'track_failed'),
-    );
+    late final ApiTracker tracker;
     final api = ApiClient(
       base: config.api,
       token: source.token,
       // A failed call is one event, under the reference that the person
       // sees.
-      onFailure: (failure) => tracker.track(
-        'client.api.failed',
-        properties: {
-          'ref': failure.ref,
-          'code': failure.code,
-          'status': failure.status,
-          'route': failure.route,
-        },
-      ),
+      onFailure: (failure) {
+        // Not for the events route itself: a record of a record that did
+        // not go out would wait with it, and grow with each try.
+        if (failure.route.endsWith('/events')) return;
+        tracker.track(
+          'client.api.failed',
+          properties: {
+            'ref': failure.ref,
+            'code': failure.code,
+            'status': failure.status,
+            'route': failure.route,
+          },
+        );
+      },
+    );
+    tracker = ApiTracker(
+      api: api,
+      token: source.token,
+      // A batch that the server will never take is one more problem.
+      onFailed: (error, stack) =>
+          problems.report(error, stack, kind: 'track_failed'),
     );
     problems = ProblemReporter(api: api, tracker: tracker);
+    // What waits goes out when the app leaves the screen.
+    AppLifecycleListener(onHide: () => unawaited(tracker.flush()));
     // What no screen caught: Flutter's own errors, and the rest.
     final shown = FlutterError.onError;
     FlutterError.onError = (details) {

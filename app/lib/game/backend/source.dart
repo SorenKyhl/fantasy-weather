@@ -69,7 +69,4 @@ abstract interface class BackendSource {
     String first,
     String last,
   );
-
-  /// Writes one of the app's own events. Nothing else is ever written.
-  Future<void> addEvent(String id, Map<String, dynamic> event);
 }

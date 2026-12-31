@@ -819,51 +819,245 @@ void main() {
     });
   });
 
-  test('an event goes to /events in the shape that the rules take', () async {
-    final source = FakeSource();
-    final tracker = BackendTracker(source: source, appVersion: '0.1.0+1');
-    // Before an account exists there is nobody to write it for.
-    tracker.track('client.page.viewed', properties: {'page': 'welcome'});
-    expect(source.events, isEmpty);
-    tracker
-      ..identify('uid-1')
-      ..track(
-        'client.lineup.saved',
-        leagueId: 'porch',
-        week: 2,
-        properties: {'changed_slots': 2},
-      );
-    await pumpEventQueue();
-    final event = source.events.single;
-    expect(
-      event['id'],
-      matches(
-        RegExp(
-          r'^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+  group('events go to the API, as the person who made them', () {
+    late List<http.Request> sent;
+    late http.Response Function(http.Request) reply;
+    String? signedIn;
+
+    ApiTracker tracker0() {
+      sent = [];
+      reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
+      signedIn = 'a';
+      final tracker = ApiTracker(
+        api: ApiClient(
+          base: Uri.parse('http://api.test'),
+          token: ({bool fresh = false}) async => 'never-used',
+          client: MockClient((request) async {
+            sent.add(request);
+            return reply(request);
+          }),
         ),
-      ),
+        // The token names who is signed in now.
+        token: () async => signedIn == null ? null : 'token-of-$signedIn',
+        appVersion: '0.1.0+1',
+        every: null,
+      );
+      addTearDown(tracker.dispose);
+      return tracker;
+    }
+
+    List<Map<String, dynamic>> events(http.Request request) => [
+      for (final event
+          in (jsonDecode(request.body) as Map<String, dynamic>)['events']
+              as List<dynamic>)
+        event as Map<String, dynamic>,
+    ];
+
+    test(
+      'one batch to POST /events, in the shape that the API takes',
+      () async {
+        final tracker = tracker0();
+        // Before an account exists there is nobody to record it for.
+        tracker.track('client.page.viewed', properties: {'page': 'welcome'});
+        expect(tracker.waiting, 0);
+        tracker
+          ..identify('a')
+          ..track(
+            'client.lineup.saved',
+            leagueId: 'porch',
+            week: 2,
+            properties: {'changed_slots': 2},
+          )
+          ..track('client.page.viewed', properties: {'page': 'cities'});
+        await tracker.flush();
+        expect(sent.single.method, 'POST');
+        expect(sent.single.url.path, '/events');
+        expect(sent.single.headers['Authorization'], 'Bearer token-of-a');
+        final batch = events(sent.single);
+        expect(batch, hasLength(2));
+        expect(batch.first.keys.toSet(), {
+          'event_id',
+          'event',
+          'session_id',
+          'league_id',
+          'week',
+          'platform',
+          'app_version',
+          'properties',
+        });
+        expect(
+          batch.first['event_id'],
+          matches(
+            RegExp(
+              r'^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+            ),
+          ),
+        );
+        expect(batch.first['properties'], {'changed_slots': 2});
+        // Optional fields are left out, never sent as null. No user id: the
+        // server names the person from the token.
+        expect(batch.last.containsKey('league_id'), isFalse);
+        expect(batch.last.containsKey('week'), isFalse);
+        expect(batch.last.containsKey('user_id'), isFalse);
+        expect(tracker.waiting, 0);
+        expect(
+          uuidV7(
+            null,
+            DateTime.utc(2026),
+          ).compareTo(uuidV7(null, DateTime.utc(2027))),
+          lessThan(0),
+        );
+      },
     );
-    expect(event['event'], 'client.lineup.saved');
-    expect(event['source'], 'client');
-    expect(event['user_id'], 'uid-1');
-    expect(event['league_id'], 'porch');
-    expect(event['week'], 2);
-    expect(event['platform'], 'ios');
-    expect(event['properties'], {'changed_slots': 2});
-    final session = event['session_id'];
-    tracker
-      ..reset()
-      ..identify('uid-1')
-      ..track('client.auth.signed_in');
-    await pumpEventQueue();
-    expect(source.events.last['session_id'], isNot(session));
-    // Ids sort by time.
-    expect(
-      uuidV7(
-        null,
-        DateTime.utc(2026),
-      ).compareTo(uuidV7(null, DateTime.utc(2027))),
-      lessThan(0),
+
+    test('properties are flat and small, whatever a caller gives', () {
+      final flat = ApiTracker.flat({
+        'text': 'x' * 1500,
+        'count': 3,
+        'ratio': 0.5,
+        'yes': true,
+        'map': {'nested': 1},
+        'list': [1, 2],
+        'k' * 65: 'a key that is too long',
+        for (var i = 0; i < 40; i++) 'extra$i': i,
+      });
+      expect((flat['text']! as String).length, 1000);
+      expect(flat['count'], 3);
+      expect(flat['ratio'], 0.5);
+      expect(flat['yes'], true);
+      expect(flat.containsKey('map'), isFalse);
+      expect(flat.containsKey('list'), isFalse);
+      expect(flat.keys.every((key) => key.length <= 64), isTrue);
+      expect(flat.length, lessThanOrEqualTo(30));
+      expect(
+        flat.values.every((v) => v is String || v is num || v is bool),
+        isTrue,
+      );
+    });
+
+    test('at most 20 in a batch, and 20 that wait go at once', () async {
+      final tracker = tracker0()..identify('a');
+      for (var i = 0; i < 45; i++) {
+        tracker.track('client.page.viewed', properties: {'page': 'p$i'});
+      }
+      await tracker.flush();
+      expect([for (final request in sent) events(request).length], [20, 20, 5]);
+    });
+
+    test('a batch that fails waits and goes again with the same ids', () async {
+      final tracker = tracker0()
+        ..identify('a')
+        ..track('client.page.viewed', properties: {'page': 'week'});
+      reply = (_) => http.Response('{"code":"server/internal"}', 500);
+      await tracker.flush();
+      expect(tracker.waiting, 1);
+      reply = (_) => http.Response('{"stored":1,"duplicates":0}', 202);
+      await tracker.flush();
+      expect(tracker.waiting, 0);
+      expect(
+        events(sent.last).single['event_id'],
+        events(sent.first).single['event_id'],
+      );
+    });
+
+    test('too many: the batch is dropped, with no loop', () async {
+      final tracker = tracker0()
+        ..identify('a')
+        ..track('client.page.viewed', properties: {'page': 'week'});
+      reply = (_) => http.Response(
+        '{"code":"events/too_many","userMessage":"x","ref":"R-22222222"}',
+        429,
+      );
+      await tracker.flush();
+      expect(tracker.waiting, 0);
+      expect(sent, hasLength(1));
+    });
+
+    test(
+      'an event from before a sign-out never goes out as the next person',
+      () async {
+        final tracker = tracker0()
+          ..identify('a')
+          ..track('client.city.opened', properties: {'from': 'list'});
+        // Sign-out and the next login come before anything was sent.
+        signedIn = 'b';
+        tracker
+          ..reset()
+          ..identify('b');
+        await tracker.flush();
+        expect(sent, isEmpty);
+        // The next person's own event goes out as them.
+        tracker.track('client.page.viewed', properties: {'page': 'week'});
+        await tracker.flush();
+        expect(sent.single.headers['Authorization'], 'Bearer token-of-b');
+        expect(events(sent.single).single['event'], 'client.page.viewed');
+      },
+    );
+
+    test(
+      'the identity changes while a token is fetched: nothing is sent',
+      () async {
+        final tracker = tracker0()
+          ..identify('a')
+          ..track('client.city.opened', properties: {'from': 'list'});
+        final sending = tracker.flush();
+        // The login of another person lands in the middle of the send.
+        signedIn = 'b';
+        tracker.identify('b');
+        await sending;
+        expect(sent, isEmpty);
+        expect(tracker.waiting, 0);
+      },
+    );
+
+    test(
+      'a sign-out sends what waits first, as the person who leaves',
+      () async {
+        final source = FakeSource()
+          ..who = const Account(uid: 'seed-soren', anonymous: false);
+        final sent = <http.Request>[];
+        final api = ApiClient(
+          base: Uri.parse('http://api.test'),
+          token: source.token,
+          client: MockClient((request) async {
+            sent.add(request);
+            return http.Response('{}', 202);
+          }),
+        );
+        final tracker = ApiTracker(api: api, token: source.token, every: null);
+        addTearDown(tracker.dispose);
+        final session = Session(source: source, api: api, tracker: tracker);
+        addTearDown(session.dispose);
+        await session.begin();
+        await session.signOut();
+        final batches = [
+          for (final request in sent)
+            if (request.url.path == '/events') request,
+        ];
+        // signed_in and signed_out went out with the old person's token.
+        expect(
+          batches.first.headers['Authorization'],
+          'Bearer token-of-seed-soren',
+        );
+        expect(
+          [for (final e in events(batches.first)) e['event']],
+          containsAllInOrder([
+            'client.auth.signed_in',
+            'client.auth.signed_out',
+          ]),
+        );
+        // Nothing of the old person waits for the new one.
+        await tracker.flush();
+        for (final request in batches.skip(1)) {
+          expect(
+            request.headers['Authorization'],
+            isNot('Bearer token-of-seed-soren'),
+          );
+          expect([
+            for (final e in events(request)) e['event'],
+          ], isNot(contains('client.auth.signed_out')));
+        }
+      },
     );
   });
 }

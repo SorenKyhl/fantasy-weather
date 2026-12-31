@@ -62,8 +62,10 @@ class ApiClient {
   /// Every failure, for the tracker.
   final void Function(ApiFailure failure)? onFailure;
 
-  Future<Map<String, dynamic>> post(String route, [Object? body]) =>
-      _send('POST', route, body);
+  /// With [as], the call goes out with that ID token and no other: for a
+  /// record that must not go out as another person.
+  Future<Map<String, dynamic>> post(String route, [Object? body, String? as]) =>
+      _send('POST', route, body, as: as);
 
   Future<Map<String, dynamic>> delete(String route) =>
       _send('DELETE', route, null);
@@ -76,11 +78,12 @@ class ApiClient {
     String route,
     Object? body, {
     bool again = false,
+    String? as,
   }) async {
     final http.Response answer;
     final String? id;
     try {
-      id = await token(fresh: again);
+      id = as ?? await token(fresh: again);
     } on AccountGone {
       throw _failed(
         ApiFailure(
@@ -135,7 +138,7 @@ class ApiClient {
     if (answer.statusCode < 400) return json;
     final code = json['code'] as String? ?? 'server/internal';
     // An expired token: a new one, and one more try.
-    if (code == 'auth/invalid_token' && !again) {
+    if (code == 'auth/invalid_token' && !again && as == null) {
       return _send(method, route, body, again: true);
     }
     throw _failed(

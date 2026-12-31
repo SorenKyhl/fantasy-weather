@@ -238,10 +238,4 @@ class FirebaseSource implements BackendSource {
       .where('date', isLessThanOrEqualTo: last)
       .snapshots()
       .map((found) => [for (final doc in _docs(found)) doc.data]);
-
-  @override
-  Future<void> addEvent(String id, Map<String, dynamic> event) => _store
-      .collection('events')
-      .doc(id)
-      .set({...event, 'created_at': FieldValue.serverTimestamp()});
 }
