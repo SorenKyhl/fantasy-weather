@@ -15,6 +15,7 @@ LIMITS = {
     'interact': (.2, 3, .4), 'placement': (.35, 6, .7), 'cast-channel': (2.5, 48, 6),
     'touch': (.65, 8, None), 'haptics': (.65, 8, None), 'diagnostics': (1., 14, None),
     'preview': (.85, 10, 2.6),
+    'matched': (1.5, 24, None),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
 # or two independent HID sampling clocks. Their raw differences are retained.
@@ -65,15 +66,25 @@ def compare_events(left, right, spec):
         if spec['group']=='share':
             need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
                  'Share arguments and busy checks did not complete')
-        if spec['group']=='target':
+        if spec['group'] in ('target','matched'):
             need(values(records,'weekHeight')==[320], 'Sample did not start with five rows')
             poses=values(records,'anchors')
             need(poses and poses[0] and all(p['visible'] for p in poses[0]), 'Missing sample roofs')
-            if spec['id']=='week-tap':
+            if spec['id'] in ('week-tap','matched-city'):
                 need(values(records,'gameCity')==[None,'Seattle'],'Sample tap did not open Seattle')
             if spec['id']=='week-pan':
                 need(len(poses)==2 and poses[0]!=poses[1] and values(records,'gameCity')==[None,None],
                      'The sample overlay intercepted the pan')
+            if spec['group']=='matched':
+                need(values(records,'gameWeek')==[4]*len(poses), 'Wrong week after input')
+                opened = spec['id'] in ('matched-duel','matched-return')
+                returned = spec['id']=='matched-return'
+                duel = [None, 0]+([None] if returned else []) if opened else [None]*len(poses)
+                need(values(records,'gameDuel')==duel,
+                     'Row tap or pinch did not change the game duel')
+                stages = (['settled'] if opened else [])+(['cleared'] if returned else [])
+                need(values(records,'gamePair')==[[stage,'buffalo','cleveland'] for stage in stages],
+                     'Native pair and row disagree')
         if spec['id']=='route':
             result, = values(records,'ack:measure')
             need(result and result['durationSeconds']==16 and result['warmupSeconds']==1.5 and

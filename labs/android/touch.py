@@ -36,6 +36,8 @@ def gesture(tag, events):
         return 'tap', (round(c['x']), round(c['y'] + 5))
     if tag == 'controls':
         return 'tap', (201, 406)
+    if tag == 'first-row':
+        return 'tap', (201, 520)
     if tag == 'inset':
         return 'swipe', (108, 658, 270, 658)
     if tag == 'drag':

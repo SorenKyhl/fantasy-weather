@@ -4,7 +4,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cupertino_ui/cupertino_ui.dart' as apple;
+import 'package:fantasy_weather/game/design/design.dart' show Ink;
 import 'package:fantasy_weather/game/globe_link.dart';
+import 'package:fantasy_weather/game/repository.dart';
 import 'package:fantasy_weather/game/shell.dart';
 import 'package:fantasy_weather/game/week_layer.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
@@ -17,6 +20,29 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+// An additional controlled layout for numerical comparisons. The actual
+// launches call game.main() and retain each OS's own safe area and bars.
+Future<void> matchedLayout() async {
+  final sample = await SampleLeagueRepository.load();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  const padding = EdgeInsets.only(top: 62, bottom: 34);
+  runApp(
+    apple.CupertinoApp(
+      debugShowCheckedModeBanner: false,
+      theme: const apple.CupertinoThemeData(
+        brightness: Brightness.dark,
+        primaryColor: Ink.accentBright,
+      ),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(padding: padding, viewPadding: padding),
+        child: child!,
+      ),
+      home: game.GameScreen(repository: sample),
+    ),
+  );
+}
 
 // Public sample scores, drawn in memory. The same Flutter bytes are used
 // for both share previews. No photo, account or shared directory is needed.
@@ -115,7 +141,12 @@ Future<void> main() async {
     // Observe the public controller of the actual game shell. Touch reaches
     // it only through the OS and the ordinary Flutter widget hierarchy.
     try {
-      await game.main();
+      final matched = spec['group'] == 'matched';
+      if (matched) {
+        await matchedLayout();
+      } else {
+        await game.main();
+      }
       await Future<void>.delayed(
         Duration(milliseconds: spec['settleMs'] ?? 6000),
       );
@@ -136,7 +167,7 @@ Future<void> main() async {
       void snapshot() {
         if (!globe.ready ||
             globe.error != null ||
-            controller.moving ||
+            (controller.moving && state.duel == null) ||
             state.shown == null) {
           throw StateError('Sample has not settled');
         }
@@ -151,6 +182,13 @@ Future<void> main() async {
             },
         ]);
         record('gameCity', state.city);
+        if (matched) {
+          record('gameWeek', state.shown!.week);
+          record('gameDuel', state.duel);
+          if (controller.pair case final event?) {
+            record('gamePair', [event.state.name, event.left, event.right]);
+          }
+        }
       }
 
       record('weekHeight', week?.rows.target);

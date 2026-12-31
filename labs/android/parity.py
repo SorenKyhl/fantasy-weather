@@ -227,6 +227,11 @@ def fixtures():
         yield case('target',label,mode='',quality='automatic',game=True,
                    disable=['network','rotation','detail','radar','lightning','drift','inertia'],
                    commands=[['touch',gesture]] if gesture else [],settleMs=6500)
+    for label,tags in [('matched-week',[]),('matched-city',['game-pick']),
+                       ('matched-duel',['first-row']),('matched-return',['first-row','exit'])]:
+        yield case('matched',label,mode='',quality='automatic',game=True,
+                   disable=['network','rotation','detail','radar','lightning','drift','inertia'],
+                   commands=[['touch',tag] for tag in tags],settleMs=6500)
 
 
     # Fixed-frame capture forces the focal cell on in Metal. Exercise the

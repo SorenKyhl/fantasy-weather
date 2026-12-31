@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const labels = {
-  target:'This week',earth:'Earth and light',clouds:'Clouds',camera:'Camera',tiles:'Local detail',
+  target:'This week',matched:'Same safe areas',earth:'Earth and light',clouds:'Clouds',camera:'Camera',tiles:'Local detail',
   atlas:'Deep zoom',maps:'Weather maps',weather:'City weather',bars:'City bars',duel:'Duel',
   segments:'Duel segments',sheet:'Moving sheet',touch:'Touch gestures',haptics:'Haptic requests',
   models:'Characters and props','city-objects':'City toys',clips:'Clips',interact:'Interactions',
@@ -12,6 +12,7 @@ const names = {
   lake:'Buffalo & Cleveland',pacific:'Honolulu & Bangor',tie:'Seattle & Portland',
   team:'Team totals', 'day-gain':'Daily gains', 'no-gain':'No gain',
   guard:'Protected inset', roof:'Bangor tap', 'week-tap':'Tap Seattle', 'week-pan':'Pan the map',
+  'matched-week':'Week 4', 'matched-city':'Tap Seattle', 'matched-duel':'Open a duel', 'matched-return':'Pinch to return',
   week:'Week 4',viirs:'City lights',sentinel:'San Francisco', 'share-text':'Text only','share-card':'Score card',
 };
 function title(id) {
