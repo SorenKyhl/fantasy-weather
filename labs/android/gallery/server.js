@@ -52,6 +52,11 @@ function catalog() {
           || ['android-pair.png','android-error.png'].some(name => statSync(join(base,name)).mtimeMs<measured)) continue;
       const data = JSON.parse(readFileSync(join(base,'android-diff.json'),'utf8'));
       if (id !== data.id || data.platform !== 'android') continue;
+      // Read timing from the recorded input, including when a previous
+      // build is visible during a sweep. Serve no raw specs or app logs.
+      const {env={}} = JSON.parse(readFileSync(join(base,'spec.json'),'utf8'));
+      const reduced = env.CAST_REDUCED===1;
+      const phase = !reduced && Number.isFinite(env.CAST_TIME) ? env.CAST_TIME : null;
       const {whole,detail,anchorMaxPoints,contextOnly,verified} = data;
       const current = data.source===builds[kind];
       if (!sheets.has(group)) {
@@ -65,7 +70,7 @@ function catalog() {
       const sheet = index>=0 && batch.length===sizes.get(group) && existsSync(join(media,group,'android-sheet.png'));
       const part = Math.floor(index/12)+1;
       const page = sheet && batch.length>12 && existsSync(join(media,group,'android-sheet-'+part+'.png')) ? part : null;
-      items.push({id,group,whole,detail,anchorMaxPoints,contextOnly,verified,current,sheet,page});
+      items.push({id,group,whole,detail,anchorMaxPoints,contextOnly,verified,current,sheet,page,reduced,phase});
     } catch { /* The next refresh will pick up any in-progress pair. */ }
   }
   return JSON.stringify(items);

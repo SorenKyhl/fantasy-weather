@@ -36,6 +36,9 @@ for (const key of Object.keys(labels).concat(groups.filter(k=>!labels[k]))) {
   if (groups.includes(key)) step.add(new Option(labels[key] || title(key), key));
 }
 $('total').textContent = items.length+' pairs';
+if (!items.length) {
+  for (const input of document.querySelectorAll('button,select,input')) input.disabled = true;
+}
 const modes = ['pair','wipe','error'];
 function mode(key) {
   $('stage').className = key;
@@ -66,9 +69,16 @@ function open(id) {
   $('sheet').textContent = row.page ? 'Sheet '+row.page : 'Contact sheet';
   const state = row.verified===false ? 'Needs review' : !row.current ? 'Earlier build' :
     row.verified ? 'Checked' : 'Awaiting checks';
-  $('note').textContent = (select.selectedIndex+1)+' of '+group.length+'  ·  '+state+
-    (row.contextOnly?'  ·  Visual context only for '+row.contextOnly:
-     row.anchorMaxPoints!=null?'  ·  Anchors within '+row.anchorMaxPoints.toFixed(3)+' pt':'');
+  const info = [(select.selectedIndex+1)+' of '+group.length,state];
+  if (row.contextOnly) info.push('Visual context only for '+row.contextOnly);
+  else if (row.reduced) info.push('Reduce Motion');
+  else if (row.phase!=null) info.push('Pose at '+row.phase+' s');
+  else if (row.anchorMaxPoints!=null) {
+    const delta = row.anchorMaxPoints;
+    info.push(delta===0 ? 'Anchors aligned' :
+      'Anchor error '+(delta<.001 ? '< 0.001' : delta.toFixed(3))+' pt');
+  }
+  $('note').textContent = info.join('  ·  ');
   document.title = title(row.id)+' · Fantasy Snowfall';
 }
 function go(id) {
@@ -76,6 +86,7 @@ function go(id) {
   open(id);
 }
 function skip(delta) {
+  if (!items.length) return;
   const options = Array.from(select.options);
   if (options.length>1) go(options[(select.selectedIndex+delta+options.length)%options.length].value);
   else {
