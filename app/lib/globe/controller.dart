@@ -26,15 +26,18 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   /// analytics client. Keep it out of the per-frame widget notification path.
   void Function(String event, Map<String, Object> properties)? onTelemetry;
 
+  static final _eventName = RegExp(r'^client\.globe\.[a-z][a-z0-9_]{0,48}$');
+
   void _telemetry(Object? payload) {
     if (_disposed || payload is! Map) return;
     final event = payload['event'];
     final raw = payload['properties'];
     if (event is! String ||
-        !RegExp(r'^client\.globe\.[a-z][a-z0-9_]{0,48}$').hasMatch(event) ||
+        !_eventName.hasMatch(event) ||
         raw is! Map ||
-        raw.length > 30)
+        raw.length > 30) {
       return;
+    }
     final properties = <String, Object>{};
     for (final entry in raw.entries) {
       final key = entry.key;
