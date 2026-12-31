@@ -278,12 +278,14 @@ def fixtures():
     for name in cast_models():
         group='city-objects' if name.startswith('city') else 'models'
         yield still(group,'model-'+name,model=name)
-    for clip,t in [('welcome',.494),('wave',.72),('point',.82),('rain',.83),('snow',.71),
+    clips=[('welcome',.494),('wave',.72),('point',.82),('rain',.83),('snow',.71),
                    ('heat',.95),('cheer',.34),('gauge',1.44),('wait',1.07),('oops',.63),
-                   ('dance',.833),('shuffle',.48),('landing',.34)]:
+                   ('dance',.833),('shuffle',.48),('landing',.34)]
+    for clip,t in clips:
         yield still('clips','clip-'+clip,clip=clip,at=t)
-    for move,t in [('welcome',1.31),('lean',1.32),('measure',1.85),('hug',1.63),('snow',1.39),
-                   ('bump',.78),('spin',1.257),('peek',1.54),('slip',1.06),('nudge',1.15)]:
+    moves=[('welcome',1.31),('lean',1.32),('measure',1.85),('hug',1.63),('snow',1.39),
+           ('bump',.78),('spin',1.257),('peek',1.54),('slip',1.06),('nudge',1.15)]
+    for move,t in moves:
         yield still('interact','move-'+move,'yetiAvatar' if move=='nudge' else 'mascot',move=move,at=t)
     yield still('placement','near-limb',clip='wave',plane='globe')
     yield still('placement','quiet-landing',clip='landing',reduced=True)
@@ -346,6 +348,20 @@ def fixtures():
         cast('play',slot='hero',clip='landing'),cast('score',slot='hero')],settleMs=870,skinned=1,**demo)
     yield case('cast-channel','grip',commands=[hero,cast('interact',slot='hero',prop='snowGauge',
         move='measure',fill=.64)],settleMs=4270,skinned=2,**demo)
+    # In addition to the phase-locked single subjects above, exercise every
+    # live play and interact call through the ordinary channel without a reel.
+    for label,cues in [('play-all',clips),('interact-all',moves)]:
+        live=[cast('prepare',model=m) for m in ('mascot','snowGauge','yetiAvatar')]
+        live.append(['wait',1100])
+        for i,(cue,_) in enumerate(cues):
+            col=i%3
+            live.append(place('yetiAvatar' if cue=='nudge' else 'mascot',slot=cue,
+                              x=(col+.5)/3,y=.21+(i//3)*.152,height=90 if cues is clips else 76))
+        for cue,_ in cues:
+            live.append(cast('play',slot=cue,clip=cue) if cues is clips else
+                        cast('interact',slot=cue,prop='snowGauge',move=cue))
+        yield case('cast-channel',label,commands=live,settleMs=4450,skinned=14 if cues is clips else 20,
+                   roi=[0,180,1206,2220])
     yield case('cast-channel','invalid',commands=[gauge,
         cast('interact',slot='rain',prop='snowGauge',move='measure')+['cast'],
         cast('play',slot='rain',clip='wave')+['cast'],cast('fill',slot='rain',value=-1)+['cast'],
