@@ -49,7 +49,7 @@ Future<void> openInDoor(
   await tester.pumpWidget(
     phone(size, padding, around == null ? door : around(door)),
   );
-  await tester.tap(find.text('Game feel lab'));
+  await tester.tap(find.text('Lab'));
   await tester.pump(const Duration(milliseconds: 400));
   final list = find.byType(Scrollable).first;
   // The row over the link, which is one of a kind: the look's rule, or

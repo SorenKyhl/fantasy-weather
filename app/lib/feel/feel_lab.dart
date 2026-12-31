@@ -156,14 +156,16 @@ class _FeelDoorState extends State<FeelDoor> {
       fit: StackFit.expand,
       children: [
         widget.child,
+        // Left of the shell's "Back to the game" button, in its row: the
+        // one place that no card, sheet or control of the globe uses.
         Positioned(
           left: Space.screen,
-          bottom: MediaQuery.paddingOf(context).bottom + Space.s8,
-          width: 180,
+          top: Space.top(MediaQuery.paddingOf(context).top) + Sizes.underHeader,
           child: FeelButton(
-            'Game feel lab',
+            'Lab',
             look: FeelLook.recommended,
-            height: 44,
+            height: Sizes.smallButton,
+            wide: false,
             onTap: () => setState(() => _open = true),
           ),
         ),

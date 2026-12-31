@@ -8,6 +8,7 @@ import 'package:fantasy_weather/feel/feel_sound.dart';
 import 'package:fantasy_weather/feel/feel_lab.dart';
 import 'package:fantasy_weather/feel/feel_look.dart';
 import 'package:fantasy_weather/feel/feel_menu.dart';
+import 'package:fantasy_weather/feel/feel_parts.dart';
 import 'package:fantasy_weather/feel/feel_screens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -47,7 +48,7 @@ void main() {
       ),
     );
     expect(find.text('Play table'), findsNothing);
-    await tester.tap(find.text('Game feel lab'));
+    await tester.tap(find.text('Lab'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('Play table'), findsWidgets);
   });
@@ -103,7 +104,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Game feel lab'));
+    await tester.tap(find.text('Lab'));
     await tester.pump(const Duration(milliseconds: 400));
     // The button's lower edge in the shell: 44 + 15 + 52 + 44 = 155.
     expect(
@@ -158,6 +159,33 @@ void main() {
       );
     }
     expect(Sfx.values, hasLength(13));
+  });
+
+  testWidgets('the closed lab’s button stays left of Back, in its row', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData(
+            size: Size(360, 800),
+            padding: EdgeInsets.only(top: 44, bottom: 48),
+          ),
+          child: FeelDoor(button: true, child: SizedBox.expand()),
+        ),
+      ),
+    );
+    final button = tester.getRect(find.byType(FeelButton));
+    // The shell's button is 44 high from 111, and about 140 wide in the
+    // middle of 360: it starts near 110.
+    expect(button.top, 111);
+    expect(button.bottom, lessThanOrEqualTo(155 + 6));
+    expect(button.right, lessThan(100));
   });
 
   test('only the lab reaches the sound and the audio plugin', () {
