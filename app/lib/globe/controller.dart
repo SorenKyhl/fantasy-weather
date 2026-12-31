@@ -457,6 +457,17 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   };
 
   Future<void> attach(int id) async {
+    if (_disposed) return;
+    // UIKit can replace the platform view while the controller stays alive.
+    // Never retain a second listener, or deliver the old view's maps to it.
+    if (_channel != null) {
+      _channel!.setMethodCallHandler(null);
+      _stopWeather();
+      stationReports = const {};
+      observations.updateAll((layer, _) => Observation.sample(layer));
+      error = null;
+      ready = false;
+    }
     final channel = MethodChannel('earth/$id');
     _sheetActive = false;
     _channel = channel;
@@ -525,7 +536,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       // Missing league data must never prevent the live Earth from starting.
       bars = null;
     }
-    if (_disposed) return;
+    if (_disposed || !identical(channel, _channel)) return;
     try {
       final configuration = await channel.invokeMapMethod<String, dynamic>(
         'attach',
@@ -536,6 +547,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
           ],
         },
       );
+      if (_disposed || !identical(channel, _channel)) return;
       _barState(configuration);
       if (configuration?['rosters'] case Map indices) {
         rosters = Map.unmodifiable({
@@ -563,6 +575,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       if (mode == 'capture') _systemBars(false);
       ready = true;
       notifyListeners();
+      if (_disposed || !identical(channel, _channel)) return;
       if (mode == 'capture' ||
           mode == 'offline' ||
           mode == 'benchmark' ||
@@ -574,10 +587,15 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       final cache = Directory('${Directory.systemTemp.path}/earth-maps-v1');
+      final manifests = WeatherManifests.forIOS();
       _repository = WeatherRepository(
-        directory: cache,
+        // Old emulator samples must not hide behind a newer dev observation,
+        // or escape into a subsequent dev build on the same simulator.
+        directory: manifests?.emulator == true
+            ? Directory('${cache.path}/fixtures')
+            : cache,
         upload: _upload,
-        manifests: WeatherManifests.forIOS(),
+        manifests: manifests,
         directFallback:
             !Platform.isIOS ||
             const bool.fromEnvironment('NOAA_FALLBACK', defaultValue: true),
@@ -591,8 +609,9 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       WidgetsBinding.instance.addObserver(this);
       _activate();
     } on PlatformException {
+      if (_disposed || !identical(channel, _channel)) return;
       error = "Couldn't load the globe on this device.";
-      if (!_disposed) notifyListeners();
+      notifyListeners();
     }
   }
 
@@ -612,11 +631,12 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     DateTime time, {
     bool ready = false,
   }) async {
+    final channel = _channel;
     final pixels = layer == WeatherLayer.wind
         ? await Isolate.run(() => WindGrid.decode(bytes, time))
         : bytes;
-    if (_disposed) return;
-    await _channel?.invokeMethod<void>('map', {
+    if (_disposed || !identical(channel, _channel)) return;
+    await channel?.invokeMethod<void>('map', {
       'layer': layer.name,
       'bytes': pixels,
       if (ready && layer == WeatherLayer.radar) 'encoding': layer.encoding,
@@ -626,8 +646,10 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _loadWindSample() async {
+    final channel = _channel;
     const layer = WeatherLayer.wind;
     final sample = await rootBundle.load('assets/weather/wind.grib2');
+    if (_disposed || !identical(channel, _channel)) return;
     await _upload(
       layer,
       Uint8List.sublistView(sample),
@@ -638,13 +660,17 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   // Serialize the first upload with cache/network reads so the sample can
   // never arrive after and replace a newer forecast.
   Future<void> _wind() async {
-    if (_channel == null) return;
+    final channel = _channel;
+    if (channel == null) return;
     await (_windSample ??= _loadWindSample().catchError((Object error) {
+      if (_disposed || !identical(channel, _channel)) return;
       // Report once on the shared Future, not again every refresh minute.
       final reason = weatherFailureReason(error);
       if (reason != null) _loadFailed(WeatherLayer.wind.name, reason);
     }));
-    if (!_disposed && effects.contains(Effect.wind)) {
+    if (!_disposed &&
+        identical(channel, _channel) &&
+        effects.contains(Effect.wind)) {
       _refreshLayer(WeatherLayer.wind);
     }
   }
@@ -699,14 +725,22 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  void _stopWeather() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _timer = null;
+    _repository?.close();
+    _repository = null;
+    _stations?.close();
+    _stations = null;
+    _windSample = null;
+  }
+
   @override
   void dispose() {
     if (clean || mode == 'capture') _systemBars(true);
     _disposed = true;
-    WidgetsBinding.instance.removeObserver(this);
-    _timer?.cancel();
-    _repository?.close();
-    _stations?.close();
+    _stopWeather();
     onTelemetry = null;
     cast.onHit = null;
     _channel?.setMethodCallHandler(null);

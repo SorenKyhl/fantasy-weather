@@ -567,9 +567,11 @@ void manifestTests() {
     expect(feed.waiting, isTrue);
     await tester.pump(const Duration(seconds: 1));
     expect(feed.waiting, isFalse);
+    expect(feed.failure, 'timeout');
     expect(notices, 2);
     send(first);
     expect(feed[radar], first);
+    expect(feed.failure, isNull);
     feed.stop();
     expect(stream.hasListener, isFalse);
   });
@@ -696,6 +698,55 @@ void manifestTests() {
       expect(failures, isEmpty);
     },
   );
+
+  test('one collection serves each enabled layer independently', () async {
+    final docs = {
+      for (final layer in WeatherLayer.values)
+        layer.name: manifest(layer, initial, data),
+    };
+    final restored = <WeatherLayer>[];
+    final active = WeatherLayer.values.toSet()..remove(WeatherLayer.wind);
+    final store = client(
+      accept: (layer, bytes, time) async {
+        expect(bytes, data);
+        restored.add(layer);
+      },
+    );
+    Future<void> snapshot() async {
+      stream.add((documents: Map.of(docs), fromCache: false));
+      await Future.wait([
+        for (final layer in active) store.refresh(layer, reports.add),
+      ]);
+    }
+
+    await snapshot();
+    expect(restored, unorderedEquals(active));
+    expect(downloads.length, 4);
+    docs['clouds'] = {...docs['clouds']!, 'last_error': 'upstream'};
+    await snapshot();
+    expect(downloads.length, 4);
+    active.add(WeatherLayer.wind);
+    await snapshot();
+    expect(restored.last, WeatherLayer.wind);
+    expect(downloads.length, 5);
+    now = now.add(const Duration(minutes: 1));
+    docs['goes'] = manifest(WeatherLayer.goes, now, data);
+    await snapshot();
+    expect(downloads.length, 6);
+    expect(downloads.last.toString(), docs['goes']!['url']);
+    expect(restored.last, WeatherLayer.goes);
+    expect(raw, isEmpty);
+    expect(failures, isEmpty);
+    store.close();
+    final reopened = client();
+    stream.add((documents: docs, fromCache: true));
+    await Future.wait([
+      for (final layer in active) reopened.refresh(layer, reports.add),
+    ]);
+    expect(downloads.length, 6);
+    expect(ready.length, 5);
+    expect(raw, isEmpty);
+  });
 
   test(
     'separate verified cache survives relaunch and detects corruption',
@@ -841,6 +892,24 @@ void manifestTests() {
       expect(ready, [now]);
     },
   );
+
+  test('a listener outage is reported once until a server snapshot', () async {
+    final store = client(fallback: false);
+    for (var i = 0; i < 3; i++) {
+      stream.addError(const SocketException('offline'));
+      await read(store);
+      store.watch(() {});
+      await read(store);
+    }
+    expect(failures, ['radar/network']);
+    send(first);
+    await read(store);
+    expect(ready, [initial]);
+    stream.addError(const SocketException('offline'));
+    await read(store);
+    expect(failures, ['radar/network', 'radar/network']);
+    expect(raw, isEmpty);
+  });
 
   test('a paused or disposed listener cannot install a late picture', () async {
     final request = Completer<Uint8List>();

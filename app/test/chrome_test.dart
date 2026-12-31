@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -63,6 +64,36 @@ void main() {
       CityAnchor.parse({'index': 16, 'x': 4, 'y': 4, 'visible': true}),
       isNull,
     );
+  });
+
+  test('a replaced globe cannot start a second weather listener', () async {
+    final globe = GlobeController();
+    const old = MethodChannel('earth/312');
+    const next = MethodChannel('earth/313');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final attached = Completer<void>();
+    final reply = Completer<Map<String, dynamic>>();
+    messenger.setMockMethodCallHandler(old, (call) async {
+      attached.complete();
+      return reply.future;
+    });
+    messenger.setMockMethodCallHandler(next, (call) async {
+      return {'mode': 'offline', 'name': 'replacement'};
+    });
+    addTearDown(() {
+      globe.dispose();
+      messenger.setMockMethodCallHandler(old, null);
+      messenger.setMockMethodCallHandler(next, null);
+    });
+    final original = globe.attach(312);
+    await attached.future;
+    await globe.attach(313);
+    reply.complete({'mode': '', 'name': 'retired'});
+    await original;
+    expect(globe.ready, isTrue);
+    expect(globe.mode, 'offline');
+    expect(globe.displayName, 'replacement');
   });
 
   test('home, last opponent, back and settled label positions', () async {

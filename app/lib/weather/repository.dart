@@ -129,6 +129,7 @@ class WeatherRepository {
   final DateTime Function() clock;
   final _active = <WeatherLayer>{};
   final _pending = <WeatherLayer>{};
+  final _listenerFailures = <WeatherLayer>{};
   final _retry = <WeatherLayer, (Uri?, DateTime)>{};
   final _schedule = <WeatherLayer, DateTime>{};
   final _observations = <WeatherLayer, Observation>{};
@@ -242,6 +243,13 @@ class WeatherRepository {
     void Function(Observation) report,
   ) async {
     final feed = manifests!;
+    // One bounded report per affected layer per listener outage. The minute
+    // tick retries a terminal listener and must not repeat the same report.
+    if (feed.failure case final reason?) {
+      if (_listenerFailures.add(layer)) onFailure?.call(layer.name, reason);
+    } else if (!feed.waiting) {
+      _listenerFailures.remove(layer);
+    }
     final doc = feed[layer];
     if (doc == null) return feed.waiting;
     if (doc['version'] != 1) return true;
@@ -357,7 +365,7 @@ class WeatherRepository {
           !layer.isFresh(prior.time, now)) {
         report(Observation(layer, prior.time, SourceState.saved));
       }
-      if (manifests != null && layer == WeatherLayer.radar) {
+      if (manifests != null) {
         try {
           if (await _published(layer, report)) return;
         } catch (error) {

@@ -46,6 +46,8 @@ class WeatherManifests {
   int _generation = 0;
   Map<String, Map<String, dynamic>> _documents = const {};
   bool get waiting => _deadline != null;
+  String? _failure;
+  String? get failure => _failure;
   Map<String, dynamic>? operator [](WeatherLayer layer) =>
       _documents[layer.name];
 
@@ -55,12 +57,14 @@ class WeatherManifests {
     void lost() {
       if (generation != _generation) return;
       stop();
+      _failure = 'network';
       changed();
     }
 
     _deadline = Timer(const Duration(seconds: 10), () {
       if (generation != _generation) return;
       _deadline = null;
+      _failure = 'timeout';
       changed();
     });
     try {
@@ -71,6 +75,7 @@ class WeatherManifests {
           if (!event.fromCache) {
             _deadline?.cancel();
             _deadline = null;
+            _failure = null;
           }
           changed();
         },
@@ -90,6 +95,7 @@ class WeatherManifests {
     unawaited(_listener?.cancel());
     _listener = null;
     _documents = const {};
+    _failure = null;
   }
 }
 
