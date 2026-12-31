@@ -100,10 +100,22 @@ class Session extends ChangeNotifier {
       // The photo stays on the phone and is not shown.
     }
     notifyListeners();
-    if (had && account?.anonymous == false) {
-      unawaited(_run(() => api.delete('/me/photo')));
-    }
+    if (account?.anonymous != false) return;
+    // One after the other: the backend gets both.
+    final word = next.name.replaceAll('Avatar', '');
+    _sends = _sends.then((_) async {
+      try {
+        await api.put('/me/character', {'character': word});
+        if (had) await api.delete('/me/photo');
+      } on ApiFailure catch (error) {
+        failure = error;
+        notifyListeners();
+      }
+    });
   }
+
+  // The character and photo changes on their way to the backend, in order.
+  Future<void> _sends = Future.value();
 
   /// Reports a problem that the app found, and gives its reference.
   final String? Function(Object error, StackTrace stack)? onProblem;
@@ -125,17 +137,32 @@ class Session extends ChangeNotifier {
   /// around: the rules give no profile to an account with no name.
   final photos = <String, Uint8List>{};
 
+  /// The characters of the league's managers, by team id.
+  final characters = <String, CastModel>{};
+
   Future<void> _readPhotos() async {
     if (account == null || account!.anonymous) return;
     for (final team in teams) {
       final uid = team.data['owner_uid'];
       if (uid is! String) continue;
       try {
-        final photo = (await source.getDocument('profiles/$uid'))?['photo'];
+        final profile = await source.getDocument('profiles/$uid');
+        final photo = profile?['photo'];
         if (photo is Uint8List) {
           photos[team.id] = photo;
         } else {
           photos.remove(team.id);
+        }
+        final word = profile?['character'];
+        final model = CastModel.values
+            .where((model) => model.name == '${word}Avatar')
+            .firstOrNull;
+        if (model != null) {
+          characters[team.id] = model;
+          // My own character, on a phone that did not choose it.
+          if (team.id == teamId) character = model;
+        } else {
+          characters.remove(team.id);
         }
       } on Exception {
         // No picture for this team: its two letters show.
@@ -336,6 +363,7 @@ class Session extends ChangeNotifier {
         seen: seen,
         tracker: tracker,
         sample: looking,
+        uid: account?.uid,
       );
     }
     notifyListeners();

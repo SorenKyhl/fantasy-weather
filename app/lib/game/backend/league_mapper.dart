@@ -368,6 +368,13 @@ League leagueFrom(LeagueDocs docs) {
         );
       }
     }
+    // The city that sits out, with the projection of its best weather.
+    if (upcoming['${side}_bench'] case {
+      'city_id': final String city,
+      'projected_points': final num points,
+    }) {
+      ahead[city] = Outlook(points: points.toDouble(), days: const []);
+    }
   }
   final chance = mine?['home_win_chance'] as int?;
   final start = docs.nextStart ?? addDays(docs.weekStart, 7);

@@ -354,6 +354,36 @@ void main() {
       expect(calls, hasLength(2));
     });
 
+    test('a result seen is kept with the member, once', () async {
+      source = FakeSource();
+      calls = [];
+      answer = null;
+      final repository = BackendLeagueRepository(
+        source: source,
+        api: ApiClient(
+          base: Uri.parse('http://api.test'),
+          token: source.token,
+          client: MockClient((request) async {
+            calls.add(request);
+            return http.Response('{}', 200);
+          }),
+        ),
+        leagueId: 'fisher-hall',
+        myTeam: 'team-1',
+        uid: 'seed-soren',
+      );
+      addTearDown(repository.dispose);
+      expect(await repository.seeResult(3), isTrue);
+      expect(calls.single.url.path, '/leagues/fisher-hall/seen');
+      expect(jsonDecode(calls.single.body), {'week': 3});
+      // Another phone saw it: this phone marks nothing and plays nothing.
+      source.docs['leagues/fisher-hall/members/seed-soren'] = {
+        'last_seen_result_week': 3,
+      };
+      expect(await repository.seeResult(3), isFalse);
+      expect(calls, hasLength(1));
+    });
+
     test('no answer is a failure with a reference of the app’s own', () async {
       final api = ApiClient(
         base: Uri.parse('http://api.test'),

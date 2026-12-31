@@ -18,6 +18,7 @@ import 'game/globe_link.dart';
 import 'game/onboarding.dart';
 import 'game/repository.dart';
 import 'game/shell.dart';
+import 'globe/cast.dart';
 import 'globe/chrome.dart';
 
 import 'package:image_picker/image_picker.dart';
@@ -220,6 +221,22 @@ class _GameScreenState extends State<GameScreen> {
         final tooling = controller.ready && controller.mode.isNotEmpty;
         final session = widget.session;
         final game = this.game;
+        // Each manager's picture, or character, for the game's tables.
+        if (session != null && game != null) {
+          game.pictures = {
+            for (final team in session.teams)
+              if (session.photos[team.id] != null ||
+                  session.characters[team.id] != null)
+                team.id: (size) => AvatarDot(
+                  session.characters[team.id] ?? CastModel.snowmanAvatar,
+                  size: size,
+                  photo: switch (session.photos[team.id]) {
+                    final bytes? => MemoryImage(bytes),
+                    null => null,
+                  },
+                ),
+          };
+        }
         // With no league open the globe shows no city: the cities of the
         // last league, or of the globe's own sample, are not this person's.
         if (game == null && controller.ready && !_bare && !tooling) {

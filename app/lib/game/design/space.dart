@@ -54,6 +54,9 @@ abstract final class Sizes {
   static const tabs = 50.0;
   static const tabsAndroid = 56.0;
 
+  /// A manager's picture in a row of a table.
+  static const tablePicture = 24.0;
+
   /// A small button, as in "Back to the game".
   static const smallButton = 44.0;
 

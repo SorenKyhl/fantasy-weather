@@ -19,8 +19,12 @@ class BackendLeagueRepository implements LeagueRepository {
     SeenResults? seen,
     Tracker? tracker,
     this.sample = false,
+    this.uid,
   }) : seen = seen ?? SeenResults(),
        tracker = tracker ?? DebugTracker();
+
+  /// The person's own id: where the backend keeps what they saw.
+  final String? uid;
 
   /// A look around the sample league: nothing in it can be changed, and
   /// the app says so itself, with no call to the API.
@@ -401,7 +405,25 @@ class BackendLeagueRepository implements LeagueRepository {
   }
 
   @override
-  Future<bool> seeResult(int week) async => seen.see('$leagueId/$week');
+  Future<bool> seeResult(int week) async {
+    // A look around keeps it on the phone. A member's own league keeps it
+    // with the member, so a second phone knows it too.
+    if (sample || uid == null) return seen.see('$leagueId/$week');
+    try {
+      final member = await source.getDocument('$_path/members/$uid');
+      if ((member?['last_seen_result_week'] as int? ?? 0) >= week) {
+        // Seen on some phone: this phone knows it now.
+        seen.see('$leagueId/$week');
+        return false;
+      }
+      await api.put('/leagues/$leagueId/seen', {'week': week});
+      seen.see('$leagueId/$week');
+      return true;
+    } on Exception {
+      // No answer: the phone's own record decides.
+      return seen.see('$leagueId/$week');
+    }
+  }
 
   @override
   void dispose() {

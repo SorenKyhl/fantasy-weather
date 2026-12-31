@@ -12,11 +12,15 @@ class StandingRow extends StatelessWidget {
     required this.place,
     required this.row,
     required this.you,
+    this.picture,
   });
 
   final int place;
   final Standing row;
   final bool you;
+
+  /// The manager's picture or character, small, before the name.
+  final Widget? picture;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -39,6 +43,10 @@ class StandingRow extends StatelessWidget {
           Expanded(
             child: Row(
               children: [
+                if (picture case final picture?) ...[
+                  picture,
+                  const SizedBox(width: 8),
+                ],
                 Flexible(
                   child: Text(
                     row.name,

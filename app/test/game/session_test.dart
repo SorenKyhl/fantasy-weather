@@ -339,8 +339,15 @@ void main() {
     session.choose(session.character);
     await pumpEventQueue();
     expect(session.photo, isNull);
-    expect(calls.last.method, 'DELETE');
-    expect(calls.last.url.path, '/me/photo');
+    // The character goes to the backend, and the photo leaves it.
+    expect(
+      {for (final call in calls.skip(1)) '${call.method} ${call.url.path}'},
+      {'PUT /me/character', 'DELETE /me/photo'},
+    );
+    expect(
+      jsonDecode(calls.firstWhere((c) => c.url.path == '/me/character').body),
+      {'character': 'snowman'},
+    );
   });
 
   test('a photo that the server refuses says why', () async {

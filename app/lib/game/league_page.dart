@@ -40,7 +40,12 @@ class LeaguePage extends StatelessWidget {
         const Gap.h(Space.s8),
         const TableHead(),
         for (final (i, row) in league.table.indexed)
-          StandingRow(place: i + 1, row: row, you: row.id == league.you),
+          StandingRow(
+            place: i + 1,
+            row: row,
+            you: row.id == league.you,
+            picture: game.pictures[row.id]?.call(Sizes.tablePicture),
+          ),
         const Gap.h(Space.s12),
         const Padding(
           padding: EdgeInsets.fromLTRB(Space.s2, Space.s6, Space.s2, 0),

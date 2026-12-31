@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'backend/api.dart';
 import 'design/haptics.dart';
@@ -38,6 +38,10 @@ class GameController extends ChangeNotifier {
 
   final LeagueRepository repository;
   final GlobeLink globe;
+
+  /// The picture of each team's manager, by team id, for the tables.
+  /// Empty in the bundled sample.
+  Map<String, Widget Function(double size)> pictures = const {};
 
   /// What a person did, for the record: an event of the backend's
   /// docs/events.md without its "client." and its flat properties.
