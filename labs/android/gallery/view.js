@@ -5,7 +5,7 @@ const labels = {
   segments:'Duel segments',sheet:'Moving sheet',touch:'Touch gestures',haptics:'Haptic requests',
   models:'Characters and props','city-objects':'City toys',clips:'Clips',interact:'Interactions',
   placement:'Placement','cast-channel':'Cast controls',preview:'Preview',quality:'Quality modes',
-  diagnostics:'Diagnostics',share:'Share sheets',
+  diagnostics:'Diagnostics',share:'Share sheets',menu:'Week picker',
 };
 const names = {
   day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
@@ -13,6 +13,7 @@ const names = {
   team:'Team totals', 'day-gain':'Daily gains', 'no-gain':'No gain',
   guard:'Protected inset', roof:'Bangor tap', 'week-tap':'Tap Seattle', 'week-pan':'Pan the map',
   'matched-week':'Week 4', 'matched-city':'Tap Seattle', 'matched-duel':'Open a duel', 'matched-return':'Pinch to return',
+  'week-menu':'Choose a week', 'week-three':'Select Week 3',
   week:'Week 4',viirs:'City lights',sentinel:'San Francisco', 'share-text':'Text only','share-card':'Score card',
 };
 function title(id) {

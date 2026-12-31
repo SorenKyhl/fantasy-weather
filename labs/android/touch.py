@@ -38,6 +38,10 @@ def gesture(tag, events):
         return 'tap', (201, 406)
     if tag == 'first-row':
         return 'tap', (201, 520)
+    if tag == 'week-chip':
+        return 'tap', (201, 78)
+    if tag == 'previous-week':
+        return 'tap', (201, 161)
     if tag == 'inset':
         return 'swipe', (108, 658, 270, 658)
     if tag == 'drag':

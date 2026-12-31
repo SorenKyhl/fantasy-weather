@@ -17,8 +17,10 @@ val emulatorBackend = !backendSetting("BACKEND_EMULATOR").isNullOrEmpty()
 val devBackend = !emulatorBackend && backendSetting("BACKEND") == "dev"
 val backendEnabled = emulatorBackend || devBackend
 
-if (devBackend) {
-    // FirebaseSource uses options from resources only for this backend.
+if (devBackend && (file("google-services.json").isFile ||
+        backendSetting("FIREBASE_API_KEY").isNullOrEmpty())) {
+    // The dev flavor accepts either private Android JSON resources or
+    // explicit FirebaseOptions from the shared build-time Dart defines.
     // Never package a local registration in an emulator or sample build.
     pluginManager.apply("com.google.gms.google-services")
 }

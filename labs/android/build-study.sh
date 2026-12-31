@@ -25,10 +25,13 @@ if [[ "$platform" == android ]]; then
     cp labs/android/Pinch.java "$target/java/com/mcmackmedia/fantasysnowfall/"
     cp labs/android/study-manifest.xml "$target/AndroidManifest.xml"
 fi
+proof=$(python3 labs/android/proof.py --copy "$copy" --platform "$platform")
+read -r renderer game <<< "$proof"
+defines=("--dart-define=PROOF_RENDERER=$renderer" "--dart-define=PROOF_GAME=$game")
 cd "$copy"
-flutter pub get --offline
+flutter pub get --offline --enforce-lockfile
 if [[ "$platform" == ios ]]; then
-    flutter build ios --debug --simulator --no-pub --target=tool/android_evidence.dart
+    flutter build ios --debug --simulator --no-pub --target=tool/android_evidence.dart "${defines[@]}"
 else
-    flutter build apk --debug --target-platform=android-arm64 --no-pub --target=tool/android_evidence.dart
+    flutter build apk --debug --target-platform=android-arm64 --no-pub --target=tool/android_evidence.dart "${defines[@]}"
 fi

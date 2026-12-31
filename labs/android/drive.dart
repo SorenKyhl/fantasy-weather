@@ -101,6 +101,9 @@ Future<void> main() async {
     reply.writeAsStringSync(
       jsonEncode({
         'id': spec['id'],
+        'source': spec['game'] == true
+            ? const String.fromEnvironment('PROOF_GAME')
+            : const String.fromEnvironment('PROOF_RENDERER'),
         'pixels': [size.width, size.height],
         'density': view.devicePixelRatio,
         'events': log,
@@ -182,8 +185,8 @@ Future<void> main() async {
             },
         ]);
         record('gameCity', state.city);
+        record('gameWeek', state.shown!.week);
         if (matched) {
-          record('gameWeek', state.shown!.week);
           record('gameDuel', state.duel);
           if (controller.pair case final event?) {
             record('gamePair', [event.state.name, event.left, event.right]);

@@ -2,6 +2,7 @@
 import json
 import math
 import re
+from proof import sources
 
 # Mean absolute RGB error, 99th percentile channel error, mean error inside
 # the subject rectangle when one is specified. Native font rasterization and
@@ -23,6 +24,8 @@ CONTEXT = {
     'share-text': 'native share sheets', 'share-card': 'native share sheets',
     'week': 'platform safe areas and overlays', 'week-tap': 'platform safe areas and overlays',
     'week-pan': 'platform safe areas and independent gesture sampling',
+    'week-menu': 'native iOS menu and Flutter fallback on Android',
+    'week-three': 'platform safe areas and overlays',
     'pan': 'independent OS motion sampling', 'explore': 'independent OS motion sampling',
     'pinch': 'independent OS motion sampling', 'vertical': 'independent OS motion sampling',
 }
@@ -66,17 +69,18 @@ def compare_events(left, right, spec):
         if spec['group']=='share':
             need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
                  'Share arguments and busy checks did not complete')
-        if spec['group'] in ('target','matched'):
+        if spec['group'] in ('target','matched','menu'):
             need(values(records,'weekHeight')==[320], 'Sample did not start with five rows')
             poses=values(records,'anchors')
             need(poses and poses[0] and all(p['visible'] for p in poses[0]), 'Missing sample roofs')
+            weeks = [4,4,3] if spec['id']=='week-three' else [4]*len(poses)
+            need(values(records,'gameWeek')==weeks, 'Wrong week after input')
             if spec['id'] in ('week-tap','matched-city'):
                 need(values(records,'gameCity')==[None,'Seattle'],'Sample tap did not open Seattle')
             if spec['id']=='week-pan':
                 need(len(poses)==2 and poses[0]!=poses[1] and values(records,'gameCity')==[None,None],
                      'The sample overlay intercepted the pan')
             if spec['group']=='matched':
-                need(values(records,'gameWeek')==[4]*len(poses), 'Wrong week after input')
                 opened = spec['id'] in ('matched-duel','matched-return')
                 returned = spec['id']=='matched-return'
                 duel = [None, 0]+([None] if returned else []) if opened else [None]*len(poses)
@@ -133,8 +137,11 @@ def compare_events(left, right, spec):
 
 def verify_pair(folder, spec, metrics):
     ios,android=[json.loads((folder/(side+'.json')).read_text()) for side in ('ios','android')]
+    source = sources()['game' if spec.get('game') else 'renderer']
     for log in (ios,android):
+        need(log.get('source')==source, 'Stale study. Rebuild and recapture both sides.')
         need(log['pixels']==[1206,2622] and log['density']==3, 'Unexpected study viewport')
+    metrics['source'] = source
     metal='\n'.join((folder/p).read_text(errors='replace') for p in ('ios.err','ios.log'))
     vk=(folder/'android.log').read_text(errors='replace')
     need('Metal API Validation Enabled' in metal and 'Earth ready' in metal,'No validated Metal frame')
