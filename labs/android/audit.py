@@ -29,7 +29,7 @@ PLATFORM_CASES={
     'Avatar rivalries': tuple('live-rivals-'+character for character in RIVAL_AVATARS),
     'Change rivals': tuple('switch-rivals-'+character for character in RIVAL_AVATARS),
     'Reject rival': ('wrong-rival-beat','wrong-rival-rig','wrong-rival-role'),
-    'Rival handoff': ('rival-layout','rival-interrupt','rival-recovery'),
+    'Rival handoff': ('rival-layout','layout-settings','rival-interrupt','rival-recovery'),
     'Weather rewards': tuple(prefix+key for key in WEATHER_REWARDS for prefix in ('cue-','quiet-','hit-')),
     'City after reward': tuple('after-'+k for k in WEATHER_REWARDS if k.endswith('City')),
     'Optional snow puff': ('puff-airborne','no-puff-airborne'),

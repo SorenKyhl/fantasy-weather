@@ -136,10 +136,32 @@ class MotionCatalog(unittest.TestCase):
             invalid=rows['wrong-rival-'+why]
             self.assertEqual((invalid['skinned'],invalid['expectedHits']),(1,[]))
 
-    def test_partner_change_layout_and_recovery_cancel_stale_contacts(self):
+    def test_layout_moves_have_one_clock_and_only_setting_changes_get_events(self):
         rows={s['id']:s for s in fixtures()}
-        for key,names in [('rival-layout',['duelFlexBear']),
-                          ('rival-interrupt',['duelFlexBear','duelShakeBear']),
+        def edge(phase,**fields):
+            p=dict(action='place',phase=phase,model='bearAvatar',**fields)
+            return dict(type='telemetry',args=dict(event='client.globe.cast',properties=p))
+        start=edge('start')
+        finish=edge('finish',cue='duelFlexBear',duration_ms=1700)
+        ack=edge('finish',cue='duelFlexBear',duration_ms=0)
+        for key,placements,extra in [('rival-layout',69,0),('layout-settings',7,3)]:
+            spec=rows[key]
+            self.assertEqual(spec['castController'],extra==0)
+            self.assertEqual(sum(op[0]=='cast' for op in spec['commands']),placements)
+            self.assertEqual([h['tick'] for h in spec['expectedHits']],[330])
+            contact=dict(type='castHit',args=spec['expectedHits'][0])
+            ending=[start,ack]*extra
+            good=[start,contact,finish,*ending]
+            validate_hits(good,spec)
+            for bad in (good+[start,ack],good[:-2],good+[contact],
+                        [start,contact,ack,*ending],[start,finish,contact,*ending],
+                        [start,start,ack,contact,finish,*ending]):
+                with self.assertRaises(ValueError):
+                    validate_hits(bad,spec)
+
+    def test_partner_change_and_recovery_cancel_stale_contacts(self):
+        rows={s['id']:s for s in fixtures()}
+        for key,names in [('rival-interrupt',['duelFlexBear','duelShakeBear']),
                           ('rival-recovery',['duelShakeBear'])]:
             spec=rows[key]
             self.assertEqual([h['cue'] for h in spec['expectedHits']],names)

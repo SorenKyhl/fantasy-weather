@@ -256,8 +256,13 @@ void Stage::apply(const Json& args, double now, bool reduced, Json* events) {
     Activity activity{action, name, now, {}, request.move};
     if (name == "mascot" && (action == "place" || action == "play")) activity.clip = request.clip;
     const bool preview = action == "preview" || action == "previewGauge";
-    const bool layoutOnly = action == "place" && exists && it->model == name && it->cue == request.cue &&
-                            (name != "mascot" || it->motion.clip == request.clip);
+    const bool keepsMotion = action == "place" && exists && it->model == name && it->cue == request.cue &&
+                             (name != "mascot" || it->motion.clip == request.clip);
+    // Compare before applying the new anchor. Flutter may place a moving
+    // actor every frame while its fill is still travelling toward the target.
+    const bool layoutOnly = keepsMotion && it->level.target == *request.fill &&
+                            it->anchor.plane == request.anchor.plane &&
+                            it->anchor.allowCityOverlap == request.anchor.allowCityOverlap;
     bool accepted = true;
     if (action == "place" || preview)
         accepted = exists || actors.size() < 16;
@@ -282,7 +287,7 @@ void Stage::apply(const Json& args, double now, bool reduced, Json* events) {
     if (action == "clear" && !slot) {
         for (auto& actor : actors)
             cancel(actor);
-    } else if (exists && !layoutOnly && (request.timed() || action == "clear"))
+    } else if (exists && !keepsMotion && (request.timed() || action == "clear"))
         cancel(*it);
 
     if (action == "prepare")
@@ -360,11 +365,11 @@ void Stage::apply(const Json& args, double now, bool reduced, Json* events) {
     else if (action == "score")
         it->motion.score(now);
 
-    if (!events) return;
+    if (!events || layoutOnly) return;
     if (request.timed()) activity.report(*events, "start", now);
-    if (request.timed() && !layoutOnly)
+    if (request.timed() && !keepsMotion)
         findActor()->activity = std::move(activity);
     else
-        activity.report(*events, "finish", now, layoutOnly && it->playback ? &*it->playback : nullptr);
+        activity.report(*events, "finish", now, keepsMotion && it->playback ? &*it->playback : nullptr);
 }
 } // namespace earth::cast

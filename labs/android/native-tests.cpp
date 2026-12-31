@@ -17,6 +17,42 @@ const std::array<V2, 5> sizes{V2{320, 568}, V2{375, 667}, V2{393, 852}, phone, V
 
 Json input;
 Catalog catalog;
+void placementActions(Json mascot, const Json& rivals) {
+    using namespace cast;
+    // Changing either part of the request is a new action, even before
+    // the catalog reader has resolved the requested partner.
+    auto restart = [](const Json& place, const char* key, const char* value) {
+        Stage stage({});
+        Json events = Json::array();
+        stage.apply(place, 1, false, &events);
+        auto next = place;
+        next[key] = value;
+        stage.apply(next, 1.25, false, &events);
+        EXPECT(events.size() == 3 && events[0][1]["properties"]["phase"] == "start");
+        EXPECT(events[1][1]["properties"]["phase"] == "cancel");
+        EXPECT(events[1][1]["properties"]["duration_ms"] == 250);
+        EXPECT(events[2][1]["properties"]["phase"] == "start");
+        EXPECT(events[2][1]["properties"]["action"] == next["action"]);
+        EXPECT(stage.snapshot().actors.front().activity->began == 1.25);
+    };
+    mascot["model"] = "mascot";
+    restart(mascot, "clip", "wave");
+    restart(mascot, "cue", "stamp");
+    restart(rivals, "model", "boltAvatar");
+    restart(rivals, "prop", "boltAvatar");
+    restart(rivals, "propCue", "rivalFlexBolt");
+    restart(rivals, "action", "play");
+    Stage stage({});
+    Json events = Json::array();
+    stage.apply(rivals, 2, true, &events);
+    auto repeat = rivals;
+    repeat["clip"] = "cheer"; // Only the mascot uses this field.
+    stage.apply(repeat, 2.1, true, &events);
+    EXPECT(events.size() == 1 && stage.snapshot().actors.front().activity->began == 2);
+    repeat["slot"] = "other";
+    stage.apply(repeat, 2.2, true, &events);
+    EXPECT(events.size() == 2 && stage.snapshot().actors.size() == 2);
+}
 void motionReader() {
     using namespace cast;
     const auto& pieces = input.at("pieces");
@@ -198,6 +234,7 @@ void motionReader() {
                  {"y", .5},
                  {"height", 108},
                  {"fill", .73}};
+    placementActions(hero, flex);
     rivals.apply(flex, 12, false);
     auto frame = rivals.snapshot();
     auto& left = frame.actors.front();
@@ -261,12 +298,39 @@ void motionReader() {
     resumed.restore(pending);
     resumed.committed(journal);
     EXPECT(journal.size() == 1 && resumed.snapshot().actors.front().activity.has_value());
-    // The anchor acknowledgement has its own zero-duration lifecycle.
+    // Updating geometry on every frame must move the actor without
+    // acknowledging a new action or disturbing a restored take.
     hero["x"] = .34;
+    resumed.apply(hero, 11.1, false, &journal);
+    resumed.apply(hero, 11.1, false, &journal);
+    EXPECT(journal.size() == 1 && resumed.snapshot().actors.front().anchor.coordinate.x == .34f);
+    // A new fill target still gets a zero-duration acknowledgement.
+    hero["fill"] = .21;
     resumed.apply(hero, 11.1, false, &journal);
     EXPECT(journal.size() == 3 && journal[1][1]["properties"]["phase"] == "start");
     EXPECT(journal[2][1]["properties"]["cue"] == "check" && journal[2][1]["properties"]["duration_ms"] == 0);
-    EXPECT(resumed.snapshot().actors.front().activity->began == 10);
+    for (int i = 1; i <= 68; ++i) {
+        hero["y"] = .4 + .001 * i;
+        hero["height"] = 170 + i;
+        resumed.apply(hero, 11.1 + .001 * i, false, &journal);
+    }
+    auto updated = resumed.snapshot().actors.front();
+    EXPECT(journal.size() == 3 && updated.anchor.coordinate.y == .468f && updated.anchor.height == 238);
+    EXPECT(updated.level.target == .21f && updated.level.sample(11.17) != updated.level.target);
+    EXPECT(updated.activity->began == 10 && updated.playback->start == 10);
+    Json changes = Json::array();
+    hero["plane"] = "globe";
+    resumed.apply(hero, 11.17, false, &changes);
+    resumed.apply(hero, 11.18, false, &changes);
+    hero["allowCityOverlap"] = true;
+    resumed.apply(hero, 11.19, false, &changes);
+    resumed.apply(hero, 11.19, false, &changes);
+    EXPECT(changes.size() == 4 && resumed.snapshot().actors.front().activity->began == 10);
+    for (int i : {0, 2}) {
+        EXPECT(changes[i][1]["properties"]["phase"] == "start");
+        EXPECT(changes[i + 1][1]["properties"]["phase"] == "finish");
+        EXPECT(changes[i + 1][1]["properties"]["duration_ms"] == 0);
+    }
     auto invalid = hero;
     invalid["cue"] = "private/name";
     rejects([&] { resumed.apply(invalid, 11.2, false, &journal); });

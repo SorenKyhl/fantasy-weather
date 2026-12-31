@@ -162,8 +162,23 @@ def paired_cases(case, cast, place):
               cue='duelFlexBear',prop='yetiAvatar',propCue='rivalFlexYeti')
     opening=[flex,finish('place','duelFlexBear')]
     impact=hits(book,'duelFlexBear','rivals')
-    yield live('rival-layout',[*opening,cast(**dict(flex[1],x=.53)),['wait',1150]],
-               impact,2,controller=True,settle=800)
+    # Reproduce the 68 extra placements from the eight-city scene. Drive
+    # moving frames, an unchanged repeat and a move after the take ends.
+    moving=[flex]
+    for i in range(1,65):
+        step=cast(**dict(flex[1],x=.46+i*.001,y=.468+i*.0005,height=RIVAL_HEIGHT-16+i/4))
+        moving.extend([step,['wait',16]])
+    final=cast(**dict(flex[1],x=.53))
+    moving.extend([step,finish('place','duelFlexBear'),step,final,final,['wait',1150]])
+    yield live('rival-layout',moving,impact,2,controller=True,settle=800,layoutAcks=0)
+    # Only the first request of each pair changes a setting. Test the
+    # raw channel too, including the scene depth flag and anchor plane.
+    settings=[*opening]
+    current=flex[1]
+    for change in (dict(fill=.24),dict(plane='globe'),dict(allowCityOverlap=True)):
+        current=dict(current,**change)
+        settings.extend([cast(**current),cast(**current)])
+    yield live('layout-settings',settings,impact,2,settle=800,layoutAcks=3)
     # A second play supersedes the first without letting the dropped
     # take finish or leaking its contact, even when both use the same rig.
     slump=cast('play',slot='rivals',clip='wave',cue='duelSlumpBear',prop='yetiAvatar',propCue='rivalSlumpYeti')
@@ -248,11 +263,13 @@ def validate_hits(records, spec):
                 type(contact['reduced']) is not bool):
             raise ValueError('Wrong castHit field type')
     weather=spec.get('id','').removeprefix('hit-') in WEATHER_REWARDS
-    if spec.get('castController') and (weather or spec.get('group') in ('cue-rivals','cue-title')):
+    if 'layoutAcks' in spec or (spec.get('castController') and
+                               (weather or spec.get('group') in ('cue-rivals','cue-title'))):
         # The owner must commit one contact and finish before the next
         # play or removal. A silent partner never claims the slot.
         owner=spec['commands'][0][1]['model']
         timeline=[]
+        durations=[]
         for row in records:
             if row['type']=='castHit':
                 timeline.append(('contact',row['args']['cue']))
@@ -261,8 +278,17 @@ def validate_hits(records, spec):
                 if p['model']!=owner:
                     raise ValueError('Wrong paired slot owner')
                 timeline.append((p['action'],p['phase'],p.get('cue')))
+                if 'layoutAcks' in spec and p['phase']=='finish':
+                    durations.append(p['duration_ms'])
         beats=[]
-        for command in spec['commands']:
+        commands=spec['commands']
+        if 'layoutAcks' in spec:
+            # A successful channel reply for each frame is checked by
+            # parity.verify. Only the original take owns a clock and hit.
+            commands=commands[:1]
+            if not durations or durations[0]<=0 or durations[1:]!=[0]*spec['layoutAcks']:
+                raise ValueError(f'Unexpected placement lifetimes: {durations}')
+        for command in commands:
             if command[0]!='cast':
                 continue
             op=command[1]
@@ -271,6 +297,9 @@ def validate_hits(records, spec):
             else:
                 beats.extend([(op['action'],'start',None),('contact',op['cue']),
                               (op['action'],'finish',op['cue'])])
+        if 'layoutAcks' in spec:
+            beats.extend([('place','start',None),('place','finish',commands[0][1]['cue'])]*
+                         spec['layoutAcks'])
         if timeline!=beats:
             raise ValueError(f'Missing or out-of-order paired contacts: {timeline}')
     if spec.get('id') in ('hit-recovery','rival-recovery'):
