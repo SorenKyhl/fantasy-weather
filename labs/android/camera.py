@@ -162,6 +162,27 @@ def compare(path, other):
     curves(path,other,a,b,metrics)
 
 
+def native_trace(out, android, name, *sources):
+    """Compile the same C++ as the app and run a text trace on a dedicated AVD or host."""
+    exe=out/(name+'-cpp')
+    compiler=['clang++']
+    if android:
+        adb=['adb','-s',android]
+        if run(*adb,'shell','getprop','ro.kernel.qemu').strip()!=b'1':
+            raise ValueError('Choose the dedicated emulator')
+        compiler=[Path(os.environ['ANDROID_HOME'])/'ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android28-clang++','-static-libstdc++']
+    run(*compiler,'-std=c++20','-O2','-ffp-contract=off','-I',CPP,*sources,'-o',exe)
+    if not android:
+        return lambda script:run(exe,script)
+    remote='/data/local/tmp/fantasy-'+name
+    run(*adb,'push',exe,remote)
+    run(*adb,'shell','chmod','755',remote)
+    def replay(script):
+        run(*adb,'push',script,remote+'.txt')
+        return run(*adb,'exec-out',remote,remote+'.txt')
+    return replay
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--sim')
@@ -171,31 +192,15 @@ def main():
     out=args.out.resolve()
     out.mkdir(exist_ok=True,parents=True)
     ref=swift(out,args.sim)
-    exe=out/'camera-cpp'
+    replay=native_trace(out,args.android,'camera',CPP/'camera.cpp',LAB/'camera_trace.cpp')
     other='android' if args.android else 'host'
-    compiler=['clang++']
-    if args.android:
-        adb=['adb','-s',args.android]
-        if run(*adb,'shell','getprop','ro.kernel.qemu').strip()!=b'1':
-            raise ValueError('Choose the dedicated emulator')
-        compiler=[Path(os.environ['ANDROID_HOME'])/'ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android28-clang++','-static-libstdc++']
-    run(*compiler,'-std=c++20','-O2','-ffp-contract=off','-I',CPP,CPP/'camera.cpp',LAB/'camera_trace.cpp','-o',exe)
-    if args.android:
-        remote='/data/local/tmp/fantasy-camera'
-        run(*adb,'push',exe,remote)
-        run(*adb,'shell','chmod','755',remote)
     for hz in (60,120):
         p=out/str(hz)
         p.mkdir(exist_ok=True)
         script=p/'gestures.txt'
         script.write_text(''.join(gestures(hz)))
         (p/'swift.csv').write_bytes(run(*ref,script))
-        if args.android:
-            run(*adb,'push',script,remote+'.txt')
-            raw=run(*adb,'exec-out',remote,remote+'.txt')
-        else:
-            raw=run(exe,script)
-        (p/(other+'.csv')).write_bytes(raw)
+        (p/(other+'.csv')).write_bytes(replay(script))
         compare(p,other)
 
 

@@ -85,7 +85,16 @@ Rules should return to welcome. Welcome, lobby and draft should each record one 
 
 Disposal closes the worker queue to new uploads and releases Vulkan resources on the render thread. If a display tick is already in flight, the thread consumes it without drawing before quitting. A sleeping display has a 500 ms timeout. Each Android capture waits for the render thread to leave the process and checks the final log for late callbacks.
 
-The Android chooser uses `fantasy_weather/share` and `shareResult`. PNGs are served with temporary read access from an in-memory provider and expire after five minutes. The tests cancel the chooser without sending anything. Haptic intent maps to Android's view feedback API, which respects system settings. The week chooser uses the existing Flutter child on Android. Screens owns the menu.
+The Android chooser uses `fantasy_weather/share` and `shareResult`. PNGs are served with temporary read access from an in-memory provider and expire after five minutes. A one-use, app-scoped callback identifies a copy or other selection when the OS supports it. The reply contains `completed` and an optional bounded `activity`. A choice cannot establish delivery. No package, contact, text or shortcut leaves the chooser in the reply. The tests dismiss the chooser without sending anything. Haptic intent maps to Android's view feedback API, which respects system settings. The week chooser uses the existing Flutter child on Android. The shared game tracker records opened, selected or closed with the app and system menu sources distinguished.
+
+## Native events
+
+The renderer invokes `telemetry` on the existing `earth/<viewId>` channel. [The contract](globe-channel.md#native-telemetry) and [the tracker catalog](../../backend/docs/events.md) define its flat fields. Android uses those 13 globe events. It has no separate transport. The engine-wide device context above is independent of view creation and loss.
+
+- One gesture spans first contact through final lift or cancellation. The renderer saves the camera before momentum, recognizes a touch pair modulo 180° and keeps all simultaneous movement flags. A single tap can still become a double tap for 340 ms. Selection and haptic feedback happen immediately. A later spring pulse does not change the saved finger-up fields.
+- Flight, duel and sheet events follow state changes. A submitted draw can expose new rain, snow or lightning. Cast actions distinguish rejection, interruption and completion. A slot name stays private to the controller. Only a verified take can contribute its cue to telemetry. A dropped frame cannot finish it.
+- The original 180-byte `assets/tiles/coverage.json` lists the 63 day/night pairs. Exclude open ocean before choosing the nearest six tiles. A damaged list reports `tile_local/invalid` once and keeps individual lookups available. A broken declared pair reports `tile_local/decode`. Load failures coalesce by bounded source and reason with a ten-second trailing count. A rejected map that has already emitted a failure sets error details to `reported` so Dart can avoid double counting.
+- Android thermal statuses 0, 1–2, 3 and 4–6 map to nominal, fair, serious and critical respectively. An unavailable reading is −1. Quality changes report the submitted surface and destination tier. Frame windows accumulate ten seconds of active callback intervals. The GPU measurement and requested rate travel with each submission. A missing timestamp is excluded from the mean. A completed window at an old rate cannot trigger a new rate decision. These values describe renderer load. Only a physical display test can establish frame rate.
 
 ## Cast Studio playback
 
@@ -122,6 +131,7 @@ bash labs/android/host.sh
 python3 labs/android/atlas.py --sim "$sim" --android "$avd"
 bash labs/android/tests.sh "$avd"
 python3 labs/android/camera.py --sim "$sim" --android "$avd"
+python3 labs/android/pacing.py --sim "$sim" --android "$avd"
 python3 labs/android/rig.py --sim "$sim" --android "$avd"
 python3 -m unittest discover -s labs/android -p 'test_*.py'
 python3 labs/android/audit.py --inventory
@@ -136,9 +146,25 @@ The atlas command seeds existing local bytes on both devices. On a first run onl
 
 Each case saves its commands, raw PNGs, responses and validation logs in `$GLOBE_MEDIA/<group>/<case>/`. The script converts embedded profiles to sRGB before measuring full-frame, lit-pixel and selected subject errors. `android-pair.png` shows Metal on the left and Vulkan on the right. `android-error.png` magnifies absolute RGB error four times. Each complete group has an `android-sheet.png`. The audit writes `contract.md`, `pairs.csv` and `summary.json` after checking the source digests, raw evidence, command acknowledgements, errors, events and inventory.
 
-Run `parity.py` with both devices and `--only recovery --only matched-recovery --only week-recovery` for five renderer cases and two game sessions. Both sessions send the events through `GlobeController.onTelemetry` and the shared `Telemetry` entry point. The ordinary sample also checks for exactly one ready event at startup. Each session taps Seattle after the replacement frame. Inspect the score, chart and globe in `matched/matched-recovery/android-pair.png` and the original platform insets in `target/week-recovery/android-pair.png`. The debug study substitutes a signed result at the normal acquire or present check, or deliberately stops requesting display ticks. Metal uses its own frame and clock rehearsals. [The validator](../../labs/android/telemetry.py) checks event order, exact fields, value types, scene context, platform codes and completed replacements.
+Run `parity.py` with both devices and `--only recovery --only matched-recovery --only week-recovery` for six renderer cases and two game sessions. Both sessions send the events through `GlobeController.onTelemetry` and the shared `Telemetry` entry point. The ordinary sample also checks for exactly one ready event at startup. Each session taps Seattle after the replacement frame. Inspect the score, chart and globe in `matched/matched-recovery/android-pair.png` and the original platform insets in `target/week-recovery/android-pair.png`. The debug study substitutes a signed result at the normal acquire or present check, or deliberately stops requesting display ticks. Metal uses its own frame and clock rehearsals. [The validator](../../labs/android/telemetry.py) checks the whole native stream against the catalog before selecting the three GPU events for recovery order, scene context, platform codes and completed replacements.
 
-The weather cases set the roster before loading the five maps and run one device at a time. A passing pair requires all five observations on both renderers before the fault, then all five layers restored by the replacement. A surface-only retry keeps the Vulkan textures in place. A fresh frame can arrive before restoration finishes, so the study waits for every Metal upload before capturing it.
+The weather cases set the roster before loading the five maps and run one device at a time. A passing pair requires all five observations on both renderers before the fault, then all five layers restored by the replacement. Only those simulator cases set `GLOBE_RECOVERY_MAPS=5`. In `late-radar` the harness repeats lightning, rejects a damaged radar and pauses 5.5 s before delivering the valid radar. A surface-only retry keeps the Vulkan textures in place. A fresh frame can arrive before restoration finishes, so the study waits for every Metal upload before capturing it.
+
+The [trace exporter](../../labs/android/event_traces.py) runs in the audit. For an earlier focused check, run these commands after installing the study apps and seeding the atlas.
+
+```sh
+python3 labs/android/parity.py --sim "$sim" --android "$avd" --resume \
+  --only touch --only redirect --only after-drag --only rain --only storm \
+  --only grip --only invalid --only hit-controller --only hit-cancel --only hit-preview \
+  --only tracking --only reset-day --only late-radar --only hit-recovery --only menu --only share
+python3 labs/android/event_traces.py
+```
+
+Read `telemetry/index.md` and `telemetry/index.json` under the media directory. Each range points to an ordered JSON array and its pair. `touch01.json` through `touch04.json` are Android packets. The `-ios.json` files are the Metal and system menu references. Share replies are separate. Capture logs include callbacks through the screenshot handshake. Live finite cue comparisons wait for the committed finish on each platform. A cut from stamp to crown must cancel the outgoing take and finish the incoming take. The recovery study also saves `telemetry.json` beside the Android-only exhaustion and foreground cases.
+
+Run `(cd app/android && ./gradlew :app:testDebugUnitTest :app:lintDebug)` for Android boundary checks. The tests feed category codes directly to the chooser reply mapping, including selection with a cancelled activity result. No test opens a receiving app. Only an actual device run with an approved recipient can verify the receiving side.
+
+The thermal case refuses physical devices, prior overrides and non-nominal emulators. It temporarily sets the dedicated AVD's thermal service to light, moderate, severe, critical and nominal. The driver resets the service and verifies automatic control even on test failure. The iOS simulator holds the same scene without a heat override. Natural heat, display response and sustained frame rate need a real phone.
 
 The emulator-only [retry study](../../labs/android/recovery.py) additionally checks normal pause, two retries, exhaustion, a same-process foreground return and swapchain invalidation. Inspect `retry/<emulator>/checks.json` and each `before-after.png` for the healthy Android control and recovered view. The stopped state is excluded from image claims. No test requests an actual GPU hang. The emulator establishes pictures and logic only. Frame rate needs a physical phone.
 
@@ -151,6 +177,8 @@ The clip and interaction sheets freeze each moving subject at an explicit point 
 Use `--only cues --only cue-city --only cue-avatars --only cue-rewards --only cue-controls` for the [authored motion tests](../../labs/android/cues.py). The inventory includes every primary and companion name. Compare `before-stamp` with `cue-stamp` at ticks 251 and 252, and `puff-airborne` with `no-puff-airborne` at the same city pose. In `hit-controller`, the actual Dart controller places, moves and plays the actor and records its public callbacks. The recovery case requires one hit before the simulated loss and none on replay. The channel validator checks all seven contact fields, types and counts.
 
 The camera script supplies both implementations the same 23 seconds of input at 60 and 120 simulated ticks per second. Inspect `camera/{60,120}/swift.csv`, `android.csv`, `android-errors.json` and `android-curves.png`. The rig check compares every sampled joint, material control and prop against Swift, with a maximum absolute error of 0.00015. The motion comparison writes `rig/cues/cases.json`, raw Swift and Android float streams, and `rig/cues/android-errors.json`. It tests every city on every generic city track, half a tick around each contact, a second cycle, held end poses and two samples of each reduced still. These tests and the emulator verify images and logic. Frame rate requires a real Android phone.
+
+The [pacing replay](../../labs/android/pacing.py) compiles the unmodified iOS `FramePacing.swift` and the production NDK policy. It feeds both programs the same synthetic cost samples, including completions at a previous refresh request, idle gaps, battery saver, heat changes, camera zoom, duels and reversals during a fade. The policy discards load history once per sky or ground destination change. Passive channel traffic leaves the input timer alone. Under `pacing/`, compare `swift.csv` and `android.csv` using the column names in the script. The `android.json` report requires exact discrete decisions and an absolute tolerance of 0.000001 for blends. A synthetic request cannot measure physical presentation.
 
 ## Physical phone checklist
 
@@ -169,7 +197,7 @@ done
 
 Each run waits six seconds for the sample, verifies the controller, allows two seconds to identify the Flutter surface, then requests the shared 1.5 second warmup and 16 second native measurement. Collect Flutter timings, Vulkan submission and available GPU intervals, and the actual presentation timestamps for this app's composed Flutter layer. The [SurfaceFlinger frame tracker](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/services/surfaceflinger/FrameTracker.cpp) records desired, actual and ready times. Ignore unused and pending values, deduplicate overlapping history and reject incomplete coverage. The native probe's submit count cannot establish presentation rate. An absent display timestamp is unavailable data.
 
-The collector validates what the app did during each route before accepting a measurement. Check the `observed` section of `frames.json` if an action missed. The events contain counts and states only. The collector also records the render device, surface sizes, texture support and display settings in `device.json`.
+The collector checks the actual screen state in `frames.json` under `observed`. The same file keeps `nativeEvents` from the game’s telemetry sink for the offline sample. After the measurement the app serializes those events through the production tracker into an in-memory HTTP client. The test checks the order, distinct event IDs, device fields and every flat property. The host validates the complete catalog and rejects unexpected GPU recoveries. It checks paired sheet transitions, city focus starts and finishes, and the same duel through all four phases. See `nativeEventCounts` in `summary.json` and the render device, surface sizes, texture support and display settings in `device.json`.
 
 | Route | Required observations |
 | --- | --- |

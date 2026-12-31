@@ -33,6 +33,15 @@ struct Preview {
     void advance(Animator& motion, double now, bool reduced);
     static Anchor anchor(const Projection& view, std::string_view model);
 };
+// Only validated enums, loaded tracks and monotonic time are eligible for
+// telemetry. Slot names and unverified requests never enter an activity.
+struct Activity {
+    string action, model;
+    double began;
+    optional<Clip> clip;
+    optional<Move> move;
+    void report(Json& events, const char* phase, double time, const Playback* verified = nullptr) const;
+};
 struct Actor {
     string slot, model;
     Anchor anchor;
@@ -40,6 +49,7 @@ struct Actor {
     Level level;
     optional<Preview> preview;
     optional<Move> pending;
+    bool showingStill = false;
     optional<CueRequest> cue;
     optional<Playback> playback;
     optional<Pose> lastPose, outgoing;
@@ -50,6 +60,9 @@ struct Actor {
         bool reduced;
     };
     optional<ContactFrame> contact;
+    optional<Activity> activity;
+    optional<double> finish;
+    void sampled(double time, bool reduced);
     bool awaiting() const { return cue && !playback; }
     void select(optional<CueRequest> request, bool restart = false);
     void transition();
@@ -70,10 +83,11 @@ struct Actor {
 class Stage {
   public:
     explicit Stage(Reader assets) : read(std::move(assets)) {}
-    void apply(const Json& args, double now, bool reduced);
+    void apply(const Json& args, double now, bool reduced, Json* events = nullptr);
     void sample(Gpu& gpu, double now, const Projection& view, bool reduced, bool hot);
     void committed(Json& events);
     vector<V2> reservedLabelRows(const Projection& view) const;
+    string toyAt(V2 point, const Projection& view) const;
     bool hasForeground() const;
     void draw(Gpu& gpu, Bindings bindings, bool foreground) const;
     void drawStills(Gpu& gpu) const;

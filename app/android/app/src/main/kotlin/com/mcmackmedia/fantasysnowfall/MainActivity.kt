@@ -153,7 +153,7 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("FlutterActivity delegates plugin activity results here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (share?.finished(requestCode) == true) return
+        if (share?.finished(requestCode, resultCode) == true) return
         super.onActivityResult(requestCode, resultCode, data)
     }
 }

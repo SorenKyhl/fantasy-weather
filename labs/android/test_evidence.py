@@ -34,6 +34,20 @@ class EvidenceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit.coverage([f for f in fixtures if f['id']!=omit])
 
+    def test_capture_includes_late_and_repeated_events_without_repairing_missing_ones(self):
+        ready={'events':[dict(type='attach',args={}),dict(type='ack:cast',args=None)]}
+        contact=dict(type='castHit',args={'tick':540})
+        def journal(rows):
+            return '\n'.join(json.dumps(r) for r in rows).encode()
+        for count in (0,1,2):
+            rows=ready['events']+[contact]*count
+            saved=parity.through_capture(ready,journal(rows))
+            self.assertEqual(saved['events'],rows)
+            self.assertEqual(saved['eventsAtReady'],2)
+        for bad in ([],ready['events'][1:],ready['events']+[{'type':'disposed'}]):
+            with self.assertRaises(ValueError):
+                parity.through_capture(ready,journal(bad))
+
     def test_device_context_precedes_and_outlives_view(self):
         def readings(**fields):
             return dict(device=dict.fromkeys(['before','attached','after'],fields))
@@ -88,6 +102,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(parity.renderer_stopped(29558,b'',b'29558\n'))
 
     def test_repeat_selection_keeps_the_camera_and_emits_one_change(self):
+        from test_telemetry import gesture
         spec=next(s for s in parity.fixtures() if s['id']=='repeat-roof')
         roof=dict(id='bangor',index=14,x=340.,y=395.,visible=True)
         city=dict(id='bangor',index=14,roster='opponent')
@@ -95,6 +110,8 @@ class EvidenceTest(unittest.TestCase):
             ('anchors',[roof]),('awaitInput','pick'),('moving',None),('city',city),
             ('anchors',[dict(roof,x=340.0001)]),('ack:touch','pick'),
             ('awaitInput','pick-again'),('ack:touch','pick-again')]]
+        log.insert(5,gesture())
+        log.insert(-1,gesture())
         self.assertEqual(checks.compare_events(log,log,spec),0)
         for bad in [log[:-1],log+[log[3]],log+[dict(type='anchors',args=[dict(roof,x=343.)])]]:
             with self.assertRaises(ValueError):
@@ -208,13 +225,17 @@ class EvidenceTest(unittest.TestCase):
         spec=parity.case('share','share-card',commands=[['shareResult','card']])
         log=[dict(type='shareError',args=reason)
              for reason in ['share_arguments']*3+['share_busy']]
-        log.extend([dict(type='chooser',args='card'),dict(type='ack:shareResult',args=None)])
+        log.extend([dict(type='chooser',args='card'),dict(type='ack:shareResult',args={'completed':False})])
         checks.compare_events(log,log,spec)
         for missing in (log[:-1],log[:-2]+log[-1:]):
             with self.assertRaises(ValueError):
                 checks.compare_events(missing,missing,spec)
         with self.assertRaises(ValueError):
             checks.compare_events(log,log,dict(spec,id='share-text'))
+        for invalid in (None,dict(completed=True),dict(completed=False,activity='other')):
+            bad=log[:-1]+[dict(type='ack:shareResult',args=invalid)]
+            with self.assertRaises(ValueError):
+                checks.compare_events(bad,bad,spec)
 
     def test_mobile_pages_cover_every_subject_once(self):
         rows=[(dict(id=i),Image.new('RGB',(8,8),(i,0,0))) for i in range(14)]

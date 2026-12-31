@@ -70,17 +70,21 @@ def paired_cases(case, cast, place):
     stamp=hits(book,'stamp','hero')
     win=hits(book,'win','hero')
     reposition=cast(**dict(mascot[1],x=.54))
-    yield live('hit-controller',[mascot,['wait',1600],reposition,['wait',950],crown],
-               stamp+win,2,controller=True)
-    yield live('hit-restart',[mascot,['wait',1700],cast('play',slot='hero',clip='wave',cue='stamp')],
-               stamp*2,2)
-    yield live('hit-replace',[mascot,cast(**place('weekTrophy',slot='hero')[1],cue='revealWeek')],
-               hits(book,'revealWeek','hero'),controller=True)
+    def finish(action,cue):
+        return ['wait',dict(action=action,cue=cue)]
+    yield live('hit-controller',[mascot,finish('place','stamp'),reposition,['wait',950],
+                                crown,finish('play','win')],stamp+win,2,controller=True,settle=800)
+    yield live('hit-restart',[mascot,finish('place','stamp'),cast('play',slot='hero',clip='wave',cue='stamp'),
+                              finish('play','stamp')],stamp*2,2,settle=800)
+    yield live('hit-replace',[mascot,cast(**place('weekTrophy',slot='hero')[1],cue='revealWeek'),
+                              finish('place','revealWeek')],
+               hits(book,'revealWeek','hero'),controller=True,settle=800)
     yield live('hit-cancel',[mascot,cast('clear',slot='hero')],[],0,controller=True)
-    yield live('hit-interrupt',[mascot,crown],win,2)
+    yield live('hit-interrupt',[mascot,crown,finish('play','win')],win,2,settle=800)
     bear=place('bearAvatar',slot='hero')
-    yield live('hit-avatar',[bear,cast('play',slot='hero',clip='wave',cue='pickedBear')],
-               hits(book,'pickedBear','hero'),controller=True)
+    yield live('hit-avatar',[bear,cast('play',slot='hero',clip='wave',cue='pickedBear'),
+                             finish('play','pickedBear')],
+               hits(book,'pickedBear','hero'),controller=True,settle=800)
     yield live('hit-preview',[cast('preview',model='snowBadge',value=True)],[])
     invisible=cast(**place('cityBuffalo',slot='hero',plane='location',x=-25,y=107)[1],cue='drop')
     yield live('hit-hidden',[invisible],[],0)
@@ -89,8 +93,8 @@ def paired_cases(case, cast, place):
     bad=[dict(cue='file.cue'),dict(cue='a/b'),dict(cue=''),dict(cue='c'*65),
          dict(cue=4),dict(prop='crown'),dict(cue='stamp',prop='stamp'),
          dict(cue='stamp',propCue='stampStrike')]
-    yield live('cue-reject',[mascot,*[cast('play',slot='hero',clip='wave',**a)+['cast'] for a in bad]],
-               stamp,2)
+    yield live('cue-reject',[mascot,*[cast('play',slot='hero',clip='wave',**a)+['cast'] for a in bad],
+                             finish('place','stamp')],stamp,2,settle=800)
     quiet=dict(CAST_DEMO='off',CAST_TIME=0,CAST_REDUCED=1)
     for label,badcue in [('cue-missing',dict(cue='missingMotion')),
                          ('cue-wrong-rig',dict(cue='drop')),

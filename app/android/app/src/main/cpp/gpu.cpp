@@ -314,12 +314,14 @@ void Gpu::begin() {
     auto& slot = frames[current];
     waitForFrame();
     elapsedMS = 0;
+    elapsedHz = 0;
     if (slot.timed) {
         uint64_t ticks[2];
         auto timing = vkGetQueryPoolResults(device, slot.timer, 0, 2, sizeof(ticks), ticks, sizeof(uint64_t),
                                             VK_QUERY_RESULT_64_BIT);
         if (timing == VK_ERROR_DEVICE_LOST) VK_CHECK(timing);
         if (timing == VK_SUCCESS) {
+            elapsedHz = slot.measuringHz;
             auto mask = UINT64_MAX >> (64 - timestampBits);
             elapsedMS = double((ticks[1] - ticks[0]) & mask) * properties.limits.timestampPeriod / 1e6;
         }
@@ -334,7 +336,7 @@ void Gpu::begin() {
     VK_CHECK(vkBeginCommandBuffer(cmd, &begin));
 }
 
-void Gpu::startTimer() {
+void Gpu::startTimer(int measuringHz) {
     auto& slot = frames[current];
     // Query slots are a separate, finite resource on some drivers. Frame
     // delivery and deterministic scene playback don't require timestamps.
@@ -350,6 +352,7 @@ void Gpu::startTimer() {
     vkCmdResetQueryPool(cmd, slot.timer, 0, 2);
     vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, slot.timer, 0);
     slot.timed = true;
+    slot.measuringHz = measuringHz;
 }
 
 void Gpu::submit(bool wait, VkSemaphore acquire, VkSemaphore ready) {

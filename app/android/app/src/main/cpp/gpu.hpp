@@ -115,8 +115,9 @@ class Gpu {
     }
     void begin();
     // Query only an already retired slot. Never stall a draw for profiling.
-    void startTimer();
+    void startTimer(int measuringHz = 0);
     double elapsedMS = 0;
+    int elapsedHz = 0;
     void submit(bool wait = false, VkSemaphore acquire = VK_NULL_HANDLE, VkSemaphore ready = VK_NULL_HANDLE);
     void waitForFrame();
     int64_t completedMs = 0;
@@ -151,6 +152,7 @@ class Gpu {
         VkQueryPool timer{};
         bool display = false;
         bool timed = false;
+        int measuringHz = 0;
         Storage dynamic;
         size_t used{};
         std::vector<Texture> images;

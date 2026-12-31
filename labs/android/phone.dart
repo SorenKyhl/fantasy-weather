@@ -39,11 +39,18 @@ GameShellState? findGame() {
 // An elapsed timer alone cannot tell us whether a tap reached a row. Observe
 // state changes rather than sampling the widget tree or logging every frame.
 // The payload includes no city names, league data or account identifiers.
-Future<Map<String, dynamic>> observe(GameShellState state, String route) async {
+typedef GlobeEvent = ({String event, Map<String, Object> properties});
+
+Future<Map<String, dynamic>> observe(
+  GameShellState state,
+  String route,
+  List<GlobeEvent> native,
+) async {
   final controller = state.game;
   final globe = (controller.globe as NativeGlobe).controller;
   final previousEvent = controller.onEvent;
   final previousActive = state.sheet.onActive;
+  final previousSink = Telemetry.sink;
   final tabs = <String>[];
   final seenCities = <String>{};
   final detents = <String>[];
@@ -97,12 +104,22 @@ Future<Map<String, dynamic>> observe(GameShellState state, String route) async {
   controller.addListener(changed);
   globe.addListener(moved);
   controller.onEvent = (name, data) {
-    if (name == 'sheet.resized') detents.add(data['detent'] as String);
+    if (name == 'client.sheet.resized') detents.add(data['detent'] as String);
     previousEvent?.call(name, data);
   };
   state.sheet.onActive = (active) {
     if (active) motions++;
     previousActive?.call(active);
+  };
+  // Listen downstream of the real platform view, controller and game.
+  // Startup status is produced by Flutter and can include arbitrary text.
+  Telemetry.sink = (event, properties) {
+    if (event.startsWith('client.globe.') &&
+        event != 'client.globe.ready' &&
+        event != 'client.globe.failed') {
+      native.add((event: event, properties: properties));
+    }
+    previousSink?.call(event, properties);
   };
   try {
     changed();
@@ -113,6 +130,10 @@ Future<Map<String, dynamic>> observe(GameShellState state, String route) async {
       'clockStartUs': begin,
       'clockEndUs': end,
       'report': report.toJson(),
+      'nativeEvents': [
+        for (final row in native)
+          {'event': row.event, 'properties': row.properties},
+      ],
       'observed': {
         'cities': seenCities.length,
         'sheetMotions': motions,
@@ -125,6 +146,7 @@ Future<Map<String, dynamic>> observe(GameShellState state, String route) async {
     };
   } finally {
     observing = false;
+    Telemetry.sink = previousSink;
     controller.removeListener(changed);
     globe.removeListener(moved);
     controller.onEvent = previousEvent;
@@ -135,7 +157,10 @@ Future<Map<String, dynamic>> observe(GameShellState state, String route) async {
 // Exercise the production reader and serializers after the measured route.
 // All requests terminate in memory. Keep only the check results, never the
 // synthetic session, event IDs, problem reference or request headers.
-Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
+Future<Map<String, bool>> checkTracker(
+  Map<String, String> info,
+  List<GlobeEvent> native,
+) async {
   final events = <Map<String, dynamic>>[];
   final problem = Completer<Map<String, dynamic>>();
   final previous = Telemetry.sink;
@@ -187,6 +212,10 @@ Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
         tracker.track(name, properties: properties);
     Telemetry.tap('week.row');
     Telemetry.tap('week.row');
+    // Exercise production batching and serialization after timing ends.
+    for (final row in native) {
+      tracker.track(row.event, properties: row.properties);
+    }
     ProblemReporter(
       api: api,
       tracker: tracker,
@@ -207,14 +236,28 @@ Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
         );
     final detail = (report['detail'] as String).split('\n');
     final taps = events.where((e) => e['event'] == 'client.ui.tapped');
+    final forwarded = events
+        .where((e) => (e['event'] as String).startsWith('client.globe.'))
+        .toList();
     return {
       'early': early && events.isNotEmpty && matches(events.first),
-      'events': events.length == 6 && events.every(matches),
+      'events': events.length == 6 + native.length && events.every(matches),
+      'native':
+          forwarded.length == native.length &&
+          forwarded.asMap().entries.every((entry) {
+            final row = native[entry.key];
+            return entry.value['event'] == row.event &&
+                mapEquals(
+                  (entry.value['properties'] as Map).cast<String, Object>(),
+                  row.properties,
+                );
+          }) &&
+          events.map((e) => e['event_id']).toSet().length == events.length,
       'headers':
           headers &&
-          sessions.length == 2 &&
+          sessions.length >= 2 &&
           sessions.first?.isNotEmpty == true &&
-          sessions.first == sessions.last &&
+          sessions.every((s) => s == sessions.first) &&
           events.every((event) => event['session_id'] == sessions.first),
       'repeatTap':
           taps.length == 2 &&
@@ -275,7 +318,8 @@ Future<void> main() async {
     }
     print('SNOW_READY $route $startedPid');
     await Future<void>.delayed(const Duration(seconds: 2));
-    final data = await observe(state, route);
+    final native = <GlobeEvent>[];
+    final data = await observe(state, route, native);
     final attached = await device.invokeMapMethod<String, String>('info');
     if (info == null || !mapEquals(info, attached)) {
       throw StateError('Device context changed after globe creation');
@@ -283,7 +327,7 @@ Future<void> main() async {
     publish({
       ...data,
       'device': info,
-      'contextChecks': await checkTracker(info),
+      'contextChecks': await checkTracker(info, native),
     });
   } catch (error) {
     print('SNOW_FAILED ${error.runtimeType}');

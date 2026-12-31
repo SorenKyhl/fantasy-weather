@@ -26,7 +26,7 @@ def plans():
         foreground = pause=='return-foreground'
         study=dict(original,group='retry',id=key,commands=commands,
                    foregroundRetry=foreground,reference=source,
-                   env={k:v for k,v in original['env'].items() if k!='RECOVERY_STUDY'},
+                   env={k:v for k,v in original['env'].items() if k not in ('RECOVERY_STUDY','RECOVERY_MAPS')},
                    settleMs=3600)
         if kind:
             study['injectLoss']=dict(original['injectLoss'],kind=kind,count=count)
@@ -129,6 +129,12 @@ def main():
         print(key,summary[key],flush=True)
     if not args.only:
         (destination/'checks.json').write_text(json.dumps(summary,indent=2))
+        # Unlike the two successful Metal rehearsals, the Android study
+        # can exhaust the budget and prove the next foreground attempt.
+        for key in ('budget-stop','after-failure','surface-budget'):
+            records=json.loads((destination/key/'android.json').read_text())['events']
+            packets=[r['args'] for r in records if r['type']=='telemetry']
+            (destination/key/'telemetry.json').write_text(json.dumps(packets,indent=2)+'\n')
         print(len(summary),'checks passed. Emulator picture and logic only. Frame rate requires a phone.')
 
 

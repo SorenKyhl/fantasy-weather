@@ -1,17 +1,24 @@
 package com.mcmackmedia.fantasysnowfall
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.database.MatrixCursor
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.service.chooser.ChooserResult
+import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.FileNotFoundException
@@ -70,10 +77,33 @@ class CardProvider : ContentProvider() {
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 }
 
+// The only values crossing back to the game are a completion bit and
+// (when provided) one of two categories. No component leaves the receiver.
+internal enum class ShareChoice(val value: String) {
+    COPY("copy"), OTHER("other");
+
+    companion object {
+        fun classify(type: Int?, component: Boolean): ShareChoice? = when (type) {
+            ChooserResult.CHOOSER_RESULT_COPY -> COPY
+            ChooserResult.CHOOSER_RESULT_SELECTED_COMPONENT, ChooserResult.CHOOSER_RESULT_EDIT -> OTHER
+            else -> if (component) OTHER else null
+        }
+
+        fun outcome(ok: Boolean, choice: ShareChoice?): Map<String, Any> = buildMap {
+            put("completed", ok || choice != null)
+            if (choice != null) put("activity", choice.value)
+        }
+    }
+}
+
 internal class ResultShare(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "fantasy_weather/share")
     private val request = 0x47ab
     private var pending: MethodChannel.Result? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var callback: PendingIntent? = null
+    private var receiver: BroadcastReceiver? = null
+    private var choice: ShareChoice? = null
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -128,23 +158,73 @@ internal class ResultShare(private val activity: Activity, messenger: BinaryMess
         }
         pending = result
         try {
-            activity.startActivityForResult(Intent.createChooser(intent, null), request)
+            // The activity result alone is often RESULT_CANCELED even when
+            // a target was selected. Bind the OS callback to this share only.
+            val action = activity.packageName + ".CHOICE." + UUID.randomUUID()
+            val listener = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (pending !== result || intent.action != action) return
+                    choice = category(intent)
+                }
+            }
+            ContextCompat.registerReceiver(
+                activity, listener, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            receiver = listener
+            // The chooser adds the result. Keep the mutable sender private
+            // to this package and usable just once.
+            val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            val reply = PendingIntent.getBroadcast(
+                activity, request, Intent(action).setPackage(activity.packageName),
+                PendingIntent.FLAG_ONE_SHOT or mutable
+            )
+            callback = reply
+            activity.startActivityForResult(Intent.createChooser(intent, null, reply.intentSender), request)
         } catch (_: RuntimeException) {
-            pending = null
+            reset()
             result.error("share_failed", "Could not present the chooser", null)
         }
     }
 
-    fun finished(code: Int): Boolean {
-        if (code != request) return false
-        val result = pending
+    // A chooser selection does not prove that the other app delivered
+    // anything. Never send the package, component, shortcut or recipient.
+    private fun category(intent: Intent): ShareChoice? {
+        val type = if (Build.VERSION.SDK_INT >= 35) {
+            intent.getParcelableExtra(Intent.EXTRA_CHOOSER_RESULT, ChooserResult::class.java)?.type
+        } else null
+        return ShareChoice.classify(type, intent.hasExtra(Intent.EXTRA_CHOSEN_COMPONENT))
+    }
+
+    private fun reset() {
+        callback?.cancel()
+        callback = null
+        receiver?.let { activity.unregisterReceiver(it) }
+        receiver = null
+        choice = null
         pending = null
-        result?.success(null)
+    }
+
+    private fun complete(ok: Boolean) {
+        val result = pending ?: return
+        val value = ShareChoice.outcome(ok, choice)
+        reset()
+        result.success(value)
+    }
+
+    fun finished(code: Int, status: Int): Boolean {
+        if (code != request) return false
+        val result = pending ?: return true
+        // The choice broadcast and activity result use distinct queues.
+        // Give an already dispatched selection time to reach the receiver.
+        if (choice != null) complete(true) else main.postDelayed({
+            if (pending === result) complete(status == Activity.RESULT_OK)
+        }, 250)
         return true
     }
 
     fun detach() {
         channel.setMethodCallHandler(null)
-        finished(request)
+        main.removeCallbacksAndMessages(null)
+        complete(false)
     }
 }

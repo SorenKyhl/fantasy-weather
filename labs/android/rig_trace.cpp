@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
                     throw std::invalid_argument("Unknown model or bad key");
                 if (!rigs.contains(name)) rigs[name] = Package::load(load, name).mesh.joints;
                 auto& bones = rigs.at(name);
-                auto tracks = library.load({key}, name, bones);
+                auto tracks = library.load({key, {}, {}}, name, bones);
                 auto& take = *tracks.primary;
                 earth::validate(take.name == key && row.at("duration") == take.duration &&
                                 row.at("still") == take.still && row.at("loop") == take.loop &&

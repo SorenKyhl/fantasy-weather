@@ -52,6 +52,14 @@ internal class GraphicsLoss(kind: String) : IllegalStateException(kind) {
     }
 }
 
+internal fun thermalClass(status: Int): Int = when (status) {
+    0 -> 0
+    1, 2 -> 1
+    3 -> 2
+    in 4..6 -> 3
+    else -> -1
+}
+
 // UTF-8 JSON stays internal to JNI. Each earth/<id> still speaks the Flutter
 // standard codec. Map snapshots travel as bytes without a JSON expansion.
 internal object Vulkan {
@@ -65,7 +73,7 @@ internal object Vulkan {
     external fun command(handle: Long, packet: ByteArray, data: ByteArray?, original: ByteArray?,
                          reduced: Boolean): ByteArray
     external fun input(handle: Long, x: Float, y: Float, span: Float, angle: Float,
-                       count: Int, seconds: Double, moved: Boolean, cancelled: Boolean)
+                       count: Int, seconds: Double, moved: Boolean, cancelled: Boolean): ByteArray?
     external fun frame(handle: Long, seconds: Double, reduced: Boolean, thermal: Int,
                        lowPower: Boolean, maximum: Int, awaitingFrame: Boolean): ByteArray?
     external fun decodeMap(key: String, bytes: ByteArray): ByteArray?
@@ -74,7 +82,9 @@ internal object Vulkan {
     external fun ink(handle: Long, key: Int, widths: FloatArray, pixels: ByteArray)
     external fun poster(handle: Long, key: String, width: Int, height: Int, pixels: ByteArray)
     external fun pressure(handle: Long)
-    external fun pause(handle: Long)
+    external fun pause(handle: Long): ByteArray?
+    external fun interrupted(handle: Long): ByteArray?
+    external fun loadFailure(handle: Long, source: String, reason: String): ByteArray?
 }
 
 private fun decode(value: Any?): Any? = when (value) {
@@ -107,6 +117,7 @@ class EarthView(
     private val thread = HandlerThread("Earth-$id").apply { start() }
     private val render = Handler(thread.looper)
     @Volatile private var disposed = false
+    @Volatile private var bottomInset = 0f
 
     // All the following mutable state belongs to the render looper.
     private val power = context.getSystemService(PowerManager::class.java)
@@ -195,14 +206,8 @@ class EarthView(
         stalled = false
     }
 
-    private fun heat(): Int = when {
-        Build.VERSION.SDK_INT < 29 || power == null || lastThermalCheck == 0L -> -1
-        thermal == 0 -> 0
-        thermal in 1..2 -> 1
-        thermal == 3 -> 2
-        thermal in 4..6 -> 3
-        else -> -1
-    }
+    private fun heat(): Int =
+        if (Build.VERSION.SDK_INT < 29 || power == null || lastThermalCheck == 0L) -1 else thermalClass(thermal)
 
     private fun rebuild() {
         if (native == 0L) native = create()
@@ -216,6 +221,7 @@ class EarthView(
     // surfaceChanged. A usable one can be rebound without a Flutter rebuild.
     private fun recover(first: Exception, pass: String): Boolean {
         stopWatch()
+        if (native != 0L) receive(Vulkan.interrupted(native))
         if (posted) {
             Choreographer.getInstance().removeFrameCallback(this)
             posted = false
@@ -321,8 +327,11 @@ class EarthView(
         }
         images.execute {
             val pixels = Vulkan.decodeMap(layer, bytes)
-            if (pixels == null) result.error("map", "Invalid image", null)
-            else deliver(call, result, pixels)
+            if (pixels == null) {
+                val known = layer in setOf("clouds", "goes", "radar", "wind", "lightning")
+                if (known) reportLoadFailure(layer, "decode")
+                result.error("map", "Invalid image", if (known) "reported" else null)
+            } else deliver(call, result, pixels)
         }
     }
 
@@ -349,8 +358,12 @@ class EarthView(
                                    map?.get("bytes") as? ByteArray, !ValueAnimator.areAnimatorsEnabled())
                 }
                 val reply = JSONObject(response.toString(Charsets.UTF_8))
+                if (reply.has("code")) reply.optJSONArray("events")?.let(::events)
                 when (val code = reply.optString("code")) {
                     "" -> {
+                        if (call.method == "setBarValues") {
+                            bottomInset = ((args as? Map<*, *>)?.get("bottomInset") as? Number)?.toFloat() ?: 0f
+                        }
                         if (call.method == "attach") {
                             reply.getJSONObject("value").put("name", displayName)
                             attached = true
@@ -386,6 +399,10 @@ class EarthView(
         measurement = null
         report?.put("environment", if (emulator) "Android emulator · diagnostics only" else "Android device")
         result.success(decode(report))
+    }
+
+    private fun receive(batch: ByteArray?) {
+        if (batch != null) events(JSONArray(batch.toString(Charsets.UTF_8)))
     }
 
     private fun events(events: JSONArray) {
@@ -441,7 +458,8 @@ class EarthView(
                 } else if (name == "_mapTile") {
                     val item = event.getJSONArray(1)
                     val key = MapKey(item.getInt(0), item.getInt(1), item.getInt(2), item.getInt(3))
-                    tiles.load(key) { bytes ->
+                    tiles.load(key) { bytes, reason ->
+                        if (reason != null) reportLoadFailure(key.source, reason)
                         upload { Vulkan.tile(native, key.layer, key.z, key.x, key.y, bytes) }
                     }
                 } else {
@@ -476,6 +494,13 @@ class EarthView(
         }
     }
 
+    @Synchronized
+    private fun reportLoadFailure(source: String, reason: String) {
+        if (!disposed) render.post {
+            if (!disposed && native != 0L) receive(Vulkan.loadFailure(native, source, reason))
+        }
+    }
+
     private fun canDraw() = active && attached && surfaceReady && !disposed && failure == null && !exhausted
 
     private fun schedule() {
@@ -499,8 +524,8 @@ class EarthView(
                 lastThermalCheck = frameTimeNanos
             }
             val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled(),
-                                     thermal, lowPower, maxHz, recoveringSince != null)
-            if (batch != null) events(JSONArray(batch.toString(Charsets.UTF_8)))
+                                     if (heat() < 0) -1 else thermal, lowPower, maxHz, recoveringSince != null)
+            receive(batch)
             schedule()
         }
     }
@@ -544,13 +569,13 @@ class EarthView(
             }
             if (exhausted && !running) {
                 active = false
-                if (native != 0L) Vulkan.pause(native)
+                if (native != 0L) receive(Vulkan.pause(native))
                 return@post
             }
             safely {
                 active = running
                 if (!running) {
-                    Vulkan.pause(native)
+                    receive(Vulkan.pause(native))
                     finishMeasurement(null)
                 } else schedule()
             }
@@ -601,6 +626,7 @@ class EarthView(
             target = null
             surfaceReady = false
             stopWatch()
+            if (!disposed && native != 0L) receive(Vulkan.interrupted(native))
             safely { Vulkan.surface(native, null, 0f, 0f) }
         }
     }
@@ -609,6 +635,9 @@ class EarthView(
         if (disposed) return false
         val d = view.resources.displayMetrics.density
         val action = e.actionMasked
+        // Match Metal's view hit test. Ignore a stroke that starts in the
+        // reserved sheet area, including its eventual finger-up.
+        if (action == MotionEvent.ACTION_DOWN && e.y >= view.height - bottomInset * d) return false
         val cancel = action == MotionEvent.ACTION_CANCEL
         val moved = action == MotionEvent.ACTION_MOVE
         val up = action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP
@@ -635,7 +664,7 @@ class EarthView(
         val angle = if (count == 2) atan2(dy, dx) else 0f
         val seconds = e.eventTime / 1000.0
         render.post {
-            safely { Vulkan.input(native, x, y, span, angle, count, seconds, moved, cancel) }
+            safely { receive(Vulkan.input(native, x, y, span, angle, count, seconds, moved, cancel)) }
         }
         return true
     }

@@ -193,6 +193,12 @@ Air Weather::update(const Cities& cities, const Bars& bars, const Projection& vi
         if (length2(s.levels) == 0) continue;
         float emphasis = s.focal;
         V3 body = s.levels * bar.reference.z;
+        // A curtain qualifies independently of its near-particle LOD.
+        if (auto p = view.project(bar.axis());
+            p && p->x >= 0 && p->x <= view.size.x && p->y >= 0 && p->y <= view.size.y) {
+            for (int effect = 0; effect < 3; ++effect)
+                if (body[effect] > .001f) out.visible[id] |= 1 << effect;
+        }
         float intensity = std::max({float(body.x), float(body.y), float(body.z)});
         float speed = length(s.wind);
         V2 drift = s.wind * (clamp(.072f * speed, 0, .64f) / std::max(.0001f, speed));

@@ -66,7 +66,7 @@ class Display {
             }
             checkVk(result, "vkAcquireNextImageKHR", simulated);
         }
-        if (timing) g.startTimer();
+        if (timing || scene.measuring()) g.startTimer(scene.measuring() ? scene.pacing.rate : 0);
         auto image = scene.engine->draw(frame, size.width, size.height, output);
         // The finish pass encodes to sRGB exactly once. A bitwise copy also
         // handles Android drivers which only advertise UNORM swap images.
@@ -94,7 +94,7 @@ class Display {
         submitted = timeNow();
         // Consume contacts only after vkQueueSubmit succeeds. A later loss
         // during present retains the queued event and the consumed cursor.
-        scene.committed();
+        scene.committed(frame, size.width / frame.view.size.x);
         VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         p.waitSemaphoreCount = 1;
         p.pWaitSemaphores = &ready[id];
@@ -398,21 +398,55 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong
 #endif
             return reply(env, {{"value", result}, {"events", v.scene.takeEvents()}});
         } catch (const Error& e) {
-            return reply(env, {{"code", e.code}, {"message", e.what()}});
+            return reply(env, {{"code", e.code}, {"message", e.what()}, {"events", v.scene.takeEvents()}});
         }
     });
 }
-extern "C" JNIEXPORT void JNICALL JNI(input)(JNIEnv* env, jobject, jlong ptr, jfloat x, jfloat y, jfloat span,
-                                             jfloat angle, jint count, jdouble time, jboolean moved,
-                                             jboolean cancelled) {
-    protect(env, [&] {
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(input)(JNIEnv* env, jobject, jlong ptr, jfloat x, jfloat y,
+                                                   jfloat span, jfloat angle, jint count, jdouble time,
+                                                   jboolean moved, jboolean cancelled) {
+    return protect(env, [&]() -> jbyteArray {
         auto& v = *reinterpret_cast<View*>(ptr);
         v.nextFrame = 0;
         v.scene.touch({V2{x, y}, span, time, count, angle, bool(cancelled), bool(moved)});
+        // A lift can coincide with the last vsync before backgrounding.
+        // Send its events without waiting for another drawable.
+        if (count && !cancelled) return nullptr;
+        auto events = v.scene.takeEvents();
+        return events.empty() ? nullptr : reply(env, events);
     });
 }
-extern "C" JNIEXPORT void JNICALL JNI(pause)(JNIEnv* env, jobject, jlong ptr) {
-    protect(env, [&] { reinterpret_cast<View*>(ptr)->scene.pause(timeNow()); });
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(loadFailure)(JNIEnv* env, jobject, jlong ptr, jstring source,
+                                                         jstring reason) {
+    return protect(env, [&]() -> jbyteArray {
+        auto& scene = reinterpret_cast<View*>(ptr)->scene;
+        auto text = [&](jstring key) {
+            const char* value = env->GetStringUTFChars(key, nullptr);
+            if (!value) return std::string{};
+            std::string result(value);
+            env->ReleaseStringUTFChars(key, value);
+            return result;
+        };
+        scene.loadFailed(text(source), text(reason), timeNow());
+        auto events = scene.takeEvents();
+        return events.empty() ? nullptr : reply(env, events);
+    });
+}
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(interrupted)(JNIEnv* env, jobject, jlong ptr) {
+    return protect(env, [&]() -> jbyteArray {
+        auto& scene = reinterpret_cast<View*>(ptr)->scene;
+        scene.interrupted();
+        auto events = scene.takeEvents();
+        return events.empty() ? nullptr : reply(env, events);
+    });
+}
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(pause)(JNIEnv* env, jobject, jlong ptr) {
+    return protect(env, [&]() -> jbyteArray {
+        auto& scene = reinterpret_cast<View*>(ptr)->scene;
+        scene.pause(timeNow());
+        auto events = scene.takeEvents();
+        return events.empty() ? nullptr : reply(env, events);
+    });
 }
 extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong ptr, jdouble time,
                                                    jboolean reduced, jint thermal, jboolean lowPower,
@@ -422,13 +456,13 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         if (time + .0015 < v.nextFrame) return nullptr;
         auto& clock = v.scene.pacing;
         clock.lowPower = lowPower;
-        clock.thermal = thermal;
+        v.scene.thermalAvailable = thermal >= 0;
+        clock.thermal = std::max(0, int(thermal));
         clock.maximum = maxHz;
         v.scene.reduced = reduced;
         v.scene.weather.hot = thermal > 0;
         v.scene.weather.critical = thermal >= 3;
-        v.scene.weather.pressure = time < v.pressureUntil || clock.pressure();
-        auto frame = v.scene.step(time, utcNow());
+        auto frame = v.scene.step(time, utcNow(), time < v.pressureUntil);
         auto& graphics = *v.graphics;
 #ifndef NDEBUG
         if (v.remaining > 0 && (v.armed || (v.commands >= v.trigger && v.settled >= 2))) {
@@ -444,11 +478,17 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
 #endif
         bool shown = graphics.display.draw(v.scene, frame, v.scene.probe.has_value() || clock.maximum >= 120);
         if (graphics.display.submitted) {
-            clock.observe(graphics.gpu.elapsedMS, time);
+            clock.observe(graphics.gpu.elapsedMS, time, graphics.gpu.elapsedHz);
             if (v.scene.probe)
                 v.scene.probe->submit(time, graphics.display.submitted, graphics.gpu.elapsedMS, clock.rate);
         }
         if (shown && awaitingFrame) graphics.gpu.waitForFrame();
+        auto& tiles = graphics.renderer.tiles;
+        if (std::exchange(tiles.invalidIndex, false)) v.scene.loadFailed("tile_local", "invalid", time);
+        if (tiles.failedLocal)
+            v.scene.loadFailed("tile_local", "decode", time, std::exchange(tiles.failedLocal, 0));
+        v.scene.frameBudget(time, graphics.display.submitted != 0, graphics.gpu.elapsedMS,
+                            std::exchange(graphics.gpu.elapsedHz, 0));
         auto events = v.scene.takeEvents();
         if (shown && awaitingFrame) events.push_back(Json::array({"_presented", nullptr}));
         if (v.rate != clock.rate) {
@@ -465,7 +505,6 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         double period = 1. / clock.rate;
         v.nextFrame = std::max(time - period, v.nextFrame) + period;
         if (v.nextFrame <= time) v.nextFrame = time + period;
-        auto& tiles = graphics.renderer.tiles;
         for (auto& t : tiles.requests)
             events.push_back(Json::array({"_mapTile", Json::array({t.layer, t.z, t.x, t.y})}));
         tiles.requests.clear();

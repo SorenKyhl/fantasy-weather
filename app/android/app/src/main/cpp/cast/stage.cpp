@@ -147,6 +147,8 @@ void Stage::restore(Snapshot saved) {
     for (auto& actor : actors) {
         actor.job = 0;
         actor.contact.reset();
+        actor.finish.reset();
+        actor.showingStill = false;
         load(actor.model);
         if (actor.paired() || (actor.preview && actor.model == "mascot")) load("snowGauge");
     }
@@ -213,12 +215,17 @@ void Stage::sample(Gpu& gpu, double now, const Projection& view, bool reduced, b
     double time = study ? study->time : now;
     for (auto& a : actors) {
         a.contact.reset();
+        a.showingStill = false;
+        a.finish.reset();
         auto anchor = a.preview ? Preview::anchor(view, a.model) : a.anchor;
         auto p = anchor.resolve(view);
         if (!p) continue;
         float h = anchor.height;
         if (hot || fallback.contains(a.model) || (a.paired() && fallback.contains("snowGauge"))) {
+            auto count = stills.size();
             still(a.model, *p - V2{a.paired() ? .215f * h : 0.f, 0}, h, view.size);
+            a.showingStill = stills.size() != count;
+            if (a.showingStill && a.activity) a.finish = time;
             if (a.paired()) still("snowGauge", *p + V2{.46f * h, 0}, h * .62f, view.size);
             continue;
         }
@@ -257,6 +264,7 @@ void Stage::sample(Gpu& gpu, double now, const Projection& view, bool reduced, b
             pose = a.blend(a.model == "mascot" || motion.action ? motion.pose(time, reduced) : object(), time,
                            reduced);
         }
+        a.sampled(time, reduced);
         auto fit = models.at(a.model);
         Parameters frame{anchor.model(view, *p, pose.rise, 0, fit.degrees * rad)};
         frame.expression = pose.expression;
@@ -307,12 +315,47 @@ void Stage::sample(Gpu& gpu, double now, const Projection& view, bool reduced, b
     }
 }
 
+void Actor::sampled(double time, bool reduced) {
+    if (!activity || awaiting() || pending || waited) return;
+    if (reduced)
+        finish = time;
+    else if (playback) {
+        if (playback->elapsed(time) * 600 + 1e-6 >= playback->tracks.primary->duration) finish = time;
+    } else if (preview)
+        finish = time;
+    else if (motion.action) {
+        if (time - motion.started >= durations[int(*motion.action)]) finish = time;
+    } else if (model != "mascot" || time - motion.started >= periods[int(motion.clip)])
+        finish = time;
+}
+
 void Stage::committed(Json& events) {
     for (auto& a : actors) {
         if (a.contact && a.playback)
             a.playback->committed(a.slot, a.contact->time, a.contact->reduced, events);
         a.contact.reset();
     }
+    // Contacts precede completions even when several slots share a frame.
+    for (auto& a : actors) {
+        if (!a.finish || !a.activity) continue;
+        a.activity->report(events, "finish", *a.finish, a.playback ? &*a.playback : nullptr);
+        a.activity.reset();
+        a.finish.reset();
+    }
+}
+
+string Stage::toyAt(V2 point, const Projection& view) const {
+    for (auto it = actors.rbegin(); it != actors.rend(); ++it) {
+        if (!it->model.starts_with("city") ||
+            (!it->showingStill && (!residents.contains(it->model) || it->awaiting())))
+            continue;
+        auto anchor = it->preview ? Preview::anchor(view, it->model) : it->anchor;
+        auto foot = anchor.resolve(view);
+        if (!foot) continue;
+        auto b = models.at(it->model).rect(*foot, anchor.height);
+        if (point.x >= b.x && point.x < b.x + b.z && point.y >= b.y && point.y < b.y + b.w) return it->model;
+    }
+    return {};
 }
 
 vector<V2> Stage::reservedLabelRows(const Projection& view) const {

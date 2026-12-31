@@ -1,6 +1,7 @@
 #include "tiles.hpp"
 #include <bit>
 #include <cstring>
+#include <nlohmann/json.hpp>
 #include <unordered_map>
 
 namespace earth {
@@ -118,7 +119,34 @@ std::vector<MapTile> Pyramid::plan() const {
     return out;
 }
 
-std::vector<int> Tiles::keys(V2 p) {
+Tiles::Tiles(Reader reader) : read(std::move(reader)) {
+    // Keep valid image pairs usable without an index. Missing and corrupt
+    // manifests report once, independently of any failed image decodes.
+    try {
+        covered = coverage(read("tiles/coverage.json"));
+    } catch (const std::exception&) {
+        covered.reset();
+    }
+    invalidIndex = !covered;
+}
+
+Tiles::Coverage Tiles::coverage(Data data) {
+    if (data.empty() || data.size() > 1024) return {};
+    auto ids = nlohmann::json::parse(data.begin(), data.end(), nullptr, false);
+    if (!ids.is_array() || ids.empty()) return {};
+    std::bitset<72> keys;
+    for (const auto& item : ids) {
+        if (!item.is_number()) return {};
+        double value = item.get<double>();
+        if (!(value >= 0 && value < keys.size()) || value != std::floor(value)) return {};
+        auto index = size_t(value);
+        if (keys.test(index)) return {};
+        keys.set(index);
+    }
+    return keys;
+}
+
+std::vector<int> Tiles::keys(V2 p, const Coverage& covered) {
     int x = floorf(p.x), y = floorf(p.y);
     std::vector<std::pair<int, float>> distances;
     for (int row = std::max(0, y - 1); row <= std::min(5, y + 1); ++row)
@@ -127,7 +155,7 @@ std::vector<int> Tiles::keys(V2 p) {
     std::stable_sort(distances.begin(), distances.end(), [](auto a, auto b) { return a.second < b.second; });
     std::vector<int> out;
     for (auto [key, d] : distances)
-        out.push_back(key);
+        if (!covered || covered->test(key)) out.push_back(key);
     return out;
 }
 int Tiles::detailCount() const {
@@ -149,7 +177,7 @@ void Tiles::updateLocal(Gpu& gpu, Bindings& b, Pose pose, bool enabled, double n
         V2 p{6 + pose.longitude * (6 / pi), 3 - pose.latitude * (6 / pi)};
         if (length2(p - focus) > .0036f) {
             focus = p;
-            local = keys(p);
+            local = keys(p, covered);
         }
     }
     std::erase_if(local, [&](int key) { return absent.contains(key); });
@@ -160,6 +188,7 @@ void Tiles::updateLocal(Gpu& gpu, Bindings& b, Pose pose, bool enabled, double n
     if (finished(disk)) {
         auto pixels = disk.get();
         if (pixels.data.empty()) {
+            ++failedLocal;
             absent.insert(decoding);
             std::erase(local, decoding);
         } else if (needed(decoding)) {
@@ -211,9 +240,9 @@ void Tiles::updateLocal(Gpu& gpu, Bindings& b, Pose pose, bool enabled, double n
 
 void Tiles::receive(MapTile tile, Bytes pixels, double now) {
     if (!inflight.erase(tile)) return;
-    if (pixels.size() != 256 * 256 * 4)
+    if (pixels.size() != 256 * 256 * 4) {
         failed[tile] = now + 90;
-    else if (wanted.contains(tile))
+    } else if (wanted.contains(tile))
         ready.emplace_back(tile, std::move(pixels));
 }
 void Tiles::setPlan(std::vector<MapTile> list, double now) {

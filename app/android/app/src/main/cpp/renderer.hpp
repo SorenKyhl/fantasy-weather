@@ -54,6 +54,7 @@ class Renderer {
     cast::Stage stage;
     void map(std::string_view layer, Data pixels);
     void ink(int key, V4 widths, Data pixels);
+    int labelAt(V2 point, const Labels& labels) const;
 
   private:
     Gpu& gpu;

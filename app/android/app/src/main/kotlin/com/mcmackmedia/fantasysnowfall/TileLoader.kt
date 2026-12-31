@@ -5,12 +5,14 @@ import android.os.SystemClock
 import java.io.File
 import java.io.IOException
 import java.net.URL
+import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 import kotlin.math.max
 
 internal data class MapKey(val layer: Int, val z: Int, val x: Int, val y: Int) {
     private val sentinel get() = layer == 0 && z >= 8
+    val source get() = if (sentinel) "tile_eox" else "tile_gibs"
     val name get() = (if (sentinel) "s2-2016-" else "") + "$layer-$z-$x-$y.tile"
     val spacing get() = if (sentinel) 100L else 50L
     val url: URL get() {
@@ -30,6 +32,12 @@ internal data class MapKey(val layer: Int, val z: Int, val x: Int, val y: Int) {
     }
 }
 
+internal fun tileFailure(status: Int): String = when {
+    status == 429 -> "rate_limit"
+    status >= 300 -> "http"
+    else -> "invalid"
+}
+
 /** Immutable source bytes only. A corrupt entry falls through to a download.
  * No request contains an account, location sensor reading or game state. */
 internal class TileLoader(private val directory: File, private val cacheOnly: Boolean) {
@@ -39,7 +47,7 @@ internal class TileLoader(private val directory: File, private val cacheOnly: Bo
     private val maximum = 256 * 1024
     private val limit = 80L * 1024 * 1024
 
-    fun load(key: MapKey, done: (ByteArray?) -> Unit) {
+    fun load(key: MapKey, done: (ByteArray?, String?) -> Unit) {
         pool.execute {
             fun decode(data: ByteArray?) = data?.let { Vulkan.decodeTile(key.layer, key.z, key.x, key.y, it) }
             val file = File(directory, key.name)
@@ -47,18 +55,20 @@ internal class TileLoader(private val directory: File, private val cacheOnly: Bo
                 if (file.length() in 1..maximum.toLong()) runCatching { file.readBytes() }.getOrNull() else null
             }
             var pixels = decode(cached)
+            var reason: String? = null
             if (pixels != null) {
                 val now = System.currentTimeMillis()
                 if (now - file.lastModified() > 60_000) file.setLastModified(now)
             } else if (!pool.isShutdown) {
                 if (cached != null) file.delete()
                 if (!cacheOnly) {
-                    val data = download(key)
+                    val data = download(key) { reason = it }
                     pixels = decode(data)
                     if (pixels != null && data != null) runCatching { put(file, data) }
+                    if (data != null && pixels == null) reason = "decode"
                 }
             }
-            if (!pool.isShutdown) done(pixels)
+            if (!pool.isShutdown) done(pixels, reason)
         }
     }
 
@@ -89,7 +99,7 @@ internal class TileLoader(private val directory: File, private val cacheOnly: Bo
         retry[host] = max(retry[host] ?: 0, until)
     }
 
-    private fun download(key: MapKey): ByteArray? {
+    private fun download(key: MapKey, failed: (String) -> Unit): ByteArray? {
         val url = key.url
         val wait = synchronized(this) {
             val now = SystemClock.elapsedRealtime()
@@ -115,7 +125,10 @@ internal class TileLoader(private val directory: File, private val cacheOnly: Bo
             val status = request.responseCode
             if (status == 429 || status >= 500) backOff(url.host,
                 request.getHeaderField("Retry-After")?.toLongOrNull() ?: 60)
-            if (status != 200 || request.url != url || request.contentLength > maximum) return null
+            if (status != 200 || request.url != url || request.contentLength > maximum) {
+                failed(tileFailure(status))
+                return null
+            }
             request.inputStream.use { input ->
                 val data = ByteArray(maximum + 1)
                 var n = 0
@@ -124,9 +137,13 @@ internal class TileLoader(private val directory: File, private val cacheOnly: Bo
                     if (read < 0) break
                     n += read
                 }
-                if (n in 1..maximum) data.copyOf(n) else null
+                if (n in 1..maximum) data.copyOf(n) else {
+                    failed("invalid")
+                    null
+                }
             }
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            failed(if (error is SocketTimeoutException) "timeout" else "network")
             backOff(url.host)
             null
         } finally {

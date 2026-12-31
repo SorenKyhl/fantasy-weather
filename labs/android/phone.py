@@ -16,6 +16,7 @@ import time
 import zlib
 
 import device_log
+import telemetry
 from proof import phone_source
 
 APP='com.mcmackmedia.fantasysnowfall'
@@ -123,9 +124,38 @@ def check_device_context(actual,device,manifest):
 
 
 def check_tracker(results):
-    keys={'early','events','signIn','problem','headers','repeatTap'}
+    keys={'early','events','signIn','problem','headers','repeatTap','native'}
     if not isinstance(results,dict) or set(results)!=keys or any(v is not True for v in results.values()):
         raise ValueError('Tracker or problem reporter did not preserve the Android device context')
+
+
+def check_native(route,envelopes):
+    """Check the app's real telemetry sink, downstream of the controller."""
+    if not isinstance(envelopes,list):
+        raise ValueError('Missing native event stream')
+    records=[dict(type='telemetry',args=e) for e in envelopes]
+    telemetry.validate(records,{},'android')
+    groups={}
+    for packet in envelopes:
+        name=packet['event'][len(telemetry.PREFIX):]
+        groups.setdefault(name,[]).append(packet['properties'])
+    if route=='duel':
+        duel=groups.get('duel',[])
+        if ([e['phase'] for e in duel]!=['enter','settled','exit','cleared'] or
+            len({(e['left_id'],e['right_id']) for e in duel})!=1):
+            raise ValueError('Duel did not reach the tracker with the same pair through all four phases')
+    if route in ('drag','fly'):
+        focus=[e for e in groups.get('flight',[]) if e['source']=='focus']
+        cities=1 if route=='drag' else 3
+        if ([e['phase'] for e in focus]!=['start','finish']*cities or
+            len({e['city_id'] for e in focus})!=cities or
+            any(a['city_id']!=b['city_id'] for a,b in zip(focus[::2],focus[1::2]))):
+            raise ValueError('Missing or mismatched focus events in the tracker')
+    if route in ('drag','fly','rows'):
+        edges=[e['active'] for e in groups.get('sheet_active',[])]
+        if not edges or edges!=[True,False]*(len(edges)//2):
+            raise ValueError('Missing, duplicated or unmatched sheet transitions in the tracker')
+    return {key:len(rows) for key,rows in groups.items()}
 
 
 def check_route(route,seen):
@@ -158,6 +188,7 @@ def finish(root,run,route,records,emulator):
     if ('emulator' in native['environment'].lower())!=emulator:
         raise ValueError('App and adb disagree about device class')
     check_route(route,run.get('observed',{}))
+    counts=check_native(route,run.get('nativeEvents'))
     # Dart starts the native probe at the start of measure(). Use the same
     # monotonic time base, and bound analysis to the requested 16 s window.
     start=run['clockStartUs']*1000+1_500_000_000
@@ -173,7 +204,8 @@ def finish(root,run,route,records,emulator):
         out=csv.writer(f)
         out.writerow(['desiredNs','actualNs','readyNs','observedRefreshPeriodNs'])
         out.writerows(records[n] for n in times)
-    summary={'route':route,'emulator':emulator,'source':phone_source(),'targetsVerified':True}
+    summary={'route':route,'emulator':emulator,'source':phone_source(),'targetsVerified':True,
+             'nativeEventCounts':counts}
     if emulator:
         summary['scope']='Route and collection checks only. Frame rate requires a phone.'
     else:

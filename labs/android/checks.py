@@ -27,6 +27,7 @@ LIMITS = {
     'cues': (.2, 3, .4), 'cue-city': (.2, 3, .4),
     'cue-rewards': (.2, 3, .4), 'cue-avatars': (.2, 3, .4),
     'cue-controls': (.35, 6, .7),
+    'tracking': (.85, 10, None),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
 # or two independent HID sampling clocks. Their raw differences are retained.
@@ -36,8 +37,10 @@ CONTEXT = {
     'week-pan': 'platform safe areas and independent gesture sampling',
     'week-recovery': 'platform safe areas and overlays',
     'week-menu': 'native iOS menu and Flutter fallback on Android',
+    'week-closed': 'platform safe areas after dismissing the week picker',
     'week-three': 'platform safe areas and overlays',
     'pan': 'independent OS motion sampling', 'explore': 'independent OS motion sampling',
+    'radar-edge': 'independent OS motion sampling',
     'pinch': 'independent OS motion sampling', 'vertical': 'independent OS motion sampling',
 }
 
@@ -94,12 +97,22 @@ def check_terrain(pixels):
 def compare_events(left, right, spec):
     for records in (left,right):
         validate_hits(records,spec)
+        if spec.get('id')=='late-radar':
+            need(values(records,'loadReported')==['radar'] and len(values(records,'ack:map'))==6,
+                 'Expected one rejected radar and six accepted uploads')
+            sequence=[(name,p.get('source')) for name,p in telemetry.packets(records)
+                      if name in ('load_failed','gpu_reset','renderer_recovered')]
+            need(sequence==[('load_failed','radar'),('gpu_reset',None),('renderer_recovered',None)],
+                 'Wrong order or count of rejected radar and graphics recovery')
+        if 'badLayers' in spec:
+            need(values(records,'loadReported')==[layer for layer in spec['badLayers'] for _ in range(2)],
+                 'The native map error must suppress duplicate Dart telemetry')
     telemetry.compare(left,right,spec)
     # Motion can begin before or after the acknowledgement. The event
     # payloads and resulting public state must agree in either ordering.
     for name in sorted({e['type'] for e in left+right}):
         need(not name.startswith('_'), f'Internal event leaked to the controller: {name}')
-        if name in ('moving','anchors','ack:measure','telemetry'):
+        if name in ('moving','anchors','ack:measure','telemetry','weekPicker'):
             continue
         a,b = (values(x,name) for x in (left,right))
         if name == 'attach':
@@ -135,7 +148,7 @@ def compare_events(left, right, spec):
             need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
                  'Share arguments and busy checks did not complete')
             kind=spec['id'].removeprefix('share-')
-            need(values(records,'chooser')==[kind] and values(records,'ack:shareResult')==[None],
+            need(values(records,'chooser')==[kind] and values(records,'ack:shareResult')==[{'completed':False}],
                  'Missing share presentation or cancellation')
         if spec['group'] in ('target','matched','menu'):
             if spec['group']!='matched':
@@ -200,7 +213,9 @@ def compare_events(left, right, spec):
             if spec['id']=='guard':
                 need(not any(r['type'] in ('moving','explore','city') for r in after),
                      'Gesture escaped the sheet inset')
-            if spec['id'] in ('pan','pinch','explore','double-tap'):
+            if spec['id']=='radar-edge':
+                need(values(after,'nearRadar')==[False], 'Expected a single exit from radar coverage')
+            if spec['id'] in ('pan','pinch','explore','double-tap','radar-edge'):
                 need(values(after,'moving') and values(after,'anchors'),
                      'A gesture failed to start moving or settle')
                 a,b=state(records[:idx]),state(after)

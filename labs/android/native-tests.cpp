@@ -35,7 +35,7 @@ void motionReader() {
                     {"$.a", {0, 5000, 7000, 8000, 9000}},
                     {"$.g", {0, 9500, 10000, 2000, 9800}}}}};
     auto main = std::make_shared<Take>(sheet);
-    Rig joints{{"base", -1, {}}};
+    Rig joints{{"base", -1, {}, {}}};
     main->check("mascot", joints);
     auto rejects = [](auto action) {
         bool bad = false;
@@ -107,7 +107,7 @@ void motionReader() {
     EXPECT(!CueRequest::parse(Json::object()));
     std::cout << "Motion v1 curves, bounded input, quaternion paths, channels and rig checks passed\n";
 
-    Playback playback{Tracks{main}};
+    Playback playback{Tracks{main, {}}, {}};
     Json events = Json::array();
     playback.committed("lead", 300, false, events);
     EXPECT(events.empty());
@@ -129,7 +129,7 @@ void motionReader() {
     EXPECT(events.size() == 4 && !restored.pending());
     playback.committed("lead", 1000000.2, true, events);
     EXPECT(events.size() == 4 && !playback.pending());
-    Playback reduced{Tracks{main}, 0};
+    Playback reduced{Tracks{main, {}}, 0};
     auto preview = reduced;
     preview.committed("", 0, true, events);
     EXPECT(events.size() == 4);
@@ -145,7 +145,7 @@ void motionReader() {
     auto saved = stage.snapshot();
     auto& actor = saved.actors.front();
     EXPECT(actor.awaiting());
-    actor.playback = Playback{Tracks{main}, 0};
+    actor.playback = Playback{Tracks{main, {}}, 0};
     actor.job = 7;
     actor.contact = Actor::ContactFrame{.25, false};
     Stage replacement({});
@@ -173,6 +173,58 @@ void motionReader() {
     replacement.apply({{"action", "clear"}}, 1.2, false);
     replacement.committed(events);
     EXPECT(events.size() == 5 && replacement.snapshot().actors.empty());
+    // A queued read, a dropped draw and a device restore cannot finish
+    // the activity. Never put an unverified cue or user slot in telemetry.
+    Json journal = Json::array();
+    hero["model"] = "mascot";
+    hero["slot"] = "hidden-slot";
+    Stage traced({});
+    traced.apply(hero, 10, false, &journal);
+    EXPECT(journal.size() == 1 && journal[0][1]["properties"]["phase"] == "start");
+    EXPECT(!journal[0][1]["properties"].contains("cue"));
+    auto pending = traced.snapshot();
+    auto& lead = pending.actors.front();
+    lead.sampled(11, true);
+    EXPECT(!lead.finish);
+    lead.playback = Playback{Tracks{main, {}}, 10};
+    lead.sampled(10.999, false);
+    EXPECT(!lead.finish);
+    lead.sampled(11, false);
+    EXPECT(lead.finish && *lead.finish == 11);
+    Stage resumed({});
+    resumed.restore(pending);
+    resumed.committed(journal);
+    EXPECT(journal.size() == 1 && resumed.snapshot().actors.front().activity.has_value());
+    // The anchor acknowledgement has its own zero-duration lifecycle.
+    hero["x"] = .34;
+    resumed.apply(hero, 11.1, false, &journal);
+    EXPECT(journal.size() == 3 && journal[1][1]["properties"]["phase"] == "start");
+    EXPECT(journal[2][1]["properties"]["cue"] == "check" && journal[2][1]["properties"]["duration_ms"] == 0);
+    EXPECT(resumed.snapshot().actors.front().activity->began == 10);
+    auto invalid = hero;
+    invalid["cue"] = "private/name";
+    rejects([&] { resumed.apply(invalid, 11.2, false, &journal); });
+    EXPECT(journal.size() == 4 && journal[3][1]["properties"]["action"] == "unknown");
+    EXPECT(journal[3][1]["properties"]["phase"] == "reject" &&
+           journal[3][1]["properties"]["model"] == "unknown");
+    Json play = {{"action", "play"}, {"slot", "absent"}, {"clip", "wave"}};
+    rejects([&] { resumed.apply(play, 11.3, false, &journal); });
+    EXPECT(journal.size() == 5 && journal[4][1]["properties"]["action"] == "play");
+    EXPECT(journal[4][1]["properties"]["phase"] == "reject" &&
+           journal[4][1]["properties"]["model"] == "unknown");
+    play["slot"] = "hidden-slot";
+    resumed.apply(play, 11.4, false, &journal);
+    EXPECT(journal.size() == 7 && journal[5][1]["properties"]["phase"] == "cancel");
+    EXPECT(journal[5][1]["properties"]["cue"] == "check" &&
+           journal[5][1]["properties"]["duration_ms"] == 1400);
+    EXPECT(journal[6][1]["properties"]["phase"] == "start" && journal[6][1]["properties"]["clip"] == "wave");
+    resumed.apply({{"action", "clear"}}, 11.45, false, &journal);
+    EXPECT(journal.size() == 9 && journal[7][1]["properties"]["phase"] == "cancel");
+    EXPECT(journal[8][1]["properties"]["model"] == "unknown" &&
+           journal[8][1]["properties"]["phase"] == "finish");
+    EXPECT(journal.dump().find("hidden-slot") == std::string::npos &&
+           journal.dump().find("private") == std::string::npos);
+    EXPECT(!resumed.hasForeground());
     std::cout << "Frame contacts, dropped samples, looping, quiet play, restart and restoration passed\n";
 }
 void failedAllocation() {
@@ -524,6 +576,219 @@ Json drain(Scene& scene, const char* event) {
     return values(scene.takeEvents(), event);
 }
 
+Json tracked(const Json& events, std::string name) {
+    Json found = Json::array();
+    for (const auto& event : values(events, "telemetry")) {
+        EXPECT(event.size() == 2 && event.contains("event") && event.contains("properties"));
+        const auto& fields = event.at("properties");
+        EXPECT(fields.is_object() && !fields.contains("slot"));
+        for (const auto& field : fields)
+            EXPECT(!field.is_null() && field.is_primitive());
+        if (event.at("event") == "client.globe." + name) found.push_back(fields);
+    }
+    return found;
+}
+
+void nativeTelemetry() {
+    auto scene = makeScene();
+    scene.step(0, 0);
+    scene.takeEvents();
+    scene.command("sheetActive", true, 0, 0);
+    scene.command("sheetActive", true, .1, 0);
+    scene.command("sheetActive", false, .2, 0);
+    auto sheets = tracked(scene.takeEvents(), "sheet_active");
+    EXPECT(sheets.size() == 2 && sheets[0]["active"] == true && sheets[1]["active"] == false);
+    scene.command("focus", 0, .3, 0);
+    scene.step(.4, 0);
+    scene.command("home", nullptr, .5, 0);
+    scene.step(1.6, 0);
+    auto flights = tracked(scene.takeEvents(), "flight");
+    EXPECT(flights.size() == 4 && flights[0]["phase"] == "start" && flights[0]["city_id"] == "buffalo");
+    EXPECT(flights[1]["phase"] == "cancel" && flights[1]["duration_ms"] == 200);
+    EXPECT(flights[2]["phase"] == "start" && flights[3]["phase"] == "finish");
+    scene.touch({{201, 330}, 0, 2, 1});
+    scene.touch({{201, 330}, 120, 2.01, 2});
+    scene.touch({{201, 330}, 50, 2.04, 2, 0, false, true});
+    scene.step(2.05, 0);
+    scene.touch({{226, 330}, 0, 2.07, 1});
+    EXPECT(tracked(scene.takeEvents(), "gesture").empty());
+    scene.touch({{}, 0, 2.12, 0});
+    auto pinch = tracked(scene.takeEvents(), "gesture");
+    EXPECT(pinch.size() == 1 && pinch[0]["kind"] == "pinch" && pinch[0]["fingers"] == 2);
+    EXPECT(pinch[0]["rubber_band"] == true && pinch[0]["pinched"] == true);
+    EXPECT(pinch[0]["duration_ms"] == 120 && pinch[0]["cancelled"] == false);
+    EXPECT(pinch[0]["start_zoom"] > pinch[0]["end_zoom"]);
+    scene.touch({{100, 200}, 0, 3, 1});
+    scene.touch({{123, 215}, 0, 3.05, 1, 0, false, true});
+    scene.pause(3.11);
+    scene.touch({{}, 0, 3.13, 0, 0, true});
+    auto pan = tracked(scene.takeEvents(), "gesture");
+    EXPECT(pan.size() == 1 && pan[0]["kind"] == "pan" && pan[0]["cancelled"] == true);
+    EXPECT(pan[0]["duration_ms"] == 110 && pan[0]["coast"] == false);
+    scene.command("setBarValues", {{"cities", Json::array()}, {"bottomInset", 317}}, 4, 0);
+    scene.touch({{160, 660}, 0, 4.1, 1});
+    scene.touch({{}, 0, 4.2, 0});
+    auto inset = tracked(scene.takeEvents(), "gesture");
+    EXPECT(inset.size() == 1 && inset[0]["target"] == "inset" && !scene.camera.held);
+    auto spin = makeScene();
+    spin.step(0, 0);
+    spin.takeEvents();
+    spin.touch({{201, 330}, 100, 1, 2});
+    spin.touch({{201, 330}, 100, 1.02, 2, pi, false, true});
+    spin.touch({{}, 0, 1.03, 0});
+    auto reversed = tracked(spin.takeEvents(), "gesture");
+    EXPECT(reversed.size() == 1 && reversed[0]["rotated"] == false && reversed[0]["pinched"] == false);
+    spin.touch({{201, 330}, 100, 2, 2});
+    spin.touch({{226, 330}, 104, 2.04, 2, pi + .12f, false, true});
+    spin.touch({{226, 330}, 0, 2.06, 1});
+    EXPECT(tracked(spin.takeEvents(), "gesture").empty());
+    spin.touch({{}, 0, 2.09, 0});
+    auto twist = tracked(spin.takeEvents(), "gesture");
+    EXPECT(twist.size() == 1 && twist[0]["kind"] == "rotate" && twist[0]["fingers"] == 2);
+    EXPECT(twist[0]["rotated"] == true && twist[0]["panned"] == true && twist[0]["pinched"] == true);
+    EXPECT(twist[0]["end_bearing"] == 0 && !twist[0].contains("city_id"));
+    auto boundary = makeScene(Json::array({37, -138, 1}));
+    boundary.step(0, 0);
+    boundary.takeEvents();
+    boundary.touch({{108, 320}, 0, 1, 1});
+    for (int i = 1; i <= 36; ++i) {
+        double t = 1 + i / 60.;
+        boundary.touch({{108.f + i * 4.5f, 320}, 0, t, 1, 0, false, true});
+        boundary.step(t, 0);
+    }
+    boundary.touch({{}, 0, 1.61, 0});
+    auto radar = tracked(boundary.takeEvents(), "gesture");
+    EXPECT(radar.size() == 1 && radar[0]["radar_changed"] == true);
+    std::cout
+        << "Committed gestures, cancelled pause, inset, flight interruption and sheet transitions passed\n";
+}
+
+void renderTelemetry() {
+    auto scene = makeScene();
+    auto first = scene.step(0, 0);
+    scene.committed(first, 3);
+    scene.takeEvents();
+    scene.thermalAvailable = false;
+    scene.step(.1, 0);
+    scene.thermalAvailable = true;
+    scene.step(.15, 0);
+    EXPECT(tracked(scene.takeEvents(), "thermal_changed").empty());
+    scene.pacing.thermal = 1;
+    scene.step(.16, 0);
+    scene.pacing.thermal = 2;
+    scene.step(.17, 0);
+    scene.pacing.thermal = 3;
+    scene.command("quality", "efficient", .2, 0);
+    auto changed = scene.step(.2, 0);
+    auto status = scene.takeEvents();
+    EXPECT(tracked(status, "quality_changed").empty()); // No submitted image yet.
+    auto thermal = tracked(status, "thermal_changed");
+    EXPECT(thermal.size() == 2 && thermal[0]["from"] == 0 && thermal[0]["to"] == 1);
+    EXPECT(thermal[1]["from"] == 1 && thermal[1]["to"] == 2);
+    scene.committed(changed, 3);
+    for (int i = 3; i <= 12; ++i)
+        scene.committed(scene.step(i * .1, 0), 3);
+    auto quality = tracked(scene.takeEvents(), "quality_changed");
+    EXPECT(quality.size() == 2 && quality[0]["mode"] == "efficient");
+    EXPECT(quality[0]["from"] == "3x" && quality[0]["to"] == "3x_sky2x");
+    EXPECT(quality[1]["from"] == "3x_sky2x" && quality[1]["to"] == "3x_scene2x");
+    scene.committed(scene.step(1.3, 0), 2);
+    scene.committed(scene.step(1.4, 0), 2.1);
+    scene.command("quality", "full", 1.5, 0);
+    scene.committed(scene.step(1.5, 0), 2);
+    auto density = tracked(scene.takeEvents(), "quality_changed");
+    EXPECT(density.size() == 2 && density[0]["to"] == "2x");
+    EXPECT(density[1]["from"] == "2x" && density[1]["to"] == "2x" && density[1]["mode"] == "full");
+
+    scene.pacing.thermal = 0;
+    for (int i = 0; i <= 600; ++i) {
+        double time = 2. + i / 60.;
+        scene.pacing.update(time, true, false);
+        scene.frameBudget(time, i != 40, i == 80 ? 24 : 2, i == 40 ? 0 : 60);
+        if (i == 599) EXPECT(tracked(scene.takeEvents(), "frame_budget").empty());
+    }
+    auto report = tracked(scene.takeEvents(), "frame_budget");
+    EXPECT(report.size() == 1 && report[0]["duration_ms"] == 10000 && report[0]["frames"] == 600);
+    EXPECT(report[0]["over_budget"] == 1 && report[0]["missed"] == 1 && report[0]["max_ms"] == 16.667);
+    EXPECT(report[0]["requested_hz"] == 60 && report[0]["thermal"] == 0 && report[0]["gpu_ms"] == 2.037);
+    scene.pause(13);
+    for (int i = 0; i < 660; ++i) {
+        double time = 14. + i / 60.;
+        scene.pacing.update(time, false, false);
+        scene.frameBudget(time, true, 0, 0);
+    }
+    EXPECT(tracked(scene.takeEvents(), "frame_budget").empty());
+    // Five active seconds on either side of a background gap. A rate
+    // switch must not add missed frames, a skipped submit must.
+    scene.command("sheetActive", true, 25, 0);
+    scene.pacing.rate = 30;
+    for (int i = 0; i <= 150; i++)
+        scene.frameBudget(25. + i / 30., true, 0, 0);
+    scene.pause(31);
+    auto sheet = tracked(scene.takeEvents(), "sheet_active");
+    EXPECT(sheet.size() == 2 && sheet[0]["active"] == true && sheet[1]["active"] == false);
+    scene.command("sheetActive", true, 125, 0);
+    for (int i = 0; i <= 300; i++) {
+        if (i == 1) scene.pacing.rate = 60;
+        if (i == 100) continue;
+        scene.frameBudget(125. + i / 60., i != 60, i == 55 ? 10 : 0, 120);
+    }
+    auto split = tracked(scene.takeEvents(), "frame_budget");
+    EXPECT(split.size() == 1 && split[0]["duration_ms"] == 10000 && split[0]["missed"] == 2);
+    EXPECT(split[0]["over_budget"] == 1 && split[0]["gpu_ms"] == 10 && split[0]["max_ms"] == 33.333);
+    std::cout << "Submitted density, thermal classes, active callbacks, GPU completion rates and paused "
+                 "windows passed\n";
+}
+
+void tileTelemetry() {
+    auto bytes = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
+    auto coverage = Tiles::coverage(bytes(input.at("coverage").get<std::string>()));
+    EXPECT(coverage && coverage->count() == 63);
+    EXPECT(Tiles::coverage(bytes("[1.0,1e1,71]")) == Tiles::coverage(bytes("[1,10,71]")));
+    for (auto invalid : {"", "[]", "true", "null", "[1,1]", "[-1]", "[72]", "[0.5]", "[18446744073709551615]",
+                         "[true]", "[1,]", "[\"a\"]"})
+        EXPECT(!Tiles::coverage(bytes(invalid)));
+    EXPECT(!Tiles::coverage(bytes("[0]" + std::string(1022, ' '))));
+    Tiles missing([](const auto&) -> Bytes { throw std::runtime_error("missing"); });
+    EXPECT(missing.invalidIndex);
+    for (int i = 0; i < 72; ++i) {
+        V2 center{float(i % 12) + .5f, float(i / 12) + .5f};
+        auto keys = Tiles::keys(center, coverage);
+        EXPECT(Tiles::keys(center).front() == i);
+        auto found = std::find(keys.begin(), keys.end(), i) != keys.end();
+        EXPECT(input.at("tiles").at(i) == found);
+        for (int key : keys)
+            EXPECT(input["tiles"][key] == true);
+    }
+    auto scene = makeScene();
+    scene.loadFailed("slot", "decode", 0);
+    scene.loadFailed("wind", "https", 0);
+    scene.loadFailed("tile_gibs", "rate_limit", 0, 6);
+    scene.loadFailed("tile_eox", "timeout", .1);
+    scene.loadFailed("tile_gibs", "rate_limit", .2);
+    scene.loadFailed("tile_local", "decode", .3, 2);
+    auto first = tracked(scene.takeEvents(), "load_failed");
+    EXPECT(first.size() == 3 && first[0]["source"] == "tile_gibs" && first[0]["count"] == 1);
+    EXPECT(first[1]["source"] == "tile_eox" && first[2]["source"] == "tile_local");
+    scene.step(9.999, 0);
+    EXPECT(tracked(scene.takeEvents(), "load_failed").empty());
+    scene.step(10, 0);
+    auto trailing = tracked(scene.takeEvents(), "load_failed");
+    EXPECT(trailing.size() == 2 && trailing[0]["source"] == "tile_gibs" && trailing[0]["count"] == 6);
+    EXPECT(trailing[1]["source"] == "tile_local" && trailing[1]["count"] == 1);
+    for (int fault : {0, 1}) {
+        scene.loadFailed("clouds", "decode", 11, 3);
+        if (fault)
+            scene.interrupted();
+        else
+            scene.pause(12);
+        auto all = tracked(scene.takeEvents(), "load_failed");
+        EXPECT(all.size() == 2 && all[0]["count"] == 1 && all[1]["count"] == 2);
+    }
+    std::cout
+        << "All 72 coverage decisions, first and trailing failures, pause and device-loss flush passed\n";
+}
+
 void globeTouches() {
     auto scene = makeScene();
     Json lineup = Json::array();
@@ -547,12 +812,26 @@ void globeTouches() {
         return scene.takeEvents();
     };
     auto first = tap(point, 2.1);
+    EXPECT(tracked(first, "gesture").empty());
+    scene.step(2.439, 0);
+    EXPECT(tracked(scene.takeEvents(), "gesture").empty());
+    scene.step(2.441, 0);
+    auto firstTap = tracked(scene.takeEvents(), "gesture");
+    EXPECT(firstTap.size() == 1 && firstTap[0]["target"] == "bar" && firstTap[0]["city_id"] == "bangor");
+    EXPECT(firstTap[0]["fingers"] == 1 && firstTap[0]["duration_ms"] == 50);
     EXPECT(values(first, "city").size() == 1 && scene.cities.selected == 14);
     EXPECT(values(first, "_haptic").size() == 1);
     auto repeat = tap(point, 2.7);
+    EXPECT(tracked(repeat, "gesture").empty());
+    scene.step(3.05, 0);
+    auto repeated = tracked(scene.takeEvents(), "gesture");
+    EXPECT(repeated == firstTap);
     EXPECT(values(repeat, "city").empty() && values(repeat, "_haptic").empty());
     EXPECT(scene.cities.selected == 14);
     auto clear = tap(water, 3.2);
+    EXPECT(tracked(clear, "gesture").empty());
+    scene.step(3.55, 0);
+    EXPECT(tracked(scene.takeEvents(), "gesture").at(0)["target"] == "empty");
     EXPECT(values(clear, "city").size() == 1 && values(clear, "city").front()["index"] == -1);
     EXPECT(scene.cities.selected == -1);
     EXPECT(values(tap(water, 3.7), "city").empty());
@@ -570,11 +849,17 @@ void globeTouches() {
     for (int i = 0; i < 120; ++i)
         scene.step(6.46 + i / 120., 0);
     EXPECT(fabsf(scene.camera.pose().zoom - zoom) < .0001f);
-    tap(water, 7.6);
-    tap(water, 7.78);
+    scene.takeEvents();
+    EXPECT(tracked(tap(water, 7.6), "gesture").empty());
+    auto doubleTap = tap(water, 7.78);
+    auto combined = tracked(doubleTap, "gesture");
+    EXPECT(combined.size() == 1 && combined[0]["kind"] == "double_tap");
+    EXPECT(combined[0]["duration_ms"] == 230 && combined[0]["coast"] == false);
+    EXPECT(tracked(doubleTap, "flight").at(0)["source"] == "double_tap");
     for (int i = 0; i < 180; ++i)
         scene.step(7.84 + i / 120., 0);
     EXPECT(fabsf(scene.camera.pose().zoom - 2.35f * zoom) < .0001f);
+    EXPECT(tracked(scene.takeEvents(), "gesture").empty());
     std::cout
         << "Selection, repeat, clear, miss, hold, cancellation, pause, controls and double tap passed\n";
 }
@@ -587,12 +872,20 @@ void duelMotion() {
     auto before = scene.camera.projection();
     scene.takeEvents();
     scene.command("focusPair", request(0, 10), 1., 0);
-    EXPECT(drain(scene, "_haptic").size() == 1);
+    auto entering = scene.takeEvents();
+    EXPECT(values(entering, "_haptic").size() == 1);
+    auto start = tracked(entering, "duel");
+    EXPECT(start.size() == 1 && start[0]["source"] == "button" && start[0]["phase"] == "enter");
     for (int i = 120; i <= 155; ++i)
         scene.step(i / 120., 0);
     EXPECT(drain(scene, "pair").empty());
     scene.command("focusPair", request(6, 12), 1.3, 0);
-    EXPECT(drain(scene, "_haptic").size() == 1);
+    auto replaced = scene.takeEvents();
+    EXPECT(values(replaced, "_haptic").size() == 1);
+    auto change = tracked(replaced, "duel");
+    EXPECT(change.size() == 2 && change[0]["source"] == "replace" && change[1]["source"] == "replace");
+    EXPECT(change[0]["phase"] == "exit" && change[0]["left_id"] == "buffalo");
+    EXPECT(change[1]["phase"] == "enter" && change[1]["left_id"] == "chicago");
     SceneFrame last;
     for (int i = 156; i <= 360; ++i)
         last = scene.step(i / 120., 0);
@@ -648,6 +941,12 @@ void duelMotion() {
     scene.touch({{169, 430}, 0, 9.06, 1});
     EXPECT(!scene.camera.held);
     scene.touch({{}, 0, 9.07, 0});
+    auto finished = scene.takeEvents();
+    auto exit = tracked(finished, "duel");
+    auto pinch = tracked(finished, "gesture");
+    EXPECT(exit.size() == 3 && exit[0]["phase"] == "settled" && exit[1]["phase"] == "exit");
+    EXPECT(exit[1]["source"] == "pinch" && exit[2]["phase"] == "cleared");
+    EXPECT(pinch.size() == 1 && pinch[0]["duel"] == true && pinch[0]["pinch_exit"] == true);
     auto restored = scene.step(9.08, 0).view;
     EXPECT(length(restored.eye - before.eye) < .0001f);
     scene.touch({{169, 430}, 0, 9.09, 1});
@@ -671,6 +970,12 @@ void sheet() {
     for (int i = 0; i <= 156; ++i)
         last = scene.step(i / 120., 0);
     EXPECT(last.air.clouds == 1 && last.air.drops == 520);
+    EXPECT(tracked(scene.takeEvents(), "weather_shown").empty());
+    scene.committed(last, 3);
+    scene.committed(last, 3);
+    auto shown = tracked(scene.takeEvents(), "weather_shown");
+    EXPECT(shown.size() == 2 && shown[0]["city_id"] == "buffalo");
+    EXPECT(shown[0]["effect"] == "snow" && shown[1]["effect"] == "lightning");
     auto center = last.view.center;
     scene.command("sheetActive", true, 1.3, 0);
     last = scene.step(1.3, 0);
@@ -679,6 +984,12 @@ void sheet() {
     EXPECT(half.air.cells.size() == 1 && fabsf(half.air.cells.front().levels.w - .5f) < .01f);
     last = scene.step(1.44, 0);
     EXPECT(last.air.clouds == 0 && last.air.drops == 0 && last.air.rendered == 1);
+    scene.committed(last, 3);
+    EXPECT(tracked(scene.takeEvents(), "weather_shown").empty());
+    SceneFrame hidden;
+    scene.committed(hidden, 3);
+    scene.committed(last, 3);
+    EXPECT(tracked(scene.takeEvents(), "weather_shown") == shown);
     EXPECT(length(last.view.center - center) == 0);
     EXPECT(!scene.step(1.455, 0).air.feedback);
     EXPECT(drain(scene, "_haptic").empty());
@@ -708,6 +1019,27 @@ void sheet() {
                  "bottom inset passed\n";
 }
 void lightingAndClock() {
+    auto app = makeScene();
+    app.pacing.maximum = 120;
+    app.step(0, 0);
+    app.command("rosters", nullptr, 1, 0);
+    app.command("stations", Json::array(), 1, 0);
+    app.command("sheetActive", false, 1, 0);
+    app.step(1, 0);
+    EXPECT(!app.pacing.active() && app.pacing.rate == 30);
+    app.command("weatherReplay", true, 2, 0);
+    app.step(2, 0);
+    EXPECT(app.pacing.active() && app.pacing.rate == 120);
+    for (int i = 0; i < 11 * 8; ++i)
+        app.pacing.observe(8, 2.1, 120);
+    EXPECT(app.pacing.pressure());
+    app.step(2.1, 0);
+    EXPECT(app.scenery.level() == 0 && app.weather.pressure); // Fixture explicitly requests Full.
+    app.command("quality", "automatic", 2.11, 0);
+    app.step(2.11, 0);
+    EXPECT(app.scenery.level() == 1 && !app.pacing.pressure() && !app.weather.pressure);
+    app.step(2.2, 0, true);
+    EXPECT(app.weather.pressure);
     Scenery scenery;
     auto light = [&](double time, int thermal, float zoom = 1) {
         return scenery.update(time, thermal, "automatic", false, false, zoom, zoom, false, false, false);
@@ -744,7 +1076,7 @@ void lightingAndClock() {
     c.update(0, true, false);
     EXPECT(c.rate == 120);
     for (int i = 0; i < 11 * 8; ++i)
-        c.observe(8, .1);
+        c.observe(8, .1, 120);
     EXPECT(c.pressure());
     c.update(.2, false, true);
     EXPECT(c.rate == 30);
@@ -761,6 +1093,38 @@ void lightingAndClock() {
     c.thermal = 4;
     c.update(2.1, true, false);
     EXPECT(c.rate == 30);
+    // Eight warmup windows precede a trial. Crossing the nominal 120 Hz
+    // budget after a nearly full window triggers the faster fair-state
+    // fallback. Old 60 Hz completions must not poison the new window.
+    Pacing warm;
+    warm.maximum = 120;
+    warm.thermal = 1;
+    warm.update(0, true, false);
+    auto costs = [&](double ms, int windows, double now, int hz) {
+        for (int i = 0; i < 8 * windows; ++i)
+            warm.observe(ms, now, hz);
+        warm.update(now, true, false);
+    };
+    costs(10, 20, .1, 60);
+    costs(11, 8, .2, 120);
+    EXPECT(warm.rate == 120 && !warm.pressure());
+    costs(7.61, 1, .3, 120);
+    EXPECT(warm.rate == 120);
+    costs(8.34, 1, .4, 120);
+    EXPECT(warm.rate == 60);
+    costs(7, 8, 12.3, 60);
+    EXPECT(warm.rate == 60);
+    costs(13, 1, 12.4, 60);
+    costs(12.5, 7, 12.5, 60);
+    EXPECT(warm.rate == 60);
+    costs(12.5, 1, 12.6, 60);
+    EXPECT(warm.rate == 120);
+    costs(11, 10, 13, 120);
+    EXPECT(warm.rate == 60);
+    costs(8, 10, 48.99, 60);
+    EXPECT(warm.rate == 60);
+    costs(8, 1, 49, 60);
+    EXPECT(warm.rate == 120);
     std::cout << "Lighting transitions, close-zoom hysteresis, compact surface "
                  "and power states passed\n";
 }
@@ -820,6 +1184,9 @@ int main(int argc, char** argv) {
         placedActors();
         bars();
         geometry();
+        nativeTelemetry();
+        renderTelemetry();
+        tileTelemetry();
         globeTouches();
         duelMotion();
         sheet();

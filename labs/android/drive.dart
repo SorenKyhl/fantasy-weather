@@ -131,6 +131,24 @@ Future<void> main() async {
       ? 'client.globe.renderer_failed'
       : 'client.globe.renderer_recovered';
   final outcome = Completer<void>();
+  final completedTakes = <(String, String)>[];
+
+  Future<void> waitForStep(dynamic value) async {
+    if (value is int) {
+      await Future<void>.delayed(Duration(milliseconds: value));
+      return;
+    }
+    // Wait for a committed pose, never guess the asset upload duration.
+    // This is a lab barrier. It sends no method to either platform.
+    final take = (value['action'] as String, value['cue'] as String);
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (!completedTakes.remove(take)) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw TimeoutException('No committed finish for $take');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
+  }
 
   Future<void> settle(int fallback) async {
     if (injection == null || injection['kind'] == 'outdated') {
@@ -186,6 +204,15 @@ Future<void> main() async {
     final row = {'type': type, 'args': args};
     log.add(row);
     events.writeAsStringSync('${jsonEncode(row)}\n', mode: FileMode.append);
+    if (type == 'telemetry' && args['event'] == 'client.globe.cast') {
+      final fields = args['properties'];
+      if (fields['phase'] == 'finish' && fields['cue'] is String) {
+        completedTakes.add((
+          fields['action'] as String,
+          fields['cue'] as String,
+        ));
+      }
+    }
     if (type == 'telemetry' &&
         args['event'] == terminal &&
         !outcome.isCompleted) {
@@ -221,6 +248,9 @@ Future<void> main() async {
           record('gameStartup', event);
         } else if (event.startsWith('client.globe.')) {
           record('telemetry', {'event': event, 'properties': properties});
+        } else if (event == 'client.week.selected' ||
+            event.startsWith('client.week_menu.')) {
+          record('weekPicker', {'event': event, 'properties': properties});
         }
       };
       final matched = spec['group'] == 'matched';
@@ -333,7 +363,7 @@ Future<void> main() async {
         });
         for (final item in spec['commands']) {
           if (item[0] == 'wait') {
-            await Future<void>.delayed(Duration(milliseconds: item[1]));
+            await waitForStep(item[1]);
             continue;
           }
           if (item[0] != 'cast') throw StateError('Expected a cast command');
@@ -395,7 +425,7 @@ Future<void> main() async {
       for (final item in spec['commands'] ?? []) {
         final method = item[0] as String;
         if (method == 'wait') {
-          await Future<void>.delayed(Duration(milliseconds: item[1] as int));
+          await waitForStep(item[1]);
           continue;
         }
         final args = item.length > 1 ? item[1] : null;
@@ -439,11 +469,17 @@ Future<void> main() async {
           );
           await reject({'text': text}, 'share_busy');
           record('chooser', args);
-          await presentation;
-          record('ack:shareResult', null);
+          final outcome = await presentation;
+          if (outcome == null) throw StateError('Missing share outcome');
+          record('ack:shareResult', {
+            'completed': outcome.completed,
+            'activity': ?outcome.activity,
+          });
           continue;
         }
-        if (method == 'map' && args['asset'] != null) {
+        if (method == 'map' && args.remove('damaged') == true) {
+          args['bytes'] = Uint8List(17);
+        } else if (method == 'map' && args['asset'] != null) {
           final bytes = Uint8List.sublistView(
             await rootBundle.load(args.remove('asset')),
           );
@@ -462,6 +498,9 @@ Future<void> main() async {
           record('ack:$method', result);
         } on PlatformException catch (error) {
           if (item.length < 3 || error.code != item[2]) rethrow;
+          if (method == 'map' && error.details == 'reported') {
+            record('loadReported', args['layer']);
+          }
           record('reject:$method', error.code);
         }
       }

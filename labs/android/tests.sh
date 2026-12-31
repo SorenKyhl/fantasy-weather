@@ -14,7 +14,10 @@ sys.path.insert(0,"labs/android")
 from parity import catalog
 cities=catalog()
 sample=json.loads(Path("app/assets/draft/city-bars.json").read_text())["cities"]
-Path(sys.argv[1]).write_text(json.dumps(dict(cities=cities,sample=sample)))
+tiles=[Path(f"app/assets/tiles/{i}.jpg").is_file() for i in range(72)]
+assert tiles == [Path(f"app/assets/tiles/n{i}.jpg").is_file() for i in range(72)]
+coverage=Path('app/assets/tiles/coverage.json').read_text()
+Path(sys.argv[1]).write_text(json.dumps(dict(cities=cities,sample=sample,tiles=tiles,coverage=coverage)))
 PY
 args=(-G Ninja -S app/android/app/src/main/cpp -B "$out" -DGLOBE_TESTS=ON -DCMAKE_BUILD_TYPE=Release -Wno-dev)
 if [[ "$serial" == host ]]; then

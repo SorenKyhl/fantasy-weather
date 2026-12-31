@@ -117,153 +117,241 @@ void Actor::bind(const Figure& figure, const Figure* gauge, double now, bool red
     }
 }
 
-void Stage::apply(const Json& args, double now, bool reduced) {
-    if (study) {
-        now = 0;
-        reduced |= study->reduced;
+namespace {
+struct Command {
+    string action, model;
+    optional<string> slot;
+    optional<Move> move;
+    optional<float> fill;
+    Clip clip = Clip::wave;
+    optional<CueRequest> cue;
+    Anchor anchor;
+    bool timed() const {
+        return action == "place" || action == "play" || action == "interact" || action == "preview" ||
+               action == "previewGauge";
     }
-    auto action = args.at("action").get<string>();
-    auto fraction = [](const Json& field) {
-        float value = number(field);
-        validate(value >= 0 && value <= 1);
-        return value;
-    };
-    if (action == "prepare") {
-        auto name = args.at("model").get<string>();
-        validate(models.contains(name));
-        load(name, true);
-        return;
-    }
-    if (action == "clear" && !args.contains("slot")) {
-        actors.clear();
-        clearModels();
-        fallback.clear();
-        return;
-    }
-    bool preview = action == "preview" || action == "previewGauge";
-    string key = preview ? "" : args.at("slot").get<string>();
-    validate(preview || (!key.empty() && key.size() <= 48));
-    auto it = std::find_if(actors.begin(), actors.end(), [&](auto& a) { return a.slot == key; });
-    auto remove = [&] {
-        if (it != actors.end()) actors.erase(it);
-    };
-    auto room = [&] { validate(it != actors.end() || actors.size() < 16); };
-    if (preview) {
-        if (action == "previewGauge") {
-            float value = fraction(args.at("fill"));
-            optional<Move> move;
-            if (args.contains("move")) move = Move(choice(args.at("move"), moves));
-            string name = move == Move::nudge ? "yetiAvatar" : "mascot";
-            room();
-            remove();
-            auto& actor =
-                actors.emplace_back("", name, Anchor{}, Clip::wave, move == Move::hug ? 1 : value, now);
-            auto& reel = actor.preview.emplace();
-            reel.reading = value;
-            if (move)
-                reel.sequence.push_back(*move);
-            else
-                for (int i = 0; i < int(Move::nudge); ++i)
-                    reel.sequence.push_back(Move(i));
-            actor.pending = reel.sequence.front();
-            load(name);
-            load("snowGauge");
-        } else {
-            validate(args.at("value").is_boolean());
-            auto name = args.value("model", "mascot");
-            validate(models.contains(name));
-            float value = args.contains("fill") ? fraction(args.at("fill")) : models.at(name).sample;
-            if (args.at("value") == false) {
-                remove();
-                if (actors.empty()) clearModels();
-                return;
-            }
-            room();
-            remove();
-            auto& actor =
-                actors.emplace_back("", name, Anchor{}, Clip::welcome, name == "lightning" ? 1 : value, now);
-            actor.preview.emplace();
-            actor.begin(now);
-            if (auto found = rewards.find(name); found != rewards.end())
-                actor.select(CueRequest{found->second});
-            load(name);
-            if (name == "mascot") load("snowGauge");
+
+    // Parse and validate the entire message before looking up the slot.
+    // This distinguishes a malformed command from a valid but inactive one.
+    explicit Command(const Json& args) : action(args.at("action").get<string>()) {
+        auto fraction = [](const Json& field) {
+            float value = number(field);
+            validate(value >= 0 && value <= 1);
+            return value;
+        };
+        if (action == "prepare") {
+            model = args.at("model").get<string>();
+            validate(models.contains(model));
+            return;
         }
-        return;
-    }
-    if (action == "clear") {
-        remove();
-        return;
-    }
-    auto clip = [&] { return args.contains("clip") ? Clip(choice(args.at("clip"), clips)) : Clip::wave; };
-    if (action == "place") {
-        auto cue = CueRequest::parse(args);
-        auto name = args.at("model").get<string>(), plane = args.at("plane").get<string>();
-        validate(models.contains(name));
-        auto anim = clip();
+        if (action == "clear" && !args.contains("slot")) return;
+        if (action == "previewGauge") {
+            slot = "";
+            fill = fraction(args.at("fill"));
+            if (args.contains("move")) move = Move(choice(args.at("move"), moves));
+            model = move == Move::nudge ? "yetiAvatar" : "mascot";
+            return;
+        }
+        if (action == "preview") {
+            slot = "";
+            validate(args.at("value").is_boolean());
+            model = args.value("model", "mascot");
+            validate(models.contains(model));
+            fill = args.contains("fill") ? fraction(args.at("fill")) : models.at(model).sample;
+            if (!args.at("value").get<bool>()) {
+                action = "clear";
+                model.clear();
+            }
+            return;
+        }
+        slot = args.at("slot").get<string>();
+        validate(!slot->empty() && slot->size() <= 48);
+        if (action == "score" || action == "clear") return;
+        if (action == "fill") {
+            fill = fraction(args.at("value"));
+            return;
+        }
+        if (action == "interact") {
+            validate(args.at("prop") == "snowGauge");
+            move = Move(choice(args.at("move"), moves));
+            if (args.contains("fill")) fill = fraction(args.at("fill"));
+            return;
+        }
+        validate(action == "place" || action == "play");
+        cue = CueRequest::parse(args);
+        if (args.contains("clip")) clip = Clip(choice(args.at("clip"), clips));
+        if (action == "play") return;
+        model = args.at("model").get<string>();
+        validate(models.contains(model));
+        auto plane = args.at("plane").get<string>();
         float h = number(args.at("height")), x = number(args.at("x")), y = number(args.at("y"));
-        float value = fraction(args.at("fill"));
+        fill = fraction(args.at("fill"));
         validate(h >= 8 && h <= 1600);
         if (plane == "location")
             validate(abs(x) <= 90 && abs(y) <= 180);
         else
             validate((plane == "card" || plane == "globe") && x >= 0 && y >= 0 && x <= 1 && y <= 1);
-        Anchor anchor{plane, {x, y}, h};
+        anchor = Anchor{plane, {x, y}, h};
         if (args.contains("allowCityOverlap")) {
             const auto& value = args.at("allowCityOverlap");
             validate(value.is_boolean());
             anchor.allowCityOverlap = value.get<bool>();
         }
-        if (it != actors.end() && it->model == name) {
-            it->anchor = anchor;
-            if (cue) it->pending.reset();
-            it->select(cue);
-            if (name == "mascot" && it->motion.clip != anim) {
-                it->pending.reset();
-                it->motion.play(anim, now, reduced);
-            }
-            it->level.set(value, now, reduced);
+    }
+};
+} // namespace
+
+void Activity::report(Json& events, const char* phase, double time, const Playback* verified) const {
+    Json properties{{"action", action}, {"phase", phase}, {"model", model}};
+    if (clip) properties["clip"] = clips[int(*clip)];
+    if (move) properties["move"] = moves[int(*move)];
+    if (verified) properties["cue"] = verified->tracks.primary->name;
+    std::string_view state(phase);
+    if (state == "finish" || state == "cancel") {
+        double duration = std::isfinite(time - began) ? std::clamp(time - began, 0., 86400.) : 0;
+        properties["duration_ms"] = int(std::lround(duration * 1000));
+    }
+    events.push_back(
+        Json::array({"telemetry", {{"event", "client.globe.cast"}, {"properties", std::move(properties)}}}));
+}
+
+void Stage::apply(const Json& args, double now, bool reduced, Json* events) {
+    optional<Command> parsed;
+    try {
+        parsed.emplace(args);
+    } catch (const std::exception&) {
+        if (events) Activity{"unknown", "unknown", now, {}, {}}.report(*events, "reject", now);
+        throw;
+    }
+    if (study) {
+        // The synchronized study reel drives its own timeline. As on Metal
+        // only ordinary user commands produce cast activities.
+        events = nullptr;
+        now = 0;
+        reduced |= study->reduced;
+    }
+    const auto& request = *parsed;
+    const auto& action = request.action;
+    const auto& slot = request.slot;
+    auto findActor = [&] {
+        return std::find_if(actors.begin(), actors.end(),
+                            [&](const auto& a) { return slot && a.slot == *slot; });
+    };
+    auto it = findActor();
+    const bool exists = it != actors.end();
+    const string name = !request.model.empty() ? request.model : exists ? it->model : "unknown";
+    Activity activity{action, name, now, {}, request.move};
+    if (name == "mascot" && (action == "place" || action == "play")) activity.clip = request.clip;
+    const bool preview = action == "preview" || action == "previewGauge";
+    const bool layoutOnly = action == "place" && exists && it->model == name && it->cue == request.cue &&
+                            (name != "mascot" || it->motion.clip == request.clip);
+    bool accepted = true;
+    if (action == "place" || preview)
+        accepted = exists || actors.size() < 16;
+    else if (action == "interact")
+        accepted = exists && (request.move == Move::nudge ? name.ends_with("Avatar") : name == "mascot");
+    else if (action == "play")
+        accepted = exists && (name == "mascot" || request.cue.has_value());
+    else if (action == "fill" || action == "score")
+        accepted = exists;
+    if (!accepted) {
+        if (events) activity.report(*events, "reject", now);
+        throw std::invalid_argument("Inactive cast slot or incompatible command");
+    }
+    // A layout pass may acknowledge a new anchor without interrupting the
+    // existing move. Only a successfully decoded take can supply a cue.
+    auto cancel = [&](Actor& actor) {
+        if (events && actor.activity)
+            actor.activity->report(*events, "cancel", now, actor.playback ? &*actor.playback : nullptr);
+        actor.activity.reset();
+        actor.finish.reset();
+    };
+    if (action == "clear" && !slot) {
+        for (auto& actor : actors)
+            cancel(actor);
+    } else if (exists && !layoutOnly && (request.timed() || action == "clear"))
+        cancel(*it);
+
+    if (action == "prepare")
+        load(name, true);
+    else if (action == "clear") {
+        if (!slot) {
+            actors.clear();
+            clearModels();
+            fallback.clear();
         } else {
-            room();
-            remove();
-            auto& actor = actors.emplace_back(key, name, anchor, anim, value, now);
-            actor.select(cue);
-            if (!cue && study && key == "demo" && study->move) {
+            if (exists) actors.erase(it);
+            if (slot->empty() && actors.empty()) clearModels();
+        }
+    } else if (preview) {
+        if (exists) actors.erase(it);
+        float value = *request.fill;
+        if (action == "previewGauge") {
+            auto& actor = actors.emplace_back("", name, Anchor{}, Clip::wave,
+                                              request.move == Move::hug ? 1 : value, now);
+            auto& reel = actor.preview.emplace();
+            reel.reading = value;
+            if (request.move)
+                reel.sequence.push_back(*request.move);
+            else
+                for (int i = 0; i < int(Move::nudge); ++i)
+                    reel.sequence.push_back(Move(i));
+            actor.pending = reel.sequence.front();
+        } else {
+            auto& actor =
+                actors.emplace_back("", name, Anchor{}, Clip::welcome, name == "lightning" ? 1 : value, now);
+            actor.preview.emplace();
+            actor.begin(now);
+            if (auto found = rewards.find(name); found != rewards.end())
+                actor.select(CueRequest{found->second, {}, {}});
+        }
+        load(name);
+        if (action == "previewGauge" || name == "mascot") load("snowGauge");
+    } else if (action == "place") {
+        if (exists && it->model == name) {
+            it->anchor = request.anchor;
+            if (request.cue) it->pending.reset();
+            it->select(request.cue);
+            if (name == "mascot" && it->motion.clip != request.clip) {
+                it->pending.reset();
+                it->motion.play(request.clip, now, reduced);
+            }
+            it->level.set(*request.fill, now, reduced);
+        } else {
+            if (exists) actors.erase(it);
+            auto& actor = actors.emplace_back(*slot, name, request.anchor, request.clip, *request.fill, now);
+            actor.select(request.cue);
+            if (!request.cue && study && *slot == "demo" && study->move) {
                 actor.pending = study->move;
                 load("snowGauge");
             }
         }
         load(name);
-        if (name == "mascot" && anim == Clip::gauge) load("snowGauge");
-        return;
-    }
-    validate(it != actors.end());
-    auto& a = *it;
-    if (action == "interact") {
-        validate(args.at("prop") == "snowGauge");
-        auto move = Move(choice(args.at("move"), moves));
-        validate(move == Move::nudge ? a.model.ends_with("Avatar") : a.model == "mascot");
-        if (args.contains("fill"))
-            a.level.set(fraction(args.at("fill")), now, reduced);
-        else if (move == Move::hug)
-            a.level.set(1, now, reduced);
-        a.select({});
+        if (name == "mascot" && request.clip == Clip::gauge) load("snowGauge");
+    } else if (action == "interact") {
+        if (request.fill)
+            it->level.set(*request.fill, now, reduced);
+        else if (request.move == Move::hug)
+            it->level.set(1, now, reduced);
+        it->select({});
         load("snowGauge");
-        a.pending = move;
-        if (auto model = figure(a.model)) a.bind(*model, figure("snowGauge"), now, reduced);
+        it->pending = request.move;
+        if (auto model = figure(name)) it->bind(*model, figure("snowGauge"), now, reduced);
     } else if (action == "play") {
-        auto cue = CueRequest::parse(args);
-        validate(a.model == "mascot" || cue.has_value());
-        auto anim = clip();
-        a.pending.reset();
-        a.select(cue, true);
-        if (a.model == "mascot" && anim == Clip::gauge) load("snowGauge");
-        if (a.model == "mascot" || a.motion.action) a.motion.play(anim, now, reduced);
+        it->pending.reset();
+        it->select(request.cue, true);
+        if (name == "mascot" && request.clip == Clip::gauge) load("snowGauge");
+        if (name == "mascot" || it->motion.action) it->motion.play(request.clip, now, reduced);
     } else if (action == "fill")
-        a.level.set(fraction(args.at("value")), now, reduced);
+        it->level.set(*request.fill, now, reduced);
     else if (action == "score")
-        a.motion.score(now);
+        it->motion.score(now);
+
+    if (!events) return;
+    if (request.timed()) activity.report(*events, "start", now);
+    if (request.timed() && !layoutOnly)
+        findActor()->activity = std::move(activity);
     else
-        validate(false);
+        activity.report(*events, "finish", now, layoutOnly && it->playback ? &*it->playback : nullptr);
 }
 } // namespace earth::cast

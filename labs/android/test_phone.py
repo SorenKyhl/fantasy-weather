@@ -25,13 +25,32 @@ class ReaderTest(unittest.TestCase):
                 phone.check_device_context(bad,device,apk)
 
     def test_tracker_and_problem_reporter_must_keep_the_native_context(self):
-        results=dict(early=True,events=True,signIn=True,problem=True,headers=True,repeatTap=True)
+        results=dict(early=True,events=True,signIn=True,problem=True,headers=True,repeatTap=True,native=True)
         phone.check_tracker(results)
         for bad in [None,{},dict(results,early=False),dict(results,events=False),dict(results,problem=False),
                     dict(results,signIn=1),dict(results,headers=False),dict(results,repeatTap=False),
-                    dict(results,extra=True)]:
+                    dict(results,extra=True),dict(results,native=False)]:
             with self.subTest(bad=bad),self.assertRaises(ValueError):
                 phone.check_tracker(bad)
+
+    def test_check_sink_before_publishing_measurements(self):
+        events=self.run_data['nativeEvents']
+        self.assertEqual(phone.check_native('drag',events),{'flight':2,'sheet_active':2})
+        for bad in (None,[],events[:2],events[1:],events+events[-1:],events[:1]*2+events[2:],
+                    events+[dict(event='client.globe.other',properties={})],
+                    events+[dict(events[0],properties=dict(events[0]['properties'],id='forbidden'))]):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                phone.check_native('drag',bad)
+        duel=[dict(event='client.globe.duel',properties=dict(phase=p,source='button',
+              left_id='seattle',right_id='portland')) for p in ('enter','settled','exit','cleared')]
+        self.assertEqual(phone.check_native('duel',duel),{'duel':4})
+        with self.assertRaises(ValueError):
+            phone.check_native('duel',duel[:-1])
+        duel[1]['properties']['right_id']='seattle'
+        with self.assertRaises(ValueError):
+            phone.check_native('duel',duel)
+        with self.assertRaises(ValueError):
+            phone.check_native('fly',events*3)
 
     def test_only_one_measurement_layer(self):
         layer=f'71 SurfaceView[{phone.LAB}/{phone.APP}.MainActivity](BLAST)#123'
@@ -109,6 +128,10 @@ class ReaderTest(unittest.TestCase):
         self.root=Path(self.folder.name)
         self.run_data=dict(clockStartUs=1_000_000,clockEndUs=19_000_000,
             observed=dict(cities=1,sheetMotions=4),
+            nativeEvents=[
+                dict(event='client.globe.flight',properties=dict(phase=p,source='focus',
+                     city_id='seattle',duration_ms=ms)) for p,ms in [('start',0),('finish',830)]
+            ]+[dict(event='client.globe.sheet_active',properties=dict(active=v)) for v in (True,False)],
             report=dict(route='drag',scripted=True,flutter=dict(frames=10),
                 globe=dict(durationSeconds=16,warmupSeconds=1.5,manual=True,
                            totals=dict(submitted=50),environment='Android emulator')))

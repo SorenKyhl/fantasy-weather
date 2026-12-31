@@ -57,8 +57,11 @@ if(NOT CITY_CASES)
     message(FATAL_ERROR "No city objects in CastModel")
 endif()
 set(CITY_TABLE "")
+set(CITY_IDS "")
 foreach(line IN LISTS CITY_CASES)
     string(REGEX MATCH "city[A-Z][a-zA-Z]*" name "${line}")
+    string(REGEX MATCH "'([a-z-]+)'" id "${line}")
+    string(APPEND CITY_IDS "{\"${CMAKE_MATCH_1}\", \"${name}\"},\n")
     foreach(ext .cast .webp -28.webp -44.webp)
         if(NOT EXISTS "${APP}/assets/cast/${name}${ext}")
             message(FATAL_ERROR "Missing cast asset for ${name}${ext}")
@@ -67,6 +70,8 @@ foreach(line IN LISTS CITY_CASES)
     string(APPEND CITY_TABLE "{\"${name}\", cityFit},\n")
 endforeach()
 file(GENERATE OUTPUT city-models.inc CONTENT "${CITY_TABLE}")
+file(GENERATE OUTPUT city-ids.inc CONTENT "${CITY_IDS}")
+
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 find_program(GLSLC glslc HINTS "${CMAKE_ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}"
     "${CMAKE_ANDROID_NDK}/shader-tools/darwin-x86_64"
@@ -78,7 +83,7 @@ add_custom_command(OUTPUT shaders.inc
 
 add_library(earth STATIC shaders.inc gpu.cpp assets.cpp renderer.cpp camera.cpp cities.cpp scene.cpp probe.cpp tiles.cpp weather.cpp layout.cpp duel.cpp
     cast/asset.cpp cast/motion.cpp cast/choreography.cpp cast/grip.cpp cast/object.cpp cast/interaction.cpp
-    cast/stage.cpp cast/commands.cpp cast/cue.cpp)
+    cast/stage.cpp cast/commands.cpp cast/cue.cpp telemetry.cpp)
 target_include_directories(earth PUBLIC . "${json_SOURCE_DIR}/single_include"
     PRIVATE ${stb_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(earth PRIVATE unpack astcdec-none-static)

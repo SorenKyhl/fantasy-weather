@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from checks import need, verify_pair
+import event_traces
 from parity import MEDIA, ROOT, cast_models, fixtures, reusable, srgb, verify
 from proof import sources
 
@@ -18,14 +19,16 @@ APP=ROOT/'app'
 PLATFORM_CASES={
     'Device context': ('device-info',),
     'shareResult': ('share-card','share-text'),
-    'Week picker': ('week-menu','week-three'),
+    'Week picker': ('week-menu','week-three','week-closed'),
     'Cast contacts': ('before-stamp','cue-stamp','after-stamp','quiet-crown','hit-controller',
                       'hit-interrupt','hit-restart','hit-replace','hit-cancel','hit-recovery'),
     'Optional snow puff': ('puff-airborne','no-puff-airborne'),
     'Haptic requests': ('roof','fly-pair','pinch-exit','muted'),
     'Globe taps': ('roof','repeat-roof','miss','clear-selection','double-tap','controls'),
+    'Native hit targets': ('toy','marker','duel-name','duel-score','duel-column','guard'),
+    'Native telemetry': ('zoom-limit','quality-cycle','damaged-maps','active-window','thermal-cycle'),
     'Week before reports': ('before-draft','empty-day','empty-night','empty-landing','after-landing'),
-    'Renderer recovery': ('reset-day','surface-night','lost-clock','reset-landing','reset-duel',
+    'Renderer recovery': ('reset-day','late-radar','surface-night','lost-clock','reset-landing','reset-duel',
                           'matched-recovery','week-recovery'),
     'Game gestures': ('week-tap','week-pan','matched-city','matched-duel','matched-return'),
 }
@@ -175,7 +178,10 @@ def audit(out,specs):
         gates=[r['whole']['mae'] for r in rows if 'limits' in r]
         worst=f'{max(gates):.4f}' if gates else '—'
         body.append(f'| [{group}]({group}/android-sheet.png) | {len(rows)} | {len(gates)} | {worst} |')
+    packets=event_traces.export(out,specs)
     body+=['','## Platform actions and game integration','',
+           'The [telemetry index](telemetry/index.md) links ordered Flutter packets to their capture pairs. '
+           'The JSON files exclude images, logs, identifiers for devices and share destinations.', '',
            'The game uses the Flutter week picker on Android. The chooser tests dismiss both share sheets '
            'without sending anything. Haptic tests check feedback requests. Physical feel needs a phone.','']
     for action in PLATFORM_CASES:
@@ -189,7 +195,7 @@ def audit(out,specs):
             body.append(f'- **{name}** · '+', '.join(links))
     summary=dict(source=sources(),pairs=len(results),groups=len(groups),coverage={k:len(v) for k,v in full.items()},
                  numeric=sum(r['scope']=='numeric' for r in results),orderPixels=changes,
-                 puffPixels=puff_changes(out))
+                 puffPixels=puff_changes(out),telemetry=packets)
     with (out/'pairs.csv').open('w',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=list(results[0]))
         writer.writeheader()

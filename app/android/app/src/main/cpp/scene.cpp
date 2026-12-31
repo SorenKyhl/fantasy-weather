@@ -54,24 +54,6 @@ void Scene::select(int id) {
     if (id >= 0) feedback(.65f);
     emit("city", cities.selection());
 }
-void Scene::choose(V2 point) {
-    int id = pick(point, visible, camera.projection());
-    if (cities.active(id)) {
-        select(id);
-        return;
-    }
-    float best = 23;
-    id = -1;
-    for (auto& mark : dots)
-        if (cities.active(mark.id)) {
-            float distance = length(point - mark.center);
-            if (distance < best) {
-                best = distance;
-                id = mark.id;
-            }
-        }
-    select(id);
-}
 void Scene::setBars(Metric metric, const std::string& period, double now, bool animate) {
     dirty = true;
     if (!cities.week) camera.delayRotation(now);
@@ -100,7 +82,12 @@ Json Scene::attach(const Json& args, double now) {
 Json Scene::command(const std::string& name, const Json& args, double now, double utc, Data data) {
     configure();
     try {
-        pacing.wake(now);
+        // Background map and station arrivals, readbacks and repeated sheet
+        // messages do not extend the input clock.
+        if (name == "quality" || name == "effects" || name == "bars" || name == "focusPair" ||
+            name == "clearFocus" || name == "skyline" || name == "offset" || name == "light" ||
+            name == "pose" || name == "back" || name == "home" || name == "focus" || name == "weatherReplay")
+            pacing.wake(now);
         if (name == "attach") return attach(args, now);
         if (name == "measure" || name == "cancelMeasure") {
             if (probe && !probe->manual && camera.held) camera.end(now, true);
@@ -112,13 +99,18 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
                 probe.emplace(manual, initial, now);
             }
         } else if (name == "cast") {
-            validate(engine && attached);
-            engine->stage.apply(args, now, reduced);
+            if (!engine || !attached) {
+                track("cast", {{"action", "unknown"}, {"model", "unknown"}, {"phase", "reject"}});
+                throw Error("cast", "Invalid cast command or inactive slot");
+            }
+            engine->stage.apply(args, now, reduced, &events);
+            pacing.wake(now);
             const auto& action = args.at("action");
             if (action == "place" || action == "clear" || action == "preview" || action == "previewGauge")
                 dirty = true;
         } else if (name == "quality") {
-            if (args == "automatic" || args == "full" || args == "efficient") quality = args;
+            if (args == "automatic" || args == "full" || args == "efficient")
+                quality = args.get_ref<const std::string&>();
         } else if (name == "effects" && args.is_array()) {
             Flags next;
             for (auto& key : args)
@@ -132,8 +124,10 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
             configure();
             if (cities.enabled != on("cityBars")) {
                 setBars(cities.metric, cities.period, now);
-                if (cities.enabled && cities.selected < 0 && camera.pose().zoom < 1.4f)
+                if (cities.enabled && cities.selected < 0 && camera.pose().zoom < 1.4f) {
                     camera.fly(Cities::orbit, now, 1);
+                    flight("bars", now);
+                }
             }
         } else if (name == "focusPair") {
             validate(attached);
@@ -170,9 +164,13 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
             }
         } else if (name == "rosters")
             return cities.rosters();
-        else if (name == "sheetActive")
-            sheetActive = args == true;
-        else if (name == "offset") {
+        else if (name == "sheetActive") {
+            bool active = args == true;
+            if (sheetActive != active) {
+                sheetActive = active;
+                track("sheet_active", {{"active", active}});
+            }
+        } else if (name == "offset") {
             if (args.is_array() && args.size() == 2) {
                 navigation.sheet = V2{number(args[0]), number(args[1])};
                 navigation.layout(camera);
@@ -193,12 +191,14 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
                 Pose target = cities.catalog[id].target;
                 if (cities.enabled) target.zoom = 5.8f;
                 navigation.focus(camera, target, now);
+                flight("focus", now, id);
                 dirty = true;
             }
         } else if (name == "pose" || name == "back" || name == "home" || name == "skyline" ||
                    name == "light") {
             if (name == "pose" && args != "home") throw Error("pose", "Unknown pose");
             select(-1);
+            if (name == "back" && !navigation.saved) return nullptr;
             if (name == "back")
                 navigation.back(camera, now);
             else if (name == "pose")
@@ -212,6 +212,7 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
                 float angle = args == "night" ? pi : args == "dusk" ? 1.30f : 0;
                 navigation.home(camera, now, Pose(23, wrapped(atan2f(sun.x, sun.z) + angle) / rad));
             }
+            flight(name, now);
             dirty = true;
         } else
             throw Error("unimplemented", "Unknown earth method");
@@ -230,15 +231,23 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
 
 void Scene::focusPair(const Pair& pair, double time) {
     auto from = previousView.value_or(DuelFrame{Viewpoint(camera.projection()), visible});
+    interruptGesture(time);
+    flightPhase("cancel", time);
+    duelSource = duel ? "replace" : "button";
+    if (duel && !duel->returning) duelPhase("exit");
     if (!duel) camera.park(time);
     cancelTouch();
     duel.emplace(pair, ++nextKey, cities.catalog, camera.size, from, velocity, reduced || !on("flight"));
+    duelPhase("enter");
     if (pair.labels) emit("_ink", Json::array({nextKey, pair.words(cities.catalog)}));
     dirty = true;
     if (pair.animate) feedback(.52f);
 }
-void Scene::clearFocus(double time) {
+void Scene::clearFocus(double time, const char* source) {
     if (!duel || duel->returning) return;
+    if (std::string_view(source) != "pinch") interruptGesture(time);
+    duelSource = source;
+    duelPhase("exit");
     auto pair = duel->pair;
     auto base = camera.projection();
     DuelFrame saved{Viewpoint(base), cities.draw(base, camera.pose().zoom, time, true)};
@@ -255,6 +264,9 @@ void Scene::cancelTouch() {
     ignoring = false;
 }
 void Scene::pause(double now) {
+    interruptGesture(now);
+    interrupted();
+    if (sheetActive) track("sheet_active", {{"active", false}});
     sheetActive = false;
     probe.reset();
     if (duel) duel->touch(Touch{.time = now, .cancel = true}, previous);
@@ -262,7 +274,7 @@ void Scene::pause(double now) {
     camera.end(now, true);
     cancelTouch();
 }
-void Scene::touch(const Touch& sample) {
+void Scene::handleTouch(const Touch& sample) {
     configure();
     pacing.wake(sample.time);
     if (!previous && sample.count > 0 && cities.week &&
@@ -281,13 +293,23 @@ void Scene::touch(const Touch& sample) {
     }
     if (duel) {
         bool dismiss = duel->touch(sample, previous);
+        if (gesture) {
+            gesture->rubber |= duel->resisted();
+            if (sample.count == 0 && !sample.cancel && previous && gesture->fingers == 1 &&
+                !gesture->tilted && length2(gesture->translation) <= 49 &&
+                sample.time - gesture->first.time < .36) {
+                gesture->single = true;
+                hit(previous->point, false);
+            }
+        }
         if (sample.count > 0 && !sample.cancel)
             previous = sample;
         else
             previous.reset();
         if (dismiss) {
             feedback(.48f);
-            clearFocus(sample.time);
+            if (gesture) gesture->exit = gesture->rubber = true;
+            clearFocus(sample.time, "pinch");
             // The duel owns this entire gesture. With an instant return
             // (or a long hold) trailing MOVE events can arrive on the
             // restored globe before either pointer has lifted.
@@ -318,16 +340,23 @@ void Scene::touch(const Touch& sample) {
         camera.end(sample.time);
         if (tap && sample.time - tap->time < .36) {
             if (lastTap && sample.time - lastTap->time < .34 && length(old.point - lastTap->point) < 28) {
-                camera.doubleTap(old.point, sample.time);
+                if (gesture) gesture->twice = true;
+                hit(old.point, false);
+                if (camera.projection().hit(old.point)) {
+                    camera.doubleTap(old.point, sample.time);
+                    flight("double_tap", sample.time);
+                }
                 dirty = true;
                 lastTap.reset();
             } else {
+                if (gesture) gesture->single = true;
                 if (clean) {
+                    if (gesture) gesture->target = "controls";
                     clean = false;
                     dirty = true;
                     emit("showControls");
                 } else
-                    choose(old.point);
+                    hit(old.point, true);
                 lastTap = old;
             }
         }
@@ -342,17 +371,24 @@ void Scene::touch(const Touch& sample) {
     if (old.count == sample.count && sample.moved) {
         if (focused) {
             focused = false;
+            if (gesture) gesture->explored = true;
             emit("explore");
         }
         camera.pan(old.point, sample.point, sample.time);
         if (sample.count == 2 && old.span > 3 && sample.span > 3)
             camera.pinch(sample.span / old.span, sample.point, sample.time);
+        if (gesture) gesture->rubber |= camera.resisted();
     }
     previous = sample;
 }
 
-SceneFrame Scene::step(double now, double utc) {
+SceneFrame Scene::step(double now, double utc, bool memoryPressure) {
     configure();
+    flushLoads(now);
+    int thermal = heat();
+    if (lastThermal && thermal != *lastThermal && *lastThermal >= 0 && thermal >= 0)
+        track("thermal_changed", {{"from", *lastThermal}, {"to", thermal}});
+    lastThermal = thermal;
     if (probe && now >= probe->start + Probe::duration) {
         emit("_report", probe->result());
         probe.reset();
@@ -368,10 +404,16 @@ SceneFrame Scene::step(double now, double utc) {
     } else if (probe)
         probe->step(camera, now);
     camera.step(now);
-    if (camera.takeFeedback()) feedback(.5f);
+    if (trip && !camera.flying()) flightPhase("finish", now);
+    flushTap(now);
+    if (camera.takeFeedback() && on("haptics")) {
+        if (gesture) gesture->feedback = true;
+        feedback(.5f);
+    }
     auto p = camera.pose();
     if (p.nearRadar(nearRadar) != nearRadar) {
         nearRadar = !nearRadar;
+        if (gesture) gesture->radar = true;
         emit("nearRadar", nearRadar);
     }
     SceneFrame out;
@@ -401,6 +443,7 @@ SceneFrame Scene::step(double now, double utc) {
         out.dissolve = current.dissolve;
         if (auto message = duel->event(cities.catalog)) {
             emit("pair", *message);
+            duelPhase(duel->returning ? "cleared" : "settled");
             if (duel->returning) {
                 duel.reset();
                 previous.reset();
@@ -416,9 +459,8 @@ SceneFrame Scene::step(double now, double utc) {
     else
         velocity = {};
     cities.lastFrame = now;
-    out.lighting =
-        scenery.update(now, pacing.thermal, quality, pacing.pressure(), cities.week.has_value(), p.zoom,
-                       out.pose.zoom, camera.moving(), duel.has_value(), duel && duel->animating);
+    out.lighting = pacing.lighting(scenery, now, quality, cities.week.has_value(), p.zoom, out.pose.zoom,
+                                   camera.moving(), duel.has_value(), duel && duel->animating);
     visible = current.bars;
     bool markers = on("cities") && !out.clean;
     dots = markers ? cities.markers(out.view, visible, now, reduced, current.dots) : std::vector<Marker>{};
@@ -426,6 +468,7 @@ SceneFrame Scene::step(double now, double utc) {
     for (auto& bar : visible)
         out.towers.push_back(bar.model);
     bool ready = (duel ? duel->settled : cities.settled(now, reduced)) && !camera.moving() && !sheetActive;
+    weather.pressure = memoryPressure || pacing.pressure();
     out.air = weather.update(cities, visible, out.view, out.pose.zoom, ready, now, out.seconds, utc,
                              frame.has_value(), on("cityWeather") && (!duel || current.weather), reduced,
                              on("wind"), current.weather);

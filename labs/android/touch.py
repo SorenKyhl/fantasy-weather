@@ -2,6 +2,7 @@
 
 System actions are cancel on a verified share sheet and, in emulator-only
 recovery tests, backgrounding and bringing back the same study activity.
+The thermal test temporarily simulates heat only on an idle, dedicated AVD.
 There is no target selection, permission handling, account or network access.
 """
 import json
@@ -30,6 +31,8 @@ def checkpoint(read, reply, until, kind, tag):
 
 def gesture(tag, events):
     # Canonical points on the 402 x 874 layout, independent of the platform.
+    if tag == 'thermal-cycle':
+        return 'thermal', ()
     if tag in ('pick','pick-again','game-pick'):
         items = next(r['args'] for r in reversed(events) if r['type'] == 'anchors')
         key = 'seattle' if tag == 'game-pick' else 'bangor'
@@ -46,6 +49,12 @@ def gesture(tag, events):
         return 'tap', (201, 78)
     if tag == 'previous-week':
         return 'tap', (201, 161)
+    if tag == 'week-outside':
+        return 'tap', (201, 430)
+    if tag == 'toy':
+        return 'tap', (201, 330)
+    if tag in ('name-label','score-label','column'):
+        return 'tap', {'name-label':(84,630),'score-label':(64,273),'column':(75,438)}[tag]
     if tag == 'inset':
         return 'swipe', (108, 658, 270, 658)
     if tag == 'drag':
@@ -54,8 +63,8 @@ def gesture(tag, events):
         return 'swipe', (146, 445, 232, 484)
     if tag == 'elevate':
         return 'swipe', (176, 498, 176, 360)
-    if tag in ('spring', 'exit', 'pinch'):
-        return 'pinch', (201, 430, 70, {'spring': .75, 'exit': .48, 'pinch': 1.8}[tag])
+    if tag in ('spring', 'exit', 'pinch', 'limit'):
+        return 'pinch', (201, 430, 70, {'spring': .75, 'exit': .48, 'pinch': 1.8, 'limit':.55}[tag])
     raise ValueError('Unsupported test gesture: ' + tag)
 
 
@@ -81,7 +90,11 @@ def ios_actions(spec, folder, sim, pid, data, ctl, run, until):
             ax = elements()
             if not ax or ax[0].get('pid') != pid or ax[0].get('type') != 'Application':
                 raise RuntimeError('Study not in foreground. No input sent.')
-            if kind == 'pinch':
+            if kind == 'thermal':
+                # Same channel barrier and hold. The iOS reference stays
+                # nominal. No fake telemetry is sent on either side.
+                time.sleep(8)
+            elif kind == 'pinch':
                 x,y,r,scale = points
                 ui('pinch','--duration',.65,'--radius',r,x,y,scale)
             elif kind == 'swipe':
@@ -117,6 +130,26 @@ def ios_actions(spec, folder, sim, pid, data, ctl, run, until):
             if not ready():
                 raise RuntimeError('Share sheet is no longer visible. No input sent.')
             ui('tap',201,125)
+
+
+def thermal_cycle(adb, check_focus, read_status, until):
+    def status():
+        state = adb('shell','dumpsys','thermalservice').decode().splitlines()
+        return 'IsStatusOverride: false' in state and 'Thermal Status: 0' in state
+    if adb('shell','getprop','ro.kernel.qemu').strip()!=b'1' or not status():
+        raise RuntimeError('Thermal rehearsal needs a nominal emulator without overrides')
+    check_focus()
+    try:
+        # PowerManager is sampled once per second. LIGHT and MODERATE
+        # share the fair class and must produce a single transition.
+        for raw,expected in ((1,1),(2,1),(3,2),(4,3),(0,0)):
+            check_focus()
+            adb('shell','cmd','thermalservice','override-status',str(raw))
+            time.sleep(1.6)
+            until(lambda:read_status()==expected,'Missing thermal class '+str(expected),3)
+    finally:
+        adb('shell','cmd','thermalservice','reset')
+        until(status,'Emulator did not return to nominal thermal control',5)
 
 
 def android_actions(spec, folder, app, adb, local, until):
@@ -168,6 +201,17 @@ def android_actions(spec, folder, app, adb, local, until):
             check_focus()
             if kind == 'lifecycle':
                 foreground(tag)
+            elif kind == 'thermal':
+                if spec['group']!='tracking' or spec['id']!='thermal-cycle':
+                    raise RuntimeError('Thermal override outside the study')
+                def latest():
+                    for row in reversed(local('cat','code_cache/earth-events.jsonl').decode().splitlines()):
+                        if row.startswith('{'):
+                            packet=json.loads(row)
+                            if (packet.get('type')=='telemetry' and
+                                    packet['args']['event']=='client.globe.thermal_changed'):
+                                return packet['args']['properties']['to']
+                thermal_cycle(adb,check_focus,latest,until)
             elif kind == 'pinch':
                 x,y,r,scale = points
                 args = f'{3*x} {3*y} {3*r} {scale} 650'.encode()

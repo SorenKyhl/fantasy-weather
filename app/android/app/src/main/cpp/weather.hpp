@@ -13,6 +13,7 @@ struct Cell {
 static_assert(sizeof(Cell) == 64);
 struct Air {
     std::vector<Cell> cells;
+    std::array<unsigned char, Cities::capacity> visible{};
     I4 indices{-1, -1, -1, -1};
     V4 flash{};
     int clouds = 0, drops = 0, rendered = 0;

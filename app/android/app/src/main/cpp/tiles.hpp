@@ -1,8 +1,10 @@
 #pragma once
 #include "assets.hpp"
+#include <bitset>
 #include <deque>
 #include <future>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace earth {
@@ -34,12 +36,16 @@ struct Pyramid {
 
 class Tiles {
   public:
-    explicit Tiles(Reader reader) : read(std::move(reader)) {}
-    static std::vector<int> keys(V2 center);
+    using Coverage = std::optional<std::bitset<72>>;
+    explicit Tiles(Reader reader);
+    static Coverage coverage(Data data);
+    static std::vector<int> keys(V2 center, const Coverage& covered = {});
     void encode(Gpu& gpu, Bindings& bindings, const Pose& pose, const Pyramid& view, bool detail,
                 bool network, double now, float distant = 0);
     // Map pixels are decoded on a loader thread, never in the render loop.
     std::vector<MapTile> requests;
+    int failedLocal = 0;
+    bool invalidIndex = false;
     void receive(MapTile tile, Bytes rgba, double now);
     void pressure(double now);
     bool settled() const { return detailReady && atlasReady; }
@@ -48,6 +54,7 @@ class Tiles {
 
   private:
     Reader read;
+    Coverage covered;
     Texture sharp, atlas;
     struct Local {
         int key = -1;

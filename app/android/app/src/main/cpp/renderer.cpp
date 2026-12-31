@@ -138,6 +138,19 @@ void Renderer::ink(int key, V4 widths, Data pixels) {
     if (stamps.size() > 2) stamps.pop_back();
 }
 
+int Renderer::labelAt(V2 point, const Labels& labels) const {
+    if (labels.alpha <= 0 || labels.bars.size() < 2) return -1;
+    auto stamp = std::find_if(stamps.begin(), stamps.end(), [&](auto& s) { return s.key == labels.key; });
+    if (stamp == stamps.end()) return -1;
+    auto boxes = labels.boxes(stamp->widths);
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        auto b = boxes[i];
+        if (point.x >= b.x && point.x < b.x + b.z && point.y >= b.y && point.y < b.y + b.w)
+            return labels.bars[i % 2].id;
+    }
+    return -1;
+}
+
 void Renderer::drawLabels(const Labels& labels, V2 pixels, Bindings ink, bool masked) {
     auto stamp = std::find_if(stamps.begin(), stamps.end(), [&](auto& s) { return s.key == labels.key; });
     if (stamp == stamps.end() || labels.alpha <= 0) return;

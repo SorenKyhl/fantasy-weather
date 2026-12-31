@@ -225,6 +225,7 @@ def fixtures():
                     commands=[*before,['touch',tag]],settleMs=1950,
                     expect=['anchors',*events], haptics=haptics, **kw)
     yield touch('roof','pick',events=['city'],haptics=[.65])
+    yield touch('marker','pick',before=[home,empty,['wait',1950]],events=['city'],haptics=[.65])
     yield touch('miss','empty')
     selected=[*base,['touch','pick'],['wait',650]]
     yield touch('repeat-roof','pick-again',before=selected,events=['city'],haptics=[.65])
@@ -234,10 +235,16 @@ def fixtures():
         animate=False,bottomInset=380),home,['wait',1950]])
     yield touch('controls','controls',before=[*base,['clean'],['wait',350]],events=['showControls'])
     yield touch('pan','drag',events=['moving'])
+    yield touch('radar-edge','drag',before=[['wait',1200]],pose=(37,-138,1),events=['moving','nearRadar'])
     yield touch('explore','explore',before=[*base,['focus',0],['wait',1700]],
                 events=['city','explore','moving'],haptics=[.65])
     yield touch('pinch','pinch',events=['moving'])
+    # Crossing the stop on the return spring emits a pulse after lift.
+    yield touch('zoom-limit','limit',before=[['wait',800]],pose=(25,-73,.9),events=['moving'],haptics=[.50])
     duel_start=[*base,['focusPair',small],['wait',1350]]
+    yield touch('duel-name','name-label',before=duel_start,events=['pair'])
+    yield touch('duel-score','score-label',before=duel_start,events=['pair'])
+    yield touch('duel-column','column',before=duel_start,events=['pair'])
     yield touch('vertical','elevate',before=duel_start,events=['pair'])
     yield touch('rebound','spring',before=duel_start,events=['pair'])
     yield touch('pinch-exit','exit',before=duel_start,events=['pair'],haptics=[.48])
@@ -271,7 +278,8 @@ def fixtures():
                    commands=[['touch','game-pick']],env=dict(RECOVERY_STUDY='frame'),
                    injectLoss=dict(kind='device',commands=1),
                    recovery=dict(roster_size=16,bars=16,foreground_cast=False,maps=0))
-    for label,tags in [('week-menu',['week-chip']),('week-three',['week-chip','previous-week'])]:
+    for label,tags in [('week-menu',['week-chip']),('week-three',['week-chip','previous-week']),
+                       ('week-closed',['week-chip','week-outside'])]:
         yield case('menu',label,mode='',quality='automatic',game=True,
                    disable=['network','rotation','detail','radar','lightning','drift','inertia'],
                    commands=[['touch',tag] for tag in tags],settleMs=6500)
@@ -295,6 +303,21 @@ def fixtures():
     def place(model='mascot',slot='demo',clip='wave',fill=.73,plane='card',x=.5,y=.45,height=178):
         return cast('place',model=model,slot=slot,clip=clip,fill=fill,plane=plane,x=x,y=y,height=height)
 
+    # Two failures for every valid image or grid, no external service.
+    # Each layer should report once immediately and once at the deadline.
+    layers=['clouds','goes','radar','wind','lightning']
+    errors=[['map',dict(layer=layer,damaged=True),'map'] for layer in layers for _ in range(2)]
+    yield case('tracking','damaged-maps',mode='offline',commands=errors+[['wait',10400]],
+               badLayers=layers,settleMs=600)
+    yield case('tracking','active-window',mode='offline',commands=[
+        ['sheetActive', True], ['sheetActive', True], ['wait',10750],
+        ['sheetActive',False],['sheetActive',False]],settleMs=1000)
+    yield case('tracking','quality-cycle',mode='offline',commands=[
+        ['wait',1050],['quality','efficient'],['wait',1620],['quality','full'],
+        ['wait',1630],['quality','automatic']],settleMs=2150)
+    yield case('tracking','thermal-cycle',mode='offline',commands=[
+        ['wait',1500],['touch','thermal-cycle']],settleMs=2300)
+
     # CastReel uses the native commands on attach. The matching placement
     # updates the same slot without resetting its clock. Real-time channel
     # cases below also exercise gestures without either platform's reel.
@@ -312,6 +335,11 @@ def fixtures():
         count=2 if move or clip=='gauge' else 1
         return case(group,name,env=env,commands=commands,settleMs=1550,
                     roi=[70,485,1136,1320],skinned=0 if flat else count,flat=count if flat else 0)
+    # The horn bobs even at rest. Keep the toy clock equal while delivering
+    # the actual touch, clear of any bar or marker under the card.
+    horn=still('touch','toy',model='cityNewOrleans')
+    yield touch('toy','toy',before=[*horn['commands'],['wait',1740]],env=horn['env'],
+                skinned=1,roi=[320,525,886,1280])
     for name in cast_models():
         group='city-objects' if name.startswith('city') else 'models'
         yield still(group,'model-'+name,model=name)
@@ -384,6 +412,10 @@ def fixtures():
         count=sum(c[0]!='wait' and len(c)<3 for c in commands)
         injection=dict(kind=kind,commands=count)
         study=dict(env or {},RECOVERY_STUDY='clock' if kind=='clock' else 'frame')
+        # The Metal simulator waits for accepted layers, independently of
+        # the command count. A map-free scene must keep its clock-only gate.
+        if maps:
+            study['RECOVERY_MAPS']=maps
         expected=dict(roster_size=16,bars=bars,foreground_cast=bool(env),maps=maps,stamps=int(bars==2))
         return case('recovery',name,commands=commands,env=study,injectLoss=injection,
                     recovery=expected,**{**first_week,**options,
@@ -395,6 +427,11 @@ def fixtures():
     roster_at_reset=[home,week(animate=False),empty]
     loaded=[*roster_at_reset,*pages]
     yield recovery('reset-day','device',loaded,roi=land)
+    # Four unique uploads, a repeated lightning layer and a rejected radar
+    # do not qualify. The last accepted layer arrives after Metal's delay.
+    partial=[*roster_at_reset,pages[0],pages[1],pages[3],pages[4],pages[3]]
+    yield recovery('late-radar','device',[
+        *partial,['map',dict(layer='radar',damaged=True),'map'],['wait',5500],pages[2]],roi=land)
     yield recovery('surface-night','surface',loaded,utc=night,roi=land)
     yield recovery('lost-clock','clock',loaded,roi=land)
     yield recovery('reset-landing','device',[*roster_at_reset,arrival[-1],*pages],
@@ -498,6 +535,18 @@ def verify(log, spec):
             raise RuntimeError(f'Missing {event} in {events}')
 
 
+def through_capture(log, raw):
+    # earth-result signals the end of the scripted settle time. Uploads,
+    # committed contacts and telemetry can still arrive while the host is
+    # waiting for the renderer and taking the screenshot. The append-only
+    # journal covers the complete interval up to the teardown handshake.
+    rows=[json.loads(line) for line in raw.splitlines() if line.strip()]
+    n=len(log['events'])
+    if rows[:n]!=log['events'] or any(row.get('type')=='disposed' for row in rows):
+        raise ValueError('Capture journal lost its prefix or the view closed early')
+    return dict(log,events=rows,eventsAtReady=n)
+
+
 def indicator(path):
     # The iPhone 17 simulator briefly shows its horizontal home indicator
     # after every launch. Wait it out, keeping the full original frame.
@@ -579,6 +628,10 @@ def ios(sim, spec, folder):
                 break
             time.sleep(.95)
             ctl('io','screenshot',capture,stderr=sp.DEVNULL)
+        log=until(lambda:through_capture(log,(data/'earth-events.jsonl').read_text()),
+                  'Unfinished iOS event record',5)
+        verify(log,spec)
+        (folder/'ios.json').write_text(json.dumps(log,indent=2))
         (data/'earth-finished.txt').write_text(spec['id'])
         until(lambda:'"type":"disposed"' in (data/'earth-events.jsonl').read_text(),
               'Flutter view disposal',6)
@@ -622,7 +675,7 @@ def android(serial, spec, folder):
     adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
     local('cp','cache/earth-spec.json','code_cache/earth-spec.json')
     since=device_log.before_launch(adb)
-    if any(c[0]=='touch' and c[1] in ('spring','pinch','exit') for c in spec['commands']):
+    if any(c[0]=='touch' and c[1] in ('spring','pinch','exit','limit') for c in spec['commands']):
         adb('shell','am','instrument',APP+'/.Pinch')
     else:
         adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')
@@ -655,6 +708,10 @@ def android(serial, spec, folder):
         png = adb('exec-out','screencap','-p')
         Image.open(io.BytesIO(png)).verify()
         (folder/('android-return.png' if spec['group']=='share' else 'android.png')).write_bytes(png)
+        log=until(lambda:through_capture(log,local('cat','code_cache/earth-events.jsonl')),
+                  'Unfinished Android event record',5)
+        verify(log,spec)
+        (folder/'android.json').write_text(json.dumps(log,indent=2))
         adb('shell','-T','run-as',APP,'sh','-c',"'cat > code_cache/earth-finished.txt'",
             input=spec['id'].encode())
         until(lambda:renderer_stopped(pid,trace(),local('ls',f'/proc/{pid}/task')),

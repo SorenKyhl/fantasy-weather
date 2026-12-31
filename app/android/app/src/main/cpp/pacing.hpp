@@ -32,6 +32,7 @@ class Scenery {
   public:
     Scenery(bool efficient = false, float zoom = 1)
         : sky(efficient), ground(efficient && zoom <= 7), distant(zoom <= 7) {}
+    int level() const { return ground.target ? 2 : sky.target ? 1 : 0; }
     Lighting update(double time, int thermal, std::string_view quality, bool pressure, bool week, float lens,
                     float zoom, bool moving, bool duel, bool animating) {
         bool shared = week && quality == "automatic";
@@ -75,12 +76,13 @@ class Scenery {
 };
 
 class Pacing {
-    int samples = 0, lastRate = 0, warming = 8, slow = 0, over = 0, healthy = 0, fallback = 60;
+    int samples = 0, lastRate = 0, warming = 8, slow = 0, over = 0, healthy = 0;
     double total = 0, lastMotion = -INFINITY, recent = 0, retry = INFINITY, delay = 4;
-    bool boost = true, awake = false;
+    bool boost = true, awake = false, nearCapacity = false;
     void trial() {
         boost = true;
         recent = 0;
+        nearCapacity = false;
         warming = 8;
         slow = healthy = over = 0;
         retry = INFINITY;
@@ -90,32 +92,44 @@ class Pacing {
     int rate = 60, thermal = 0, maximum = 60;
     bool lowPower = false;
     bool pressure() const { return over >= 3; }
+    bool active() const { return awake; }
     void wake(double now) { lastMotion = now; }
     void change() {
         delay = 4;
         if (!lowPower && thermal < 3) trial();
     }
-    void observe(double ms, double time) {
+    Lighting lighting(Scenery& scenery, double now, std::string_view mode, bool week, float lens, float zoom,
+                      bool moving, bool duel, bool animating) {
+        // A different shading destination changes the cost of the work.
+        // Start one fresh trial at the edge, never on each frame of a fade.
+        int before = scenery.level();
+        auto light =
+            scenery.update(now, thermal, mode, pressure(), week, lens, zoom, moving, duel, animating);
+        if (scenery.level() != before) change();
+        return light;
+    }
+    void observe(double ms, double time, int submittedHz) {
         if (!(ms > 0 && std::isfinite(ms))) return;
-        if (lastRate != rate) {
+        // The recycled query may describe a frame from before a rate
+        // change. Match GPUWindow's eight homogeneous costs and discard
+        // a completed window if its display request is already obsolete.
+        if (lastRate != submittedHz) {
             total = samples = 0;
-            lastRate = rate;
+            lastRate = submittedHz;
         }
+        if (submittedHz < 60) return;
         total += ms;
         if (++samples < 8) return;
         ms = total / samples;
         total = samples = 0;
+        if (rate != submittedHz) return;
         if (!boost) {
-            if (time >= retry && thermal < 3 && !lowPower)
-                trial();
-            else if (rate == 80 && fallback == 80) {
-                if (warming > 0) {
-                    --warming;
-                    return;
-                }
-                slow = ms > 12.5 ? slow + 1 : std::max(0, slow - 2);
-                if (slow >= 3) fallback = 60;
+            if (thermal == 1 || thermal == 2) {
+                if (rate != 60) return;
+                healthy = ms <= 12.5 ? std::min(8, healthy + 1) : 0;
+                if (healthy < 8) return;
             }
+            if (time >= retry && thermal < 3 && !lowPower) trial();
             return;
         }
         if (rate != 120) return;
@@ -129,11 +143,13 @@ class Pacing {
         if (healthy == 30 && !thermal) delay = 4;
         slow = ms > 9.6 ? slow + 1 : std::max(0, slow - 2);
         bool warm = thermal == 1 || thermal == 2;
-        if (slow >= (warm ? 2 : 16)) {
+        bool saturated = nearCapacity && ms > 1000. / 120.;
+        nearCapacity = ms > 7.6;
+        if (warm ? saturated : slow >= 16) {
             boost = false;
-            fallback = warm ? 80 : 60;
             slow = 0;
-            warming = 2;
+            healthy = 0;
+            if (warm) delay = std::max(12., delay);
             retry = time + delay;
             delay = std::min(60., delay * 3);
         }
@@ -141,7 +157,8 @@ class Pacing {
     void update(double now, bool motion, bool sheetOnly) {
         if (motion) wake(now);
         bool active = now - lastMotion < .8 && !sheetOnly;
-        if (active && !awake && !lowPower && thermal < 3 && (boost || now >= retry)) trial();
+        if (active && !awake && maximum >= 120 && !lowPower && thermal < 3 && (boost || now >= retry))
+            trial();
         awake = active;
         if (thermal >= 4)
             rate = active ? 30 : 15;
@@ -152,7 +169,7 @@ class Pacing {
         else if (lowPower || maximum < 120)
             rate = 60;
         else
-            rate = boost ? 120 : fallback;
+            rate = boost ? 120 : 60;
     }
 };
 } // namespace earth

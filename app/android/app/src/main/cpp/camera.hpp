@@ -65,6 +65,20 @@ class Camera {
     }
     Projection projection() const { return projection(pose()); }
     bool moving() const;
+    bool flying() const { return path.has_value(); }
+    bool resisted() const {
+        return !latitudes.contains(north.goal) ||
+               (elasticity && (!zoomRange.contains(lens.goal) || !zoomRange.contains(lens.position)));
+    }
+    bool coasting() const {
+        return !held && !flying() && inertia && !reduced &&
+               (fabs(lens.velocity) + fabs(yaw.velocity) + fabs(north.velocity) > .0002 || yaw.hasInput() ||
+                north.hasInput() || lens.hasInput());
+    }
+    double tiltDegrees() const {
+        double z = exp(lens.position), a = Projection::degrees(z);
+        return (a + framing.position * (Projection::degrees(z, true) - a)) * pitch.position;
+    }
     bool labelsMoving() const { return moving() || idleRate != 0; }
     void delayRotation(double time);
     void park(double time);

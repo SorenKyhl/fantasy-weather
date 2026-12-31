@@ -117,6 +117,8 @@ class Duel {
     Duel(Pair request, int key, const Catalog& cities, V2 size, DuelFrame from, Velocity velocity,
          bool reduced, std::optional<DuelFrame> saved = {});
     bool touch(Touch sample, std::optional<Touch> previous);
+    bool resisted() const { return !layout.pitchRange.contains(pitch.goal); }
+    bool coasting() const { return settled && !returning && (lens.moving() || fabs(pitch.velocity) > .0001); }
     DuelFrame step(double now, const Catalog& cities, const Projection& base, const Bars& list);
     std::optional<Json> event(const Catalog& cities);
     static V4 segment(V2 cuts, double age, bool reduced, bool animated);
