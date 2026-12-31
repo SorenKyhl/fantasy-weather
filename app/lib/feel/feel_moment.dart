@@ -8,11 +8,13 @@ import '../game/design/design.dart';
 import 'feel_blocks.dart';
 import 'feel_fx.dart';
 import 'feel_look.dart';
+import 'feel_rewards.dart';
 import 'feel_scenes_a.dart';
 import 'feel_scenes_b.dart';
 import 'feel_sound.dart';
 
-/// The twelve big moments of the way in and of the first week.
+/// The twelve big moments of the way in and of the first week, and the
+/// four reward moments.
 enum FeelMoment {
   launch(
     'First launch',
@@ -294,6 +296,108 @@ enum FeelMoment {
       FeelCue(1800, sfx: Sfx.sparkle),
       FeelCue(2600, sfx: Sfx.pop),
     ],
+  ),
+  trophy(
+    'A week’s trophy',
+    'The screen dims, a stand lights up, and the week’s trophy jumps out '
+        'and lands on it in a burst of gold.',
+    3200,
+    [FeelImpact(1120, hold: 80, flash: 0.6, shake: 7)],
+    [
+      FeelCue(250, sfx: Sfx.tick, haptic: Haptic.select, rate: 0.9),
+      FeelCue(400, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(550, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(640, sfx: Sfx.whoosh, cast: 'revealWeek'),
+      FeelCue(1120, sfx: Sfx.land, haptic: Haptic.success, still: true),
+      FeelCue(1140, sfx: Sfx.point, haptic: Haptic.confirm, rate: 0.9),
+      FeelCue(1320, sfx: Sfx.sparkle),
+      FeelCue(1500, sfx: Sfx.pop, haptic: Haptic.rest, rate: 1.12),
+      FeelCue(2300, sfx: Sfx.pop),
+    ],
+  ),
+  season(
+    'Winning the season',
+    'Your eight cities jump in turn, the lights go down, and the season '
+        'trophy drops into the one bright spot with confetti from both '
+        'sides.',
+    4600,
+    [FeelImpact(2100, hold: 120, flash: 0.9, shake: 12)],
+    [
+      FeelCue(300, sfx: Sfx.tick, haptic: Haptic.select, rate: 0.8),
+      FeelCue(410, sfx: Sfx.tick, haptic: Haptic.select, rate: 0.9),
+      FeelCue(520, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(630, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.06),
+      FeelCue(740, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(850, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.19),
+      FeelCue(960, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+      FeelCue(1070, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.33),
+      FeelCue(
+        1250,
+        sfx: Sfx.whoosh,
+        haptic: Haptic.rest,
+        cast: 'revealSeason',
+        rate: 0.7,
+      ),
+      FeelCue(1700, sfx: Sfx.whoosh, rate: 1.2),
+      FeelCue(2100, sfx: Sfx.fanfare, haptic: Haptic.success, still: true),
+      FeelCue(2120, sfx: Sfx.stamp, haptic: Haptic.confirm),
+      FeelCue(2300, sfx: Sfx.sparkle),
+      FeelCue(2500, sfx: Sfx.sparkle, haptic: Haptic.rest, rate: 1.2),
+      FeelCue(2660, sfx: Sfx.land, haptic: Haptic.confirm, rate: 1.2),
+      FeelCue(3400, sfx: Sfx.land, haptic: Haptic.rest, rate: 1.4),
+      FeelCue(3950, sfx: Sfx.pop),
+    ],
+  ),
+  badges(
+    'Earning a badge',
+    'A small plate drops in at the top with the badge you earned, then '
+        'the badge slides down to your shelf. The game goes on.',
+    4200,
+    [
+      FeelImpact(525, hold: 30, flash: 0.2, shake: 2.5),
+      FeelImpact(1785, hold: 30, flash: 0.2, shake: 2.5),
+      FeelImpact(3268, hold: 30, flash: 0.2, shake: 2.5),
+    ],
+    [
+      FeelCue(150, sfx: Sfx.whoosh, cast: 'revealSnow', rate: 1.4),
+      FeelCue(525, sfx: Sfx.pop, haptic: Haptic.select),
+      FeelCue(1410, sfx: Sfx.tick),
+      FeelCue(1450, sfx: Sfx.whoosh, cast: 'revealUpset', rate: 1.4),
+      FeelCue(1785, sfx: Sfx.pop, haptic: Haptic.select, rate: 1.12),
+      FeelCue(2710, sfx: Sfx.tick, rate: 1.12),
+      FeelCue(2750, sfx: Sfx.whoosh, cast: 'revealLineup', rate: 1.4),
+      FeelCue(
+        3268,
+        sfx: Sfx.pop,
+        haptic: Haptic.select,
+        rate: 1.26,
+        still: true,
+      ),
+      FeelCue(4010, sfx: Sfx.tick, haptic: Haptic.rest, rate: 1.26),
+    ],
+  ),
+  ticket(
+    'The invite ticket',
+    'A ticket flies in and lands, the invite code prints onto it letter '
+        'by letter, and when you share it the ticket flies off to your '
+        'friend.',
+    4400,
+    [FeelImpact(750, hold: 60, flash: 0.4, shake: 5)],
+    [
+      FeelCue(300, sfx: Sfx.whoosh, cast: 'showInvite'),
+      FeelCue(750, sfx: Sfx.stamp, haptic: Haptic.confirm, still: true),
+      FeelCue(1200, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(1290, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.06),
+      FeelCue(1380, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(1470, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.19),
+      FeelCue(1560, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+      FeelCue(1650, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.33),
+      FeelCue(2150, sfx: Sfx.pop),
+      FeelCue(2700, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(2850, sfx: Sfx.press, haptic: Haptic.confirm),
+      FeelCue(3100, sfx: Sfx.whoosh, rate: 1.2),
+      FeelCue(3330, sfx: Sfx.pop, haptic: Haptic.rest, rate: 1.12),
+    ],
   );
 
   const FeelMoment(
@@ -340,6 +444,10 @@ enum FeelMoment {
     seven => sceneSeven(frame),
     point => scenePoint(frame),
     win => sceneWin(frame),
+    trophy => sceneTrophy(frame),
+    season => sceneSeason(frame),
+    badges => sceneBadges(frame),
+    ticket => sceneTicket(frame),
   };
 }
 

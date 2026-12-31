@@ -126,11 +126,38 @@ class _FeelLabViewState extends State<FeelLabView> {
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Ink.space),
-        body,
+        _fit(context, body),
         if (!widget.bare) _controls(context, page),
       ],
     );
   }
+
+  /// The pages are drawn for a phone of 400 by 860 points or more. On a
+  /// smaller screen the whole page gets smaller, so nothing is cut. With
+  /// the lab's controls on, the page ends above them.
+  Widget _fit(BuildContext context, Widget page) => LayoutBuilder(
+    builder: (context, box) {
+      final media = MediaQuery.of(context);
+      final scale = [
+        1.0,
+        box.maxWidth / 400,
+        box.maxHeight / 860,
+      ].reduce((a, b) => a < b ? a : b);
+      final inset = media.padding.copyWith(
+        bottom: media.padding.bottom + (widget.bare ? 0 : 44),
+      );
+      return FittedBox(
+        child: SizedBox(
+          width: box.maxWidth / scale,
+          height: box.maxHeight / scale,
+          child: MediaQuery(
+            data: media.copyWith(padding: inset / scale),
+            child: page,
+          ),
+        ),
+      );
+    },
+  );
 
   /// Over a page: back to the menu, play again, and what the play cost.
   Widget _controls(BuildContext context, FeelPage page) {

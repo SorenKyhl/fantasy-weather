@@ -48,6 +48,24 @@ class _FeelDoorState extends State<FeelDoor> {
   @override
   Widget build(BuildContext context) {
     if (_open) {
+      // Over the look development controls the shell keeps its own
+      // "Back to the game" button on top: the lab starts under it.
+      final media = MediaQuery.of(context);
+      return MediaQuery(
+        data: media.copyWith(
+          padding: media.padding.copyWith(
+            top: media.padding.top + (widget.button ? 48 : 0),
+          ),
+        ),
+        child: _lab(),
+      );
+    }
+    if (!widget.button) return widget.child;
+    return _closed(context);
+  }
+
+  Widget _lab() {
+    {
       return FeelLabView(
         first: switch (_capture) {
           final page? => FeelPage.parse(page),
@@ -74,7 +92,9 @@ class _FeelDoorState extends State<FeelDoor> {
             ),
       );
     }
-    if (!widget.button) return widget.child;
+  }
+
+  Widget _closed(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [

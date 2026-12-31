@@ -4,6 +4,9 @@ import 'dart:io';
 
 import 'package:fantasy_weather/feel/feel_sound.dart';
 import 'package:fantasy_weather/feel/feel_lab.dart';
+import 'package:fantasy_weather/feel/feel_look.dart';
+import 'package:fantasy_weather/feel/feel_menu.dart';
+import 'package:fantasy_weather/feel/feel_screens.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,6 +48,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('Play table'), findsWidgets);
   });
+
+  for (final look in FeelLook.all) {
+    testWidgets('look ${look.letter}: a small phone cuts no board', (
+      tester,
+    ) async {
+      // 360 by 800 with a navigation bar, as on a small Android phone, and
+      // with the lab's own controls over the page.
+      tester.view
+        ..physicalSize = const Size(1080, 2400)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      for (final board in FeelBoard.values) {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(360, 800),
+                padding: EdgeInsets.only(top: 28, bottom: 48),
+              ),
+              child: FeelLabView(
+                key: ValueKey(board),
+                first: FeelPage.board(look, board),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull, reason: board.name);
+      }
+    });
+  }
 
   test('only the lab reaches the sound and the audio plugin', () {
     final outside = [
