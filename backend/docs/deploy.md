@@ -67,6 +67,16 @@ gcloud --account <account> --project <project id> projects remove-iam-policy-bin
 
 A release was run after the removal to prove that it needs neither.
 
+The API keys (December 30): the iOS key accepts only calls that name the bundle id `com.mcmackmedia.fantasysnowfall` (the app does so by itself; a script must send the header `X-Ios-Bundle-Identifier`), and it keeps the Firebase list of APIs. The Browser key that Firebase made was deleted after 7 days with no request: no web app exists. In a new project:
+
+```
+gcloud --account <account> --project <project id> services api-keys list
+gcloud --account <account> --project <project id> services api-keys update <iOS key name> --allowed-bundle-ids=com.mcmackmedia.fantasysnowfall --api-target=service=<each service the key lists>
+gcloud --account <account> --project <project id> services api-keys delete <Browser key name>
+```
+
+A bundle id restriction is a header, which a script can send. It stops casual use of the key; the rules and `PASSWORD_SIGN_IN` are the real gates.
+
 `fs-api` is public because the app calls it. It checks a Firebase ID token on every player route, and on the three `/internal/*` routes it checks the scheduler's OIDC token itself: signed by Google, audience = the service URL, email = `fs-scheduler@…`.
 
 Nothing is created in Mixpanel. No custom domain, no VPC, no load balancer, no always-on instance.
