@@ -183,6 +183,62 @@ void motionReader() {
     replacement.apply({{"action", "clear"}}, 1.2, false);
     replacement.committed(events);
     EXPECT(events.size() == 5 && replacement.snapshot().actors.empty());
+    // Interrupt an actual slot while two poses are visible. Inject a delay
+    // between scheduling the new cue and accepting the worker's result.
+    Stage rivals({});
+    Json flex = {{"action", "place"},
+                 {"slot", "rivals"},
+                 {"model", "bearAvatar"},
+                 {"clip", "wave"},
+                 {"cue", "duelFlexBear"},
+                 {"prop", "yetiAvatar"},
+                 {"propCue", "rivalFlexYeti"},
+                 {"plane", "card"},
+                 {"x", .5},
+                 {"y", .5},
+                 {"height", 108},
+                 {"fill", .73}};
+    rivals.apply(flex, 12, false);
+    auto frame = rivals.snapshot();
+    auto& left = frame.actors.front();
+    auto right = std::make_shared<Take>(*main);
+    right->name = "rivalFlexYeti";
+    right->rig = "yetiAvatar";
+    right->impacts.clear();
+    left.playback = Playback{Tracks{main, right}, 12};
+    left.blend(main->sample(.25f), 12.25, false);
+    EXPECT(*left.partnerModel() == "yetiAvatar");
+    EXPECT(left.partnerPose(12.25, false)["base"].shift.x == .25f);
+    rivals.restore(std::move(frame));
+    flex["x"] = .4;
+    rivals.apply(flex, 12.3, false);
+    auto placed = rivals.snapshot();
+    EXPECT(placed.actors.front().playback->start == 12);
+    EXPECT(placed.actors.front().anchor.coordinate.x == .4f);
+    auto& queued = placed.actors.front();
+    queued.contact = Actor::ContactFrame{12.4, false};
+    queued.select(CueRequest{"duelShakeBear", "bearAvatar", "rivalShakeBear"}, true);
+    EXPECT(queued.awaiting() && !queued.contact && !queued.playback);
+    queued.job = 3;
+    EXPECT((*queued.lastPose)["base"].shift.x == .25f);
+    EXPECT(queued.partnerPose(12.9, false)["base"].shift.x == .25f);
+    Stage rebuilding({});
+    rebuilding.restore(placed);
+    rebuilding.committed(events);
+    EXPECT(events.size() == 5);
+    auto loading = rebuilding.snapshot();
+    auto& held = loading.actors.front();
+    EXPECT(held.awaiting() && held.job == 0 && *held.partnerModel() == "yetiAvatar");
+    EXPECT(held.partnerPose(14, false)["base"].shift.x == .25f);
+    auto mirror = std::make_shared<Take>(*right);
+    mirror->name = "rivalShakeBear";
+    mirror->rig = "bearAvatar";
+    held.transition();
+    held.playback = Playback{Tracks{main, mirror}, 14};
+    EXPECT(*held.partnerModel() == "bearAvatar");
+    EXPECT(held.partnerPose(14.5, false)["base"].shift.x == .5f);
+    held.select({});
+    EXPECT(!held.partnerModel() && !held.partner);
     // A queued read, a dropped draw and a device restore cannot finish
     // the activity. Never put an unverified cue or user slot in telemetry.
     Json journal = Json::array();

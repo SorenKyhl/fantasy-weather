@@ -361,6 +361,7 @@ Future<void> main() async {
           'mode': globe.mode,
           'effects': [for (final effect in globe.effects) effect.name],
         });
+        final rivalry = (spec['rivalryBeats'] as List?)?.iterator;
         for (final item in spec['commands']) {
           if (item[0] == 'wait') {
             await waitForStep(item[1]);
@@ -369,6 +370,38 @@ Future<void> main() async {
           if (item[0] != 'cast') throw StateError('Expected a cast command');
           final a = item[1];
           final slot = a['slot'] as String;
+          if (rivalry != null) {
+            if (!rivalry.moveNext()) throw StateError('Missing rivalry beat');
+            final beat = RivalryBeat.values.byName(rivalry.current);
+            final left = CastModel.values.byName(
+              spec['commands'][0][1]['model'],
+            );
+            final right = CastModel.values.byName(a['prop']);
+            if (a['action'] == 'place') {
+              await actor.placeRivalry(
+                slot: slot,
+                left: left,
+                right: right,
+                beat: beat,
+                anchor: CastAnchor.card(
+                  x: a['x'].toDouble(),
+                  y: a['y'].toDouble(),
+                  height: a['height'].toDouble(),
+                ),
+              );
+            } else if (a['action'] == 'play') {
+              await actor.playRivalry(
+                slot: slot,
+                left: left,
+                right: right,
+                beat: beat,
+              );
+            } else {
+              throw StateError('Expected a rivalry placement or play');
+            }
+            record('ack:cast', null);
+            continue;
+          }
           switch (a['action']) {
             case 'place':
               if (a['plane'] != 'card') throw StateError('Expected card');
@@ -401,6 +434,8 @@ Future<void> main() async {
           }
           record('ack:cast', null);
         }
+        if (rivalry?.moveNext() == true)
+          throw StateError('Unused rivalry beat');
         await settle(2000);
         await done();
       } catch (e, stack) {

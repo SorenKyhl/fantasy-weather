@@ -52,6 +52,13 @@ struct Actor {
     bool showingStill = false;
     optional<CueRequest> cue;
     optional<Playback> playback;
+    // Retain CPU pose data only. A replacement request immediately cancels
+    // the old clock and contacts, but both skins stay visible during I/O.
+    struct Partner {
+        string model;
+        Pose pose;
+    };
+    optional<Partner> partner;
     optional<Pose> lastPose, outgoing;
     optional<double> switchedAt;
     uint64_t job = 0;
@@ -65,6 +72,8 @@ struct Actor {
     void sampled(double time, bool reduced);
     bool awaiting() const { return cue && !playback; }
     void select(optional<CueRequest> request, bool restart = false);
+    const string* partnerModel() const;
+    const Pose& partnerPose(double time, bool reduced);
     void transition();
     Pose blend(Pose target, double time, bool reduced);
     bool waited = false;

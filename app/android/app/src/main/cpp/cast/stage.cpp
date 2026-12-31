@@ -57,6 +57,9 @@ void Stage::pollCue(Gpu& gpu, double now) {
                 // playback still holds the clock and consumed contacts.
                 if (actor->awaiting()) {
                     actor->transition();
+                    const auto& part = result.tracks.companion;
+                    if (!part || (actor->partner && actor->partner->model != part->rig))
+                        actor->partner.reset();
                     actor->playback = Playback{std::move(result.tracks)};
                 }
             }
@@ -233,8 +236,9 @@ void Stage::sample(Gpu& gpu, double now, const Projection& view, bool reduced, b
         if (!item) continue;
         if (a.awaiting() && !a.lastPose) continue;
         auto& take = a.playback;
-        auto piece = take && take->tracks.companion ? figure(take->tracks.companion->rig) : nullptr;
-        if (take && take->tracks.companion && !piece) continue;
+        auto partner = a.partnerModel();
+        auto piece = partner ? figure(*partner) : nullptr;
+        if (partner && !piece) continue;
         auto& motion = a.motion;
         bool waiting = a.pending.has_value();
         a.bind(*item, gauge, study ? 0 : time, reduced);
@@ -282,7 +286,7 @@ void Stage::sample(Gpu& gpu, double now, const Projection& view, bool reduced, b
         if (piece) {
             // Companion keys are authored in primary space. One anchor,
             // one contact shadow and the same foreground/depth policy.
-            auto paired = take->tracks.companion->sample(float(take->elapsed(time)), reduced);
+            const auto& paired = a.partnerPose(time, reduced);
             Parameters tool{frame.model};
             tool.mesh.z = paired.studio.value_or(clock);
             tool.mesh.w = paired.light;

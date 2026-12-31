@@ -36,10 +36,52 @@ static vector<Finger> glove(const Mesh& mesh, string_view joint) {
     return result;
 }
 
+// Exercise the actual asset-worker lookup, including all rejected requests.
+// Keep model loading outside the rejection path so a missing CST1 fails the run.
+static void rivals(const earth::Reader& read, const char* path) {
+    std::map<string, Rig> rigs;
+    CueLibrary library(read);
+    earth::Json results = earth::Json::array();
+    for (const auto& command : earth::Json::parse(std::ifstream(path))) {
+        const string model = command.at("model");
+        if (!rigs.contains(model)) rigs[model] = Package::load(read, model).mesh.joints;
+        Tracks pair;
+        try {
+            auto request = CueRequest::parse(command).value();
+            pair = library.load(request, model, rigs.at(model));
+        } catch (const std::exception&) {
+            results.push_back(nullptr);
+            continue;
+        }
+        earth::validate(pair.primary && pair.companion);
+        const auto& left = *pair.primary;
+        const auto& right = *pair.companion;
+        if (!rigs.contains(right.rig)) rigs[right.rig] = Package::load(read, right.rig).mesh.joints;
+        right.check(right.rig, rigs.at(right.rig));
+        earth::validate(right.impacts.empty() && left.impacts.size() == 1);
+        earth::Json hits = earth::Json::array();
+        int tick = left.impacts.front();
+        for (bool reduced : {false, true}) {
+            Playback clock{pair};
+            clock.begin(17);
+            if (!reduced) {
+                clock.committed("rivals", 17 + (tick - 1) / 600., false, hits);
+                earth::validate(hits.empty());
+            }
+            clock.committed("rivals", 17 + (reduced ? 0 : tick) / 600., reduced, hits);
+            earth::validate(hits.size() == (reduced ? 2u : 1u));
+            clock.committed("rivals", 23, false, hits);
+        }
+        results.push_back(earth::Json::array({left.name, left.rig, right.name, right.rig, hits}));
+    }
+    std::puts(results.dump().c_str());
+}
+
 int main(int argc, char** argv) {
     try {
         const bool cues = argc == 4 && string_view(argv[2]) == "--cues";
-        if (!cues && size_t(argc) != models.size() + 2)
+        const bool pairs = argc == 4 && string_view(argv[2]) == "--rivals";
+        if (!cues && !pairs && size_t(argc) != models.size() + 2)
             throw std::invalid_argument("Wrong cast package count");
         auto load = [&](const string& path) {
             std::ifstream in(string(argv[1]) + "/" + path, std::ios::binary | std::ios::ate);
@@ -49,6 +91,10 @@ int main(int argc, char** argv) {
             in.read(reinterpret_cast<char*>(data.data()), data.size());
             return data;
         };
+        if (pairs) {
+            rivals(load, argv[3]);
+            return 0;
+        }
         auto hero = Package::load(load, "mascot");
         auto snow = Package::load(load, "snowGauge");
         auto yeti = Package::load(load, "yetiAvatar");

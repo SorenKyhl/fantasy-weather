@@ -10,6 +10,8 @@ const labels = {
   recovery:'Renderer recovery', tracking:'Native telemetry',
   cues:'Mascot and meter cues', 'cue-city':'City motion', 'cue-avatars':'Avatar motion',
   'cue-rivals':'Avatar rivalries', 'cue-title':'Title beat', 'cue-rewards':'Rewards and ticket', 'cue-controls':'Motion controls',
+  'rivals-stare':'Rivalries · Stare', 'rivals-flex':'Rivalries · Left wins',
+  'rivals-slump':'Rivalries · Right wins', 'rivals-shake':'Rivalries · Close finish',
 };
 const names = {
   day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
@@ -40,13 +42,23 @@ const names = {
 };
 function title(id) {
   if (names[id]) return names[id];
+  const pair = id.match(/^(?:stare|flex|slump|shake)-([A-Z][a-z]+)-([A-Z][a-z]+)$/);
+  if (pair) return pair[1]+' vs '+pair[2];
   const words = id.replace(/^(model-city|model-|move-|clip-|tile-|cue-)/,'').replaceAll('-',' ').replace(/([a-z])([A-Z])/g,'$1 $2');
   return words[0].toUpperCase() + words.slice(1);
 }
 const items = await (await fetch('/index.json')).json();
 const groups = [...new Set(items.map(row=>row.group))];
+const avatars = [...new Set(items.filter(v=>v.group.startsWith('rivals-')).map(v=>v.id.split('-')[1]))].sort();
+for (const side of ['left','right']) {
+  for (const name of avatars) $(side).add(new Option(name,name));
+  $(side).onchange=()=>go(opponents(step.value));
+}
 const select = $('case');
 const step = $('group');
+function opponents(group) {
+  return [group.slice('rivals-'.length),$('left').value,$('right').value].join('-');
+}
 for (const key of Object.keys(labels).concat(groups.filter(k=>!labels[k]))) {
   if (groups.includes(key)) step.add(new Option(labels[key] || title(key), key));
 }
@@ -69,6 +81,15 @@ function open(id) {
   const group = items.filter(v=>v.group===row.group);
   select.replaceChildren(...group.map(v=>new Option(title(v.id),v.id)));
   select.value = row.id;
+  // During a capture run the flat list still works for a partial grid.
+  const grid = row.group.startsWith('rivals-') && group.length===64;
+  select.parentElement.hidden = grid;
+  $('rivals').hidden = !grid;
+  if (row.group.startsWith('rivals-')) {
+    const [,left,right] = row.id.split('-');
+    $('left').value=left;
+    $('right').value=right;
+  }
   const base = '/frames/'+row.id+'/';
   for (const side of ['ios','android']) {
     $(side).alt = title(row.id)+(side==='ios'?' on iOS Metal':' on Android Vulkan');
@@ -114,7 +135,10 @@ function skip(delta) {
 }
 $('prev').onclick=()=>skip(-1);
 $('next').onclick=()=>skip(1);
-step.onchange=()=>go(items.find(v=>v.group===step.value).id);
+step.onchange=()=>{
+  const pair=step.value.startsWith('rivals-') && items.find(v=>v.id===opponents(step.value));
+  go((pair || items.find(v=>v.group===step.value)).id);
+};
 select.onchange=()=>go(select.value);
 window.onkeydown = e => {
   if (e.altKey || e.metaKey || e.ctrlKey || ['INPUT','SELECT'].includes(e.target.tagName)) return;

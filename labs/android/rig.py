@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare the original Swift and NDK deformation matrices on the two devices."""
 from camera import IOS, ROOT, LAB, run, swift_compiler
+from cues import RIVAL_AVATARS, RIVAL_BEATS, hits
 from parity import cast_models
 import argparse
 import json
@@ -68,6 +69,53 @@ def cue_schedule(data):
             rows.append(dict(model=model,cue=name,times=sorted(times),duration=duration,
                              loop=cue['loop'],still=cue['still'],impacts=cue['impacts']))
     return rows
+
+
+def rival_plan(book):
+    """Exercise both default and explicit bindings, including equal-length wrong beats."""
+    commands=[]
+    results=[]
+    def add(command,result=None):
+        commands.append(command)
+        results.append(result)
+
+    for left in RIVAL_AVATARS:
+        model=left.lower()+'Avatar'
+        for beat in RIVAL_BEATS:
+            cue='duel'+beat+left
+            default=dict(model=model,cue=cue)
+            events=[['castHit',hits(book,cue,'rivals',reduced)[0]] for reduced in (False,True)]
+            add(default,[cue,model,book[cue]['propCue'],book[cue]['prop'],events])
+            for right in RIVAL_AVATARS:
+                prop=right.lower()+'Avatar'
+                partner='rival'+beat+right
+                pair=dict(default,prop=prop,propCue=partner)
+                for role in RIVAL_AVATARS:
+                    for action in RIVAL_BEATS:
+                        track='rival'+action+role
+                        result=[cue,model,partner,prop,events] if track==partner else None
+                        add(dict(pair,propCue=track),result)
+                add(dict(default,prop=prop))
+                add(dict(default,propCue=partner))
+                add(dict(pair,propCue='duel'+beat+right))
+                add(dict(pair,cue='rival'+beat+left))
+                add(dict(pair,model='boltAvatar' if model=='bearAvatar' else 'bearAvatar'))
+    # Neither valid timing nor exact rig names grant a general override.
+    for model,cue in [('mascot','stamp'),('snowGauge','titleBeat'),('cityBuffalo','drop'),
+                      ('mascot','bigColdHero'),('bearAvatar','pickedBear')]:
+        add(dict(model=model,cue=cue,prop='yetiAvatar',propCue='rivalFlexYeti'))
+    return commands,results
+
+
+def compare_rivals(root,other,plan,expected):
+    actual=json.loads((root/(other+'-rivals.json')).read_text())
+    if len(actual)!=len(plan):
+        raise ValueError('Incomplete rivalry results')
+    for command,observed,required in zip(plan,actual,expected):
+        if observed!=required:
+            raise ValueError(f'Wrong rivalry binding for {command}: {observed} vs {required}')
+    rejected=actual.count(None)
+    print(other,len(actual)-rejected,'accepted rivalry bindings and',rejected,'rejections')
 
 
 def check_grips(root,other,points):
@@ -175,6 +223,8 @@ def main():
     cues.mkdir(exist_ok=True)
     cases=cue_schedule(data)
     plan=cues/'cases.json'
+    requests,expected=rival_plan(json.loads((data/'motion-catalog.json').read_text())['cues'])
+    rivals=cues/'rivals.json'
     other='android' if args.android else 'host'
     if not args.read:
         math=build/'GlobeMath.swift'
@@ -193,6 +243,7 @@ def main():
         prefix=['xcrun','simctl','spawn',args.sim] if args.sim else []
         (path/'swift.f32').write_bytes(run(*prefix,exe,data,*names))
         plan.write_text(json.dumps(cases))
+        rivals.write_text(json.dumps(requests))
         (cues/'swift.f32').write_bytes(run(*prefix,exe,data,'--cues',plan))
         native=tools/('test-'+(args.android or 'host'))/'rig-trace'
         if args.android:
@@ -206,20 +257,27 @@ def main():
             run(*adb,'push',*[data/(name+'.cast') for name in names],remote+'/cast/')
             run(*adb,'push',data/'motion-catalog.json',*sorted(data.glob('motion-*.cue')),remote+'/cast/')
             run(*adb,'push',plan,remote+'/cases.json')
+            run(*adb,'push',rivals,remote+'/rivals.json')
+            bindings=run(*adb,'exec-out',remote+'/rig-trace',remote,'--rivals',remote+'/rivals.json')
             stream=run(*adb,'exec-out',remote+'/rig-trace',remote,*names)
             cue_stream=run(*adb,'exec-out',remote+'/rig-trace',remote,'--cues',remote+'/cases.json')
         else:
+            bindings=run(native,data.parent,'--rivals',rivals)
             stream=run(native,data.parent,*names)
             cue_stream=run(native,data.parent,'--cues',plan)
         (path/(other+'.f32')).write_bytes(stream)
         (cues/(other+'.f32')).write_bytes(cue_stream)
-    if cases!=json.loads(plan.read_text()):
+        (cues/(other+'-rivals.json')).write_bytes(bindings)
+    if cases!=json.loads(plan.read_text()) or requests!=json.loads(rivals.read_text()):
         raise ValueError('Stale cue schedule')
+    compare_rivals(cues,other,requests,expected)
     compare(path,names,other)
     compare_cues(cues,cases,other)
     if args.sanitize:
         binary=tools/'sanitize/rig-trace'
         env=dict(os.environ,UBSAN_OPTIONS='print_stacktrace=1:halt_on_error=1')
+        (cues/'sanitized-rivals.json').write_bytes(run(binary,data.parent,'--rivals',rivals,env=env))
+        compare_rivals(cues,'sanitized',requests,expected)
         (cues/'sanitized.f32').write_bytes(run(binary,data.parent,'--cues',plan,env=env))
         compare_cues(cues,cases,'sanitized')
 

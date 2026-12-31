@@ -2,9 +2,10 @@
 import json
 import unittest
 
-from cues import validate_hits
+from cues import RIVAL_AVATARS, RIVAL_BEATS, RIVAL_GROUPS, validate_hits
 from parity import fixtures
 from parity import ROOT, cast_models
+from rig import rival_plan
 
 
 class MotionCatalog(unittest.TestCase):
@@ -94,6 +95,86 @@ class MotionCatalog(unittest.TestCase):
                     self.assertEqual(trial['expectedHits'][0]['tick'],tick)
                     self.assertEqual(trial['expectedHits'][0]['reduced'],prefix=='quiet-')
 
+    def test_every_ordered_pair_uses_exact_roles_and_only_left_hits(self):
+        rows={s['id']:s for s in fixtures()}
+        self.assertEqual(len(set(RIVAL_AVATARS)),8)
+        for beat in RIVAL_BEATS:
+            for left in RIVAL_AVATARS:
+                cue='duel'+beat+left
+                primary=self.cues[cue]
+                for right in RIVAL_AVATARS:
+                    mate='rival'+beat+right
+                    secondary=self.cues[mate]
+                    case=rows[f'{beat.lower()}-{left}-{right}']
+                    command=case['commands'][0][1]
+                    self.assertEqual(case['group'],RIVAL_GROUPS[beat])
+                    self.assertTrue(case['castController'])
+                    self.assertEqual(case['rivalryBeats'],[beat.lower()])
+                    self.assertEqual(case['tracks'],[cue,mate])
+                    self.assertEqual((command['model'],command['cue']),(left.lower()+'Avatar',cue))
+                    self.assertEqual((command['prop'],command['propCue']),(right.lower()+'Avatar',mate))
+                    self.assertEqual((case['env']['CAST_PROP'],case['env']['CAST_PROP_CUE']),
+                                     (secondary['rig'],mate))
+                    self.assertEqual([secondary[k] for k in ('duration','loop','still')],
+                                     [primary[k] for k in ('duration','loop','still')])
+                    self.assertEqual(secondary['impacts'],[])
+                    self.assertEqual([(e['cue'],e['tick']) for e in case['expectedHits']],
+                                     [(cue,primary['impacts'][0])])
+                quiet=rows['quiet-'+beat+'-Yeti']
+                self.assertTrue(quiet['expectedHits'][0]['reduced'])
+        for left in RIVAL_AVATARS:
+            live=rows['switch-rivals-'+left]
+            self.assertEqual(live['rivalryBeats'],[beat.lower() for beat in RIVAL_BEATS])
+            actions=[op[1] for op in live['commands'] if op[0]=='cast']
+            self.assertEqual([op['action'] for op in actions],['place','play','play','play'])
+            self.assertEqual(len({op['prop'] for op in actions}),4)
+            self.assertEqual(actions[0]['prop'],actions[0]['model'])
+            self.assertEqual([hit['cue'] for hit in live['expectedHits']],[op['cue'] for op in actions])
+            for op,beat in zip(actions,RIVAL_BEATS):
+                self.assertEqual(op['propCue'],'rival'+beat+op['prop'].removesuffix('Avatar').capitalize())
+        for why in ('role','beat','rig'):
+            invalid=rows['wrong-rival-'+why]
+            self.assertEqual((invalid['skinned'],invalid['expectedHits']),(1,[]))
+
+    def test_partner_change_layout_and_recovery_cancel_stale_contacts(self):
+        rows={s['id']:s for s in fixtures()}
+        for key,names in [('rival-layout',['duelFlexBear']),
+                          ('rival-interrupt',['duelFlexBear','duelShakeBear']),
+                          ('rival-recovery',['duelShakeBear'])]:
+            spec=rows[key]
+            self.assertEqual([h['cue'] for h in spec['expectedHits']],names)
+            self.assertEqual(spec['skinned'],2)
+            events=[dict(type='castHit',args=h) for h in spec['expectedHits']]
+            if key=='rival-recovery':
+                self.assertEqual(spec['tracks'],['duelShakeBear','rivalShakeBear'])
+                events.append(dict(type='telemetry',args=dict(event='client.globe.gpu_reset')))
+                with self.assertRaises(ValueError):
+                    validate_hits(events[::-1],spec)
+            else:
+                self.assertTrue(spec['castController'])
+            validate_hits(events,spec)
+            with self.assertRaises(ValueError):
+                validate_hits(events+[events[0]],spec)
+
+    def test_native_reader_plan_keeps_non_rival_bindings_exact(self):
+        requests,expectations=rival_plan(self.cues)
+        allowed={tuple(c.get(f) for f in ('model','cue','prop','propCue'))
+                 for c,result in zip(requests,expectations) if result is not None}
+        self.assertEqual(len(allowed),32+256)
+        matrix={(r['cue'],r['prop'],r['propCue']) for r in requests if
+                r['cue'].startswith('duel') and r.get('prop') and r.get('propCue','').startswith('rival')
+                and r['model']==self.cues[r['cue']]['rig']}
+        self.assertEqual(len(matrix),32*8*32)
+        for req,expected in zip(requests,expectations):
+            if expected is None:
+                self.assertNotIn(tuple(req.get(k) for k in ('model','cue','prop','propCue')),allowed)
+                continue
+            self.assertEqual([hit[1]['reduced'] for hit in expected[-1]],[False,True])
+            self.assertTrue(all(hit[1]['cue']==req['cue'] for hit in expected[-1]))
+            self.assertTrue(req['cue'].startswith('duel'))
+        self.assertIn(('bearAvatar','duelFlexBear','yetiAvatar','rivalFlexYeti'),allowed)
+        self.assertNotIn(('bearAvatar','duelFlexBear','yetiAvatar','rivalSlumpYeti'),allowed)
+
     def test_single_title_contact_from_gauge(self):
         cases={s['id']:s for s in fixtures() if s['group']=='cue-title'}
         self.assertEqual(self.cues['titleBeat']['rig'],'snowGauge')
@@ -170,7 +251,16 @@ class MotionCatalog(unittest.TestCase):
                 actor=case['commands'][0][1]
                 self.assertEqual(actor['cue'],case['tracks'][0])
                 if len(case['tracks'])>1:
-                    self.assertEqual(self.cues[actor['cue']]['propCue'],case['tracks'][1])
+                    mate=case['tracks'][1]
+                    if 'prop' in actor and actor['cue'].startswith('duel'):
+                        left=actor['model'].removesuffix('Avatar').capitalize()
+                        right=actor['prop'].removesuffix('Avatar').capitalize()
+                        beat=actor['cue'].removeprefix('duel').removesuffix(left)
+                        self.assertIn(beat,RIVAL_BEATS)
+                        self.assertEqual(actor['propCue'],'rival'+beat+right)
+                        self.assertEqual(mate,actor['propCue'])
+                    else:
+                        self.assertEqual(self.cues[actor['cue']]['propCue'],mate)
 
     def test_contact_fields_and_counts(self):
         cases={s['id']:s for s in fixtures()}

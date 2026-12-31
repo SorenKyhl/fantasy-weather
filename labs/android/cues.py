@@ -7,6 +7,8 @@ WEATHER_REWARDS=[f'big{effect}{actor}' for effect in ('Snow','Rain','Heat','Cold
                  for actor in ('City','Hero')]
 
 RIVAL_BEATS=('Stare','Flex','Slump','Shake')
+RIVAL_AVATARS=('Bear','Bolt','Cactus','Drop','Penguin','Snowman','Sun','Yeti')
+RIVAL_GROUPS={beat:'rivals-'+beat.lower() for beat in RIVAL_BEATS}
 # The paired reference surface is 1206 pixels wide at 3x.
 RIVAL_HEIGHT=402*27//100
 TITLE_HEIGHT=402*53//100
@@ -27,7 +29,7 @@ def paired_cases(case, cast, place):
     companions={entry['propCue'] for entry in book.values() if 'propCue' in entry}
     roi=[46,347,1160,1410]
 
-    def freeze(name, *, label=None, reduced=False, tick=None, solo=False):
+    def freeze(name, *, label=None, reduced=False, tick=None, solo=False, partner=None, group=None):
         entry=book[name]
         model='cityCincinnati' if entry['rig']=='city' else entry['rig']
         # Sample contact itself, including a half-stroke on the moving city.
@@ -36,23 +38,26 @@ def paired_cases(case, cast, place):
         if reduced:
             tick=0
         rival=name.startswith('duel') and model.endswith('Avatar')
-        anchor=dict(y=.5,height=RIVAL_HEIGHT) if rival else {}
+        anchor=dict(y=.5,height=RIVAL_HEIGHT,fill=0) if rival else {}
         options=dict(cue=name)
         env=dict(CAST_DEMO='on',CAST_MODEL=model,CAST_CLIP='wave',CAST_TIME=tick/600,
-                 CAST_CUE=name,CAST_FILL=.73,CAST_REDUCED=int(reduced),
+                 CAST_CUE=name,CAST_FILL=0 if rival else .73,CAST_REDUCED=int(reduced),
                  CAST_AT=f'.5,.5,{RIVAL_HEIGHT}' if rival else '.5,.45,178',CAST_PLANE='card')
         # Omit required companions on the wire to verify automatic pairing.
         # A snow puff is opt-in. Also capture the exact same pose without it.
-        if not solo and entry.get('optionalProp',False):
-            options.update(prop=entry['prop'],propCue=entry['propCue'])
-            env.update(CAST_PROP=entry['prop'],CAST_PROP_CUE=entry['propCue'])
+        if partner or (not solo and entry.get('optionalProp',False)):
+            other=partner or entry['propCue']
+            prop=book[other]['rig']
+            options.update(prop=prop,propCue=other)
+            env.update(CAST_PROP=prop,CAST_PROP_CUE=other)
         drawn=[name]
         if 'propCue' in entry and not solo:
-            drawn.append(entry['propCue'])
+            drawn.append(partner or entry['propCue'])
         actor=cast(**place(model,**anchor)[1],**options)
         if rival:
-            return case('cue-rivals',label or 'cue-'+name,env=env,commands=[actor],roi=[36,755,1170,1460],
-                        settleMs=1650,skinned=2,tracks=drawn,
+            helper=dict(castController=True,rivalryBeats=[group.removeprefix('rivals-')]) if group else {}
+            return case(group or 'cue-rivals',label or 'cue-'+name,env=env,commands=[actor],roi=[36,755,1170,1460],
+                        settleMs=1650,skinned=2,tracks=drawn,**helper,
                         expectedHits=hits(book,name,reduced=reduced,through=tick))
         group=('cue-controls' if label else 'cue-avatars' if model.endswith('Avatar') else
                'cue-city' if model.startswith('city') else 'cue-rewards' if model.endswith(('Badge','Trophy','Ticket'))
@@ -84,6 +89,15 @@ def paired_cases(case, cast, place):
         yield freeze(name)
         if name.startswith('duel'):
             yield freeze(name,label='quiet-'+name,reduced=True)
+    # All 64 ordered pairs per beat, including mirrors. Keep the default
+    # captures above as independent controls for the explicit bindings.
+    for beat,group in RIVAL_GROUPS.items():
+        for left in RIVAL_AVATARS:
+            for right in RIVAL_AVATARS:
+                yield freeze('duel'+beat+left,label=f'{beat.lower()}-{left}-{right}',
+                             partner='rival'+beat+right,group=group)
+        yield freeze('duel'+beat+'Bear',label='quiet-'+beat+'-Yeti',reduced=True,
+                     partner='rival'+beat+'Yeti')
     yield freeze('drop',label='drop-solo',solo=True)
     yield freeze('drop',label='puff-airborne',tick=204)
     yield freeze('drop',label='no-puff-airborne',tick=204,solo=True)
@@ -120,22 +134,42 @@ def paired_cases(case, cast, place):
     yield case('cue-title','hit-title',commands=[title_op,finish('place','titleBeat')],
                roi=title_roi,castController=True,skinned=2,settleMs=800,
                expectedHits=hits(book,'titleBeat','title'))
-    # Replay all four beats on one persistent slot. Only the left avatar
-    # owns a contact. Its opponent is selected by the catalog on each play.
-    for start in sorted(k for k in book if k.startswith('duelStare')):
-        left=start.removeprefix('duelStare')
+    # On one persistent slot, exercise both the automatic partner and
+    # explicit changes between beats. The first switch case is a mirror.
+    def sequence(left,switch):
         timeline=[]
         contacts=[]
-        for beat in RIVAL_BEATS:
+        for index,beat in enumerate(RIVAL_BEATS):
             key='duel'+beat+left
             if beat=='Stare':
-                operation=place(book[key]['rig'],slot='rivals',height=RIVAL_HEIGHT,y=.5)[1]
+                operation=place(book[key]['rig'],slot='rivals',height=RIVAL_HEIGHT,y=.5,fill=0)[1]
             else:
                 operation=dict(action='play',slot='rivals',clip='wave')
+            if switch:
+                right=RIVAL_AVATARS[RIVAL_AVATARS.index(left)-index]
+                mate='rival'+beat+right
+                operation.update(prop=book[mate]['rig'],propCue=mate)
             timeline.extend([cast(**operation,cue=key),finish(operation['action'],key)])
             contacts.extend(hits(book,key,'rivals'))
-        yield case('cue-rivals','live-rivals-'+left,commands=timeline,expectedHits=contacts,
-                   castController=True,skinned=2,roi=[36,755,1170,1460],settleMs=800)
+        label='switch-rivals-' if switch else 'live-rivals-'
+        helper=dict(rivalryBeats=[beat.lower() for beat in RIVAL_BEATS]) if switch else {}
+        return case('cue-rivals',label+left,commands=timeline,expectedHits=contacts,
+                    castController=True,skinned=2,roi=[36,755,1170,1460],settleMs=800,**helper)
+    for left in RIVAL_AVATARS:
+        yield sequence(left,False)
+        yield sequence(left,True)
+    flex=cast(**place('bearAvatar',slot='rivals',height=RIVAL_HEIGHT,y=.5)[1],
+              cue='duelFlexBear',prop='yetiAvatar',propCue='rivalFlexYeti')
+    opening=[flex,finish('place','duelFlexBear')]
+    impact=hits(book,'duelFlexBear','rivals')
+    yield live('rival-layout',[*opening,cast(**dict(flex[1],x=.53)),['wait',1150]],
+               impact,2,controller=True,settle=800)
+    # A second play supersedes the first without letting the dropped
+    # take finish or leaking its contact, even when both use the same rig.
+    slump=cast('play',slot='rivals',clip='wave',cue='duelSlumpBear',prop='yetiAvatar',propCue='rivalSlumpYeti')
+    shake=cast('play',slot='rivals',clip='wave',cue='duelShakeBear',prop='bearAvatar',propCue='rivalShakeBear')
+    yield live('rival-interrupt',[*opening,slump,shake,finish('play','duelShakeBear')],
+               impact+hits(book,'duelShakeBear','rivals'),2,controller=True,settle=800)
     bison=cast(**place('cityBuffalo',slot='hero')[1],cue='scoredBuffalo')
     yield live('hit-bison',[bison,finish('place','scoredBuffalo')],
                hits(book,'scoredBuffalo','hero'),2,controller=True,settle=800)
@@ -178,6 +212,12 @@ def paired_cases(case, cast, place):
     yield live('cue-reject',[mascot,*[cast('play',slot='hero',clip='wave',**a)+['cast'] for a in bad],
                              finish('place','stamp')],stamp,2,settle=800)
     quiet=dict(CAST_DEMO='off',CAST_TIME=0,CAST_REDUCED=1)
+    # Wrong beat at the same duration and wrong rig must both fall back
+    # to the single idle model and send no contact.
+    for reason,track in [('beat','rivalSlumpYeti'),('rig','rivalFlexSun'),('role','duelFlexYeti')]:
+        invalid=cast(**place('bearAvatar',slot='hero',height=RIVAL_HEIGHT,y=.5)[1],cue='duelFlexBear',
+                     prop='yetiAvatar',propCue=track)
+        yield live('wrong-rival-'+reason,[invalid],[],env=quiet)
     # Sharing a city skeleton never grants another city its signature.
     wrong=cast(**place('cityCleveland',slot='hero')[1],cue='scoredBuffalo')
     yield live('cue-wrong-city',[wrong],[],env=quiet)
@@ -189,11 +229,12 @@ def paired_cases(case, cast, place):
                env=dict(CAST_DEMO='flat',CAST_CUE='stamp',CAST_MODEL='mascot',
                         CAST_AT='.5,.45,178',CAST_PLANE='card',CAST_CLIP='wave',CAST_TIME=.7))
     # Simulate loss after the full contact, then draw both skins again.
-    reset=freeze('stamp',label='hit-recovery',tick=380)
-    reset['env']['RECOVERY_STUDY']='frame'
-    reset.update(injectLoss=dict(kind='device',commands=1),
-                 recovery=dict(roster_size=-1,bars=0,foreground_cast=True,maps=0))
-    yield reset
+    for reset in [freeze('stamp',label='hit-recovery',tick=380),
+                  freeze('duelShakeBear',label='rival-recovery',tick=429,partner='rivalShakeBear')]:
+        reset['env']['RECOVERY_STUDY']='frame'
+        reset.update(injectLoss=dict(kind='device',commands=1),
+                     recovery=dict(roster_size=-1,bars=0,foreground_cast=True,maps=0))
+        yield reset
 
 
 def validate_hits(records, spec):
@@ -232,7 +273,7 @@ def validate_hits(records, spec):
                               (op['action'],'finish',op['cue'])])
         if timeline!=beats:
             raise ValueError(f'Missing or out-of-order paired contacts: {timeline}')
-    if spec.get('id')=='hit-recovery':
+    if spec.get('id') in ('hit-recovery','rival-recovery'):
         sequence=[e['args']['event'] if e['type']=='telemetry' else e['type'] for e in records]
         if sequence.index('castHit')>=sequence.index('client.globe.gpu_reset'):
             raise ValueError('Expected one committed contact before device loss')

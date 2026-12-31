@@ -12,7 +12,7 @@ from PIL import Image
 
 from checks import need, verify_pair
 import event_traces
-from cues import WEATHER_REWARDS
+from cues import CATALOG, RIVAL_AVATARS, RIVAL_GROUPS, WEATHER_REWARDS
 from parity import MEDIA, ROOT, cast_models, fixtures, reusable, srgb, verify
 from proof import sources
 
@@ -26,8 +26,10 @@ PLATFORM_CASES={
     'City signature': ('cue-idleBuffalo','cue-scoredBuffalo','bison-airborne','quiet-bison',
                        'hit-bison','cue-wrong-city'),
     'Title': ('before-title','cue-titleBeat','cap-title','letters-title','held-title','quiet-title','hit-title'),
-    'Avatar rivalries': tuple('live-rivals-'+character for character in
-                              ('Bear','Bolt','Cactus','Penguin','Sun','Snowman','Yeti','Drop')),
+    'Avatar rivalries': tuple('live-rivals-'+character for character in RIVAL_AVATARS),
+    'Change rivals': tuple('switch-rivals-'+character for character in RIVAL_AVATARS),
+    'Reject rival': ('wrong-rival-beat','wrong-rival-rig','wrong-rival-role'),
+    'Rival handoff': ('rival-layout','rival-interrupt','rival-recovery'),
     'Weather rewards': tuple(prefix+key for key in WEATHER_REWARDS for prefix in ('cue-','quiet-','hit-')),
     'City after reward': tuple('after-'+k for k in WEATHER_REWARDS if k.endswith('City')),
     'Optional snow puff': ('puff-airborne','no-puff-airborne'),
@@ -156,6 +158,40 @@ def puff_changes(out):
     return dict(ios=int(a.sum()),android=int(b.sum()),intersectionOverUnion=round(float(overlap),6))
 
 
+def rival_bindings(out):
+    # Count both meshes against the independent single-avatar captures.
+    # A reader that always uses the catalog partner can still draw two
+    # skinned actors with the right contact tick on both platforms.
+    triangles={}
+    for name in RIVAL_AVATARS:
+        stem=name.lower()+'Avatar'
+        metal=(out/'models'/('model-'+stem)/'ios.log').read_text()
+        triangles[name]=int(re.search(r'Cast '+stem+r' (\d+) triangles',metal)[1])
+    need(len(set(triangles.values()))==len(RIVAL_AVATARS),'Avatars need distinct mesh fingerprints')
+    book=json.loads(CATALOG.read_text())['cues']
+    count=mirrors=automatic=0
+    for beat,group in RIVAL_GROUPS.items():
+        for left in RIVAL_AVATARS:
+            key='duel'+beat+left
+            default=out/'cue-rivals'/('cue-'+key)
+            roi=json.loads((default/'spec.json').read_text())['roi']
+            for right in RIVAL_AVATARS:
+                folder=out/group/f'{beat.lower()}-{left}-{right}'
+                expected=triangles[left]+triangles[right]
+                vk=(folder/'android.log').read_text()
+                meshes=re.findall(r'Cast 2 skinned, 0 still, (\d+) triangles',vk)
+                need(meshes and int(meshes[-1])==expected,f'Wrong avatar geometry in {folder.name}')
+                count+=1
+                mirrors+=int(left==right)
+                if book[key]['propCue']=='rival'+beat+right:
+                    for side in ('ios','android'):
+                        panels=[srgb(path/(side+'.png')).crop(roi) for path in (default,folder)]
+                        need(panels[0].tobytes()==panels[1].tobytes(),
+                             f'{side} explicit default changed the pose in {folder.name}')
+                    automatic+=1
+    return dict(pairs=count,mirrors=mirrors,identicalDefaults=automatic,triangles=triangles)
+
+
 def title_changes(out):
     root=out/'cue-title'
     roi=json.loads((root/'held-title/spec.json').read_text())['roi']
@@ -236,7 +272,8 @@ def audit(out,specs):
             body.append(f'- **{name}** · '+', '.join(links))
     summary=dict(source=sources(),pairs=len(results),groups=len(groups),coverage={k:len(v) for k,v in full.items()},
                  numeric=sum(r['scope']=='numeric' for r in results),orderPixels=changes,
-                 puffPixels=puff_changes(out),titlePixels=title_changes(out),telemetry=packets)
+                 puffPixels=puff_changes(out),titlePixels=title_changes(out),
+                 rivalBindings=rival_bindings(out),telemetry=packets)
     with (out/'pairs.csv').open('w',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=list(results[0]))
         writer.writeheader()

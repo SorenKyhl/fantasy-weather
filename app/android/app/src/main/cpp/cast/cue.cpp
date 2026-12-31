@@ -1,6 +1,7 @@
 #include "cue.hpp"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace earth::cast {
 bool CueRequest::valid(string_view key) {
@@ -36,6 +37,24 @@ int integer(const Json& field, int low, int high) {
 }
 bool fits(string_view rig, string_view model) {
     return rig == model || (rig == "city" && model.starts_with("city"));
+}
+
+// Flex and Slump share their timing. Validate the original and replacement
+// roles against the same beat before selecting a different rig.
+bool rivalPair(const CueRequest& request, const Take& main, const Json& entry, string_view prop,
+               const string& key) {
+    static const std::map<string_view, string> roles{
+        {"bearAvatar", "Bear"}, {"boltAvatar", "Bolt"},       {"cactusAvatar", "Cactus"},
+        {"dropAvatar", "Drop"}, {"penguinAvatar", "Penguin"}, {"snowmanAvatar", "Snowman"},
+        {"sunAvatar", "Sun"},   {"yetiAvatar", "Yeti"}};
+    if (entry.value("optionalProp", false) || main.loop || main.impacts.size() != 1) return false;
+    auto left = roles.find(main.rig), original = roles.find(prop), right = roles.find(request.prop);
+    if (left == roles.end() || original == roles.end() || right == roles.end()) return false;
+    for (const string beat : {"Stare", "Flex", "Slump", "Shake"})
+        if (request.name == "duel" + beat + left->second && key == "rival" + beat + original->second &&
+            request.propCue == "rival" + beat + right->second)
+            return true;
+    return false;
 }
 } // namespace
 
@@ -166,9 +185,15 @@ Tracks CueLibrary::load(const CueRequest& request, const string& model, const Ri
         return {main, {}};
 
     auto prop = entry.at("prop").get<string>(), other = entry.at("propCue").get<string>();
+    if (!request.prop.empty() && (request.prop != prop || request.propCue != other)) {
+        validate(rivalPair(request, *main, entry, prop, other));
+        prop = request.prop;
+        other = request.propCue;
+    }
     validate(CueRequest::valid(prop) &&
-             (models.contains(prop) || (catalog.contains("pieces") && catalog.at("pieces").contains(prop))) &&
-             (request.prop.empty() || (request.prop == prop && request.propCue == other)));
+             (models.contains(prop) || (catalog.contains("pieces") && catalog.at("pieces").contains(prop))));
+    const auto& role = catalog.at("cues").at(other);
+    validate(role.at("rig") == prop && !role.contains("prop") && !role.contains("propCue"));
     auto piece = take(other);
     validate(piece->rig == prop && piece->duration == main->duration && piece->loop == main->loop &&
              piece->still == main->still && piece->impacts.empty());

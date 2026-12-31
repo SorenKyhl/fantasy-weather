@@ -30,6 +30,12 @@ label::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7p
 .picker{gap:6px;margin:6px auto}
 .picker select{text-align:center;text-align-last:center}
 .picker button{display:grid;place-items:center;width:44px;flex-shrink:0}
+#rivals:not([hidden]){display:flex;flex:1;min-width:0;align-items:center;gap:4px}
+#rivals span{font-size:13px;color:var(--muted)}
+#rivals label{background:var(--panel);border-radius:12px}
+#rivals label::after{right:7px;width:6px;height:6px}
+#rivals select{padding:0 20px 0 4px;font-size:15px}
+.picker:has(#rivals:not([hidden])){gap:0}
 svg{width:24px;height:24px;stroke:var(--bright);fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .modes{padding:3px;background:var(--panel);border-radius:999px}
 .modes button{flex:1;padding:0 4px;font-size:14px;line-height:1.1}

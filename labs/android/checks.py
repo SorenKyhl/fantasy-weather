@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image
 from proof import sources
 import telemetry
-from cues import validate_hits
+from cues import RIVAL_GROUPS, validate_hits
 
 # Mean absolute RGB error, 99th percentile channel error, mean error inside
 # the subject rectangle when one is specified. Native font rasterization and
@@ -27,6 +27,7 @@ LIMITS = {
     'cues': (.2, 3, .4), 'cue-city': (.2, 3, .4),
     'cue-rewards': (.2, 3, .4), 'cue-avatars': (.2, 3, .4),
     'cue-controls': (.35, 6, .7), 'cue-rivals': (.2, 3, .4), 'cue-title': (.2, 3, .4),
+    **{group:(.2, 3, .4) for group in RIVAL_GROUPS.values()},
     'tracking': (.85, 10, None),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome

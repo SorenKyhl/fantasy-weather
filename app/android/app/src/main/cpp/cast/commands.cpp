@@ -81,10 +81,23 @@ void Actor::transition() {
 void Actor::select(optional<CueRequest> request, bool restart) {
     if (!restart && request == cue) return;
     if (!request && playback) transition();
+    if (!request) partner.reset();
     job = 0;
     cue = std::move(request);
     playback.reset();
     contact.reset();
+}
+const string* Actor::partnerModel() const {
+    if (awaiting()) return partner ? &partner->model : nullptr;
+    if (playback && playback->tracks.companion) return &playback->tracks.companion->rig;
+    return nullptr;
+}
+const Pose& Actor::partnerPose(double time, bool reduced) {
+    if (!awaiting()) {
+        const auto& track = *playback->tracks.companion;
+        partner = Partner{track.rig, track.sample(float(playback->elapsed(time)), reduced)};
+    }
+    return partner->pose;
 }
 Pose Actor::blend(Pose target, double time, bool reduced) {
     if (outgoing && !reduced) {
