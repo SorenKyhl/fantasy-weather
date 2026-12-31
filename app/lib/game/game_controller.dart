@@ -280,11 +280,11 @@ class GameController extends ChangeNotifier {
   void show(GameTab next) {
     if (tab == next && page == null) return;
     if (city != null) closeCity(by: 'tab');
+    if (duel != null) closeDuel(by: 'tab');
     tab = next;
     page = null;
     guessOpen = false;
     weekMenu = false;
-    if (duel != null) closeDuel(by: 'tab');
     picked = null;
     adding = null;
     notice = null;
