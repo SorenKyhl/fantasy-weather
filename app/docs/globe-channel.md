@@ -139,8 +139,11 @@ The native asset worker validates curves and joint names before playback. Both s
 | `drop` | any city | snowPuff / puffBurst, opt in | 132 ticks, 0.220 s |
 | `leanClose` | mascot | snowGauge / gaugeLean, automatic | 426 ticks, 0.710 s |
 | `spinFront` | mascot | snowGauge / gaugeSpin, automatic | 1574 ticks, 2.623 s |
+| `titleBeat` | snowGauge | titleGauge / titleSet, automatic | 228 ticks, 0.380 s |
 
 Use `cue: 'drop', prop: 'snowPuff', propCue: 'puffBurst'` for a city with a puff. Omit the pair where Flutter already draws dust. City motion overlays the toy's own moving parts. The interface schedules the 60 ms stagger between separate `lineUp` slots. The four `fillPulse` tracks animate a sample fill inside the model without writing game readings.
+
+For the lettering alone, place `CastModel.titleGauge` without a cue. Review it under Layers → Camera → Preview a reward or prop → Fantasy Snowfall title. For the complete title, place `CastModel.snowGauge` with `cue: 'titleBeat'` and leave the reading at zero. The gauge landing sends the only contact. The cap lands silently at 0.640 s. Reduce Motion holds the finished title at 1.500 s. Both models use the gauge anchor for the paired take.
 
 The weather takes also supply a companion automatically. Choose the `City` suffix for any of the 72 city models or `Hero` for the mascot. Only the primary emits `castHit`.
 

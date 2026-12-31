@@ -169,9 +169,10 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 .cast-shelf article > a { display:block; border-radius:14px }
 .cast-shelf .film-links { margin:0 }
 #rivalry img { height:auto; aspect-ratio:2; object-position:50% 51% }
-#rivalry a { text-align:center }
+#title-gauge img { height:auto; aspect-ratio:1; object-position:50% 68% }
+#rivalry a,#title-gauge a { text-align:center }
 @media (min-width:700px) {
- #rivalry .grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
+ #rivalry .grid,#title-gauge .grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
 #cast-cues img { height:auto; aspect-ratio:1; object-position:50% 45% }
 #cast-cues h3, #weather-props h3 { margin-block:20px 10px }
@@ -231,7 +232,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Find the look controls in League settings. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#rivalry">Rivalries</a><a href="#weather-props">Weather rewards</a><a href="#cast-cues">New moves</a><a href="#cast-order">Draft landing</a><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#rivalry">Rivalries</a><a href="#title-gauge">Title</a><a href="#weather-props">Weather rewards</a><a href="#cast-cues">New moves</a><a href="#cast-order">Draft landing</a><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -251,6 +252,18 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <figure><a href="/globe/cues/rivalry/still.png"><img src="/globe/cues/rivalry/still.png" loading="lazy" width="1206" height="2622" alt="Cactus and Snowman hold their handshake">Reduce Motion</a></figure>
     </div>
   </section>
+  <section id="title-gauge" aria-labelledby="title-gauge-heading">
+    <div class="eyebrow">Cast · iPhone 18 Pro simulator</div>
+    <h2 id="title-gauge-heading">Fantasy Snowfall</h2>
+    <p>The lettering can stand alone or join the snow gauge. Reduce Motion shows the final frame. Tap a frame for the full view.</p>
+    <div class="grid">
+      <figure><a href="/globe/cues/title/title-alone.png"><img src="/globe/cues/title/title-alone.png" loading="lazy" width="1206" height="2622" alt="Snow caps the two enamel plates spelling Fantasy Snowfall">Title alone</a></figure>
+      <figure><a href="/globe/cues/title/title-impact.png"><img src="/globe/cues/title/title-impact.png" loading="lazy" width="1206" height="2622" alt="The yellow snow gauge lands in a puff of powder">Landing · 0.38 s</a></figure>
+      <figure><a href="/globe/cues/title/title-cap.png"><img src="/globe/cues/title/title-cap.png" loading="lazy" width="1206" height="2622" alt="A cap settles on the gauge as snowflakes fan out">Snow cap · 0.64 s</a></figure>
+      <figure><a href="/globe/cues/title/title-finish.png"><img src="/globe/cues/title/title-finish.png" loading="lazy" width="1206" height="2622" alt="The lettering and gold stars sit in front of the snow gauge">Full title · 1.50 s</a></figure>
+    </div>
+  </section>
+
   <section id="weather-props" aria-labelledby="weather-heading">
     <div class="eyebrow">Cast · iPhone 18 Pro simulator</div>
     <h2 id="weather-heading">Weather rewards</h2>

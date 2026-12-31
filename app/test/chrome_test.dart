@@ -272,36 +272,37 @@ void main() {
   });
 
   for (final size in [const Size(320, 568), const Size(1040, 880)]) {
-    testWidgets('preview a reward from Camera at $size', (tester) async {
-      final globe = await mount(tester, size);
-      globe.ready = true;
-      final before = {...globe.effects};
-      globe.show(ControlPanel.layers);
-      await tester.pumpAndSettle();
-      for (final title in [
-        'Camera',
-        'Preview a reward or prop',
-        'Invite ticket',
-      ]) {
-        if (title == 'Preview a reward or prop' &&
-            find.text(title).evaluate().isEmpty) {
-          await tester.dragFrom(
-            tester.getCenter(find.text('Play mascot reel')),
-            const Offset(0, -160),
-          );
+    for (final (reward, model) in const [
+      ('Invite ticket', CastModel.inviteTicket),
+      ('Fantasy Snowfall title', CastModel.titleGauge),
+    ]) {
+      testWidgets('preview $reward from Camera at $size', (tester) async {
+        final globe = await mount(tester, size);
+        globe.ready = true;
+        final before = {...globe.effects};
+        globe.show(ControlPanel.layers);
+        await tester.pumpAndSettle();
+        for (final title in ['Camera', 'Preview a reward or prop', reward]) {
+          if (title == 'Preview a reward or prop' &&
+              find.text(title).evaluate().isEmpty) {
+            await tester.dragFrom(
+              tester.getCenter(find.text('Play mascot reel')),
+              const Offset(0, -160),
+            );
+            await tester.pumpAndSettle();
+          }
+          expect(find.text(title), findsOneWidget, reason: title);
+          await tester.ensureVisible(find.text(title));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(title));
           await tester.pumpAndSettle();
         }
-        expect(find.text(title), findsOneWidget, reason: title);
-        await tester.ensureVisible(find.text(title));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(title));
-        await tester.pumpAndSettle();
-      }
-      expect(globe.previewModel, CastModel.inviteTicket);
-      expect(globe.effects, before);
-      expect(globe.panel, ControlPanel.hidden);
-      expect(tester.takeException(), isNull);
-    });
+        expect(globe.previewModel, model);
+        expect(globe.effects, before);
+        expect(globe.panel, ControlPanel.hidden);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 
   testWidgets('the smallest phone can select the 72nd city preview', (

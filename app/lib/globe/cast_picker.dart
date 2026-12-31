@@ -82,6 +82,7 @@ enum CastShelf {
       CastModel.rainBurst: 'Rain burst',
       CastModel.heatShimmer: 'Heat shimmer',
       CastModel.coldSnap: 'Cold snap',
+      CastModel.titleGauge: 'Fantasy Snowfall title',
     }),
     cities => _entries({
       for (final city in globeCities) ?CastModel.forCity(city.id): city.name,

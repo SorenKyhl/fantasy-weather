@@ -14,6 +14,7 @@ enum CastModel {
   rainBurst,
   heatShimmer,
   coldSnap,
+  titleGauge,
   weekTrophy,
   seasonTrophy,
   snowBadge,

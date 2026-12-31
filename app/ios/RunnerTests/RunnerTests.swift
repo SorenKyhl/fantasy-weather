@@ -3689,6 +3689,24 @@ struct CastCueTests {
         #expect(CastCommand.read(command) == nil)
     }
 
+    @Test func weatherAndTitlePiecesCanStandAlone() throws {
+        // A catalog companion may work in a pair before it has a public
+        // model. These five must also accept a direct placement by name.
+        let view = Projection(pose:Pose(0,0),size:V2(320,568),tilt:false)
+        for key in ["snowDump","rainBurst","heatShimmer","coldSnap","titleGauge"] {
+            let command = CastCommand.read(["action":"place","slot":"piece","model":key,
+                                            "plane":"card","x":0.5,"y":0.55,"height":120,"fill":0])
+            guard case .place("piece",let model,_,_,_,nil) = command else {
+                Issue.record("Missing standalone placement for \(key)")
+                continue
+            }
+            #expect(model.rawValue == key)
+            #expect(model.fit.center == 0.5 && model.fit.foot == 0.934)
+            #expect(model.fit.extent == 0.846 && model.fit.pitch == 5*radians)
+            #expect(CastPreview().anchor(in:view,for:model).plane == .card)
+        }
+    }
+
     @Test func catalogMatchesTheActualSkinsAndEverySharedCity() throws {
         let library = CastCueLibrary(assets: .bundled)
         let gpu = try #require(MTLCreateSystemDefaultDevice())
@@ -3753,6 +3771,7 @@ struct CastCueTests {
         #expect(lockup.primary.impacts == [228])
         #expect(lockup.companion?.rig == "titleGauge" && lockup.companion?.name == "titleSet")
         #expect(lockup.companion?.impacts.isEmpty == true)
+        #expect(lockup.primary.still == 900 && lockup.companion?.still == 900)
         let drop = try #require(CastCueRequest(["cue":"drop"]))
         let horse = try bones("cityCheyenne")
         let solo = try library.load(drop,model:.cityCheyenne,joints:horse)
@@ -3923,7 +3942,8 @@ struct CastCueTests {
     }
 
     @Test func authoredTimingSurvivesSkipsAndReducedMotion() throws {
-        for (name,prop,tick) in [("stamp","stampStrike",252),("win","crownLift",540),("drop","puffBurst",132)] {
+        for (name,prop,tick) in [("stamp","stampStrike",252),("win","crownLift",540),
+                                 ("drop","puffBurst",132),("titleBeat","titleSet",228)] {
             let primary = try take(name), piece = try take(prop)
             let tracks = CastTracks(primary:primary,companion:piece)
             let start = 1_234_567.0

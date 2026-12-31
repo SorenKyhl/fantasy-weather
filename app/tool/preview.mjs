@@ -9,6 +9,7 @@ import {homedir} from 'node:os'
 const captures = [
   ...['original', 'stare', 'flex', 'slump', 'reverse', 'mirror', 'shake', 'still']
     .map(file => 'globe/cues/rivalry/' + file + '.png'),
+  ...['alone', 'impact', 'cap', 'finish'].map(file => 'globe/cues/title/title-' + file + '.png'),
   ...['prop-snowDump', 'prop-rainBurst', 'prop-heatShimmer', 'prop-coldSnap',
     'weather-snow', 'weather-rain', 'weather-heat', 'weather-cold',
     'stamp-start', 'stamp-hit', 'reduced', 'crown', 'meter', 'spin', 'city', 'snow', 'avatar', 'rain']

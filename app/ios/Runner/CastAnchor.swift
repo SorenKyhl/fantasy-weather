@@ -53,6 +53,7 @@ enum CastModel: String, CaseIterable {
     case snowGauge, rainGauge, heatGauge, coldGauge, lightning
     case stamp, crown, snowPuff
     case snowDump, rainBurst, heatShimmer, coldSnap
+    case titleGauge
     case weekTrophy, seasonTrophy, snowBadge, upsetBadge, lineupBadge, inviteTicket
     case bearAvatar, boltAvatar, cactusAvatar, dropAvatar
     case penguinAvatar, snowmanAvatar, sunAvatar, yetiAvatar
@@ -140,7 +141,7 @@ enum CastModel: String, CaseIterable {
         // Standalone fits from motion-catalog.json. Paired takes share
         // the primary transform and never use these fits.
         case .inviteTicket: return Fit(0.5,0.756,0.437,0,0.388)
-        case .stamp, .crown, .snowPuff, .snowDump, .rainBurst, .heatShimmer, .coldSnap,
+        case .stamp, .crown, .snowPuff, .snowDump, .rainBurst, .heatShimmer, .coldSnap, .titleGauge,
              .weekTrophy, .seasonTrophy, .snowBadge, .upsetBadge, .lineupBadge:
             return Fit(0.5,0.934,0.423,5,0.405)
         // The city camera and three list sizes share one square in
