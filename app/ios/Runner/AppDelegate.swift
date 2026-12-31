@@ -17,5 +17,33 @@ import UIKit
     registrar.register(PullDownFactory(registrar.messenger()), withId: "pull-down-menu")
     WeatherRequest.register(with: registrar)
     ResultShare.register(with: registrar)
+    DeviceContext.register(with: registrar)
+  }
+}
+
+/// One channel for the lifetime of each Flutter engine, including
+/// onboarding and error reports before a globe view is attached.
+enum DeviceContext {
+  static let channel = "fantasy_weather/device"
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let info = FlutterMethodChannel(name: channel, binaryMessenger: registrar.messenger())
+    info.setMethodCallHandler { call, reply in reply(response(to: call)) }
+  }
+
+  static func response(to call: FlutterMethodCall) -> Any {
+    guard call.method == "info" else { return FlutterMethodNotImplemented }
+    guard call.arguments == nil || call.arguments is NSNull else {
+      return FlutterError(code: "device_arguments", message: "Expected null", details: nil)
+    }
+    let bundle = Bundle.main
+    let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+    // The product family code is shared by every device of that model.
+    return [
+      "platform": "ios", "os_version": UIDevice.current.systemVersion,
+      "device_model": FrameProbe.hardwareModel,
+      "app_version": version + "+" + build, "app_build": build
+    ]
   }
 }

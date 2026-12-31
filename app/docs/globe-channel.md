@@ -228,3 +228,24 @@ can identify a hardware reset.
 * **roster_size** is −1 for the built-in demo and 0–72 for weekly data. **bars** counts visible columns. **foreground_cast**, **motion** and **active** are booleans. **thermal** is 0 nominal, 1 fair, 2 serious, 3 critical or −1 unknown. **simulated** is true only for a deliberate rehearsal.
 
 See [the black globe investigation](gpu-recovery.md) for device evidence and replay steps.
+
+## Device context
+
+Register `fantasy_weather/device` once per Flutter engine. It is available
+before the Earth view opens and after a view is disposed. The method
+`info` takes null and returns a flat string map. The game reads it once
+through [DeviceInfo.read](../lib/game/backend/device.dart).
+
+| Key | iOS value |
+| --- | --- |
+| platform | `ios` |
+| os_version | System version, for example `27.2.1` |
+| device_model | Product model shared by that hardware class, for example `iPhone16,1`. A simulator reports its simulated model. |
+| app_version | Short bundle version plus build, for example `0.1.0+1` |
+| app_build | Bundle build as a string, for example `1` |
+
+Android uses the same method and keys with `platform` set to `android`.
+The method needs no permissions and reads no phone name, serial number,
+account, device identifier, location or network address. Calls with
+arguments fail with `device_arguments` on iOS. Unknown methods return
+FlutterMethodNotImplemented.

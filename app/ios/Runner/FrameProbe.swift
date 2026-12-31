@@ -418,7 +418,7 @@ final class FrameProbe {
 
     // Identify the hardware class without collecting the phone name, serial,
     // UDID or an account identifier. Leave unverified model codes intact.
-    private static var hardwareModel: String {
+    static var hardwareModel: String {
         #if targetEnvironment(simulator)
         return ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? "Simulator"
         #else

@@ -7,6 +7,27 @@ import Testing
 @testable import Runner
 
 struct RunnerTests {
+    @MainActor @Test func engineDeviceChannelOnlyReportsTheFiveContextFields() throws {
+        #expect(DeviceContext.channel == "fantasy_weather/device")
+        let call = FlutterMethodCall(methodName: "info",arguments: nil)
+        let raw = DeviceContext.response(to: call)
+        let info = try #require(raw as? [String:String])
+        let bundle = Bundle.main
+        let version = try #require(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        let build = try #require(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        #expect(info == ["platform":"ios","os_version":UIDevice.current.systemVersion,
+                         "device_model":FrameProbe.hardwareModel,
+                         "app_version":version+"+"+build, "app_build":build])
+        #expect(info.values.allSatisfy { !$0.isEmpty })
+        #if targetEnvironment(simulator)
+        #expect(info["device_model"] == (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? "Simulator"))
+        #endif
+        let bad = DeviceContext.response(to: FlutterMethodCall(methodName:"info",arguments:["extra":true]))
+        #expect((bad as? FlutterError)?.code == "device_arguments")
+        let other = DeviceContext.response(to: FlutterMethodCall(methodName:"name",arguments:nil))
+        #expect(other as AnyObject === FlutterMethodNotImplemented)
+    }
+
     @Test func builtAppUsesReadableConsentAndHomeScreenNames() throws {
         let app = Bundle.main
         #expect(app.object(forInfoDictionaryKey: "CFBundleName") as? String == "Fantasy Snowfall")
