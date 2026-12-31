@@ -111,7 +111,7 @@ import simd
                     for m in values {
                         for k in 0...3 { precondition(length_squared(m[k]).isFinite,"Invalid pose "+name) }
                     }
-                    if model == "mascot" || cue.rig == "city" || model.hasSuffix("Avatar") ||
+                    if model == "mascot" || model.hasPrefix("city") || model.hasSuffix("Avatar") ||
                        prizes.contains(model) || name.hasPrefix("fillPulse") {
                         let s = pose["base"].size
                         volume = max(volume,abs(s.x*s.y*s.z-1))
@@ -126,6 +126,12 @@ import simd
             let lo = actors.compactMap { triangles[$0] }.min()!
             let hi = actors.compactMap { triangles[$0] }.max()!
             print([name,cue.rig,String(raw.count),String(lo),String(hi),String(count),String(volume)].joined(separator:"\t"))
+        }
+        let soloCities = Set(sources.values.map(\.rig).filter { $0.hasPrefix("city") && $0 != "city" })
+        precondition(soloCities.count == 19)
+        for city in soloCities.sorted() {
+            let mesh = try CastAsset(device:device,package:data(city+".cast")).mesh
+            SignatureCheck.verify(sources,on:mesh,city:city)
         }
         func sample(_ name: String, _ t: Float) -> CastPose { sources[name]!.sample(t) }
         for (name,x,y) in [("enter",Float(1.25),Float(0.7)),("drop",1.3,0.72)] {

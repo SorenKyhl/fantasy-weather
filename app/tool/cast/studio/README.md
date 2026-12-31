@@ -22,6 +22,7 @@ tool/cast/contacts.sh                      # Gauge clearances on the original pl
 tool/cast/studio/placement.sh              # Commit clocks, anchors, rewards and draft stands
 python3 tool/cast/studio/tour.py           # Chaptered reel and 12 moments
 python3 tool/cast/studio/parade.py         # 72 toys in one film
+python3 tool/cast/studio/signature_reel.py # Shared and individual performances
 python3 tool/cast/studio/boards.py         # Proof sheets and the cover
 python3 tool/cast/studio/verify.py --complete
 python3 tool/cast/studio/gallery.py         # Offline library
@@ -72,6 +73,12 @@ The catalog lists `prop` and `propCue` on the primary. The real draft includes t
 The stamp has side pads at ±0.902 units. Its reach solver uses supporting vertices from the shipped finger mesh. The crown rests on its lining at 0.01 units. The audit checks both sockets and conservative collision volumes at each tick after curve reduction and compression. The neutral camera for the standalone stamp is in `studio/stampModel`. The performance uses `studio/stamp`.
 
 `leanClose` and `spinFront` use the existing snow gauge with a decorative 73% reading. The first uses the top vertex of the deforming cap. The second moves the wrist in front of the enamel. The bank cancels the staff transform. `GaugeCheck.swift` measures the wrist, the full sleeve and collisions at 600 Hz. Keep using the variable live gauge for actual readings.
+
+## City signatures
+
+`Signature.swift` and `SignatureScores.swift` operate on the shipped model names. Only the seven generic city tracks inherit the procedural city details. Each exact-stem cue specifies its own. `ToyFloor` computes the lowest transformed vertex relative to the original contact plane for every 600 Hz sample. `SignatureCheck` replays the packed curves to test the splice, the support and the lobster’s claw separation. The bison uses a mandatory silent `snowPuff` take. The previous `drop` powder is still optional.
+
+For this subset, run `python3 tool/cast/studio/review.py $(cd tool/cast/studio && python3 -c 'from signatures import SIGNATURES; print(*SIGNATURES)')` after baking. Then run `signature_reel.py`, `verify.py --complete` and `gallery.py` as above. The reel at `#signatures` starts both scores at the same moment, 2 s into each group. Only the right contact lights the timer. Each separate film includes a second comparison at half speed. The two samples from the wider pool follow Cheyenne in the table.
 
 ## Collectibles
 

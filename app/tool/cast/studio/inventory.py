@@ -1,7 +1,9 @@
 """Update the marked cast.md inventory using the measured package sizes."""
+import json
 import os
 import subprocess as sp
 from catalogue import APP, OUT, PAIRS, WORK, entries
+from signatures import CITIES
 
 NOTES = {
     "revealWeek": "Lift the cup, land and let the snow and handles bounce.",
@@ -48,6 +50,12 @@ NOTES = {
     **{"fillPulse"+s: "First point on a ten-step scale. The case swells to 108% width."
        for s in ("Snow","Cold","Heat","Rain")},
 }
+
+
+for key, (_,idle,score,_) in CITIES.items():
+    NOTES["idle"+key] = idle+" Loop."
+    NOTES["scored"+key] = score
+NOTES["bisonFlurry"] = "Silent snowPuff companion. Two jets at the muzzle and four arcs off the hump."
 
 
 MODELS = {
@@ -130,9 +138,9 @@ def costs(meshes, motion_bytes):
         rows.append(f'Other cast files changed by {audit["other"]:+,} bytes.')
     rows += [f'The full cast directory grew from {audit["baseline"]:,} to **{audit["total"]:,} bytes** '
              f'(**{audit["net"]:+,} bytes**) before store compression. Films, PNGs and Blender files stay outside the app.',
-             "",f'At a 3,000,000 byte limit, the first optional cut would be the standalone snow puff, its still and its cue '
-             f'({audit["powder"]:,} bytes before catalog edits). First switch the draft to the dry landing with a UI dust ring. '
-             "Coordinate the catalog and both readers before removing files.",""]
+             "", "The studio has passed 3 MB. First consider the density and encoding trials below. "
+             "Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog "
+             "and both readers before removing files.",""]
     small = sum(f.stat().st_size for pt in (28,44) for f in OUT.glob(f"city*-{pt}.webp"))
     for suffix,title,plan in (("Avatar","Portraits","replace the 512 px fallbacks with 384 px after a visual check. "
                               "A trial with the same encoder settings saved 69,796 bytes"),
@@ -169,6 +177,38 @@ def draws(meshes, measured, index):
     return rows+["","</details>",""]
 
 
+def city_costs():
+    # The catalog contains sorted, comma-separated entries. Attribute each
+    # additional comma to the new key. No envelope is charged twice.
+    data = json.loads((OUT/"motion-catalog.json").read_text())["cues"]
+    costs = {}
+    for city in CITIES:
+        actions = ["idle"+city, "scored"+city]
+        if city=="Buffalo": actions.append("bisonFlurry")
+        raw = sum((OUT/f"motion-{k}.cue").stat().st_size for k in actions)
+        table = sum(len(json.dumps({k:data[k]},sort_keys=True,separators=(",",":")).encode())-1 for k in actions)
+        costs[city] = [raw,table,raw+table]
+    assert sum(v[2] for v in costs.values())<=1_000_000, "Ask before exceeding the city limit"
+    return costs
+
+
+def signatures(meshes):
+    costs = city_costs()
+    core = sum(v[2] for v in list(costs.values())[:17])
+    total = sum(v[2] for v in costs.values())
+    rows = ["", "#### Signature motion costs", "",
+            f"The two sample teams plus Cheyenne use **{core:,} bytes** for 17 toys. "
+            f"Boston and Houston from the wider pool add **{total-core:,} bytes**, "
+            f"giving **{total:,} bytes** including their catalog entries. No meshes or stills change. "
+            "These bytes are included in the motion totals above. Buffalo includes the silent flurry. "
+            "The last column is the draw at the score, with both meshes where applicable.",
+            "", "| Toy | Cue bytes | Catalog bytes | Added bytes | Triangles |", "|---|---:|---:|---:|---:|"]
+    for city,(raw,table,size) in costs.items():
+        count = meshes["city"+city][0]+(meshes["snowPuff"][0] if city=="Buffalo" else 0)
+        rows.append(f"| {CITIES[city][0]} | {raw:,} | {table:,} | {size:,} | {count:,} |")
+    return rows+[""]
+
+
 def inventory():
     report = sp.check_output([WORK/"audit",OUT],cwd=APP,text=True,env=dict(os.environ,CAST_INVENTORY="1"))
     measured, meshes = {}, {}
@@ -188,7 +228,7 @@ def inventory():
     overhead = (OUT/"motion-catalog.json").stat().st_size
     lines = [f'The {len(measured)} motion files use **{total:,} bytes**. The catalog adds **{overhead:,} bytes**. '
              'A motion adds zero triangles. The triangle column counts the skinned model. '
-             'Each city gesture shares one file across all 72 toys.',
+             'The rig named `city` covers all 72 toys. A full city stem selects one specific toy.',
              '', '| Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |',
              '|---|---|---:|---:|---:|---:|---|']
     for item in index:
@@ -198,7 +238,7 @@ def inventory():
         hits = ", ".join(f"{k/600:.4g}" for k in item["impacts"]) or "—"
         lines.append(f'| `{key}` | `{item["rig"]}` | {item["seconds"]:g} | {hits} | '
                      f'{cost:,} | {triangles} | {NOTES[key]} |')
-    return "\n".join(costs(meshes,total+overhead)+[""]+lines+draws(meshes,measured,index))
+    return "\n".join(costs(meshes,total+overhead)+[""]+lines+draws(meshes,measured,index)+signatures(meshes))
 
 
 if __name__ == "__main__":

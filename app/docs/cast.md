@@ -4,7 +4,7 @@ The iOS and Android stages run inside the existing Metal and Vulkan views. Flutt
 
 ## Cast studio
 
-[Build and verify the art](../tool/cast/studio/README.md), find a [cue and its rig](../assets/cast/motion-catalog.json), then follow the [playback and feedback contract](globe-channel.md#cast-playback-and-feedback). The iOS and [Android](android-renderer.md#cast-studio-playback) readers use the same 95 CST1 packages and 117 tracks. The cue selects the performance. Keep the original `CastClip` as the mascot fallback.
+[Build and verify the art](../tool/cast/studio/README.md), find a [cue and its rig](../assets/cast/motion-catalog.json), then follow the [playback and feedback contract](globe-channel.md#cast-playback-and-feedback). The iOS and [Android](android-renderer.md#cast-studio-playback) readers share a single catalog of CST1 packages and motion tracks. The measured inventory below lists each one. The cue selects the performance. Keep the original `CastClip` as the mascot fallback.
 
 Open `media/cast/studio/index.html` for the local review player. `game-feel.mp4` covers the first 12 moments. `film.mp4` has 48 chapters. Each cue and new or revised model has a directory containing `film.mp4`, `contact-sheet.png`, `phone.png`, transparent 1×, 2× and 3× PNGs and a measured `review.json`. Use `stampModel/` for the standalone prop, `stamp/` for the strike. Look under `cities/<stem>/<cue>/` for a specific toy. Motion folders include registered `hit.png` and `reduced.png` frames. For silent cues, the hit image uses the authored still.
 
@@ -22,7 +22,7 @@ The paired gauge studies use `leanClose` with `snowGauge` and `gaugeLean`, or `s
 
 ### Screen fit and scene timing
 
-`framing/index.md` gives clearances from the foot in logical points at two reference cameras. The offline placement check parses 690 place/play pairs, including optional props, interrupted submissions and Reduce Motion. It measures 681 distinct performances at 120 Hz plus exact contacts, stills and endpoints. The separate Metal depth check agreed to within 0.38 pt across 44 extreme views. `framing/film.mp4` compares a 220 pt anchor with the smaller fits. At 390 × 844 try a 164 pt centred anchor with 24 pt between the feet and the sheet edge. At 320 × 700 try 132 pt with 20 pt below. Reserve headroom for the entire arc. In `cheerBig` the root reaches its apex at 0.35 s but the stretching hat reaches higher on the way up.
+`framing/index.md` gives clearances from the foot in logical points at two reference cameras. The first studio placement check parsed 690 place/play pairs, including optional props, interrupted submissions and Reduce Motion. It measured 681 distinct performances at 120 Hz plus exact contacts, stills and endpoints. The separate Metal depth check agreed to within 0.38 pt across 44 extreme views. `framing/film.mp4` compares a 220 pt anchor with the smaller fits. At 390 × 844 try a 164 pt centred anchor with 24 pt between the feet and the sheet edge. At 320 × 700 try 132 pt with 20 pt below. Reserve headroom for the entire arc. In `cheerBig` the root reaches its apex at 0.35 s but the stretching hat reaches higher on the way up.
 
 For a Play table lab pick, use separate toy and mascot slots. Keep the hero at 88 pt with 12 pt below its feet in the 150 × 170 pt corner. A 112 pt anchor clips the highest paper by about 27 pt. In the original 12 lab scenes the cast tag marks contact. For the 1.00 s reaction, add **earlier** hitstops to the target and then subtract the authored lead. A native take advances while the scene pauses. All entries below are milliseconds from the beginning of the moment, except the local lead. Use one reaction per pick.
 
@@ -46,7 +46,13 @@ The real draft in `d2919ad` starts the drop as the stage opens. The city lands a
 
 `stage-fit/headroom.png` tests the 27/73 title layout in `7cedf90` with real Metal silhouettes and illustrative Nunito lettering. At 390 × 844 the stamp enters the two-line headline area by 39.3 pt at 300 ms. A suggested limit on the title bottom is foot y − reach × anchor height − 8 pt. Use reach 1.72 for the stamp, 2.68 for the initial drop and 1.34 for a friend. Preserve the safe top and measure the real text after wrapping. See the nine views and assumptions in `stage-fit/index.md`. Check Flutter’s actual type and motion on hardware.
 
-For every primary take the optional `platforms/` review compares a studio pose with a captured iOS Metal and Android Vulkan view. The 112 primary cases include five companion tracks. The checker reads both sets of submitted events and recomputes the RGB difference inside each camera window. The separate Android rig reports cover all 614 compatible model and track combinations. These measurements concern pose, picture and contact delivery on the supplied lab cases.
+For the original 117 tracks the optional `platforms/` review compares a studio pose with a captured iOS Metal and Android Vulkan view. The 112 primary cases include five companion tracks. The checker reads both sets of submitted events and recomputes the RGB difference inside each camera window. The separate Android rig reports cover all 614 compatible model and track combinations. These measurements concern pose, picture and contact delivery on the supplied lab cases.
+
+### Signature moves for the city toys
+
+Use the full model stem in the catalog to choose the pair of actions. For example, `cityBuffalo` uses the silent loop `idleBuffalo` and the one-shot `scoredBuffalo`. The score brings `snowPuff` with `bisonFlurry` and fires a single impact at tick 192. All these scores settle to the neutral first frame of the matching idle. The app can continue with that loop. A toy without a signature uses the shared `idleWobble` and `scored`. Reserve the whole gesture’s footprint for the duration. The contact plane is the bottom of that toy’s original mesh, including any lower margin.
+
+In `studio/signatures/film.mp4` the shared and specific scores start together after two seconds of idle. Each illuminated time is the right-hand impact. See the individual tracks in `studio/idleBuffalo/`, `studio/scoredBuffalo/` and the equivalent folders for each toy. The offline check verified 730 native place/play pairs and 719 camera studies on this 156-track catalog. It replayed the signature skins every tick. Maximum measured penetration below the resting plane was 0.0021 model units, under 0.14 pt at a nominal 126 pt height. Boston’s two claws close to 0.0011 units apart.
 
 ### Collections and invites
 
@@ -86,15 +92,15 @@ Compare off/on at the same camera and brightness. Measure cold load, touch-to-fi
 | `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
 | `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+1,421,461 bytes** against `3dbbcb5`. Studio adds **2,899,560 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
-The full cast directory grew from 12,027,808 to **15,024,584 bytes** (**+2,996,776 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
+Models and fallbacks change the bundle by **+1,421,461 bytes** against `3dbbcb5`. Studio adds **3,020,048 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
+The full cast directory grew from 12,027,808 to **15,145,072 bytes** (**+3,117,264 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
 
-At a 3,000,000 byte limit, the first optional cut would be the standalone snow puff, its still and its cue (51,288 bytes before catalog edits). First switch the draft to the dry landing with a UI dust ring. Coordinate the catalog and both readers before removing files.
+The studio has passed 3 MB. First consider the density and encoding trials below. Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog and both readers before removing files.
 
 Portraits already exceed 3 MB in meshes and stills (3,482,482 bytes). To trim that set, replace the 512 px fallbacks with 384 px after a visual check. A trial with the same encoder settings saved 69,796 bytes.
 Cities already exceed 3 MB in meshes and stills (5,977,278 bytes). To trim that set, drop the separate 28 and 44 pt WebPs (723,508 bytes) only after both readers can downsample the 96 pt plates and pass row scrolling checks.
 
-The 117 motion files use **1,464,102 bytes**. The catalog adds **13,997 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
+The 156 motion files use **1,580,037 bytes**. The catalog adds **18,550 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. The rig named `city` covers all 72 toys. A full city stem selects one specific toy.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -215,6 +221,45 @@ The 117 motion files use **1,464,102 bytes**. The catalog adds **13,997 bytes**.
 | `sadYeti` | `yetiAvatar` | 0.95 | — | 4,523 | 29,240 | Slump into a held pout with one rolling tear. |
 | `tauntYeti` | `yetiAvatar` | 1.1 | 0.365 | 13,848 | 29,240 | Two little laughs and a raised mitt, then neutral. |
 | `cheerYeti` | `yetiAvatar` | 0.95 | 0.6 | 14,724 | 29,240 | Staggered arms, jump, land and settle. |
+| `idleBuffalo` | `cityBuffalo` | 2.4 | — | 2,427 | 8,432 | Sniff twice and flick the tail. Loop. |
+| `scoredBuffalo` | `cityBuffalo` | 1.1 | 0.32 | 5,156 | 8,432 | Dip the horns, snort and shake snow from the hump. |
+| `bisonFlurry` | `snowPuff` | 1.1 | — | 5,061 | 1,620 | Silent snowPuff companion. Two jets at the muzzle and four arcs off the hump. |
+| `idleSeattle` | `citySeattle` | 2.5 | — | 1,765 | 6,084 | The deck scans the horizon and glances back. Loop. |
+| `scoredSeattle` | `citySeattle` | 1 | 0.43 | 3,618 | 6,084 | Spin the deck and lock it home. |
+| `idlePhoenix` | `cityPhoenix` | 2.2 | — | 1,604 | 2,800 | Turn the blossom toward the sun. Loop. |
+| `scoredPhoenix` | `cityPhoenix` | 0.9 | 0.28 | 3,537 | 2,800 | The cactus contracts and the flower springs open. |
+| `idleSanAntonio` | `citySanAntonio` | 2 | — | 1,616 | 5,132 | Two toe taps on a planted heel. Loop. |
+| `scoredSanAntonio` | `citySanAntonio` | 0.9 | 0.43 | 4,668 | 5,132 | Kick, stamp the sole and spin the badge. |
+| `idleMiami` | `cityMiami` | 2.6 | — | 1,630 | 4,248 | The leaves trail the trunk in a breeze. Loop. |
+| `scoredMiami` | `cityMiami` | 1.1 | 0.35 | 3,396 | 4,248 | A gust bends the trunk. The fronds lash back. |
+| `idleDenver` | `cityDenver` | 2.4 | — | 1,703 | 3,240 | Turn the snowy side into the morning light. Loop. |
+| `scoredDenver` | `cityDenver` | 1.05 | 0.39 | 2,877 | 3,240 | Rock back and thrust the tallest summit upward. |
+| `idleChicago` | `cityChicago` | 2 | — | 1,841 | 4,136 | The aerials take turns sending a signal. Loop. |
+| `scoredChicago` | `cityChicago` | 0.85 | 0.26 | 3,273 | 4,136 | Extend the tower and splay the twin antennae. |
+| `idleNewOrleans` | `cityNewOrleans` | 2.1 | — | 2,047 | 4,456 | Run down the three valves and tap them together. Loop. |
+| `scoredNewOrleans` | `cityNewOrleans` | 0.95 | 0.29 | 3,494 | 4,456 | Tip the bell out for one swelling note. The valves spring back. |
+| `idlePortland` | `cityPortland` | 2.5 | — | 1,728 | 2,700 | Bow the bud and turn on the stem. Loop. |
+| `scoredPortland` | `cityPortland` | 1 | 0.37 | 3,626 | 2,700 | Unfurl the rose with a twist of the outer petals. |
+| `idleOrlando` | `cityOrlando` | 2.1 | — | 1,488 | 1,616 | Roll on the rind. The leaf follows. Loop. |
+| `scoredOrlando` | `cityOrlando` | 0.9 | 0.38 | 4,020 | 1,616 | Squeeze into two juicy bounces. |
+| `idleCleveland` | `cityCleveland` | 2.2 | — | 1,956 | 2,624 | Rock gently through three strums. Loop. |
+| `scoredCleveland` | `cityCleveland` | 0.9 | 0.24 | 3,824 | 2,624 | Strike the long chord. The bar vibrates. |
+| `idleReno` | `cityReno` | 2 | — | 1,520 | 5,484 | Balance on a pip-side corner. Loop. |
+| `scoredReno` | `cityReno` | 1.1 | 0.41 | 4,079 | 5,484 | Roll one face, hold the result and rock back. |
+| `idleKansasCity` | `cityKansasCity` | 2.3 | — | 1,816 | 3,768 | Let the three jets rise and fall. Loop. |
+| `scoredKansasCity` | `cityKansasCity` | 0.9 | 0.32 | 3,027 | 3,768 | Draw the water in, then send the jet high. |
+| `idleSiouxFalls` | `citySiouxFalls` | 2 | — | 1,954 | 4,156 | Foam wells up and drifts across the falls. Loop. |
+| `scoredSiouxFalls` | `citySiouxFalls` | 0.95 | 0.35 | 4,088 | 4,156 | A surge hits the pool and throws up a crest. |
+| `idleBangor` | `cityBangor` | 2.2 | — | 1,607 | 1,652 | Balance the axe on the handle. Loop. |
+| `scoredBangor` | `cityBangor` | 1 | 0.42 | 3,865 | 1,652 | Swing the edge down and let the shaft ring. |
+| `idleLosAngeles` | `cityLosAngeles` | 2.4 | — | 3,573 | 2,768 | Wind the reels one after the other. Loop. |
+| `scoredLosAngeles` | `cityLosAngeles` | 1 | 0.36 | 5,284 | 2,768 | Swing the lens toward the player. The second reel coasts. |
+| `idleCheyenne` | `cityCheyenne` | 2.3 | — | 2,242 | 8,092 | Paw, nod and lash the tail. Loop. |
+| `scoredCheyenne` | `cityCheyenne` | 1.1 | 0.57 | 5,517 | 8,092 | Rear, kick the hind hooves high and land. |
+| `idleBoston` | `cityBoston` | 2.15 | — | 1,648 | 4,200 | Offer one claw, then the other. Loop. |
+| `scoredBoston` | `cityBoston` | 0.9 | 0.31 | 3,278 | 4,200 | Snap the pincers in together. |
+| `idleHouston` | `cityHouston` | 2.1 | — | 2,224 | 3,860 | Feather the three engines. Loop. |
+| `scoredHouston` | `cityHouston` | 1.1 | 0.39 | 3,858 | 3,860 | Ignite and lift off, then ease back onto the pad. |
 
 #### Paired performances
 
@@ -222,6 +267,7 @@ Each pair shares a clock. These totals sum both cue files and both skinned model
 
 | Primary | Companion | Both cues in bytes | Both models in triangles |
 |---|---|---:|---:|
+| `scoredBuffalo` | `snowPuff` · `bisonFlurry` | 10,217 | 10,052 |
 | `stamp` | `stamp` · `stampStrike` | 49,622 | 35,962 |
 | `win` | `crown` · `crownLift` | 33,983 | 37,766 |
 | `drop` | `snowPuff` · `puffBurst` | 10,011 | 2,992–10,052 |
@@ -309,6 +355,33 @@ The seven actions cost 14,411 bytes once for the roster. Each city adds zero mot
 | `cityWashington` | 7,336 | 8,956 |
 
 </details>
+
+
+#### Signature motion costs
+
+The two sample teams plus Cheyenne use **109,023 bytes** for 17 toys. Boston and Houston from the wider pool add **11,465 bytes**, giving **120,488 bytes** including their catalog entries. No meshes or stills change. These bytes are included in the motion totals above. Buffalo includes the silent flurry. The last column is the draw at the score, with both meshes where applicable.
+
+| Toy | Cue bytes | Catalog bytes | Added bytes | Triangles |
+|---|---:|---:|---:|---:|
+| Buffalo | 12,644 | 380 | 13,024 | 10,052 |
+| Seattle | 5,383 | 228 | 5,611 | 6,084 |
+| Phoenix | 5,141 | 230 | 5,371 | 2,800 |
+| San Antonio | 6,284 | 240 | 6,524 | 5,132 |
+| Miami | 5,026 | 222 | 5,248 | 4,248 |
+| Denver | 4,580 | 227 | 4,807 | 3,240 |
+| Chicago | 5,114 | 229 | 5,343 | 4,136 |
+| New Orleans | 5,541 | 243 | 5,784 | 4,456 |
+| Portland | 5,354 | 232 | 5,586 | 2,700 |
+| Orlando | 5,508 | 230 | 5,738 | 1,616 |
+| Cleveland | 5,780 | 238 | 6,018 | 2,624 |
+| Reno | 5,599 | 216 | 5,815 | 5,484 |
+| Kansas City | 4,843 | 242 | 5,085 | 3,768 |
+| Sioux Falls | 6,042 | 241 | 6,283 | 4,156 |
+| Bangor | 5,472 | 224 | 5,696 | 1,652 |
+| Los Angeles | 8,857 | 240 | 9,097 | 2,768 |
+| Cheyenne | 7,759 | 234 | 7,993 | 8,092 |
+| Boston | 4,926 | 227 | 5,153 | 4,200 |
+| Houston | 6,082 | 230 | 6,312 | 3,860 |
 
 <!-- End studio index -->
 

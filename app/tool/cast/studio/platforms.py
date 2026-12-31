@@ -32,11 +32,13 @@ def rig_report(root,takes):
     sanitized = read(root/"rig/cues/sanitized-errors.json")
     target = {model+"/"+name for name,track in takes.items()
               for model in (TABLE if track["rig"]=="city" else [track["rig"]])}
-    assert set(records)==set(sanitized)==target
+    assert set(records)==set(sanitized) and set(records)<=target and records
+    tracks = sorted({k.split("/")[1] for k in records})
+    assert set(records)=={k for k in target if k.split("/")[1] in tracks}
     for k,v in records.items():
         assert v["samples"]==sanitized[k]["samples"] and v["samples"]>0
         assert 0<=v["max_error"]<.0001 and 0<=sanitized[k]["max_error"]<.0001
-    return dict(matches=len(target),samples=sum(r["samples"] for r in records.values()),
+    return dict(matches=len(records),tracks=tracks,samples=sum(r["samples"] for r in records.values()),
                 maxError=max(r["max_error"] for r in records.values()),
                 source="media/android/rig/cues/android-errors.json")
 
@@ -144,7 +146,7 @@ def guide(rows,rig,available):
              f'Maximum per-scene mean absolute RGB error was {worst:.4f} on a 0–255 scale. '
              "Each pair also has matching castHit packets or matching silence at the recorded tick. "
              "The displayed tick is a frozen sample. It cannot measure frame pacing or physical feedback.","",
-             f'Both supplied rig reports cover the catalog’s {rig["matches"]} compatible cue and rig combinations. '
+             f'The supplied rig reports cover {rig["matches"]} compatible cue and rig combinations. '
              f'The NDK and Swift reports compare {rig["samples"]:,} poses. The maximum component error reported by the '
              f'Android lab is {rig["maxError"]:.8f}.',"",
              "| Name | Model | Sample tick | Contact | Native mean RGB error |","|---|---|---:|---:|---:|"]

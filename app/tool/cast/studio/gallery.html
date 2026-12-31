@@ -155,6 +155,7 @@ if(data.flow) reels.splice(3,0,["In the game","0:14","flow/film.mp4","flow/pick.
 if(data.stages) reels.push(["Draft widths","0:10","stage-fit/film.mp4","stage-fit/contact-sheet.png","Great pick and a lineup swap at 320, 390 and 440 pt. The right side uses the width adjustment in 7cedf90."])
 if(data.lab) reels.push(["12 simulator scenes","0:34","lab/film.mp4","lab/pick.png","Play table on the iPhone Air simulator at left. Independent Metal takes at right. Scene time pauses on contact. Elapsed time keeps running.","lab"])
 if(data.rewards) reels.push(["4 reward scenes","0:17","lab-rewards/film.mp4","lab-rewards/trophy.png","The lab marks the start of a reward with a whoosh. The Metal take on the right calls out the later contact.","lab"])
+reels.splice(2,0,...data.specials)
 function play(index,time=0,start=true){
   feature.pause()
   feature.src=reels[index][2]
@@ -170,7 +171,7 @@ function play(index,time=0,start=true){
   if(feature.getBoundingClientRect().top<0)feature.scrollIntoView({block:"start"})
 }
 reels.forEach(([name,duration],i)=>{
-  const b=put(by(i<4?"quick":"more"),"button",name,i===0?"on":"")
+  const b=put(by(i<4+data.specials.length?"quick":"more"),"button",name,i===0?"on":"")
   put(b,"span",duration)
   b.onclick=()=>play(i)
   b.setAttribute("aria-pressed",i===0)
@@ -187,6 +188,11 @@ by("chapters").onchange=e=>{
 }
 if(matchMedia("(min-width: 950px)").matches) by("studies").open=true
 const sheets={"12 poses":"contact-sheet","Avatars":"portraits","Cities":"cities/contact-sheet","Rewards":"collection"}
+for(const [title,,path] of data.specials){
+  const key=path.split("/")[0]
+  sheets[title]=key+"/contact-sheet"
+  link(document.querySelector("footer"),title,key+"/index.md")
+}
 if(data.flow) {
   sheets["In the game"]="flow/contact-sheet"
   link(document.querySelector("footer"),"Capture notes","flow/index.md")
@@ -296,6 +302,15 @@ function route(){
   if(data.stages&&["pickSmall","pickGood","pickGreat","sitOut","backIn","lineUp","drop"].includes(d))link(links,"Draft widths","#stage-fit")
   if(data.stages&&d==="stamp")link(links,"Headline fit","stage-fit/headroom.png")
   if(data.flow&&["enter","pickedPenguin","arriveSnowman","stamp","yourTurn","drop","pickGreat","cheerBig","lineUp","sitOut","backIn"].includes(d))link(links,"In the game","#flow")
+  if(row.group==="Signatures"||d.startsWith("cities/")){
+    const model=row.group==="Signatures"?row.caption.split(" ")[0]:d.split("/")[1]
+    const city=model.slice(4)
+    if(all.has("idle"+city)){
+      if(d!=="idle"+city)link(links,"Signature idle","#idle"+city)
+      if(d!=="scored"+city)link(links,"Signature score","#scored"+city)
+      if(!d.startsWith("cities/"))link(links,"All seven actions","#cities/"+model)
+    }
+  }
   if(d==="sitOut")link(links,"Return","#backIn")
   if(d==="drop")link(links,"With powder","#cities/cityBuffalo/drop")
   const size=by("size"), scale=by("scale")

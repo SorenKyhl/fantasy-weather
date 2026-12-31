@@ -7,6 +7,8 @@ from PIL import Image
 from review import (MEDIA, OUT, FPS, SHOTS, SIZES, TABLE, catalog, point_sizes)
 from models import TITLES
 from roster import ACTIONS
+from signatures import CITIES, SIGNATURES
+from inventory import city_costs
 
 
 def check_movie(file, measured):
@@ -85,7 +87,7 @@ def overview(report):
                "cities/all.mp4":"cities/all.json","pickClock/film.mp4":"pickClock/review.json",
                "framing/film.mp4":"framing/review.json","reward-fit/film.mp4":"reward-fit/review.json"}
     paths = [MEDIA,MEDIA/"cities",MEDIA/"pickClock",MEDIA/"framing",MEDIA/"reward-fit"]
-    for group in ("stage-fit","flow","lab","lab-rewards"):
+    for group in ("signatures","stage-fit","flow","lab","lab-rewards"):
         if (MEDIA/group/"review.json").exists():
             sources[group+"/film.mp4"] = group+"/review.json"
             paths.append(MEDIA/group)
@@ -101,7 +103,13 @@ def overview(report):
         paths.append(directory)
         native = json.loads((directory/"review.json").read_text())
         data = json.loads((OUT/"motion-catalog.json").read_text())["cues"]
-        assert native["rig"]["matches"]==sum(len(TABLE) if c["rig"]=="city" else 1 for c in data.values())
+        # Preserve the scope of a previous completed lab. New catalog rows
+        # must never inherit a capture or compatibility claim by proximity.
+        covered = native["rig"].get("tracks")
+        if covered is None:
+            covered = {k for pose in native["poses"].values() for k in pose["primaryAndCompanion"]}
+        assert set(covered)<=set(data)
+        assert native["rig"]["matches"]==sum(len(TABLE) if data[k]["rig"]=="city" else 1 for k in covered)
         for key,entry in native["poses"].items():
             assert key in data and entry["cue"]==key and entry["meanRGBError"]<.4
             assert set(entry["captureHashes"])=={"ios","android"}
@@ -120,7 +128,16 @@ def overview(report):
             chapters = info["chapters"]
             assert chapters[0]["start"]==0 and chapters[-1]["end"]==n
             assert all(a["end"] == b["start"] for a,b in zip(chapters,chapters[1:]))
-        if "scenes" in info:
+        if path=="signatures/film.mp4":
+            assert info["costs"]==city_costs()
+            names, clock, cues = [], 0, catalog()
+            for scene in info["scenes"]:
+                assert scene["start"]==clock and scene["switch"]==2*FPS
+                assert [cues["scored"+k]["impacts"][0] for k in scene["keys"]]==scene["hits"]
+                names.extend(scene["keys"])
+                clock+=scene["frames"]
+            assert clock==n and sorted(names)==sorted(CITIES)
+        elif "scenes" in info:
             clock = 0
             cues = catalog()
             folder = (MEDIA/path).parent
@@ -232,6 +249,9 @@ def main(decode,complete):
     data = json.loads((OUT/"motion-catalog.json").read_text())
     takes = catalog()
     assert set(takes)==set(data["cues"])==set(SHOTS)
+    assert set(SIGNATURES)<=set(takes)
+    assert ["city"+k for k in list(CITIES)[:16]]==list(TABLE)[:16]
+    assert list(CITIES)[16:]==["Cheyenne","Boston","Houston"]
     for name, take in takes.items():
         rig = take["rig"]
         model = "cityBuffalo" if rig=="city" else rig

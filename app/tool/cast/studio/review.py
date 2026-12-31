@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_cities import ROOT, font
 from city_catalog import TABLE
 from catalogue import PAIRS
+from signatures import CITIES, STOPS
 
 WORK = ROOT / ".cache/cast/studio-tools"
 MEDIA = Path(os.getenv("CAST_MEDIA", Path.home()/"orchestrate/fantasy-weather/media/cast"))/"studio"
@@ -133,6 +134,9 @@ for actor in PORTRAITS:
         # The umbrella extends forward, then sweeps right in the 24° view.
         scale = min(.306,shot.scale) if actor == "Drop" else shot.scale
         SHOTS[name+actor] = replace(shot,scale=scale)
+for key, (label, _, _, size) in CITIES.items():
+    SHOTS["idle"+key] = Shot(label+" · Idle","idleWobble",min(.349,size+.037),pitch=5)
+    SHOTS["scored"+key] = Shot(label+" · Score","scored",size,STOPS[key],pitch=5)
 COMPANIONS = {mate: k for k,(_,mate) in PAIRS.items()}
 for mate, parent in COMPANIONS.items():
     linked = SHOTS[parent]
@@ -178,9 +182,12 @@ def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summar
                 parent = COMPANIONS[cue["name"]]
                 cfg["PROP_TAKE"] = cfg["TAKE"]
                 cfg["TAKE"] = OUT/("motion-"+parent+".cue")
-                model = "cityBuffalo" if parent == "drop" else "mascot"
+                hero = catalog()[parent]["rig"]
+                model = "cityBuffalo" if hero == "city" else hero
             elif cue["name"] in PAIRS and cue["name"] != "drop":
                 cfg["PROP_TAKE"] = OUT/("motion-"+PAIRS[cue["name"]][1]+".cue")
+    elif shot.baseline in ("scored","idleWobble"):
+        cfg["TAKE"] = OUT/("motion-"+shot.baseline+".cue")
     elif shot.baseline in ("lean","spin"):
         cfg.update(ACTION=shot.baseline,FILL=.73,TEST_BOUNDS=1)
     elif shot.baseline == "empty":
@@ -236,6 +243,7 @@ def plates(path, model, shot, cue, times, *, sizes=None):
     art = hero.crop((left,top,left+span,top+span))
     rig = cue["rig"]
     group = "gauge" if rig.endswith("Gauge") else "avatar" if rig.endswith("Avatar") else rig
+    if rig in TABLE: group = "city"
     for pt in sizes or point_sizes(group, cue["name"]):
         for mult in (1,2,3):
             small = art.resize((pt*mult,)*2,Image.Resampling.LANCZOS)

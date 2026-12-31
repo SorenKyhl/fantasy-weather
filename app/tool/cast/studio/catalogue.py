@@ -8,7 +8,8 @@ WORK = APP/".cache/cast/studio-tools"
 OUT = Path(os.environ.get("CAST_OUTPUT", APP/"assets/cast"))
 
 
-PAIRS = {"stamp": ("stamp","stampStrike"), "win": ("crown","crownLift"),
+PAIRS = {"scoredBuffalo": ("snowPuff","bisonFlurry"),
+         "stamp": ("stamp","stampStrike"), "win": ("crown","crownLift"),
          "drop": ("snowPuff","puffBurst"),
          "leanClose": ("snowGauge","gaugeLean"), "spinFront": ("snowGauge","gaugeSpin")}
 PRIZES = ["weekTrophy","seasonTrophy","snowBadge","upsetBadge","lineupBadge","inviteTicket"]

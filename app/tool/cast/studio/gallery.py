@@ -10,12 +10,13 @@ from boards import MOMENTS
 from catalogue import PRIZES
 from roster import ACTIONS
 
-SECTIONS = ["Game feel","Mascot","Avatars","City rig","Cities","Gauges","Props","Rewards"]
+SECTIONS = ["Game feel","Mascot","Avatars","City rig","Signatures","Cities","Gauges","Props","Rewards"]
 
 
 def group(rig):
     if rig=="mascot": return "Mascot"
     if rig=="city": return "City rig"
+    if rig in TABLE: return "Signatures"
     if rig.endswith("Avatar"): return "Avatars"
     if rig.endswith("Gauge"): return "Gauges"
     if rig in PRIZES: return "Rewards"
@@ -119,6 +120,17 @@ def index():
     reels = report.get("overview",{}).get("reels",{})
     flow = "flow/film.mp4" in reels
     stages = "stage-fit/film.mp4" in reels
+    specials = []
+    for key,title,cover,style,description in [
+        ("signatures","City signatures","Buffalo","lab",
+         "Shared movement on the left and the signature on the right. Both score takes start together. The clock lights on the signature hit."),
+    ]:
+        path = key+"/film.mp4"
+        if path in reels:
+            length = round(reels[path]/FPS)
+            specials.append([title,f"{length//60}:{length%60:02}",path,key+"/"+cover+".png",description,style])
+            lines.extend([f"[{title}]({path}) · [Contact sheet]({key}/contact-sheet.png) · "
+                          f"[Notes and sizes]({key}/index.md)",""])
     if flow:
         lines.extend(["[Eight simulator moments beside Metal](flow/film.mp4) · [Captured pairs](flow/contact-sheet.png) · "
                       "[Recording windows](flow/index.md). The launch uses seven 5 fps pictures and a separate still.",""])
@@ -166,7 +178,7 @@ def index():
     (MEDIA/"index.md").write_text("\n".join(lines))
     data = dict(report={**report["summary"],**report.get("total",{})},budget=sizes,
                 library=library,sections=SECTIONS,native=native,lab=lab,rewards=rewards,platforms=platforms,
-                flow=flow,stages=stages,parts=[[title,frame/FPS,timecode(frame)] for title,frame in sections.items()],
+                flow=flow,stages=stages,specials=specials,parts=[[title,frame/FPS,timecode(frame)] for title,frame in sections.items()],
                 chapters=[[timecode(t["start"])+" · "+t["title"],t["start"]/FPS] for t in chapters],
                 actions=ACTIONS,moments=MOMENTS,fps=FPS)
     template = Path(__file__).with_name("gallery.html").read_text()
