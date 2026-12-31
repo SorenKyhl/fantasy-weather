@@ -436,15 +436,25 @@ final class CastStage {
         func find(_ key:String) -> CastActor? { actors.first { $0.slot == key } }
         var slot: String?
         var timed = false
-        var layoutOnly = false
+        var keepsMotion = false
         let record: CastAction
         switch command {
-        case .place(let key,let model,_,let clip,_,let take):
+        case .place(let key,let model,let anchor,let clip,let fill,let take):
             slot = key
             timed = true
-            // A layout pass is not an interruption of a running move.
             if let old = find(key), old.model == model, old.cue == take,
-               model != .mascot || old.currentClip == clip { layoutOnly = true }
+               model != .mascot || old.currentClip == clip {
+                // Flutter may follow a moving widget on every frame. Apply
+                // its latest bounds without reporting another action. The
+                // first placement still owns its eventual finish or cancel.
+                if old.level.target == fill, old.anchor.plane == anchor.plane,
+                   old.anchor.allowCityOverlap == anchor.allowCityOverlap {
+                    return perform(command,now:now,reduced:reduced)
+                }
+                // A changed reading or display policy deserves an
+                // acknowledgement while the original take keeps playing.
+                keepsMotion = true
+            }
             record = CastAction(action:"place",model:model,began:now,clip:model == .mascot ? clip : nil)
         case .play(let key,let clip,_):
             slot = key
@@ -487,14 +497,14 @@ final class CastStage {
             }
         }
         for actor in clearing { cancel(actor,actor.playback) }
-        if !layoutOnly, let old { cancel(old,previousTake) }
+        if !keepsMotion, let old { cancel(old,previousTake) }
         if timed { reportAction(record.event("start",at:now)) }
-        if timed && !layoutOnly, let slot, let actor = find(slot) {
+        if timed && !keepsMotion, let slot, let actor = find(slot) {
             actor.activity = record
         } else {
             // Acknowledgements of one-off commands. Prepare requests I/O,
             // fill and score set their targets, clear removes the actor.
-            reportAction(record.event("finish",at:now,verified:layoutOnly ? old?.playback : nil))
+            reportAction(record.event("finish",at:now,verified:keepsMotion ? old?.playback : nil))
         }
         return true
     }

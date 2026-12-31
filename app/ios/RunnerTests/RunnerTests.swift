@@ -3599,7 +3599,16 @@ struct RenderHealthTests {
         let stamp = ["action":"play","slot":"hero","clip":"cheer","cue":"stamp"]
         try #require(await call("cast",win))
         try #require(await call("cast",stamp))
+        // A widget can follow the actor both before and after contact.
+        // Neither layout should replace the take or start a second event.
+        var moved = cast
+        moved["clip"] = "cheer"
+        moved["cue"] = "stamp"
+        moved["x"] = 0.47
+        try #require(await call("cast",moved))
         try #require(await eventually { contacts == ["stamp"] })
+        moved["height"] = 67
+        try #require(await call("cast",moved))
         retired.failed(RenderFault("command_error","surface_cast",code: 2,simulated:true))
         retired.failed(RenderFault("command_error","markers",code: 2,simulated:true))
         try #require(await eventually {
@@ -3624,6 +3633,7 @@ struct RenderHealthTests {
         let performed = await perform { castRows.map {
             ($0["action"] as? String ?? "")+"/"+($0["phase"] as? String ?? "")
         } }
+        #expect(performed.filter { $0 == "place/start" }.count == 1)
         #expect(performed.filter { $0 == "play/start" }.count == 2)
         #expect(performed.filter { $0 == "play/finish" }.count == 1)
         #expect(performed.filter { $0 == "play/cancel" }.count == 1)
@@ -4335,6 +4345,68 @@ extension GlobeRenderTelemetryTests {
         #expect(event["cue"] as? String == "idleBreath")
         #expect(event["slot"] == nil)
         #expect(action.event("start",at:1)["cue"] == nil)
+    }
+
+    @Test func movingCastFollowsEveryFrameWithOnePlacementAndOneFinish() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let store = TextureStore(device:gpu,queue:try #require(gpu.makeCommandQueue()),assets:.bundled)
+        let stage = CastStage(store:store,display:DisplayLoop())
+        stage.memoryWarning() // Exercise the real fallback rectangles without waiting for asset I/O.
+        let view = Projection(pose:Pose(0,0),size:V2(390,844),tilt:false)
+        let cue = try #require(CastCueRequest(["cue":"cheerBig"]))
+        var events = [[String:Any]](), frames = [CGRect]()
+        stage.reportAction = { events.append($0) }
+        stage.reportStills = { if let first = $0.first { frames.append(first.rect) } }
+        func move(_ anchor: CastAnchor, _ time: Double) -> Bool {
+            stage.apply(.place("hero",.mascot,anchor,.cheer,0.5,cue:cue),now:time,reduced:false)
+        }
+        #expect(move(.hero,1))
+        #expect(move(.hero,1.05)) // Duplicate layout while still awaiting its first presentation.
+        for i in 0..<120 {
+            let now = 1.125 + Double(i)/120
+            let anchor = CastAnchor(plane:.globe,coordinate:V2(Float(i+1)/150,0.6),height:80+Float(i))
+            #expect(move(anchor,now))
+            _ = stage.sample(now:now,view:view,hot:true,reduced:false)
+            stage.committed()
+            let foot = try #require(anchor.resolve(view))
+            #expect(frames.last == CastModel.mascot.fit.rect(at:foot,height:anchor.height))
+        }
+        #expect(frames.count == 120)
+        #expect(events.compactMap { $0["phase"] as? String } == ["start","finish"])
+        #expect(events.last?["duration_ms"] as? Int == 125)
+    }
+
+    @Test func placementKeepsMeaningfulEditsAndExplicitReplays() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let store = TextureStore(device:gpu,queue:try #require(gpu.makeCommandQueue()),assets:.bundled)
+        let stage = CastStage(store:store,display:DisplayLoop())
+        stage.memoryWarning()
+        let drop = try #require(CastCueRequest(["cue":"drop"]))
+        let pair = try #require(CastCueRequest(["cue":"drop","prop":"snowPuff","propCue":"puffBurst"]))
+        var phases = [String]()
+        stage.reportAction = { phases.append(($0["action"] as? String ?? "")+"/"+($0["phase"] as? String ?? "")) }
+        func send(_ command: CastCommand, _ expected: [String]) {
+            phases.removeAll()
+            #expect(stage.apply(command,now:1,reduced:false))
+            #expect(phases == expected)
+        }
+        var anchor = CastAnchor.hero
+        func place(_ cue: CastCueRequest, _ fill: Float = 0.4) -> CastCommand {
+            .place("toy",.cityDenver,anchor,.cheer,fill,cue:cue)
+        }
+        send(place(drop),["place/start"])
+        send(place(drop),[])
+        send(place(pair),["place/cancel","place/start"])
+        send(.play("toy",.cheer,cue:pair),["place/cancel","play/start"])
+        send(place(pair),[])
+        anchor = CastAnchor(plane:.card,coordinate:V2(0.5,0.7),height:96)
+        send(place(pair),["place/start","place/finish"])
+        anchor.allowCityOverlap = true
+        send(place(pair),["place/start","place/finish"])
+        send(place(pair,0.9),["place/start","place/finish"])
+        send(place(pair,0.9),[]) // Same target even while the current fill is animating.
+        send(.clear("toy"),["play/cancel","clear/finish"])
+        send(place(pair),["place/start"])
     }
 
     @Test func castCancellationLoadFallbackAndRecoveryPreserveOneOutcome() throws {
