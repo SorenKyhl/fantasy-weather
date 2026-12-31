@@ -47,7 +47,7 @@ Renderer::Renderer(Gpu& gpu, Reader assets)
     t[14] = clouds(gpu, Pixels::decode(read("weather/goes.jpg"), 1, 4096, 2048), true);
     t[20] = jpg("earth/cloud-relief.jpg");
     recent = lightning(Pixels::decode(read("weather/lightning.png"), 4, 2048, 1024));
-    storm = gpu.image(128, 96, VK_FORMAT_R32_SFLOAT, 1, 1, 48, VK_IMAGE_USAGE_STORAGE_BIT);
+    storm = gpu.image(128, 96, VK_FORMAT_R8_UNORM, 1, 1, 48);
     gpu.bakeCloud(storm);
     radiance = gpu.target(512, 384, hdrFormat);
     gpu.layout(radiance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -77,8 +77,21 @@ void Renderer::map(std::string_view layer, Data pixels) {
     gpu.begin();
     try {
         if (grid) {
-            auto next = gpu.image(360, 181, VK_FORMAT_R16G16_SNORM);
-            gpu.write(next, pixels);
+            auto next =
+                gpu.image(360, 181, gpu.signedWind ? VK_FORMAT_R16G16_SNORM : VK_FORMAT_R16G16_SFLOAT);
+            if (gpu.signedWind) {
+                gpu.write(next, pixels);
+            } else {
+                // Preserve the normalized components and bilinear sampler on
+                // GPUs that cannot filter signed-normalized 16-bit images.
+                std::vector<_Float16> half(pixels.size() / sizeof(int16_t));
+                for (size_t i = 0; i < half.size(); ++i) {
+                    int16_t component;
+                    std::memcpy(&component, pixels.data() + 2 * i, 2);
+                    half[i] = _Float16(std::max(-1.f, component / 32767.f));
+                }
+                gpu.write(next, Data(reinterpret_cast<const uint8_t*>(half.data()), pixels.size()));
+            }
             wind = next;
         } else if (ir) {
             auto next = clouds(gpu, Pixels{4096, 2048, Bytes(pixels.begin(), pixels.end())}, layer == "goes");

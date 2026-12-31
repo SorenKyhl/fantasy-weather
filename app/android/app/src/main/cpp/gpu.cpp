@@ -37,9 +37,15 @@ void Gpu::Slot::release(VkDevice device) {
     used = 0;
 }
 
-Gpu::Gpu() {
+Gpu::Gpu(bool portableTextures) {
     try {
         init();
+        astc &= !portableTextures;
+        VkFormatProperties wind{};
+        vkGetPhysicalDeviceFormatProperties(physical, VK_FORMAT_R16G16_SNORM, &wind);
+        constexpr auto required = VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+                                  VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+        signedWind = !portableTextures && (wind.optimalTilingFeatures & required) == required;
     } catch (...) {
         shutdown();
         throw;
@@ -148,8 +154,7 @@ void Gpu::init() {
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1024},
                                               {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1024},
                                               {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1024},
-                                              {VK_DESCRIPTOR_TYPE_SAMPLER, 1024},
-                                              {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 8}};
+                                              {VK_DESCRIPTOR_TYPE_SAMPLER, 1024}};
         VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         dp.maxSets = 512;
         dp.poolSizeCount = std::size(sizes);
@@ -387,8 +392,6 @@ Access accessFor(VkImageLayout layout) {
     case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
         return {VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT};
-    case VK_IMAGE_LAYOUT_GENERAL:
-        return {VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT};
     default:
         throw std::runtime_error("Unsupported image transition");
     }
@@ -587,8 +590,8 @@ const Module& shader(const char* name) {
 VkDescriptorType descriptor(uint32_t slot) {
     if (slot < 21) return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     if (slot < 27) return VK_DESCRIPTOR_TYPE_SAMPLER;
-    if (slot == 27) return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     switch (slot) {
+    case 27:
     case 33:
     case 34:
     case 35:
@@ -740,7 +743,7 @@ void Gpu::bind(const Pipeline& pipeline, const Bindings& b, VkPipelineBindPoint 
         w.dstBinding = slot;
         w.descriptorType = descriptor(slot);
         w.descriptorCount = 1;
-        if (slot < 28) {
+        if (slot < 27) {
             auto& img = images[slot];
             if (slot >= 21 && slot < 27)
                 img.sampler = samplers[slot - 21];
@@ -749,9 +752,7 @@ void Gpu::bind(const Pipeline& pipeline, const Bindings& b, VkPipelineBindPoint 
                 if (!tex) throw std::runtime_error("Unbound texture " + std::to_string(slot));
                 img.imageView = tex->view;
                 img.imageLayout = tex->layout;
-                require(tex->layout ==
-                            (slot == 27 ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
-                        "Unexpected texture layout");
+                require(tex->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, "Unexpected texture layout");
                 frame.images.push_back(tex);
             }
             w.pImageInfo = &img;
@@ -780,11 +781,25 @@ void Gpu::draw(Draw d, const Bindings& bindings, uint32_t count, uint32_t instan
 }
 
 void Gpu::bakeCloud(const Texture& texture) {
+    require(texture->format == VK_FORMAT_R8_UNORM && texture->width == 128 && texture->height == 96 &&
+                texture->depth == 48,
+            "Unexpected cloud field dimensions");
     Bindings b;
-    b.textures[27] = texture;
-    layout(texture, VK_IMAGE_LAYOUT_GENERAL);
+    auto voxels =
+        buffer(128 * 96 * 48, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    b.buffers[27] = {voxels};
     bind(pipeline({"buildCloud"}, VK_FORMAT_UNDEFINED, 0), b, VK_PIPELINE_BIND_POINT_COMPUTE);
     vkCmdDispatch(cmd, 16, 12, 24); // 8 x 8 x 2 threads cover the 128 x 96 x 48 voxel field.
+    VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1,
+                         &barrier, 0, nullptr, 0, nullptr);
+    layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.imageExtent = {texture->width, texture->height, texture->depth};
+    vkCmdCopyBufferToImage(cmd, voxels->handle, texture->handle, texture->layout, 1, &copy);
     layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 } // namespace earth

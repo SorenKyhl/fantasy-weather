@@ -185,8 +185,8 @@ class Display {
             VK_CHECK(createHandle(v, vkCreateSemaphore, g.device, &s, nullptr));
         for (auto& v : acquire)
             VK_CHECK(createHandle(v, vkCreateSemaphore, g.device, &s, nullptr));
-        __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Vulkan %s, %ux%u, ASTC %d", g.name.c_str(),
-                            size.width, size.height, g.astc);
+        __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Vulkan %s, %ux%u, ASTC %d, SNORM wind %d",
+                            g.name.c_str(), size.width, size.height, g.astc, g.signedWind);
         return true;
     }
 };
@@ -218,7 +218,8 @@ struct View {
     int rate = 0;
     double pressureUntil = 0, nextFrame = 0;
     View(AAssetManager* a, const Json& draft, const Json& spec)
-        : renderer(gpu, assets(a)), display(gpu), scene(draft, spec, timeNow()) {
+        : gpu(spec.value("portableTextures", false)), renderer(gpu, assets(a)), display(gpu),
+          scene(draft, spec, timeNow()) {
         scene.engine = &renderer;
         study = !spec.empty();
         // Match the optional CastReel clock in the simulator. Game builds
@@ -367,9 +368,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
             if (!shown || !tiles.settled() || !stage.loaded() || v.scene.moving())
                 v.settled = 0;
             else if (v.settled < 2 && ++v.settled == 2) {
-                __android_log_print(ANDROID_LOG_INFO, "Snowfall",
-                                    "Cast %zu skinned, %zu still, %u triangles", stage.figures(),
-                                    stage.flat(), stage.triangles);
+                __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Cast %zu skinned, %zu still, %u triangles",
+                                    stage.figures(), stage.flat(), stage.triangles);
                 __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Earth frame settled, %d detail, %d remote",
                                     tiles.detailCount(), tiles.pageCount());
                 __android_log_print(ANDROID_LOG_INFO, "Snowfall",

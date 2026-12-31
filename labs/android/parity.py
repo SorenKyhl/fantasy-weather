@@ -293,6 +293,11 @@ def fixtures():
     yield still('placement','quiet-landing',clip='landing',reduced=True)
     yield still('placement','quiet-pair',move='snow',reduced=True)
     yield still('placement','paired-stills',move='measure',flat=True)
+    # Use the production software ASTC decoder even on a capable emulator.
+    yield case('decode','rgba-day',disable=BASE+['clouds'],portableTextures=True,settleMs=2050)
+    yield dict(still('decode','rgba-gauge',move='measure',at=1.85),portableTextures=True)
+    yield case('decode','float-wind',pose=(30,-92,3.8),disable=BASE+['clouds','detail'],
+               enable=['wind'],commands=[pages[-1]],portableTextures=True,settleMs=1600)
 
     # Same draft, duel and Chicago stress positions as the Metal compositing
     # study. Freeze the reel on each side, varying only the placement policy.

@@ -18,6 +18,7 @@ LIMITS = {
     'preview': (.85, 10, 2.6),
     'matched': (1.5, 24, None),
     'ordering': (.4, 6, .85),
+    'decode': (.2, 3, .4),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
 # or two independent HID sampling clocks. Their raw differences are retained.
@@ -165,6 +166,8 @@ def verify_pair(folder, spec, metrics):
                         (r'VUID-|VALIDATION: .*?(?:Error|Warning)|E (?:flutter|Snowfall)|FATAL EXCEPTION|Unhandled Exception|MissingPluginException',vk)]:
         bad=re.search('^.*(?:'+pattern+').*$',log,re.M)
         need(not bad,bad.group(0)[:256] if bad else '')
+    if spec.get('portableTextures'):
+        need('ASTC 0, SNORM wind 0' in vk, 'Portable texture path was not exercised')
     if spec['group'] in ('tiles','atlas'):
         remote=148 if spec['group']=='atlas' else 0
         need(f'Earth frame settled, 6 detail, {remote} remote' in vk, 'Incomplete Vulkan detail')

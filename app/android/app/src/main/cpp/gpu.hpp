@@ -79,7 +79,7 @@ struct Targets {
 /// by its command buffer until its own fence has signaled, including old maps.
 class Gpu {
   public:
-    Gpu();
+    explicit Gpu(bool portableTextures = false);
     ~Gpu();
     Gpu(const Gpu&) = delete;
     Gpu& operator=(const Gpu&) = delete;
@@ -89,7 +89,7 @@ class Gpu {
     VkQueue queue{};
     uint32_t family{};
     VkCommandBuffer cmd{};
-    bool astc{};
+    bool astc{}, signedWind{};
     std::string name;
     Texture image(uint32_t width, uint32_t height, VkFormat format, uint32_t levels = 1, uint32_t layers = 1,
                   uint32_t depth = 1, VkImageUsageFlags extra = 0);

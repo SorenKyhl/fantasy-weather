@@ -262,11 +262,21 @@ def stage_code(name, stage, result, params, body):
         body = re.sub(r'out.write\((.*),tid\);\s*(?:return;)?', r'return \1;\n', body)
     if name == 'buildCloud':
         inputs.append('uint3 gid : SV_DispatchThreadID')
-        resources.append('[[vk::binding(27)]] RWTexture3D<float> volume;')
+        inputs.append('uint lane : SV_GroupIndex')
+        resources.append('[[vk::binding(27)]] RWByteAddressBuffer volume;')
+        resources.append('groupshared uint voxel[128];')
         # Vulkan guarantees only 128 total invocations per workgroup.
         prefix = '[numthreads(8,8,2)]\n'
         body = body.replace('float3(volume.get_width(),volume.get_height(),volume.get_depth())', 'float3(128,96,48)')
-        body = body.replace('volume.write(half4(half(density)),gid);', 'volume[gid] = round(density*255.0)/255.0;')
+        # Pack four adjacent x samples before the copy to the same R8 volume
+        # Metal samples. This avoids both typed R8 stores and float filtering.
+        body = body.replace('volume.write(half4(half(density)),gid);', '''
+    voxel[lane] = uint(round(saturate(density)*255.0));
+    GroupMemoryBarrierWithGroupSync();
+    if ((lane & 3u) == 0u) {
+        uint packed = voxel[lane] | (voxel[lane+1]<<8) | (voxel[lane+2]<<16) | (voxel[lane+3]<<24);
+        volume.Store(gid.x+128u*(gid.y+96u*gid.z),packed);
+    }''')
     if result in ('float4', 'half4'):
         suffix = ' : SV_Position' if stage == 'vertex' else ' : SV_Target0'
         result = 'float4'
