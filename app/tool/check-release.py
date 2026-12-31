@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Read a local Release Runner.app. Never signs, registers or uploads anything."""
 import argparse
+import base64
 import datetime
 import json
 import plistlib
 import re
 import subprocess
+import zipfile
 from pathlib import Path
+from urllib.parse import quote
 
 
 DATA_KEY = "NSPrivacyCollectedDataType"
@@ -96,6 +99,7 @@ def check_bundle(bundle, identity, version, build):
     info = plist(bundle / "Info.plist")
     for field, value in {
         "CFBundleIdentifier": identity["APP_BUNDLE_ID"],
+        "CFBundleName": "Fantasy Snowfall",
         "CFBundleDisplayName": identity["APP_DISPLAY_NAME"],
         "CFBundleShortVersionString": version,
         "CFBundleVersion": build,
@@ -155,6 +159,86 @@ def uuids(executable):
     return set(re.findall(rb"UUID: ([A-Fa-f0-9-]+)", run("xcrun", "dwarfdump", "--uuid", executable)))
 
 
+RELEASE_STRINGS = {
+    "Continue with Google": 1, "Review tools": 0, "Components gallery": 0,
+    "K7M2QX": 0, "Use the test account": 0, "Test Player": 0,
+}
+
+
+def check_dev_login(bundle, secrets):
+    config = plist(secrets / "GoogleService-Info.plist")
+    info = plist(bundle / "Info.plist")
+    require(config["BUNDLE_ID"] == info["CFBundleIdentifier"], "dev bundle ID")
+    scheme = ".".join(reversed(config["CLIENT_ID"].split(".")))
+    require(scheme == config["REVERSED_CLIENT_ID"] and
+            sum(scheme in t.get("CFBundleURLSchemes", []) for t in info["CFBundleURLTypes"]) == 1,
+            "Google sign-in callback")
+    strings = run("xcrun", "strings", "-a", bundle / "Frameworks/App.framework/App")
+    require(all(config[k].encode() in strings for k in ("CLIENT_ID", "API_KEY", "GOOGLE_APP_ID", "PROJECT_ID")),
+            "compiled dev configuration")
+    counts = {s: strings.count(s.encode()) for s in RELEASE_STRINGS}
+    require(counts == RELEASE_STRINGS, f"release strings {counts}")
+    print("Dev login, callback and release strings verified", counts)
+
+
+def forbidden_content(secrets):
+    # The account and the server token are negative controls only. Never pass
+    # them to Flutter, include them in a report, or echo matched bytes.
+    values = {s for s, count in RELEASE_STRINGS.items() if not count}
+    values.update(("BACKEND_EMAIL", "BACKEND_PASSWORD", "BACKEND_EMULATOR=", "LOOKDEV=",
+                   "FeelLabView", "FeelDoorState", "FeelSound.close", "feel-open.txt",
+                   "game feel lab", "game-feel lab", "walk-account", "@example.test",
+                   ".iam.gserviceaccount.com", '"private_key":', '"private_key_id":',
+                   '"type":"service_account"', '"type": "service_account"', '"password":"',
+                   'PRIVATE KEY-----', 'PRIVATE KEY BLOCK-----', '"refresh_token":"1//'))
+    account = (secrets / "dev-phone-account.txt").read_text().splitlines()
+    fields = dict(line.split(":", 1) for line in account if ":" in line)
+    token = (secrets / "mixpanel-token-dev.txt").read_text().strip()
+    require(len(token) > 4, "missing dev token for scan")
+    values.add(token)
+    for field in ("email", "password"):
+        value = fields.get(field, "").strip()
+        require(len(value) > 4, "missing test account for scan")
+        values.update((value, quote(value, safe="")))
+        for form in (value, f"BACKEND_{field.upper()}={value}"):
+            values.add(base64.b64encode(form.encode()).decode().rstrip("="))
+    patterns = [re.escape(s.encode(enc).lower()) for s in values for enc in ("utf8", "utf-16le", "utf-16be")]
+    return re.compile(b"|".join(patterns))
+
+
+def check_package(ipa, bundle, secrets):
+    markers = forbidden_content(secrets)
+    private = re.compile(r"\.(p8|p12|key|pem|env|mobileconfig|jks|keystore)$|GoogleService-Info\.plist"
+                         r"|service[-_]account|dev-phone-account|secrets-local|(^|/)\.env", re.I)
+    with zipfile.ZipFile(ipa) as package:
+        seen = set()
+        for entry in package.infolist():
+            if entry.is_dir():
+                continue
+            name = entry.filename
+            require(not private.search(name), "unexpected private file")
+            require(name not in seen and not name.startswith("/") and ".." not in Path(name).parts,
+                    "ambiguous IPA member")
+            seen.add(name)
+            data = package.read(entry)
+            require(data == (bundle.parent.parent / name).read_bytes(), "IPA member differs from extraction")
+            require(not markers.search(name.encode().lower()) and not markers.search(data.lower()),
+                    "credential, test or lab marker in IPA")
+        require("Payload/Runner.app/Frameworks/App.framework/App" in seen, "missing release executable")
+    print(f"Scanned {len(seen)} IPA files including Flutter assets")
+
+
+def check_thinning(ipa, bundle):
+    release = plist(bundle / "Info.plist")
+    with zipfile.ZipFile(ipa) as archive:
+        require(archive.testzip() is None, "damaged thinned package")
+        thin = plistlib.loads(archive.read("Payload/Runner.app/Info.plist"))
+        for key in ("CFBundleIdentifier", "CFBundleVersion", "CFBundleShortVersionString"):
+            require(thin[key] == release[key], "thinned identity")
+        expanded = sum(item.file_size for item in archive.infolist())
+    print(f"Thinned IPA {ipa.stat().st_size:,} bytes compressed, {expanded:,} bytes expanded")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, help="device .app, or Payload/Runner.app after export")
@@ -162,10 +246,24 @@ def main():
     parser.add_argument("--build", required=True)
     parser.add_argument("--distribution", action="store_true", help="require a verified App Store signature")
     parser.add_argument("--archive", type=Path, help="check the matching Runner dSYM in this xcarchive")
+    parser.add_argument("--dev-secrets", type=Path, help="verify dev Google login and production strings")
+    parser.add_argument("--ipa", type=Path, help="scan this exported package against local negative controls")
+    parser.add_argument("--thinned-ipa", type=Path, help="verify the local thinning estimate is for this build")
     args = parser.parse_args()
     config = Path(__file__).resolve().parents[1] / "ios/Flutter/Identity.xcconfig"
     identity = dict(line.strip().split(" = ", 1) for line in config.read_text().splitlines() if " = " in line)
     binary = check_bundle(args.bundle, identity, args.version, args.build)
+    if args.dev_secrets:
+        check_dev_login(args.bundle, args.dev_secrets)
+    if args.thinned_ipa:
+        check_thinning(args.thinned_ipa, args.bundle)
+    if args.ipa:
+        require(args.dev_secrets and args.distribution and args.archive, "IPA scan needs dev controls and archive")
+        check_package(args.ipa, args.bundle, args.dev_secrets)
+        archived = args.archive / "Products/Applications/Runner.app"
+        for entry in ("Runner", "Frameworks/App.framework/App", "Frameworks/Flutter.framework/Flutter"):
+            ids = uuids(archived / entry)
+            require(ids and ids == uuids(args.bundle / entry), "changed executable after export")
     if args.distribution:
         check_distribution(args.bundle, identity)
     if args.archive:

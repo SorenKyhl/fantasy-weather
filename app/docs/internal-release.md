@@ -2,6 +2,31 @@
 
 Run from `app/` on the Mac. [Identity.xcconfig](../ios/Flutter/Identity.xcconfig) holds the app ID, name, team and automatic signing setting. Keep each archive, export, provisioning log and symbol file outside source control. Pin the agreed source revision before signing. Use the same version and a new build number for a later archive.
 
+## Internal builds from 0.1.0 (3) onward
+
+The [release command](../tool/testflight.mjs) uses the App Store Connect API key for the archive, both local exports and the upload. It has no signed-in Xcode account fallback. On the release Mac, set these shell variables with tracing off.
+
+- `ASC_ENV_FILE` points to a trusted shell file defining `ASC_UPLOAD_KEY_ID` and `ASC_ISSUER_ID`. Keep the matching key in Apple's standard `~/.appstoreconnect/private_keys/` directory.
+- `SECRETS_DIR` points to the private folder containing `GoogleService-Info.plist`, `dev-phone-account.txt` and `mixpanel-token-dev.txt`. Only the plist goes to `dev-defines.sh`. The checker searches for the account and server token to reject accidental inclusion.
+- `TESTFLIGHT_TESTER` is the approved sole tester's full name as it appears in App Store Connect. The comparison is local.
+
+Export the variables in the shell. These commands inspect an existing build or a local release directory without uploading.
+
+```sh
+node tool/testflight.mjs --status 3
+node tool/testflight.mjs --verify "$RELEASE_DIR"
+```
+
+After explicit approval of the next build, run one command from the clean shared branch tip. Supply the approved integer as `BUILD_NUMBER`. The command refuses a used number or an unexpected audience.
+
+```sh
+node tool/testflight.mjs --upload "$BUILD_NUMBER"
+```
+
+The command runs `make check`, builds a tracked copy of the selected commit, checks the dev settings and exports locally. It verifies the signatures, privacy declarations, login strings, embedded assets and iPhone 15 Pro size estimate before sending that exact IPA once. The dev settings leave LOOKDEV off and NOAA fallback at its default. When onboarding changes, also walk the normal sign-in path on the simulator.
+
+The archive, symbols, packages, source revision and transfer checksum stay under `.cache/testflight/`. Cloud signing can reserve a build number during local export. If transport stops or processing takes longer than expected, run `--status` against that number and inspect the receipt before considering another upload. The tool reads group membership and build status. It never creates or edits groups, sends invitations or submits for review.
+
 ## Findings for the 0.1.0 (1) dry run at `e201e80`
 
 These findings cover only the local export of this revision. It predates the Firebase integration. The approved real-league revision will need a fresh dependency and encryption review, a check of embedded privacy manifests and permission prompts, and a new size measurement on the exported IPA. Keep the export local until an upload is separately authorized.

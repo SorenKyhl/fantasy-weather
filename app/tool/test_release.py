@@ -1,4 +1,5 @@
 """Exercise the read-only audio and privacy checks without a signing identity."""
+import base64
 import io
 import plistlib
 import runpy
@@ -19,6 +20,24 @@ app_manifest = plistlib.loads(
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_private_controls_and_lab_are_detected_in_packaged_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            secrets = Path(folder)
+            token = secrets / "mixpanel-token-dev.txt"
+            token.write_text("synthetic-control")
+            account = secrets / "dev-phone-account.txt"
+            account.write_text("email: fixture@invalid.test\npassword: sample pass\n")
+            pattern = release["forbidden_content"](secrets)
+            for value in ("synthetic-control", "fixture@invalid.test", "sample%20pass",
+                          "-----BEGIN EC PRIVATE KEY-----", "Review tools", "FeelLabView",
+                          base64.b64encode(b"BACKEND_PASSWORD=sample pass").decode()):
+                for enc in ("utf8", "utf-16le", "utf-16be"):
+                    self.assertIsNotNone(pattern.search(value.encode(enc).lower()))
+            self.assertIsNone(pattern.search(b"Continue with Google".lower()))
+            account.write_text("email: fixture@invalid.test\n")
+            with self.assertRaisesRegex(SystemExit, "missing test account"):
+                release["forbidden_content"](secrets)
+
     def test_exact_app_disclosures(self):
         manifest = deepcopy(app_manifest)
         rows = manifest[key + "s"]
