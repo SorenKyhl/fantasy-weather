@@ -32,11 +32,17 @@ class GameShell extends StatefulWidget {
     this.lookDevelopment,
     this.route,
     this.exits = const [],
+    this.replays = const {},
     this.clearFoot = true,
   });
 
   final GameController game;
   final Widget background;
+
+  /// Pages that a measurement shows in place of the game and takes away
+  /// again, by the name of its route: the draft board and the page after
+  /// the last pick, with the league's own cities. They change nothing.
+  final Map<String, WidgetBuilder> replays;
 
   /// The globe lane's prototype controls, reachable from the review tools.
   final WidgetBuilder? lookDevelopment;
@@ -75,6 +81,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   bool _reduced = false;
   String? _card;
   String? _measured;
+
+  // The page of a replay route, while its measurement runs.
+  String? _replay;
 
   // The warm-up draw: once, a moment after the app is ready.
   Timer? _warmUp;
@@ -198,7 +207,10 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       rowsTop: _size.height - _tabHeight - WeekRows.tall,
     );
 
+    final replay = widget.replays.containsKey(route);
+    if (replay) setState(() => _replay = route);
     final report = await recordFrames(route, body, globe: game.globe.measure);
+    if (replay && mounted) setState(() => _replay = null);
     final file = await report.save();
     if (mounted) setState(() => _measured = '${report.summary}\n${file.path}');
     return report;
@@ -225,14 +237,18 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ('Measure tab change', 'tabs'),
       ('Measure the lists over the globe', 'lists'),
       ('Measure the first view of a win', 'win'),
+      ('Measure the draft list', 'draft'),
+      ('Measure the page after the last pick', 'celebrate'),
     ])
-      (
-        text,
-        () {
-          game.show(GameTab.week);
-          unawaited(measure(route));
-        },
-      ),
+      if (route != 'draft' && route != 'celebrate' ||
+          widget.replays.containsKey(route))
+        (
+          text,
+          () {
+            game.show(GameTab.week);
+            unawaited(measure(route));
+          },
+        ),
   ];
 
   // ---- Layout -------------------------------------------------------------
@@ -263,6 +279,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final league = game.shown;
     final error = game.globe.error;
 
+    if (_replay case final name?) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [widget.background, widget.replays[name]!(context)],
+      );
+    }
     if (_lookDevelopment) {
       return Stack(
         fit: StackFit.expand,

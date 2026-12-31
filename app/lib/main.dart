@@ -13,6 +13,7 @@ import 'game/backend/problems.dart';
 import 'game/backend/session.dart';
 import 'game/backend/tracker.dart';
 import 'game/design/design.dart';
+import 'game/draft.dart';
 import 'game/format.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
@@ -403,6 +404,37 @@ class _GameScreenState extends State<GameScreen> {
                   background: earth!,
                   route: _route,
                   clearFoot: defaultTargetPlatform != TargetPlatform.android,
+                  // For a measurement only: the draft board one pick before
+                  // its end, and the page after the last pick, with this
+                  // league's own cities. Neither can pick or change.
+                  replays: {
+                    'draft': (context) {
+                      final inset = MediaQuery.paddingOf(context);
+                      final cities = game.league!.next.keys.toList();
+                      return ColoredBox(
+                        color: Ink.ground,
+                        child: DraftPage(
+                          padding: EdgeInsets.only(
+                            top: Space.top(inset.top),
+                            bottom: inset.bottom,
+                          ),
+                          mine: cities.take(cities.length - 1).toList(),
+                          left: game.free,
+                          choosing: null,
+                          selected: null,
+                          onSelect: (_) {},
+                          onPick: () {},
+                          onDone: () {},
+                        ),
+                      );
+                    },
+                    'celebrate': (context) => DraftDonePage(
+                      cities: game.league!.next.keys.toList(),
+                      deadline: deadlineLabel(game.league!.deadline),
+                      cast: controller.ready ? controller.cast : null,
+                      onChoose: () {},
+                    ),
+                  },
                   exits: [
                     if (session != null && session.looking)
                       ('Start or join a league', session.leave),

@@ -313,6 +313,25 @@ Future<void> runRoute(
       await pause(3300);
       game.closeDuel();
       await pause(2500);
+    case 'draft':
+      // The shell shows the draft board with this league's cities, for
+      // reading only. The list of cities goes up and down under a finger,
+      // slow and then fast. Nothing is picked.
+      await pause(1200);
+      for (final time in const [600, 600, 220]) {
+        final up = ScriptedFinger(Offset(w / 2, h * 0.75))..down();
+        await up.move(Offset(w / 2, h * 0.3), Duration(milliseconds: time));
+        up.up();
+        await pause(900);
+        final down = ScriptedFinger(Offset(w / 2, h * 0.35))..down();
+        await down.move(Offset(w / 2, h * 0.75), Duration(milliseconds: time));
+        down.up();
+        await pause(900);
+      }
+    case 'celebrate':
+      // The shell shows the page after the last pick: the mascot lands
+      // and the eight cities stand in a row. Then it goes away.
+      await pause(4000);
     case 'tabs':
       for (final tab in [...GameTab.values.skip(1), GameTab.week]) {
         game.show(tab);
