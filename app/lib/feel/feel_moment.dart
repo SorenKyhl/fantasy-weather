@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 import '../game/design/design.dart';
 import '../globe/cast.dart';
 import '../globe/city.dart';
+import 'feel_big.dart';
 import 'feel_blocks.dart';
+import 'feel_duel.dart';
 import 'feel_fx.dart';
 import 'feel_look.dart';
 import 'feel_poster.dart';
@@ -16,6 +18,7 @@ import 'feel_scenes_a.dart';
 import 'feel_scenes_b.dart';
 import 'feel_screens.dart';
 import 'feel_sound.dart';
+import 'feel_title.dart';
 
 /// The twelve big moments of the way in and of the first week, and the
 /// four reward moments.
@@ -40,6 +43,40 @@ enum FeelMoment {
       FeelCue(1300, sfx: Sfx.tick, haptic: Haptic.select),
       FeelCue(1380, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
       FeelCue(1460, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+    ],
+  ),
+  titleLaunch(
+    'First launch with the title',
+    'The snow gauge drops into the snow, a cap of snow lands on it, and '
+        'the name locks on. Then the first launch plays.',
+    4250,
+    [
+      FeelImpact(380, hold: 80, flash: 0.6, shake: 8),
+      FeelImpact(2400, shake: 7),
+    ],
+    [
+      FeelCue(40, sfx: Sfx.whoosh, rate: 0.9),
+      FeelCue(380, sfx: Sfx.land, haptic: Haptic.confirm, cast: 'titleBeat'),
+      // The cap of snow lands at 640 with no sound.
+      FeelCue(780, sfx: Sfx.pop, haptic: Haptic.select, rate: 0.9),
+      FeelCue(900, sfx: Sfx.stamp, haptic: Haptic.confirm, rate: 1.12),
+      FeelCue(1020, sfx: Sfx.sparkle),
+      FeelCue(1500, sfx: Sfx.whoosh, rate: 1.25),
+      // The first launch, 1550 later than by itself.
+      FeelCue(2030, sfx: Sfx.whoosh),
+      FeelCue(
+        2400,
+        sfx: Sfx.land,
+        haptic: Haptic.confirm,
+        cast: 'enter',
+        still: true,
+      ),
+      FeelCue(2550, sfx: Sfx.pop, rate: 0.9),
+      FeelCue(2630, sfx: Sfx.pop),
+      FeelCue(2710, sfx: Sfx.pop, rate: 1.12),
+      FeelCue(2850, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(2930, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(3010, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
     ],
   ),
   signIn(
@@ -270,6 +307,117 @@ enum FeelMoment {
       FeelCue(1950, sfx: Sfx.point, haptic: Haptic.rest, rate: 1.19),
     ],
   ),
+  bigScore(
+    'A city scores big',
+    'Snow builds over one of your cities and dumps on its toy. The points '
+        'slam out, fly to your score as gold chips, and you take the lead.',
+    3300,
+    _bigImpacts,
+    _bigCues,
+  ),
+  bigRain(
+    'A city scores big: rain',
+    'The same, with a burst of rain over New Orleans.',
+    3300,
+    _bigImpacts,
+    _bigCues,
+  ),
+  bigHeat(
+    'A city scores big: heat',
+    'The same, with heat that comes up round Chicago.',
+    3300,
+    _bigImpacts,
+    _bigCues,
+  ),
+  bigCold(
+    'A city scores big: cold',
+    'The same, with a snap of cold over Chicago.',
+    3300,
+    _bigImpacts,
+    _bigCues,
+  ),
+  duelOpen(
+    'The week’s matchup opens',
+    'The two managers face off, the names slam in, VS hits, the scorebar '
+        'grows from the middle, and the two sevens deal in.',
+    3200,
+    [FeelImpact(700, hold: 100, flash: 0.85, shake: 10)],
+    [
+      FeelCue(0, sfx: Sfx.whoosh),
+      FeelCue(380, sfx: Sfx.pop, haptic: Haptic.select, rate: 0.9),
+      FeelCue(480, sfx: Sfx.pop, haptic: Haptic.select, rate: 1.12),
+      FeelCue(
+        700,
+        sfx: Sfx.stamp,
+        haptic: Haptic.success,
+        cast: 'duelStare',
+        still: true,
+      ),
+      FeelCue(720, sfx: Sfx.land),
+      FeelCue(1150, sfx: Sfx.whoosh, rate: 1.3),
+      FeelCue(1300, sfx: Sfx.pop),
+      FeelCue(1600, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(1720, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.06),
+      FeelCue(1840, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(1960, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.19),
+      FeelCue(2080, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+      FeelCue(2200, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.33),
+      FeelCue(2320, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.41),
+      FeelCue(2440, sfx: Sfx.point, haptic: Haptic.rest),
+    ],
+  ),
+  duelResult(
+    'The week’s result',
+    'The places pay out and the two scores race. The last place decides, '
+        'your side floods the screen, and the two managers shake hands.',
+    4800,
+    [
+      FeelImpact(450, hold: 40, shake: 3),
+      FeelImpact(2250, hold: 120, flash: 0.9, shake: 12),
+      FeelImpact(3830, hold: 50, flash: 0.2, shake: 4),
+    ],
+    [
+      ..._duelRace,
+      FeelCue(
+        2250,
+        sfx: Sfx.fanfare,
+        haptic: Haptic.success,
+        cast: 'duelFlex',
+        still: true,
+      ),
+      FeelCue(2270, sfx: Sfx.stamp, haptic: Haptic.confirm),
+      FeelCue(2420, sfx: Sfx.sparkle),
+      FeelCue(3000, sfx: Sfx.stamp, haptic: Haptic.confirm, rate: 0.9),
+      FeelCue(3830, sfx: Sfx.join, haptic: Haptic.confirm, cast: 'duelShake'),
+      FeelCue(4050, sfx: Sfx.pop),
+    ],
+  ),
+  duelLoss(
+    'The week’s result: a loss',
+    'The same race, and the last place goes to them. A soft landing, a '
+        'handshake, and the way to next week.',
+    4800,
+    [
+      FeelImpact(450, hold: 40, shake: 3),
+      FeelImpact(2250, hold: 60, flash: 0.2, shake: 4),
+      FeelImpact(3830, hold: 50, flash: 0.2, shake: 4),
+    ],
+    [
+      ..._duelRace,
+      // No hard sound for a loss: one low, soft landing.
+      FeelCue(
+        2250,
+        sfx: Sfx.land,
+        haptic: Haptic.rest,
+        rate: 0.8,
+        cast: 'duelSlump',
+        still: true,
+      ),
+      FeelCue(3000, sfx: Sfx.pop, haptic: Haptic.select, rate: 0.9),
+      FeelCue(3830, sfx: Sfx.join, haptic: Haptic.confirm, cast: 'duelShake'),
+      FeelCue(4050, sfx: Sfx.pop),
+    ],
+  ),
   win(
     'Winning a week',
     'The scores race up, hold for a beat, then “You won” slams in with a '
@@ -446,6 +594,68 @@ enum FeelMoment {
     'idleBoston': (hit: 0.0, seconds: 2.15),
     'idleDenver': (hit: 0.0, seconds: 2.4),
     'scoredDenver': (hit: 0.39, seconds: 1.05),
+    // A city scores big: the weather comes down on its toy.
+    // The title: the gauge, its cap and the name are one take.
+    'titleBeat': (hit: 0.38, seconds: 1.5),
+    'bigSnowCity': (hit: 0.475, seconds: 1.65),
+    'bigRainCity': (hit: 0.49, seconds: 1.55),
+    'bigHeatCity': (hit: 0.46, seconds: 1.8),
+    'bigColdCity': (hit: 0.475, seconds: 1.75),
+    // The duel: each is one beat of the two avatars on one clock.
+    'duelStareBear': (hit: 0.41, seconds: 1.2),
+    'duelFlexBear': (hit: 0.55, seconds: 1.65),
+    'duelSlumpBear': (hit: 0.55, seconds: 1.65),
+    'duelShakeBear': (hit: 0.48, seconds: 1.5),
+    'idleNewOrleans': (hit: 0.0, seconds: 2.1),
+    'idleChicago': (hit: 0.0, seconds: 2.0),
+  };
+
+  /// The result of the week: the stare as the places start to pay, the
+  /// end of the week (the hit), and the handshake.
+  static List<FeelActor> _duelCast(String end) => _duelCasts[end] ??= [
+    FeelActor(
+      FeelMomentView.match,
+      CastModel.bearAvatar,
+      'duelStareBear',
+      450,
+      grow: true,
+      rival: CastModel.yetiAvatar,
+      after: [
+        FeelEncore(end, 2250, wait: true),
+        const FeelEncore('duelShakeBear', 3830, wait: true),
+      ],
+    ),
+  ];
+  static final _duelCasts = <String, List<FeelActor>>{};
+
+  /// The weather of a big score. Null in every other moment.
+  BigWeather? get weather => switch (this) {
+    bigScore => BigWeather.snow,
+    bigRain => BigWeather.rain,
+    bigHeat => BigWeather.heat,
+    bigCold => BigWeather.cold,
+    _ => null,
+  };
+
+  /// A big score: the city's toy stands on the stage and idles, the
+  /// weather's take comes down on it (the hit, from the globe's contact),
+  /// and it idles again. The catalog gives the take its weather.
+  static final _bigCast = {
+    for (final weather in BigWeather.values)
+      weather: [
+        FeelActor(
+          FeelMomentView.hero,
+          CastModel.forCity(cityId(weather.city))!,
+          weather.idle,
+          330,
+          grow: true,
+          wait: false,
+          after: [
+            FeelEncore(weather.take, 1300, wait: true),
+            FeelEncore(weather.idle, 2330),
+          ],
+        ),
+      ],
   };
 
   /// The cast slot of the city at [index] of the sample team.
@@ -548,6 +758,29 @@ enum FeelMoment {
           launch => const [
             FeelActor(FeelMomentView.slot, CastModel.mascot, 'enter', 850),
           ],
+          titleLaunch => const [
+            FeelActor(
+              FeelMomentView.title,
+              CastModel.snowGauge,
+              'titleBeat',
+              380,
+              grow: true,
+              leave: 1750,
+            ),
+            FeelActor(FeelMomentView.slot, CastModel.mascot, 'enter', 2400),
+          ],
+          duelOpen => const [
+            FeelActor(
+              FeelMomentView.match,
+              CastModel.bearAvatar,
+              'duelStareBear',
+              700,
+              grow: true,
+              rival: CastModel.yetiAvatar,
+            ),
+          ],
+          duelResult => _duelCast('duelFlexBear'),
+          duelLoss => _duelCast('duelSlumpBear'),
           pick => _pickCast,
           lastPick => _lastCast,
           eight => _eightCast,
@@ -612,14 +845,24 @@ enum FeelMoment {
               leave: 3450,
             ),
           ],
+          bigScore || bigRain || bigHeat || bigCold => _bigCast[weather]!,
           _ => const [],
         };
 
   /// True where the look plays this moment's 3D models: the play table in
-  /// every moment, and the poster in its own three scenes.
+  /// every moment, and the poster in its own scenes.
   bool _casts(FeelLook look) =>
       look.layout == FeelLayout.table ||
-      (look.layout == FeelLayout.poster && inBlocks);
+      (look.layout == FeelLayout.poster && inPoster);
+
+  /// True where direction D has its own scene of this moment.
+  bool get inPoster =>
+      inBlocks ||
+      weather != null ||
+      this == titleLaunch ||
+      this == duelOpen ||
+      this == duelResult ||
+      this == duelLoss;
 
   /// True where direction C has its own scene of this moment. Its other
   /// moments play in the list layout.
@@ -654,7 +897,12 @@ enum FeelMoment {
     lastPick => scenePick(frame, last: true),
     eight => sceneEight(frame),
     seven => sceneSeven(frame),
+    titleLaunch => sceneTitleLaunch(frame),
+    duelOpen => sceneDuelOpen(frame),
+    duelResult => sceneDuelResult(frame, DuelEnd.win),
+    duelLoss => sceneDuelResult(frame, DuelEnd.loss),
     point => scenePoint(frame),
+    bigScore || bigRain || bigHeat || bigCold => sceneBigScore(frame, weather!),
     win => sceneWin(frame),
     trophy => sceneTrophy(frame),
     season => sceneSeason(frame),
@@ -662,6 +910,58 @@ enum FeelMoment {
     ticket => sceneTicket(frame),
   };
 }
+
+/// The race of a result: the stare, six places that pay in rising ticks,
+/// a beat of silence, and the last place that winds up to the end.
+const _duelRace = [
+  FeelCue(450, sfx: Sfx.press, haptic: Haptic.select, cast: 'duelStare'),
+  FeelCue(500, sfx: Sfx.tick, haptic: Haptic.select),
+  FeelCue(670, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.06),
+  FeelCue(840, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+  FeelCue(1010, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.19),
+  FeelCue(1180, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+  FeelCue(1350, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.33),
+  FeelCue(1950, sfx: Sfx.whoosh, rate: 0.8),
+  FeelCue(2010, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+  FeelCue(2090, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.41),
+  FeelCue(2170, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.58),
+];
+
+/// A big score: the place lights (150), the toy goes to the stage (260),
+/// the weather builds in rising ticks, what comes down starts (820), the
+/// hit at 1300 from the take's contact, and six chips land from 1950, the
+/// fourth with the lead.
+const _bigImpacts = [
+  FeelImpact(1300, hold: 100, flash: 0.8, shake: 10),
+  FeelImpact(2130, hold: 60, flash: 0.3, shake: 5),
+];
+const _bigCues = [
+  FeelCue(150, sfx: Sfx.pop, haptic: Haptic.select),
+  FeelCue(260, sfx: Sfx.whoosh, rate: 1.3),
+  FeelCue(540, sfx: Sfx.tick, rate: 0.8),
+  FeelCue(700, sfx: Sfx.tick, rate: 0.9),
+  FeelCue(820, sfx: Sfx.whoosh, rate: 0.8),
+  FeelCue(940, sfx: Sfx.tick, haptic: Haptic.select),
+  FeelCue(1050, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+  FeelCue(1140, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+  FeelCue(1210, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.41),
+  FeelCue(
+    1300,
+    sfx: Sfx.land,
+    haptic: Haptic.success,
+    cast: 'bigCity',
+    still: true,
+  ),
+  FeelCue(1320, sfx: Sfx.stamp, haptic: Haptic.confirm),
+  FeelCue(1400, sfx: Sfx.sparkle),
+  FeelCue(1950, sfx: Sfx.tick, haptic: Haptic.select),
+  FeelCue(2010, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+  FeelCue(2070, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+  FeelCue(2130, sfx: Sfx.turn, haptic: Haptic.success),
+  FeelCue(2190, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.41),
+  FeelCue(2250, sfx: Sfx.point, haptic: Haptic.rest, rate: 1.19),
+  FeelCue(2450, sfx: Sfx.sparkle, rate: 1.2),
+];
 
 /// One frame of a moment: the scene's clock and what a scene draws with.
 @immutable
@@ -688,6 +988,17 @@ class MomentFrame {
   /// tall as the place. The model goes where the scene moves the place.
   Widget spot(String slot, double size, {double lift = 0}) =>
       FeelSpot(key: spots?[slot], size: size, lift: lift);
+
+  /// The same frame [by] milliseconds earlier on the clock: a scene that
+  /// plays after another one.
+  MomentFrame shift(double by) => MomentFrame(
+    ms: ms - by,
+    look: look,
+    size: size,
+    inset: inset,
+    live: live,
+    spots: spots,
+  );
 
   /// True where the globe draws the 3D model of [slot].
   bool has(String slot) => live && (spots?.containsKey(slot) ?? false);
@@ -776,6 +1087,10 @@ class FeelFrames {
       'p99 ${p99.toStringAsFixed(1)} ms, $slow over 8.3 ms';
 }
 
+/// A contact that a scene waits for: of the first take of [actor] (take
+/// 0) or of a later one, at the scene's time [hit].
+typedef _Contact = ({FeelActor actor, int take, int hit, String cue});
+
 /// One 3D model of a moment over the live globe.
 @immutable
 class FeelActor {
@@ -787,7 +1102,18 @@ class FeelActor {
     this.grow = false,
     this.leave,
     this.after = const [],
+    this.rival,
+    this.wait = true,
   });
+
+  /// The avatar on the right of a rivalry: the model is then the left of
+  /// a pair on one anchor and one clock, and each take is a beat of it
+  /// (`duelStare…`, `duelFlex…`, `duelSlump…`, `duelShake…`).
+  final CastModel? rival;
+
+  /// True where the scene waits for the contact of the first take. A take
+  /// with no contact, as an idle, has none to wait for.
+  final bool wait;
 
   /// The later takes of the same model, in its slot, in their order.
   final List<FeelEncore> after;
@@ -814,11 +1140,15 @@ class FeelActor {
   final int? leave;
 }
 
-/// A later take of a model that is on the globe: the scene does not wait
-/// for its contact.
+/// A later take of a model that is on the globe. The scene waits for its
+/// contact only where it is marked.
 @immutable
 class FeelEncore {
-  const FeelEncore(this.cue, this.at);
+  const FeelEncore(this.cue, this.at, {this.wait = false});
+
+  /// True where the scene waits for this take's contact, as it does for
+  /// a model's first take: the hit at [at] then comes from the globe.
+  final bool wait;
 
   /// The take of the motion catalog.
   final String cue;
@@ -877,6 +1207,15 @@ class FeelMomentView extends StatefulWidget {
   static const trophy = 'feelTrophy';
   static const ticket = 'feelTicket';
 
+  /// The city's toy on the stage of a big score.
+  static const hero = 'feelHero';
+
+  /// The title: the snow gauge and the name.
+  static const title = 'feelTitle';
+
+  /// The two managers of a duel: one pair on one anchor.
+  static const match = 'feelMatch';
+
   /// How long a model takes to come in or to go, in milliseconds: three
   /// frames at 60 a second.
   static const blend = 50.0;
@@ -919,11 +1258,11 @@ class FeelMomentViewState extends State<FeelMomentView>
   // How many of an actor's later takes have started, and the contacts
   // that came before their turn.
   final _encores = <FeelActor, int>{};
-  final _early = <FeelActor>{};
+  final _early = <_Contact>{};
   // When each take began, in elapsed time, and how much later than its
   // lead the globe's last contact came: the next takes start that much
   // sooner, so a row of takes keeps its rhythm.
-  final _began = <FeelActor, double>{};
+  final _began = <(FeelActor, int), double>{};
   double _lag = 0;
   void Function(CastHit hit)? _before;
   bool _failed = false, _watching = false;
@@ -937,8 +1276,34 @@ class FeelMomentViewState extends State<FeelMomentView>
       ? const []
       : widget.moment.cast(widget.look);
 
-  /// The actor whose contact the scene waits for next.
-  FeelActor? get _next => _met < _actors.length ? _actors[_met] : null;
+  /// The contacts that the scene waits for, in their order: the first
+  /// take of each model, and each later take that is marked.
+  List<_Contact> get _contacts {
+    final all = <_Contact>[
+      for (final actor in _actors) ...[
+        if (actor.wait) (actor: actor, take: 0, hit: actor.hit, cue: actor.cue),
+        for (final (i, next) in actor.after.indexed)
+          if (next.wait)
+            (actor: actor, take: i + 1, hit: next.at, cue: next.cue),
+      ],
+    ];
+    // In the order of their times. Two at one time keep their order.
+    return [
+      for (final (_, contact)
+          in all.indexed.toList()..sort(
+            (a, b) => a.$2.hit != b.$2.hit
+                ? a.$2.hit.compareTo(b.$2.hit)
+                : a.$1.compareTo(b.$1),
+          ))
+        contact,
+    ];
+  }
+
+  /// The contact that the scene waits for next.
+  _Contact? get _next => switch (_contacts) {
+    final all when _met < all.length => all[_met],
+    _ => null,
+  };
 
   /// The elapsed time of a scene time as planned: the hitstops before it
   /// hold the scene and not the globe.
@@ -995,16 +1360,16 @@ class FeelMomentViewState extends State<FeelMomentView>
   /// on the next frame.
   void _onHit(CastHit hit) {
     final actor = _next;
-    bool isOf(FeelActor actor) =>
-        _on.containsKey(actor) &&
-        (_encores[actor] ?? 0) == 0 &&
-        hit.slot == actor.slot &&
-        hit.cue == actor.cue &&
+    bool isOf(_Contact contact) =>
+        _on.containsKey(contact.actor) &&
+        (_encores[contact.actor] ?? 0) == contact.take &&
+        hit.slot == contact.actor.slot &&
+        hit.cue == contact.cue &&
         hit.index == 0;
     if (actor == null || !isOf(actor)) {
       // The contact of a later model, before its turn: it counts when
       // its turn comes.
-      final later = _actors.skip(_met + 1).where(isOf).firstOrNull;
+      final later = _contacts.skip(_met + 1).where(isOf).firstOrNull;
       if (later != null) {
         if (hit.reduced) _calm.add(later.hit);
         _learn(later);
@@ -1021,8 +1386,8 @@ class FeelMomentViewState extends State<FeelMomentView>
   }
 
   /// The contact of [actor] came now: how late is the globe?
-  void _learn(FeelActor actor) {
-    final began = _began[actor];
+  void _learn(_Contact actor) {
+    final began = _began[(actor.actor, actor.take)];
     if (began == null) return;
     final lead = FeelMoment.takes[actor.cue]!.hit * 1000;
     _lag = (_elapsed - began - lead).clamp(0, 90);
@@ -1076,13 +1441,27 @@ class FeelMomentViewState extends State<FeelMomentView>
   }
 
   Future<void> _place(GlobeCast cast, FeelActor actor, CastAnchor anchor) =>
-      cast.place(
-        slot: actor.slot,
-        model: actor.model,
-        clip: CastClip.cheer,
-        cue: _cueOf(actor),
-        anchor: anchor,
-      );
+      switch (actor.rival) {
+        final rival? => cast.placeRivalry(
+          slot: actor.slot,
+          left: actor.model,
+          right: rival,
+          beat: _beat(_cueOf(actor)),
+          anchor: anchor,
+        ),
+        null => cast.place(
+          slot: actor.slot,
+          model: actor.model,
+          clip: CastClip.cheer,
+          cue: _cueOf(actor),
+          anchor: anchor,
+        ),
+      };
+
+  /// The beat of a rivalry that the take [cue] of its left avatar is.
+  static RivalryBeat _beat(String cue) => RivalryBeat.values.firstWhere(
+    (beat) => cue.toLowerCase().startsWith('duel${beat.name}'),
+  );
 
   /// No model: every picture plays, on the clock.
   void _fail() {
@@ -1104,7 +1483,7 @@ class FeelMomentViewState extends State<FeelMomentView>
         final anchor = _measure(actor);
         if (anchor == null) return _fail();
         _on[actor] = (anchor, now);
-        _began[actor] = _elapsed;
+        _began[(actor, 0)] = _elapsed;
         unawaited(
           _place(cast, actor, anchor).catchError((Object _) => _fail()),
         );
@@ -1121,12 +1500,23 @@ class FeelMomentViewState extends State<FeelMomentView>
           final lead = FeelMoment.takes[next.cue]!.hit * 1000;
           if (now >= _plan(next.at) - lead - (lead > 0 ? _lag : 0)) {
             _encores[actor] = done + 1;
+            _began[(actor, done + 1)] = _elapsed;
             // A play starts a take in a slot, also the same one again. A
             // placement after it only moves the model.
             unawaited(
-              cast
-                  .play(CastClip.cheer, slot: actor.slot, cue: next.cue)
-                  .catchError((Object _) {}),
+              switch (actor.rival) {
+                final rival? => cast.playRivalry(
+                  slot: actor.slot,
+                  left: actor.model,
+                  right: rival,
+                  beat: _beat(next.cue),
+                ),
+                null => cast.play(
+                  CastClip.cheer,
+                  slot: actor.slot,
+                  cue: next.cue,
+                ),
+              }.catchError((Object _) {}),
             );
           }
         }
@@ -1140,7 +1530,7 @@ class FeelMomentViewState extends State<FeelMomentView>
     // did not come, a model that could not show) the scene goes on by
     // itself, [FeelMomentView.patience] after the planned time.
     if (_next case final actor?
-        when (_on.containsKey(actor) || _gone.contains(actor)) &&
+        when (_on.containsKey(actor.actor) || _gone.contains(actor.actor)) &&
             now >= _plan(actor.hit) + FeelMomentView.patience) {
       _meet(_shift + _plan(actor.hit) + FeelMomentView.patience);
     }
@@ -1216,7 +1606,7 @@ class FeelMomentViewState extends State<FeelMomentView>
     milliseconds: widget.reduced
         ? Motion.reducedFade.inMilliseconds
         // The scene may wait for the globe's contact of each 3D take.
-        : _real + _actors.length * FeelMomentView.patience,
+        : _real + _contacts.length * FeelMomentView.patience,
   );
 
   int get _real =>

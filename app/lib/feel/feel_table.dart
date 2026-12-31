@@ -399,10 +399,18 @@ class FeelFaceOff extends StatelessWidget {
 /// Direction B's place of the lineup: my toy and theirs face each other
 /// across the colour of the place's weather.
 class FeelMatch extends StatelessWidget {
-  const FeelMatch({super.key, required this.look, required this.game});
+  const FeelMatch({
+    super.key,
+    required this.look,
+    required this.game,
+    this.away = 0,
+  });
 
   final FeelLook look;
   final (String, double, String, double, String) game;
+
+  /// 0 to 1: my toy is away from its stand, on a stage.
+  final double away;
 
   static const height = 62.0;
 
@@ -446,7 +454,7 @@ class FeelMatch extends StatelessWidget {
               look: look,
               size: 50,
               lit: true,
-              child: CityToy(mine, size: 46),
+              child: Opacity(opacity: 1 - away, child: CityToy(mine, size: 46)),
             ),
             const SizedBox(width: 6),
             side(mine, my, me: true),

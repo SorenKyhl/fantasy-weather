@@ -297,10 +297,18 @@ class FeelScore extends StatelessWidget {
 
 /// My city and theirs in one place of the lineup, with the two toys.
 class FeelGameRow extends StatelessWidget {
-  const FeelGameRow({super.key, required this.look, required this.game});
+  const FeelGameRow({
+    super.key,
+    required this.look,
+    required this.game,
+    this.away = 0,
+  });
 
   final FeelLook look;
   final (String, double, String, double, String) game;
+
+  /// 0 to 1: my toy is away from its row, on a stage.
+  final double away;
 
   @override
   Widget build(BuildContext context) {
@@ -312,7 +320,7 @@ class FeelGameRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
       child: Row(
         children: [
-          CityToy(mine, size: 32),
+          Opacity(opacity: 1 - away, child: CityToy(mine, size: 32)),
           const SizedBox(width: 6),
           Expanded(
             child: FittedBox(

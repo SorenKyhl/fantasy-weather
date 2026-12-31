@@ -1114,7 +1114,9 @@ Widget _jump(MomentFrame f, double from, Widget child, {double high = 16}) {
 ///
 /// With the 3D mascot over the live globe, the sky leaves a round window
 /// where the model stands: no planet, no stand and no ray lies over it.
-Widget posterLaunch(MomentFrame f) {
+/// [opened] has the sky there from the start: the title played before.
+/// [window] is then the title's own window in the sky.
+Widget posterLaunch(MomentFrame f, {bool opened = false, Rect? window}) {
   final look = f.look;
   const hit = 850.0;
   final bottom = f.h - f.inset.bottom;
@@ -1145,19 +1147,21 @@ Widget posterLaunch(MomentFrame f) {
   final falling = f.ms > 500 && f.ms < hit;
   final (sx, sy) = Fx.squash(f.ms, hit, amount: 0.3, length: 520);
   final dip = Fx.ring(f.ms, hit, 380, waves: 2) * 7;
-  final dark = 1 - f.at(0, 420);
+  final dark = opened ? 0.0 : 1 - f.at(0, 420);
 
   return Stack(
     fit: StackFit.expand,
     children: [
       PosterSky(
         horizon: heart.dy / f.h,
-        window: f.live
-            ? Rect.fromCircle(
-                center: heart,
-                radius: mascot * _around / 2 * open,
-              )
-            : null,
+        window:
+            window ??
+            (!f.live
+                ? null
+                : Rect.fromCircle(
+                    center: heart,
+                    radius: mascot * _around / 2 * open,
+                  )),
       ),
       // The rays snap on at the hit: from short to the whole screen.
       PosterRays(
@@ -2065,13 +2069,28 @@ Widget _celebration(FeelLook look, Size size, EdgeInsets inset) {
 /// The two sides of a matchup: mine cool, theirs warm, a wavy seam, and
 /// rays from the place of the VS. Drawn once.
 class _SplitPainter extends CustomPainter {
-  const _SplitPainter(this.centre);
+  const _SplitPainter(this.centre, {this.seamAt = 0.5, this.window});
 
   final Offset centre;
+
+  /// Where the seam is, as a share of the width: over 1, my side has the
+  /// whole screen, and under 0 theirs has it.
+  final double seamAt;
+
+  /// A place that stays clear: 3D models stand there, under the split.
+  final RRect? window;
 
   @override
   void paint(Canvas canvas, Size size) {
     final all = Offset.zero & size;
+    if (window case final window?) {
+      canvas.clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(all)
+          ..addRRect(window),
+      );
+    }
     Shader side(List<Color> colors) => LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
@@ -2079,7 +2098,8 @@ class _SplitPainter extends CustomPainter {
       stops: const [0, 0.2, 0.5, 1],
     ).createShader(all);
     double seam(double y) =>
-        size.width / 2 + math.sin(y / size.height * math.pi * 3.4 + 0.6) * 16;
+        size.width * seamAt +
+        math.sin(y / size.height * math.pi * 3.4 + 0.6) * 16;
     final left = Path()..moveTo(0, 0);
     final line = Path()..moveTo(seam(0), 0);
     left.lineTo(seam(0), 0);
@@ -2168,7 +2188,8 @@ class _SplitPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SplitPainter old) => old.centre != centre;
+  bool shouldRepaint(_SplitPainter old) =>
+      old.centre != centre || old.seamAt != seamAt || old.window != window;
 }
 
 /// The week as a split: me on the cool side and them on the warm side,
@@ -2180,9 +2201,80 @@ Widget _week(FeelLook look, Size size, EdgeInsets inset) {
   const mine = 106.9, theirs = 104.6;
   final w = size.width;
   final top = inset.top;
+  final join = top + posterHeadsTall;
+  return Stack(
+    fit: StackFit.expand,
+    children: [
+      PosterSplit(Offset(w / 2, top + 84)),
+      ...posterHeads(look, w, top, mine: mine, theirs: theirs),
+      Positioned(
+        left: 12,
+        right: 12,
+        top: join + 6,
+        bottom: _tabsTall(inset.bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final game in FeelSample.games)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 7),
+                  child: _faceOff(look, game),
+                ),
+              ),
+            const SizedBox(height: 4),
+          ],
+        ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: _tabs(look, inset.bottom),
+      ),
+    ],
+  );
+}
+
+/// The two sides of a matchup over the whole of its box: see
+/// [_SplitPainter]. Drawn again only when the seam or the window moves.
+class PosterSplit extends StatelessWidget {
+  const PosterSplit(this.centre, {super.key, this.seamAt = 0.5, this.window});
+
+  /// Where the rays come from: the place of the VS.
+  final Offset centre;
+  final double seamAt;
+  final RRect? window;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _SplitPainter(centre, seamAt: seamAt, window: window),
+    ),
+  );
+}
+
+/// How high the heads of a week are: from the top inset to where the
+/// places of the lineup start.
+const posterHeadsTall = 214.0;
+
+/// The heads of a week on the split, [top] under the screen's top: me on
+/// the cool side and them on the warm side, each on a stand with a big
+/// white score, a gold VS on the seam, the week, and who leads by how
+/// much. [bump] 0 to 1 makes my score bigger for a beat.
+List<Widget> posterHeads(
+  FeelLook look,
+  double w,
+  double top, {
+  required double mine,
+  required double theirs,
+  double bump = 0,
+}) {
   const who = 92.0;
   final versus = Offset(w / 2, top + 84);
-  final join = top + 214;
+  final join = top + posterHeadsTall;
+  final lead = mine - theirs;
   Widget side(bool me) => Positioned(
     left: me ? 0 : w / 2,
     width: w / 2,
@@ -2217,77 +2309,49 @@ Widget _week(FeelLook look, Size size, EdgeInsets inset) {
         SizedBox(
           height: 62,
           width: w / 2 - 24,
-          child: PosterWords.one(
-            (me ? mine : theirs).toStringAsFixed(1),
-            PosterInk.white,
-            size: 52,
+          child: Transform.scale(
+            scale: me ? 1 + 0.22 * bump : 1,
+            child: PosterWords.one(
+              (me ? mine : theirs).toStringAsFixed(1),
+              me && bump > 0.5 ? PosterInk.gold : PosterInk.white,
+              size: 52,
+            ),
           ),
         ),
       ],
     ),
   );
-  return Stack(
-    fit: StackFit.expand,
-    children: [
-      RepaintBoundary(
-        child: CustomPaint(size: Size.infinite, painter: _SplitPainter(versus)),
+  return [
+    side(true),
+    side(false),
+    _put(
+      versus,
+      130,
+      76,
+      Transform.rotate(
+        angle: -0.06,
+        child: PosterWords.one('VS', PosterInk.gold, size: 58),
       ),
-      side(true),
-      side(false),
-      _put(
-        versus,
-        130,
-        76,
-        Transform.rotate(
-          angle: -0.06,
-          child: PosterWords.one('VS', PosterInk.gold, size: 58),
+    ),
+    _put(
+      Offset(w / 2, top + 16),
+      120,
+      26,
+      Center(child: _chip('WEEK 4', _white, size: 11)),
+    ),
+    _put(
+      Offset(w / 2, join - 34),
+      120,
+      30,
+      Center(
+        child: _chip(
+          '${lead >= 0 ? '+' : '−'}${lead.abs().toStringAsFixed(1)}',
+          lead >= 0 ? look.reward : const Color(0xffc9c4ff),
+          size: 14,
         ),
       ),
-      _put(
-        Offset(w / 2, top + 16),
-        120,
-        26,
-        Center(child: _chip('WEEK 4', _white, size: 11)),
-      ),
-      _put(
-        Offset(w / 2, join - 34),
-        120,
-        30,
-        Center(
-          child: _chip(
-            '+${(mine - theirs).toStringAsFixed(1)}',
-            look.reward,
-            size: 14,
-          ),
-        ),
-      ),
-      Positioned(
-        left: 12,
-        right: 12,
-        top: join + 6,
-        bottom: _tabsTall(inset.bottom),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final game in FeelSample.games)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
-                  child: _faceOff(look, game),
-                ),
-              ),
-            const SizedBox(height: 4),
-          ],
-        ),
-      ),
-      Positioned(
-        left: 0,
-        right: 0,
-        bottom: 0,
-        child: _tabs(look, inset.bottom),
-      ),
-    ],
-  );
+    ),
+  ];
 }
 
 /// How high the tab bar is over a home indicator of [bottom].
@@ -2297,7 +2361,11 @@ double _tabsTall(double bottom) => 61.5 + (bottom > 0 ? bottom - 8 : 8);
 /// points on the cool side, the place's weather on the seam, and theirs
 /// on the warm side. The points of the side that leads are white and
 /// bigger.
-Widget _faceOff(FeelLook look, (String, double, String, double, String) game) {
+Widget _faceOff(
+  FeelLook look,
+  (String, double, String, double, String) game, {
+  double away = 0,
+}) {
   final (mine, my, tag, their, theirs) = game;
   final ahead = my >= their;
   Widget half(String city, double points, {required bool me}) {
@@ -2330,7 +2398,10 @@ Widget _faceOff(FeelLook look, (String, double, String, double, String) game) {
           width: size * 1.08,
           size: size,
           rim: me ? _cool : _warm,
-          child: CityToy(city, size: size),
+          child: Opacity(
+            opacity: me ? 1 - away : 1,
+            child: CityToy(city, size: size),
+          ),
         );
       },
     );
@@ -2422,3 +2493,35 @@ Widget _tabs(FeelLook look, double bottom) => DecoratedBox(
     ),
   ),
 );
+
+// ---- What the poster's other scenes are built from --------------------------
+
+/// The ink of every outline, mine and theirs.
+const posterNight = _night, posterCool = _cool, posterWarm = _warm;
+
+/// Plain words on the sky: see [_plain].
+TextStyle posterPlain(
+  double size, {
+  Color color = _white,
+  double weight = 900,
+}) => _plain(size, color: color, weight: weight);
+
+/// Words in capitals on a pill with a lip: see [_chip].
+Widget posterChip(String text, Color fill, {double size = 12}) =>
+    _chip(text, fill, size: size);
+
+/// [child] slams into its place and lands at [land]: see [_slam].
+Widget posterSlam(MomentFrame f, double land, Widget child) =>
+    _slam(f, land, child);
+
+/// One place of the lineup across the seam: see [_faceOff]. [away] 0 to 1
+/// takes my toy off its stand.
+Widget posterFaceOff(
+  FeelLook look,
+  (String, double, String, double, String) game, {
+  double away = 0,
+}) => _faceOff(look, game, away: away);
+
+/// The three tabs, and how high they are over a home indicator.
+Widget posterTabs(FeelLook look, double bottom) => _tabs(look, bottom);
+double posterTabsTall(double bottom) => _tabsTall(bottom);
