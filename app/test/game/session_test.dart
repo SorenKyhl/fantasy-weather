@@ -800,6 +800,40 @@ void main() {
       expect(session.account!.anonymous, isFalse);
     });
 
+    test('the league is gone already: left, with no error line', () async {
+      final session = await lobby();
+      // The server's first try deleted the league and its second try
+      // answered "not found". The person's own list still names it.
+      answer = (_) {
+        source.docs.remove('leagues/porch');
+        return http.Response(
+          '{"code":"league/not_found","userMessage":"That league was not '
+          'found.","ref":"R-XAP7JYUA"}',
+          404,
+        );
+      };
+      await session.leaveLeague();
+      await pumpEventQueue();
+      expect(session.stage, Stage.welcome);
+      expect(session.failure, isNull);
+      expect(session.leagueId, isNull);
+      final left = tracker.events.lastWhere(
+        (event) => event.event == 'client.league.left',
+      );
+      expect(left.properties, {'league_deleted': true, 'already_gone': true});
+      expect(left.leagueId, 'porch');
+      // Another refusal still shows its sentence.
+      final other = await lobby();
+      answer = (_) => http.Response(
+        '{"code":"league/leave_after_draft","userMessage":"You can leave a '
+        'league only before its draft starts.","ref":"R-22222222"}',
+        409,
+      );
+      await other.leaveLeague();
+      expect(other.failure!.code, 'league/leave_after_draft');
+      expect(other.stage, Stage.lobby);
+    });
+
     test('with another team in: the seat is free, with no question', () async {
       final session = await lobby(second: true);
       expect(session.leavingDeletes, isFalse);

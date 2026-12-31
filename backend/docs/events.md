@@ -146,7 +146,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.league.created` | Create league succeeded. | `size` |
 | `client.league.joined` | Join succeeded. | |
 | `client.league.leave_asked` | "Leave league" opened the delete question. | `deletes` |
-| `client.league.left` | Leave league succeeded. | `league_deleted` |
+| `client.league.left` | Leave league succeeded, or the league was gone already when the app asked (`already_gone`). | `league_deleted`, `already_gone` |
 | `client.league.lost` | The league went away under the person: back to the start. | `reason` (`deleted`, `unreadable`), `ref` |
 | `client.invite.copied` | Copy on the invite code. | |
 | `client.invite.share_opened` | Share on the invite code. | |

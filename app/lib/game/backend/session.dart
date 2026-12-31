@@ -800,20 +800,30 @@ class Session extends ChangeNotifier {
     // The league's listeners lose their right to read at once: that is
     // the leave, not a lost league.
     _leaving = true;
+    var gone = false;
     try {
       await api.delete('/leagues/$leagueId/membership');
+    } on ApiFailure catch (failure) {
+      // The league is not there any more: the leave is done already (the
+      // server can answer this after its own second try). No error line.
+      if (failure.code != 'league/not_found') rethrow;
+      gone = true;
     } finally {
       _leaving = false;
     }
     tracker.track(
       'client.league.left',
       leagueId: left,
-      properties: {'league_deleted': deleted},
+      properties: {
+        'league_deleted': deleted || gone,
+        if (gone) 'already_gone': true,
+      },
     );
     _close();
     leagueId = teamId = null;
     final other = await _myLeague();
-    if (other != null) return _open(other.$1, other.$2);
+    // Never back into the league that was left, whatever a list still says.
+    if (other != null && other.$1 != left) return _open(other.$1, other.$2);
     stage = Stage.welcome;
   });
   bool get full => teams.length >= size && size > 0;
