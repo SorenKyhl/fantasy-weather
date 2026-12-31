@@ -55,6 +55,10 @@ def verify_apk(apk, variant):
     checked = {}
     alignments = {}
     with ZipFile(apk) as package:
+        notices = app/'android/app/src/main/assets/third_party'
+        for name in ('astcenc', 'lzfse', 'nlohmann-json', 'stb'):
+            if package.read(f'assets/third_party/{name}.txt') != (notices/f'{name}.txt').read_bytes():
+                raise ValueError(f'Missing native library notice for {name}')
         for path in package.namelist():
             if path.startswith('lib/') and path.endswith('.so'):
                 abi = path.split('/')[1]
