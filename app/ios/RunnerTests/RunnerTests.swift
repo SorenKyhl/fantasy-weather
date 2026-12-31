@@ -3326,11 +3326,19 @@ struct RenderHealthTests {
         let scene = GlobeScene(cities: cities,display: display,layer: layer,look: look)
         var events = [String]()
         var contacts = [String]()
+        var castRows = [[String:Any]]()
+        var loadRows = [[String:Any]]()
         scene.emit = { name, data in
             if name == "castHit", let value = data as? [String:Any],
                let cue = value["cue"] as? String { contacts.append(cue) }
             if name == "telemetry", let value = data as? [String:Any],
-               let event = value["event"] as? String { events.append(event) }
+               let event = value["event"] as? String {
+                events.append(event)
+                if let row = value["properties"] as? [String:Any] {
+                    if event == "client.globe.cast" { castRows.append(row) }
+                    if event == "client.globe.load_failed" { loadRows.append(row) }
+                }
+            }
         }
         display.start(layer: layer) { [weak scene] in scene?.draw() }
         defer { display.stop() }
@@ -3382,6 +3390,13 @@ struct RenderHealthTests {
         try #require(await eventually { scene.renderSnapshot.cast })
         let radar = try Assets.bundled.load("weather/radar.png")
         try #require(await call("map",["layer":"radar","bytes":FlutterStandardTypedData(bytes:radar)]))
+        let broken = FlutterStandardTypedData(bytes:Data([0,1,2]))
+        let accepted = await call("map",["layer":"clouds","bytes":broken])
+        #expect(!accepted)
+        let loads = await perform { loadRows }
+        #expect(loads.count == 1)
+        #expect(loads.first?["source"] as? String == "clouds")
+        #expect(loads.first?["reason"] as? String == "decode")
         await perform { scene.suspend(); scene.resume() }
         try await Task.sleep(nanoseconds: 750_000_000)
         let before = await perform { scene.renderSnapshot }
@@ -3408,6 +3423,21 @@ struct RenderHealthTests {
         #expect(abs(after.pose.zoom-before.pose.zoom) < 0.01)
         #expect(abs(after.pose.latitude-before.pose.latitude) < 0.01)
         #expect(abs(after.pose.longitude-before.pose.longitude) < 0.01)
+        try #require(await eventually {
+            castRows.contains { $0["cue"] as? String == "stamp" && $0["phase"] as? String == "finish" }
+        })
+        await perform { scene.reducedMotion = true }
+        try #require(await call("cast",["action":"interact","slot":"hero","move":"spin","prop":"snowGauge"]))
+        try #require(await eventually {
+            castRows.contains { $0["move"] as? String == "spin" && $0["phase"] as? String == "finish" }
+        })
+        let performed = await perform { castRows.map {
+            ($0["action"] as? String ?? "")+"/"+($0["phase"] as? String ?? "")
+        } }
+        #expect(performed.filter { $0 == "play/start" }.count == 2)
+        #expect(performed.filter { $0 == "play/finish" }.count == 1)
+        #expect(performed.filter { $0 == "play/cancel" }.count == 1)
+        #expect(performed.suffix(2) == ["interact/start","interact/finish"])
         try #require(await call("cast",["action":"clear","slot":"hero"]))
         try #require(await eventually { !scene.renderSnapshot.cast })
         let incidents = await perform { events.filter { $0.contains("renderer") || $0.contains("gpu_reset") } }
@@ -3777,5 +3807,201 @@ struct GlobeTelemetryTests {
         #expect(ResultShare.outcome(true,.copyToPasteboard)["activity"] as? String == "copy")
         let custom = UIActivity.ActivityType(rawValue:"example.private")
         #expect(ResultShare.outcome(true,custom)["activity"] as? String == "other")
+    }
+}
+
+struct GlobeRenderTelemetryTests {
+    @Test func activeWindowsExcludeRestAndTrackGapsAndRefusedDrawsOnce() throws {
+        var window = GlobeBudget()
+        let costs = GPUWindow()
+        // 12 ms at 120 Hz misses budget, 12 ms at 60 Hz does not.
+        _ = costs.add(12,hz:120,active:true)
+        _ = costs.add(12,hz:60,active:true)
+        _ = costs.add(20,hz:60,active:false)
+        _ = costs.add(.nan,hz:60,active:true)
+        func frame(_ t:Double, _ hz:Int = 120, _ submitted:Bool = true, _ active:Bool = true) -> Bool {
+            window.frame(at:t,hz:hz,submitted:submitted,active:active)
+        }
+        for i in 0...600 where i != 8 {
+            #expect(!frame(Double(i)/120,120,i != 20))
+        }
+        #expect(!frame(5.05,30,true,false))
+        #expect(!frame(95,30,true,false))
+        for i in 0..<300 { #expect(!frame(100+Double(i)/60,60)) }
+        #expect(frame(105,60))
+        let event = window.report(gpu:costs.drain(),thermal:1)
+        #expect(event["frames"] as? Int == 900)
+        #expect(event["missed"] as? Int == 2)
+        #expect(event["over_budget"] as? Int == 1)
+        #expect(event["duration_ms"] as? Int == 10000)
+        #expect(event["requested_hz"] as? Int == 60)
+        #expect(event["gpu_ms"] as? Double == 12)
+        #expect(event["max_ms"] as? Double == 16.667)
+        #expect(event["thermal"] as? Int == 1)
+        #expect(costs.drain().samples == 0)
+        window.pause()
+        #expect(!frame(950,60))
+        #expect(!frame(950.01,60))
+        #expect(JSONSerialization.isValidJSONObject(event))
+    }
+
+    @Test func qualityNamesFollowActualPixelScaleAndOnlyChangeAtEdges() {
+        var quality = AdaptiveQuality()
+        func tier(_ scale:Float = 3, _ mode:RenderQuality = .automatic) -> GlobeResolution {
+            GlobeResolution(mode:mode,density:scale,quality:quality)
+        }
+        let initial = tier()
+        #expect(initial.change(from:nil,hz:120,thermal:0) == nil)
+        quality.update(at:1,heat:.fair,mode:.automatic)
+        let air = tier()
+        #expect(air.change(from:initial,hz:120,thermal:1)?["to"] as? String == "3x_sky2x")
+        quality.update(at:1.2,heat:.fair,mode:.automatic)
+        #expect(tier().change(from:air,hz:120,thermal:1) == nil)
+        quality.update(at:1.5,heat:.fair,mode:.automatic)
+        quality.update(at:2.6,heat:.fair,mode:.automatic)
+        #expect(tier().change(from:air,hz:60,thermal:1)?["to"] as? String == "3x_scene2x")
+        let compact = tier(2)
+        #expect(compact.change(from:initial,hz:60,thermal:1)?["from"] as? String == "3x")
+        #expect(compact.change(from:initial,hz:60,thermal:1)?["to"] as? String == "2x")
+        #expect(tier(2.001).change(from:compact,hz:120,thermal:0) == nil)
+        #expect(tier(2,.full).change(from:compact,hz:120,thermal:0)?["mode"] as? String == "full")
+    }
+
+    @Test func weatherReportsOnlyNewVisibleEffectsAcrossBothWordsAndMixedPrecipitation() {
+        var seen = GlobeWeatherVisible()
+        var rows = [String]()
+        func draw(_ next:GlobeWeatherVisible) {
+            next.appearances(after:seen) { rows.append(String($0)+"/"+$1) }
+            seen = next
+        }
+        var visible = GlobeWeatherVisible()
+        visible.include(-1,.one)
+        visible.include(72,.one)
+        visible.include(63,V3(0,0.6,0))
+        visible.include(71,V3(0.2,0,0.9))
+        visible.include(0,V3(0.0001,0,0))
+        draw(visible)
+        for _ in 0..<120 { draw(visible) }
+        #expect(rows == ["71/rain","63/snow","71/lightning"])
+        visible.include(71,V3(0,0.5,0))
+        draw(visible)
+        #expect(rows.count == 4 && rows.last == "71/snow")
+        draw(GlobeWeatherVisible())
+        draw(visible)
+        #expect(rows.count == 8)
+    }
+}
+
+extension GlobeRenderTelemetryTests {
+    @Test func everyHeatEdgeAndNoDuplicatePowerNotifications() {
+        var power = FramePacing(heat:.nominal,lowPower:false)
+        let states:[ProcessInfo.ThermalState] = [.fair,.serious,.critical,.nominal]
+        var before = 0
+        for state in states {
+            let row = power.updatePower(heat:state,lowPower:false)
+            #expect(row == ["from":before,"to":state.rawValue])
+            let duplicate = power.updatePower(heat:state,lowPower:true)
+            #expect(duplicate == nil && power.lowPower)
+            before = state.rawValue
+        }
+    }
+
+    @Test func castTracksTheActualClockAndOnlyNamesKnownCues() throws {
+        let action = CastAction(action:"play",model:.mascot,began:1,clip:.wave)
+        var motion = CastAnimator(.wave,at:1.5)
+        func due(_ time:Double, _ playback:CastPlayback? = nil, quiet:Bool = false) -> Bool {
+            action.due(at:time,motion:motion,playback:playback,quiet:quiet)
+        }
+        #expect(!due(4.1))
+        #expect(due(4.2))
+        #expect(due(1.5,quiet:true))
+        motion.interact(.measure,at:5,reduced:false)
+        #expect(!due(8.5))
+        #expect(due(8.7))
+        let take = try CastTake(data:Assets.bundled.load("cast/motion-idleBreath.cue"))
+        let playback = CastPlayback(CastTracks(primary:take,companion:nil),slot:"never-log-me")
+        playback.begin(at:30)
+        let end = 30+Double(take.duration)/600
+        #expect(!due(end-1/600,playback))
+        #expect(due(end,playback))
+        let event = action.event("finish",at:end,verified:playback)
+        #expect(event["cue"] as? String == "idleBreath")
+        #expect(event["slot"] == nil)
+        #expect(action.event("start",at:1)["cue"] == nil)
+    }
+
+    @Test func castCancellationLoadFallbackAndRecoveryPreserveOneOutcome() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let store = TextureStore(device:gpu,queue:queue,assets:.bundled)
+        let view = Projection(pose:Pose(0,0),size:V2(390,844),tilt:false)
+        let display = DisplayLoop()
+        var stage = CastStage(store:store,display:display)
+        stage.memoryWarning()
+        var events = [[String:Any]]()
+        func record(_ item:[String:Any]) { events.append(item) }
+        stage.reportAction = record
+        let slot = "do-not-log-this"
+        func issue(_ cmd:CastCommand, _ t:Double) -> Bool {
+            stage.apply(cmd,now:t,reduced:false)
+        }
+        func frame(_ t:Double) {
+            _ = stage.sample(now:t,view:view,hot:true,reduced:false)
+            stage.committed()
+        }
+        #expect(!issue(.play(slot,.wave),0))
+        #expect(issue(.place(slot,.mascot,.hero,.landing,0.4),1))
+        #expect(issue(.play(slot,.wave),1.3))
+        #expect(issue(.place(slot,.mascot,.hero,.wave,0.6),1.5))
+        #expect(issue(.interact(slot,.hug,1),1.7))
+        let replacement = CastStage(store:store,display:display)
+        replacement.reportAction = record
+        replacement.resume(from:stage)
+        stage = replacement
+        frame(2)
+        frame(3)
+        #expect(issue(.play(slot,.snow),4))
+        #expect(issue(.clear(nil),4.1))
+        frame(5)
+        let pairs = events.map { ($0["action"] as? String ?? "")+"/"+($0["phase"] as? String ?? "") }
+        #expect(pairs == ["play/reject","place/start","place/cancel","play/start",
+                          "place/start","place/finish","play/cancel",
+                          "interact/start","interact/finish","play/start","play/cancel","clear/finish"])
+        #expect(events[2]["duration_ms"] as? Int == 300)
+        #expect(events[5]["duration_ms"] as? Int == 0)
+        #expect(events[6]["duration_ms"] as? Int == 400)
+        #expect(events[8]["move"] as? String == "hug")
+        #expect(events[8]["model"] as? String == "mascot")
+        let data = try JSONSerialization.data(withJSONObject:events)
+        #expect(!String(decoding:data,as:UTF8.self).contains(slot))
+    }
+}
+
+extension GlobeRenderTelemetryTests {
+    @Test func loadingFailuresDropCancelledRequestsAndCountEveryAttemptInABurst() throws {
+        #expect(GlobeLoadReason.classify(status:nil,error:URLError(.cancelled)) == nil)
+        #expect(GlobeLoadReason.classify(status:nil,error:URLError(.timedOut)) == .timeout)
+        #expect(GlobeLoadReason.classify(status:429,error:URLError(.cancelled)) == .rateLimit)
+        #expect(GlobeLoadReason.classify(status:503,error:nil) == .http)
+        #expect(GlobeLoadReason.classify(status:nil,error:URLError(.notConnectedToInternet)) == .network)
+        #expect(GlobeLoadReason.classify(status:200,error:nil) == .invalid)
+        var failures = GlobeLoadFailures()
+        let first = failures.observe(.gibs,.timeout,at:7)
+        #expect(first?["count"] as? Int == 1)
+        for _ in 0..<5 {
+            let next = failures.observe(.gibs,.timeout,at:7.05)
+            #expect(next == nil)
+        }
+        let local = failures.observe(.bundled,.decode,at:8)
+        #expect(local?["source"] as? String == "tile_local")
+        let other = failures.observe(.eox,.rateLimit,at:12)
+        #expect(other?["reason"] as? String == "rate_limit")
+        let waiting = failures.flush(at:16.99)
+        #expect(waiting.isEmpty && failures.pending)
+        let burst = failures.flush(at:17)
+        #expect(burst.count == 1 && !failures.pending)
+        let tail = try #require(burst.first)
+        #expect(tail["count"] as? Int == 5 && tail["source"] as? String == "tile_gibs")
+        #expect(Set(tail.keys) == ["source","reason","count"])
     }
 }

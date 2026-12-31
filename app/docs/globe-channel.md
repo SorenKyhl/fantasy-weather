@@ -278,6 +278,34 @@ A single tap saves its data on release. Delivery waits only for the existing 340
 
 For local simulator verification, set GLOBE_TRACE_TELEMETRY=1 to write the bounded native packets to the app console. The normal build has no analytics transport in the renderer. The week menu emits opened then selected or closed through its own channel. The result sheet returns the outcome to its caller. See the [week menu](#system-week-menu) and [share result](#sharing-the-result) sections.
 
+### Effects and animation
+
+| Event | Fields | When |
+| --- | --- | --- |
+| client.globe.weather_shown | city_id, effect | A local effect first enters a submitted frame with its city on the visible globe. |
+| client.globe.cast | action, phase, model, optional clip, cue, move and duration_ms | A cast command starts, completes, is superseded or is rejected. |
+
+**Weather.** Effect is rain, snow or lightning. A mixed report can start more than one effect. A city qualifies when its base projects inside the viewport and the corresponding curtain has nonzero weight above the fade threshold. This is a visibility estimate at Metal submission. It cannot detect a Flutter sheet obscuring that part of the screen. Changing detail, drifting drops, repeated lightning flashes, a dropped drawable and the same roster in a new order do not repeat the event. Leaving the view or turning the layer off and returning can start another appearance. A forecast, a station observation or a selection alone never counts.
+
+**Cast.** Action is place, play, interact, preview, previewGauge, prepare, fill, score, clear or unknown. Phase is start, finish, cancel or reject. Model, clip and move come from the native enums. An unavailable slot, a clear of all slots or a malformed command can report model unknown. A malformed command reports action unknown. A cue name is included only once verified against the loaded catalog. No slot, user content or unvalidated key is recorded.
+
+Place, play and interact start at acceptance and finish on the first submitted frame that reaches the end of the first phrase. Animation time starts when the rig is ready. The duration_ms field on finish or cancel includes any loading time since acceptance. Static, reduced-motion and still fallback presentations finish on presentation. Replacing or clearing a pending action sends cancel. A reset preserves the same action. An unchanged placement sends an immediate start and finish for the layout update without interrupting a take. Preview tracks the first presentation or the first complete authored cue. Repeated loops and autonomous previews generate no further starts. One-off prepare, score, fill and clear commands acknowledge receipt with finish. A prepare acknowledgement means I/O has been requested. Rejected commands have no start. Exact contact timing remains on the separate castHit channel.
+
+### Loading and renderer health
+
+| Event | Fields | When |
+| --- | --- | --- |
+| client.globe.load_failed | source, reason, count | A tile, map, wind grid or station batch fails to load. |
+| client.globe.quality_changed | mode, from, to, requested_hz, thermal | The quality mode, actual drawable density or lighting or terrain tier changes. |
+| client.globe.thermal_changed | from, to | An iOS thermal state transition, including a change observed on resume. |
+| client.globe.frame_budget | duration_ms, frames, over_budget, missed, requested_hz, gpu_ms, max_ms, thermal | A window has accumulated at least 10 seconds of active drawing. |
+
+**Loading.** Source is tile_gibs, tile_eox, tile_local, clouds, goes, radar, wind, lightning or stations. Reasons are timeout, network, http, rate_limit, invalid, decode, upload, stale or cache. Native emits the first failure per source and reason immediately. Further failures of the same kind in a ten-second window become one trailing count. Suspension or a renderer reset flushes pending counts. Sum count across records. A cancelled queue, a cache-only miss and a provider backoff skip are not new network failures. The shared Dart repositories report feed failures through the same onTelemetry callback, once per failed layer refresh. iOS marks a rejected image that has already emitted load_failed with map error details reported to prevent a duplicate. Missing cache files and valid empty weather reports are normal. No URL, response text, station request, exception message or tile coordinates are logged.
+
+**Quality.** Mode is automatic, full or efficient. Tiers are 1x, 2x, 3x, 3x_sky2x (lighting and air at 2×) and 3x_scene2x (distant ground too). The drawable scale is measured at submission. An internal fade reports its new target once. The continuous motion ramp is excluded. Equal tiers can occur when the mode changes before a delayed drawable resize. Thermal states are 0 nominal, 1 fair, 2 serious and 3 critical. Power notifications that do not change thermal state produce no thermal event.
+
+**Frame budget.** The frames field counts submitted draws. The over_budget field counts GPU completions taking longer than 1000 divided by that frame's requested rate. The gpu_ms field measures mean GPU time in milliseconds, or zero without a usable sample. Completion callbacks can cross a window boundary. The missed field adds callbacks that could not submit and estimated missing display slots from rounded intervals at a stable requested rate. The max_ms field is the longest such callback interval. These signals can overlap. The requested rate is the latest request, not measured panel refresh. The duration_ms field accumulates active intervals only. Inactive time and background gaps are excluded. The globe keeps counters locally, with no per-frame channel calls or periodic reports at rest.
+
 ### GPU faults
 
 Both platforms use the following names and signed error field. A reset is

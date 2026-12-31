@@ -206,6 +206,12 @@ The native globe view makes these and the app passes them on unchanged (`GlobeCo
 | `client.globe.flight` | The camera starts, finishes or cancels a flight. | `phase`, `source`, `duration_ms`, `city_id` (optional) |
 | `client.globe.duel` | A pair enters, settles, exits or clears. | `phase`, `source`, `left_id`, `right_id` |
 | `client.globe.sheet_active` | The combined sheet movement flag changes. | `active` |
+| `client.globe.weather_shown` | A local effect appears at a city. | `city_id`, `effect` |
+| `client.globe.cast` | The renderer starts, finishes, cancels or rejects a cast action. | `action`, `phase`, `model`, `clip` (optional), `cue` (optional), `move` (optional), `duration_ms` (optional) |
+| `client.globe.load_failed` | A map tile or weather feed failed. | `source`, `reason`, `count` |
+| `client.globe.quality_changed` | The rendering quality changes. | `mode`, `from`, `to`, `requested_hz`, `thermal` |
+| `client.globe.thermal_changed` | The thermal state changes. | `from`, `to` |
+| `client.globe.frame_budget` | Frame timing during active use, at most once every 10 seconds. | `duration_ms`, `frames`, `over_budget`, `missed`, `requested_hz`, `gpu_ms`, `max_ms`, `thermal` |
 
 Lane globe adds each new `client.globe.*` row here in the push that adds the native code for it. `/events` already takes what such an event carries: text, decimal numbers and true/false, 30 keys at most; a number must be finite, and a key with no value is left out, never null. A periodic summary (frame timing) comes at most once every 10 seconds and not while the globe rests, so it stays far below the account's cap of 3,000 events in ten minutes.
 

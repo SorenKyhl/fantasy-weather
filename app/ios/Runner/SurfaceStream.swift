@@ -26,6 +26,7 @@ final class SurfaceStream {
     private let display: DisplayLoop
     private let planning = DispatchQueue(label: "earth.atlas.plan",qos: .userInitiated)
     private let loader: MapLoader
+    var loadFailed: ((GlobeLoadFailures.Source,GlobeLoadReason) -> Void)?
     private let fallback: MTLTexture
     private var atlas: MTLTexture?
     private var table: MTLBuffer
@@ -192,12 +193,13 @@ final class SurfaceStream {
             if resident[tile] != nil || inflight.contains(tile) || failures[tile] != nil ||
                 ready.contains(where: { $0.tile == tile }) { continue }
             inflight.insert(tile)
-            loader.load(tile) { [weak self, display] texture, cached in
+            loader.load(tile) { [weak self, display] texture, cached, reason in
                 display.post {
                     guard let self, self.generation == token else { return }
                     self.inflight.remove(tile)
                     self.needsFetch = true
                     guard let texture else {
+                        if let reason { self.loadFailed?(tile.sentinel ? .eox : .gibs,reason) }
                         self.failures[tile] = CACurrentMediaTime()+90
                         self.retry = min(self.retry,self.failures[tile]!)
                         self.errors += 1

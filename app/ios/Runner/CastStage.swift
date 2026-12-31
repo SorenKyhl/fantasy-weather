@@ -84,7 +84,47 @@ struct CastLoads {
     }
 }
 
+/// The command receipt and the first complete phrase have different
+/// clocks. Only a decoded take can supply a cue name. A caller's free-form
+/// slot or an unknown asset key must never enter the log.
+struct CastAction {
+    let action: String
+    let model: CastModel?
+    let began: Double
+    var clip: CastClip?
+    var move: CastInteraction?
+
+    func due(at time:Double, motion:CastAnimator, playback:CastPlayback?, quiet:Bool) -> Bool {
+        if quiet { return true }
+        if let playback {
+            return playback.elapsed(at:time)*600+1e-6 >= Double(playback.tracks.primary.duration)
+        }
+        if action == "preview" || action == "previewGauge" { return true }
+        if let move = motion.action { return time-motion.started >= Double(move.duration) }
+        return model != .mascot || time-motion.started >= Double(motion.clip.period)
+    }
+
+    func event(_ phase:String, at now:Double, verified:CastPlayback? = nil) -> [String:Any] {
+        var values:[String:Any] = ["action":action,"model":model?.rawValue ?? "unknown","phase":phase]
+        values["clip"] = clip?.rawValue
+        values["move"] = move?.rawValue
+        values["cue"] = verified?.tracks.primary.name
+        if phase == "cancel" || phase == "finish" { values["duration_ms"] = GlobeGesture.ms(now-began) }
+        return values
+    }
+}
+
 private final class CastActor {
+    var activity: CastAction?
+
+    // An animated actor completes on its first submitted final pose. Loops
+    // complete once per invocation. During a deferred load or a held pose,
+    // neither the circuit clock nor a repeated frame can finish the action.
+    func complete(at time: Double, quiet: Bool) -> Bool {
+        guard let activity, !awaitingTake, pending == nil, !waitedForGauge else { return false }
+        return activity.due(at:time,motion:motion,playback:playback,quiet:quiet)
+    }
+
     let slot: String
     let model: CastModel
     var anchor: CastAnchor
@@ -205,6 +245,14 @@ final class CastStage {
     var hasForeground: Bool { draws.contains(where: \.foreground) }
     var reportStills: (([CastStill]) -> Void)?
     var reportHit: (([String:Any]) -> Void)?
+    var reportAction: (([String:Any]) -> Void)?
+    private var finishes = [(CastActor,Double)]()
+
+    private func finish(_ actor: CastActor, at time: Double) {
+        guard let action = actor.activity else { return }
+        actor.activity = nil
+        reportAction?(action.event("finish",at:time,verified:actor.playback))
+    }
     private var contacts = [(CastPlayback,Double,Bool)]()
 
     func committed() {
@@ -214,6 +262,8 @@ final class CastStage {
             }
         }
         contacts.removeAll(keepingCapacity: true)
+        for (actor,time) in finishes { finish(actor,at:time) }
+        finishes.removeAll(keepingCapacity:true)
     }
 
     /// Flutter lays out variable-width city pills on either side of a
@@ -339,6 +389,7 @@ final class CastStage {
 
     private func releaseModels() {
         contacts.removeAll()
+        finishes.removeAll()
         for a in actors {
             a.ticket = nil
             a.companion = nil
@@ -375,6 +426,74 @@ final class CastStage {
 
     @discardableResult
     func apply(_ command: CastCommand, now: Double, reduced: Bool) -> Bool {
+        guard let reportAction, reel == nil else { return perform(command,now:now,reduced:reduced) }
+        func find(_ key:String) -> CastActor? { actors.first { $0.slot == key } }
+        var slot: String?
+        var timed = false
+        var layoutOnly = false
+        let record: CastAction
+        switch command {
+        case .place(let key,let model,_,let clip,_,let take):
+            slot = key
+            timed = true
+            // A layout pass is not an interruption of a running move.
+            if let old = find(key), old.model == model, old.cue == take,
+               model != .mascot || old.currentClip == clip { layoutOnly = true }
+            record = CastAction(action:"place",model:model,began:now,clip:model == .mascot ? clip : nil)
+        case .play(let key,let clip,_):
+            slot = key
+            timed = true
+            let model = find(key)?.model
+            record = CastAction(action:"play",model:model,began:now,clip:model == .mascot ? clip : nil)
+        case .interact(let key,let move,_):
+            slot = key
+            timed = true
+            record = CastAction(action:"interact",model:find(key)?.model,began:now,move:move)
+        case .clear(let key):
+            slot = key
+            record = CastAction(action:"clear",model:key.flatMap { find($0)?.model },began:now)
+        case .score(let key):
+            record = CastAction(action:"score",model:find(key)?.model,began:now)
+        case .fill(let key,_):
+            record = CastAction(action:"fill",model:find(key)?.model,began:now)
+        case .prepare(let model):
+            record = CastAction(action:"prepare",model:model,began:now)
+        case .preview(let enabled,let model,_):
+            slot = ""
+            timed = enabled
+            record = CastAction(action:enabled ? "preview" : "clear",model:enabled ? model : find("")?.model,began:now)
+        case .previewGauge(let move,_):
+            slot = ""
+            timed = true
+            record = CastAction(action:"previewGauge",model:move == .nudge ? .yetiAvatar : .mascot,began:now,move:move)
+        }
+        let old = slot.flatMap(find)
+        let previousTake = old?.playback
+        let clearing = record.action == "clear" && slot == nil ? actors : []
+        guard perform(command,now:now,reduced:reduced) else {
+            reportAction(record.event("reject",at:now))
+            return false
+        }
+        func cancel(_ actor: CastActor, _ take:CastPlayback?) {
+            if let current = actor.activity {
+                reportAction(current.event("cancel",at:now,verified:take))
+                actor.activity = nil
+            }
+        }
+        for actor in clearing { cancel(actor,actor.playback) }
+        if !layoutOnly, let old { cancel(old,previousTake) }
+        if timed { reportAction(record.event("start",at:now)) }
+        if timed && !layoutOnly, let slot, let actor = find(slot) {
+            actor.activity = record
+        } else {
+            // Acknowledgements of one-off commands. Prepare requests I/O,
+            // fill and score set their targets, clear removes the actor.
+            reportAction(record.event("finish",at:now,verified:layoutOnly ? old?.playback : nil))
+        }
+        return true
+    }
+
+    private func perform(_ command: CastCommand, now: Double, reduced: Bool) -> Bool {
         func find(_ key: String) -> CastActor? { actors.first { $0.slot == key } }
         switch command {
         case .prepare(let name):
@@ -508,6 +627,7 @@ final class CastStage {
 
     func sample(now: Double, view: Projection, hot: Bool, reduced: Bool) -> CastReading? {
         moving = false
+        finishes.removeAll(keepingCapacity:true)
         contacts.removeAll(keepingCapacity: true)
         guard !actors.isEmpty || !stills.isEmpty || !draws.isEmpty || reel != nil else { return nil }
         draws.removeAll(keepingCapacity: true)
@@ -523,6 +643,8 @@ final class CastStage {
                 let center = a.paired ? p-V2(0.215*h,0) : p
                 let rect = a.model.fit.rect(at: center,height: h)
                 flat.append(CastStill(slot: a.slot,model: a.model,rect: rect))
+                // The host will receive the still without a Metal cast pass.
+                finish(a,at:time)
                 if a.paired {
                     let rect = CastModel.snowGauge.fit.rect(at: p+V2(0.46*h,0),height: h*0.62)
                     flat.append(CastStill(slot: a.slot+"\u{0}prop",model: .snowGauge,rect: rect))
@@ -551,6 +673,7 @@ final class CastStage {
             }
             let take = a.playback
             take?.begin(at: time)
+            if a.complete(at:time,quiet:quiet) { finishes.append((a,time)) }
             let pair = take?.sample(at: time,quiet: quiet,city: object())
             let pose: CastPose
             if a.awaitingTake, let held = a.lastPose {

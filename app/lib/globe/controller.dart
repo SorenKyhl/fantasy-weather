@@ -127,6 +127,13 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  void _loadFailed(String source, String reason) {
+    _telemetry({
+      'event': 'client.globe.load_failed',
+      'properties': {'source': source, 'reason': reason, 'count': 1},
+    });
+  }
+
   void _refreshStations() {
     if (!effects.contains(Effect.cityWeather)) return;
     unawaited(
@@ -566,9 +573,13 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       final cache = Directory('${Directory.systemTemp.path}/earth-maps-v1');
-      _repository = WeatherRepository(directory: cache, upload: _upload);
+      _repository = WeatherRepository(
+        directory: cache,
+        upload: _upload,
+        onFailure: _loadFailed,
+      );
       if (mode.isEmpty && configuration?['weatherFixture'] != true) {
-        _stations = StationWeather(directory: cache);
+        _stations = StationWeather(directory: cache, onFailure: _loadFailed);
       }
       WidgetsBinding.instance.addObserver(this);
       _activate();
@@ -619,11 +630,11 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   // never arrive after and replace a newer forecast.
   Future<void> _wind() async {
     if (_channel == null) return;
-    try {
-      await (_windSample ??= _loadWindSample());
-    } catch (_) {
-      // A missing sample still permits a decoded cache or forecast.
-    }
+    await (_windSample ??= _loadWindSample().catchError((Object error) {
+      // Report once on the shared Future, not again every refresh minute.
+      final reason = weatherFailureReason(error);
+      if (reason != null) _loadFailed(WeatherLayer.wind.name, reason);
+    }));
     if (!_disposed && effects.contains(Effect.wind)) {
       _refreshLayer(WeatherLayer.wind);
     }

@@ -118,7 +118,8 @@ private final class WeatherTransfer: NSObject, URLSessionDataDelegate, @unchecke
         if error == nil && request.accepts(status: status,length: Int64(data.count)) {
             result = FlutterStandardTypedData(bytes: data)
         } else {
-            result = FlutterError(code: "weather_response",message: "Weather unavailable",details: nil)
+            let reason = GlobeLoadReason.classify(status:status,error:error) ?? .invalid
+            result = FlutterError(code: "weather_response",message: "Weather unavailable",details:reason.rawValue)
         }
         DispatchQueue.main.async { [reply] in reply(result) }
     }

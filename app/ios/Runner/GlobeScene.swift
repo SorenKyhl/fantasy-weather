@@ -66,6 +66,10 @@ final class GlobeScene {
     private var active = true
     private var pacing = FramePacing()
     private var wasInteracting = false
+    private var budget = GlobeBudget()
+    private var loadFailures = GlobeLoadFailures()
+    private var lastResolution: GlobeResolution?
+    private var lastWeather = GlobeWeatherVisible()
     private var probe: FrameProbe?
     private var report: FlutterResult?
     private var waitingForCool: Double?
@@ -144,9 +148,26 @@ final class GlobeScene {
         }
     }
 
+    private func loadFailed(_ source:GlobeLoadFailures.Source, _ reason:GlobeLoadReason) {
+        if let row = loadFailures.observe(source,reason,at:CACurrentMediaTime()) {
+            telemetry("load_failed",row)
+        }
+    }
+
+    private func flushLoads(at now:Double) {
+        guard loadFailures.pending else { return }
+        for row in loadFailures.flush(at:now) { telemetry("load_failed",row) }
+    }
+
     private func connect(_ engine: GlobeRenderer) {
         renderer = engine
+        engine.stream.loadFailed = { [weak self,weak engine] source,reason in
+            guard let self, let engine, self.renderer === engine else { return }
+            self.loadFailed(source,reason)
+        }
+        engine.tiles.loadFailed = engine.stream.loadFailed
         engine.cast.reportStills = castStills
+        engine.cast.reportAction = { [weak self] in self?.telemetry("cast",$0) }
         engine.cast.reportHit = { [weak self] in self?.emit?("castHit",$0) }
         if let heldCast {
             engine.cast.resume(from: heldCast)
@@ -190,6 +211,7 @@ final class GlobeScene {
             rebuild()
         }
         renderer?.health.active(run && waitingForCool == nil)
+        if !run || renderer == nil { budget.pause(); flushLoads(at:.infinity) }
         display.pause(!run || renderer == nil)
     }
 
@@ -631,7 +653,7 @@ final class GlobeScene {
     func resume() {
         active = true
         interaction.wake(at: CACurrentMediaTime())
-        pacing.updatePower()
+        powerChanged()
         if exhausted {
             exhausted = false
             recovery = RecoveryBudget()
@@ -640,7 +662,7 @@ final class GlobeScene {
     }
 
     func powerChanged() {
-        pacing.updatePower()
+        if let edge = pacing.updatePower() { telemetry("thermal_changed",edge) }
     }
 
     private func refreshRate(interacting: Bool) {
@@ -662,7 +684,7 @@ final class GlobeScene {
         report = reply
         select(nil, feedback: false)
         if !manual { camera.fly(to: look.pose, at: now, duration: 0.72) }
-        pacing.updatePower()
+        powerChanged()
         probe = FrameProbe(now: now, home: look.pose, manual: manual, study: study,
                            mode: mode, thermal: pacing.thermalName, rehearsing: look.rehearseTransition)
         if mode == "sustained" || mode == "costs" || mode == "weatherCost" { diagnostic?(mode) }
@@ -878,8 +900,12 @@ final class GlobeScene {
                 print("Earth ready on \(display.source)")
             }
         case "cast":
-            guard let operation = CastCommand.read(call.arguments),
-                  (renderer?.cast ?? heldCast)?.apply(operation,now: CACurrentMediaTime(),reduced: reducedMotion) == true else {
+            guard let operation = CastCommand.read(call.arguments), let stage = renderer?.cast ?? heldCast else {
+                telemetry("cast",["action":"unknown","model":"unknown","phase":"reject"])
+                reply(FlutterError(code: "cast", message: "Invalid cast command or inactive slot", details: nil))
+                return
+            }
+            guard stage.apply(operation,now:CACurrentMediaTime(),reduced:reducedMotion) else {
                 reply(FlutterError(code: "cast", message: "Invalid cast command or inactive slot", details: nil))
                 return
             }
@@ -1137,11 +1163,14 @@ final class GlobeScene {
                     print("Updated \(name)")
                     reply?(nil)
                 case .failure:
+                    if let source = GlobeLoadFailures.Source(rawValue:name) {
+                        self.loadFailed(source,.decode)
+                    }
                     if reply != nil, let prior = self.observations[name],
                        prior.revision < observation.revision, self.lastUpload[name] == observation.revision {
                         self.upload(prior,name: name,on: engine,reply: nil)
                     }
-                    reply?(FlutterError(code:"map",message:"Invalid image",details:nil))
+                    reply?(FlutterError(code:"map",message:"Invalid image",details:"reported"))
                 }
             }
         }
@@ -1155,6 +1184,7 @@ final class GlobeScene {
         guard active, visible, let renderer else { return }
         if look.weatherStudy.isFixture && !attached { return }
         let now = CACurrentMediaTime()
+        flushLoads(at:now)
         if let rehearsal, attached {
             studyTime = studyTime ?? now
             if now-(studyTime ?? now) > 4 {
@@ -1321,13 +1351,30 @@ final class GlobeScene {
         if let omit = sample?.conditions?.omit, !omit.isEmpty {
             active.flags.remove(omit)
         }
-        renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
+        let measuring = wasInteracting || sheetActive
+        let submission = renderer.draw(to: layer, drawable: display.drawable, rate: display.rate,
                       look: active, quality: quality, view: p, pose: pose, now: look.fixedUTC ?? utc,
                       seconds: seconds, markers: markers(view: p,weight: lastDots),
                       bars: sample?.conditions?.omit == "cityBars" ? [] : visibleBars,
                       arc: pair?.arc,labels: lastLabels,segment: lastSegment,
                       comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
-                      local: local,sample: sample,probe: probe,shared: shared,viewport: viewport)
+                      local: local,sample: sample,probe: probe,shared: shared,viewport: viewport,
+                      measuring:measuring)
+        if budget.frame(at:now,hz:display.rate,submitted:submission != nil,active:measuring) {
+            telemetry("frame_budget",budget.report(gpu:renderer.drainCosts(),thermal:pacing.heat.rawValue))
+        }
+        guard let submission else { return }
+        let tier = GlobeResolution(mode:look.quality,density:submission.density,quality:quality)
+        if let change = tier.change(from:lastResolution,hz:display.rate,thermal:pacing.heat.rawValue) {
+            telemetry("quality_changed",change)
+        }
+        lastResolution = tier
+        submission.weather.appearances(after:lastWeather) { id,effect in
+            if cities.indices.contains(id) {
+                telemetry("weather_shown",["city_id":cities[id].key,"effect":effect])
+            }
+        }
+        lastWeather = submission.weather
     }
 
 }

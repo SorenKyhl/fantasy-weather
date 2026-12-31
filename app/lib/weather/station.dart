@@ -54,11 +54,13 @@ extension StationPayload on StationReport {
 class StationWeather {
   StationWeather({
     required this.directory,
+    this.onFailure,
     this.get = _fetch,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
   final Directory directory;
+  final WeatherFailure? onFailure;
   final GetBytes get;
   final DateTime Function() clock;
   static const cadence = Duration(minutes: 10);
@@ -181,6 +183,7 @@ class StationWeather {
         } on FileSystemException {
           // Keep using the in-memory request limit if storage is unavailable.
         } on FormatException {
+          if (!_closed) onFailure?.call('stations', 'cache');
           // A corrupt cache cannot create a weather event.
         }
       }
@@ -210,10 +213,16 @@ class StationWeather {
       if (_closed) return;
       final batch = decode(bytes, clock().toUtc());
       accept(batch);
-      final temp = File('${_cache.path}.part');
-      await temp.writeAsBytes(bytes, flush: true);
-      await temp.rename(_cache.path);
-    } on Exception {
+      try {
+        final temp = File('${_cache.path}.part');
+        await temp.writeAsBytes(bytes, flush: true);
+        await temp.rename(_cache.path);
+      } on FileSystemException {
+        // A storage failure does not turn a valid fetch into a failure.
+      }
+    } on Exception catch (error) {
+      final reason = weatherFailureReason(error);
+      if (!_closed && reason != null) onFailure?.call('stations', reason);
       // Only previously validated, unexpired observations can survive an outage.
     } finally {
       _busy = false;

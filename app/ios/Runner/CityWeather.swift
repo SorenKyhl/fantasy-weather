@@ -112,6 +112,7 @@ final class CityWeather {
     private var detail: Float = 1
     private(set) var cells = [WeatherInstance](repeating: WeatherInstance(),count: capacity)
     private(set) var hasWeather = false
+    private(set) var visible = GlobeWeatherVisible()
     private(set) var needsMotion = false
     private(set) var feedback = false
     private(set) var flash = V4.zero
@@ -177,6 +178,7 @@ final class CityWeather {
                 heat: ProcessInfo.ThermalState, pressure: Bool, variant: WeatherStudy.Variant? = nil,
                 pair: DuelWeather? = nil) {
         hasWeather = false
+        visible = GlobeWeatherVisible()
         cloudCount = 0
         cloudIndices = SIMD4(repeating: -1)
         rendered = 0
@@ -306,6 +308,12 @@ final class CityWeather {
                 flow: V4(drift.x,drift.y,growth,Float(id)),
                 clock: V4(reduced ? 0 : seconds,pulse,Float(s.bolt),flakes),
                 style: V4(unit,Float(treatment.rawValue),close,amount))
+            // Use the same front-facing test as focus picking. Reports
+            // behind Earth and beyond the viewport are not appearances.
+            if let point = view.project(bar.model.axis), point.x >= 0, point.x <= view.size.x,
+               point.y >= 0, point.y <= view.size.y {
+                visible.include(id,body)
+            }
             includeCloud(i)
             rendered += 1
             drops += cells[i].dropCount

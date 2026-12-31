@@ -77,6 +77,7 @@ final class GlobeRenderer {
     private var hdr, glow, scratch: MTLTexture?
     private let slots = DispatchSemaphore(value: 2)
     private let gpuWindow = GPUWindow()
+    func drainCosts() -> GlobeGPUCosts { gpuWindow.drain() }
     var gpuLoad: ((Double,Int) -> Void)?
     #if targetEnvironment(simulator)
     private var announcedCapture = false
@@ -470,26 +471,28 @@ final class GlobeRenderer {
         return depth
     }
 
+    @discardableResult
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
               quality: AdaptiveQuality, view: Projection, pose: Pose, now: Date, seconds: Float,
               markers: [Marker], bars: [CityBar], arc: DuelLine?, labels: DuelLabelFrame?, segment: V4,
               comparison: Float, dissolve: DuelDissolve,
-              local: CityWeather, sample: FrameSample?, probe: FrameProbe?, shared: Bool, viewport: Float) {
-        guard slots.wait(timeout: .now()) == .success else { return }
+              local: CityWeather, sample: FrameSample?, probe: FrameProbe?, shared: Bool, viewport: Float,
+              measuring: Bool = false) -> GlobeSubmission? {
+        guard slots.wait(timeout: .now()) == .success else { return nil }
         sample?.drawableRequest = CACurrentMediaTime()
-        guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return }
+        guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return nil }
         sample?.drawableReady = CACurrentMediaTime()
         guard let cmd = RenderHealth.command(on: commands,stage: "frame") else {
             slots.signal()
             health.failed(RenderFault("allocation","frame"))
-            return
+            return nil
         }
         let w = output.texture.width, h = output.texture.height
         resize(w,h)
         guard let hdr else {
             slots.signal()
             health.failed(RenderFault("allocation","surface"))
-            return
+            return nil
         }
         let p = view.scaled(to: V2(Float(w),Float(h)))
         var frame = FrameUniforms(projection: p, pose: pose, look: look, now: now, seconds: seconds)
@@ -792,7 +795,7 @@ final class GlobeRenderer {
         case .blend: savedOpacity = opacity
         }
         pass(output.texture,finish,images)
-        guard !incomplete else { slots.signal(); return }
+        guard !incomplete else { slots.signal(); return nil }
         #if targetEnvironment(simulator)
         if look.mode == "capture", !announcedCapture, tiles.captureSettled, stream.settled {
             print("Earth detail \(stream.count) pages, \(stream.downloads) fetched, \(stream.diskHits) cached, \(stream.errors) unavailable")
@@ -837,7 +840,7 @@ final class GlobeRenderer {
             let milliseconds = (buffer.gpuEndTime-buffer.gpuStartTime)*1000
             guard milliseconds > 0 else { return }
             if let sample { DispatchQueue.main.async { sample.gpuMS = milliseconds } }
-            if let cost = gpuWindow.add(milliseconds, hz: rate) { feedback?(cost,rate) }
+            if let cost = gpuWindow.add(milliseconds,hz:rate,active:measuring) { feedback?(cost,rate) }
         }
         sample?.encoded = CACurrentMediaTime()
         cmd.commit()
@@ -845,5 +848,7 @@ final class GlobeRenderer {
         // Delivery follows a real submission. A missed drawable or a
         // skipped frame leaves every pending contact on its actor.
         if drawCast && zBuffer != nil { cast.committed() }
+        return GlobeSubmission(density:Float(w)/max(1,view.size.x),
+            weather:zBuffer != nil && barCount > 0 && local.hasWeather ? local.visible : GlobeWeatherVisible())
     }
 }

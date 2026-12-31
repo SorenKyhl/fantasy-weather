@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/weather/repository.dart';
 import 'package:fantasy_weather/weather/station.dart';
 import 'package:fantasy_weather/weather/source.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 
 Uint8List metadata(WeatherLayer layer, String stamp) => utf8.encode('''
@@ -17,6 +19,31 @@ Uint8List metadata(WeatherLayer layer, String stamp) => utf8.encode('''
 </WMS_Capabilities>''');
 
 void main() {
+  test('load failures use bounded categories and omit native duplicates', () {
+    expect(weatherFailureReason(TimeoutException('private')), 'timeout');
+    expect(weatherFailureReason(const HttpException('private')), 'http');
+    expect(weatherFailureReason(const FormatException('private')), 'decode');
+    for (final (details, expected) in [
+      ('rate_limit', 'rate_limit'),
+      ('http', 'http'),
+      ('private', 'network'),
+      (null, 'network'),
+    ]) {
+      expect(
+        weatherFailureReason(
+          PlatformException(code: 'weather_response', details: details),
+        ),
+        expected,
+      );
+    }
+    expect(
+      weatherFailureReason(PlatformException(code: 'map', details: 'reported')),
+      isNull,
+    );
+    expect(weatherFailureReason(PlatformException(code: 'map')), 'upload');
+    expect(weatherFailureReason(StateError('private')), 'invalid');
+  });
+
   group('City weather', () {
     final received = DateTime.utc(2026, 12, 29, 11, 5);
     final epoch = received.millisecondsSinceEpoch ~/ 1000;
@@ -130,8 +157,10 @@ void main() {
         var now = received;
         final attempts = <Uri>[];
         var online = true, noData = false;
+        final failures = <String>[];
         StationWeather client() => StationWeather(
           directory: dir,
+          onFailure: (source, reason) => failures.add('$source/$reason'),
           clock: () => now,
           get: (url) async {
             attempts.add(url);
@@ -158,6 +187,7 @@ void main() {
         now = received.add(const Duration(minutes: 10));
         await reopened.refresh(accept);
         expect(attempts.length, 2);
+        expect(failures, ['stations/network']);
         expect(observations, isNotEmpty);
         now = received.add(const Duration(minutes: 87));
         await reopened.refresh(accept);
@@ -172,6 +202,7 @@ void main() {
         now = now.add(StationWeather.cadence);
         await clear.refresh(accept);
         expect(observations, isEmpty);
+        expect(failures, ['stations/network', 'stations/network']);
         clear.close();
         final after = attempts.length;
         await clear.refresh(accept);
@@ -264,8 +295,10 @@ void main() {
     late bool offline, badData;
     final seen = <Observation>[];
     final uploads = <int>[];
+    final failures = <String>[];
 
     WeatherRepository client() => WeatherRepository(
+      onFailure: (source, reason) => failures.add('$source/$reason'),
       clock: () => now,
       directory: dir,
       get: (url) async {
@@ -288,6 +321,7 @@ void main() {
       offline = badData = false;
       seen.clear();
       uploads.clear();
+      failures.clear();
     });
     tearDown(() async => dir.delete(recursive: true));
 
@@ -307,6 +341,7 @@ void main() {
         expect(hits, 3);
         expect(seen.last.source, SourceState.current);
         expect(seen.last.utc, '19:19 UTC');
+        expect(failures, ['radar/network']);
       },
     );
 
@@ -345,6 +380,37 @@ void main() {
         await client().refresh(layer, seen.add);
         expect(uploads, [2, 2]);
         expect(seen.last.source, SourceState.saved);
+        expect(failures, ['radar/decode', 'radar/network']);
+      },
+    );
+
+    test(
+      'no duplicate report after a marked native failure or disposal',
+      () async {
+        final gate = Completer<Uint8List>();
+        final requested = Completer<void>();
+        final store = WeatherRepository(
+          directory: dir,
+          clock: () => now,
+          onFailure: (source, reason) => failures.add('$source/$reason'),
+          get: (url) async {
+            if (url == layer.capabilities) return metadata(layer, timestamp);
+            if (now.minute == 20) return Uint8List(2);
+            requested.complete();
+            return gate.future;
+          },
+          upload: (_, _, _) async =>
+              throw PlatformException(code: 'map', details: 'reported'),
+        );
+        await store.refresh(layer, seen.add);
+        expect(failures, isEmpty);
+        now = now.add(layer.refresh);
+        final closing = store.refresh(layer, seen.add);
+        await requested.future;
+        store.close();
+        gate.completeError(const SocketException('private'));
+        await closing;
+        expect(failures, isEmpty);
       },
     );
 
@@ -362,6 +428,7 @@ void main() {
       expect(seen.last.source, SourceState.sample);
       expect(hits, 3);
       expect(uploads, isEmpty);
+      expect(failures, ['radar/stale', 'radar/stale', 'radar/decode']);
     });
   });
 }

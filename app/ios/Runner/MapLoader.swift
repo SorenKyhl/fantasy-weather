@@ -90,7 +90,7 @@ private final class TileTransport: NSObject, URLSessionTaskDelegate {
 final class MapLoader {
     static let maximumBytes = 256*1024
     static let parallelism = 6
-    typealias Response = (MTLTexture?, Bool) -> Void
+    typealias Response = (MTLTexture?, Bool, GlobeLoadReason?) -> Void
     private let store: TextureStore
     private let io = DispatchQueue(label: "earth.atlas.io",qos: .utility)
     private let decoding = OperationQueue()
@@ -144,12 +144,12 @@ final class MapLoader {
     private func download(_ tile: MapTile, token: Int, completion: @escaping Response) {
         let now = CACurrentMediaTime()
         guard !cacheOnly, let host = tile.url.host, now >= retryAfter[host,default: 0],
-              token == generation else { completion(nil,false); return }
+              token == generation else { completion(nil,false,nil); return }
         let start = max(now,nextRequest)
         nextRequest = start+(tile.sentinel ? 0.10 : 0.05)
         io.asyncAfter(deadline: .now()+(start-now)) { [self] in
             guard token == generation, CACurrentMediaTime() >= retryAfter[host,default: 0] else {
-                completion(nil,false); return
+                completion(nil,false,nil); return
             }
             var request = URLRequest(url: tile.url)
             request.setValue("ImageClient/1.0",forHTTPHeaderField: "User-Agent")
@@ -157,7 +157,7 @@ final class MapLoader {
             session.dataTask(with: request) { [self] data,response,error in
                 io.async { [self] in
                     let status = response as? HTTPURLResponse
-                    guard token == generation else { completion(nil,false); return }
+                    guard token == generation else { completion(nil,false,nil); return }
                     guard error == nil, status?.statusCode == 200, status?.url == tile.url,
                           let data, (1...Self.maximumBytes).contains(data.count) else {
                         if error != nil || status?.statusCode == 429 || (status?.statusCode ?? 0) >= 500 {
@@ -165,7 +165,8 @@ final class MapLoader {
                             retryAfter[host] = max(retryAfter[host,default: 0],
                                                    CACurrentMediaTime()+max(60,delay))
                         }
-                        completion(nil,false)
+                        let reason = GlobeLoadReason.classify(status:status?.statusCode,error:error)
+                        completion(nil,false,reason)
                         return
                     }
                     decode(data,tile,cached: false,token: token,completion: completion)
@@ -182,14 +183,14 @@ final class MapLoader {
                 return try? store.upload(image,label: "Surface staging")
             }
             io.async { [self] in
-                guard token == generation else { completion(nil,cached); return }
+                guard token == generation else { completion(nil,cached,nil); return }
                 if cached && texture == nil {
                     cache.discard(tile)
                     download(tile,token: token,completion: completion)
                     return
                 }
                 if !cached, texture != nil { cache.put(data,for: tile) }
-                completion(texture,cached)
+                completion(texture,cached,texture == nil ? .decode : nil)
             }
         }
     }

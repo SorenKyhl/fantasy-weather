@@ -198,10 +198,21 @@ final class GPUWindow {
     private var count = 0
     private var total = 0.0
 
-    func add(_ milliseconds: Double, hz: Int) -> Double? {
+    private var costs = GlobeGPUCosts()
+
+    func drain() -> GlobeGPUCosts {
+        lock.lock()
+        defer { lock.unlock() }
+        let result = costs
+        costs = GlobeGPUCosts()
+        return result
+    }
+
+    func add(_ milliseconds: Double, hz: Int, active: Bool = false) -> Double? {
         guard milliseconds > 0 && milliseconds.isFinite else { return nil }
         lock.lock()
         defer { lock.unlock() }
+        if active { costs.add(milliseconds,at:hz) }
         if rate != hz {
             rate = hz
             count = 0
@@ -260,9 +271,12 @@ struct FramePacing {
         retry = .infinity
     }
 
-    mutating func updatePower() {
-        heat = ProcessInfo.processInfo.thermalState
-        lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    mutating func updatePower(heat next: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState,
+                              lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> [String:Int]? {
+        self.lowPower = lowPower
+        let prior = heat
+        heat = next
+        return prior == next ? nil : ["from":prior.rawValue,"to":next.rawValue]
     }
 
     // An idle or resumed display is a new trial, at every magnification.

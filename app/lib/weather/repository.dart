@@ -3,10 +3,44 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import 'source.dart';
 import 'wind.dart';
+
+typedef WeatherFailure = void Function(String source, String reason);
+
+enum _WeatherRefusal implements Exception { rateLimit, stale }
+
+/// Never forward arbitrary errors or platform strings. A map rejection
+/// already reported by the native renderer has no second Dart event.
+String? weatherFailureReason(Object error) {
+  if (error is PlatformException) {
+    if (error.code == 'map') {
+      return error.details == 'reported' ? null : 'upload';
+    }
+    if (error.code == 'weather_response') {
+      final kind = error.details;
+      return switch (kind) {
+        'timeout' ||
+        'network' ||
+        'http' ||
+        'rate_limit' ||
+        'invalid' => kind as String,
+        _ => 'network',
+      };
+    }
+    return 'invalid';
+  }
+  if (error is TimeoutException) return 'timeout';
+  if (error == _WeatherRefusal.rateLimit) return 'rate_limit';
+  if (error == _WeatherRefusal.stale) return 'stale';
+  if (error is HttpException) return 'http';
+  if (error is SocketException || error is TlsException) return 'network';
+  if (error is FileSystemException) return 'cache';
+  if (error is FormatException) return 'decode';
+  return 'invalid';
+}
 
 typedef GetBytes = Future<Uint8List> Function(Uri url);
 typedef Upload = Future<void> Function(
@@ -46,6 +80,9 @@ Future<Uint8List> publicWeatherRequest(
     if (allowEmpty && response.statusCode == HttpStatus.noContent) {
       return Uint8List(0);
     }
+    if (response.statusCode == HttpStatus.tooManyRequests) {
+      throw _WeatherRefusal.rateLimit;
+    }
     if (response.statusCode != 200 || response.contentLength > cap) {
       throw HttpException('Map service returned ${response.statusCode}');
     }
@@ -67,12 +104,14 @@ Future<Uint8List> publicWeatherRequest(
 class WeatherRepository {
   WeatherRepository({
     required this.directory,
+    this.onFailure,
     required this.upload,
     this.get = publicWeatherRequest,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
   final Directory directory;
+  final WeatherFailure? onFailure;
   final Upload upload;
   final GetBytes get;
   final DateTime Function() clock;
@@ -148,8 +187,11 @@ class WeatherRepository {
             final last = (await check.lastModified()).toUtc();
             if (!last.isAfter(now)) _schedule[layer] = last.add(layer.refresh);
           }
-        } catch (_) {
+        } catch (error) {
           // Invalid caches and unavailable disk space do not disable networking.
+          if (!_closed && weatherFailureReason(error) != null) {
+            onFailure?.call(layer.name, 'cache');
+          }
         }
         report(_observations[layer]!);
       }
@@ -173,7 +215,7 @@ class WeatherRepository {
               layer,
               await _capabilities(layer.capabilities, now),
             );
-      if (!layer.isFresh(time, now)) throw const FormatException('Stale map');
+      if (!layer.isFresh(time, now)) throw _WeatherRefusal.stale;
       if (prior.source != SourceState.sample && !time.isAfter(prior.time)) {
         if (time == prior.time) {
           report(Observation(layer, time, SourceState.current));
@@ -190,7 +232,9 @@ class WeatherRepository {
       } on FileSystemException {
         // Still current in memory.
       }
-    } catch (_) {
+    } catch (error) {
+      final reason = weatherFailureReason(error);
+      if (!_closed && reason != null) onFailure?.call(layer.name, reason);
       final previous = _observations[layer];
       if (previous != null && previous.source == SourceState.current) {
         report(Observation(layer, previous.time, SourceState.saved));

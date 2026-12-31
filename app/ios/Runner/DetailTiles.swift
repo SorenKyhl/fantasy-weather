@@ -19,6 +19,7 @@ final class DetailTiles {
     private var resident = [Int: Tile]()
     var textureBytes: Int { resident.values.reduce(0) { $0+$1.map.allocatedSize } }
     private var unavailable = Set<Int>()
+    var loadFailed: ((GlobeLoadFailures.Source,GlobeLoadReason) -> Void)?
     private var pending = false
     private var requested = [Int]()
     private var focus = V2(-1,-1)
@@ -90,6 +91,7 @@ final class DetailTiles {
                 guard let self else { return }
                 self.pending = false
                 guard let tile else {
+                    self.loadFailed?(.bundled,.decode)
                     self.unavailable.insert(key)
                     self.requested.removeAll { $0 == key }
                     return
