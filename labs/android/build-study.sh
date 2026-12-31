@@ -11,7 +11,7 @@ mkdir -p "$copy/tool"
 # Never write fixtures or generated Xcode build settings into the iOS checkout.
 for dir in lib assets "$platform"; do
     mkdir -p "$copy/$dir"
-    rsync -a --exclude=local.properties --exclude=ephemeral --exclude=.cxx --exclude=.gradle \
+    rsync -a --exclude=local.properties --exclude=google-services.json --exclude=ephemeral --exclude=.cxx --exclude=.gradle \
       --exclude=Generated.xcconfig --exclude=flutter_export_environment.sh "app/$dir/" "$copy/$dir/"
 done
 cp app/pubspec.yaml app/pubspec.lock app/.metadata "$copy/"

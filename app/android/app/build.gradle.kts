@@ -7,11 +7,21 @@ plugins {
 
 // Match BackendConfig.fromBuild. Only retain a flag, never a backend value
 // or any of the other Dart defines in the generated BuildConfig.
-val backendEnabled = providers.gradleProperty("dart-defines").orNull.orEmpty()
-    .split(',').filter { it.isNotEmpty() }.map {
-        String(Base64.getDecoder().decode(it), Charsets.UTF_8)
-    }.lastOrNull { it.startsWith("BACKEND_EMULATOR=") }
-    ?.substringAfter('=')?.isNotEmpty() == true
+fun backendSetting(key: String): String? =
+    providers.gradleProperty("dart-defines").orNull.orEmpty()
+        .split(',').asSequence().filter { it.isNotEmpty() }.map {
+            String(Base64.getDecoder().decode(it), Charsets.UTF_8)
+        }.lastOrNull { it.startsWith("$key=") }?.substringAfter('=')
+
+val emulatorBackend = !backendSetting("BACKEND_EMULATOR").isNullOrEmpty()
+val devBackend = !emulatorBackend && backendSetting("BACKEND") == "dev"
+val backendEnabled = emulatorBackend || devBackend
+
+if (devBackend) {
+    // FirebaseSource uses options from resources only for this backend.
+    // Never package a local registration in an emulator or sample build.
+    pluginManager.apply("com.google.gms.google-services")
+}
 
 android {
     namespace = "com.mcmackmedia.fantasysnowfall"
