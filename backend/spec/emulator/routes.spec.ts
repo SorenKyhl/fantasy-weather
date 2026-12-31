@@ -749,13 +749,13 @@ test('the app sends its events to the API, which stores each one once and keeps 
 test('the analytics tool knows who a person is: a profile under the same id as their events', async () => {
   // An event says what happened. To answer "who had this problem" Michael needs the
   // person's email and name beside it, and what they play.
+  api.setNow('2026-12-01T15:00:00Z')
   const ann = await emailUser('ann-profile@example.test')
   const mine = () => api.sinkProfiles().filter(p => p.profile_of === ann.uid)
   await api.call('PUT', '/me', ann.token, {display_name: 'Ann P'})
   assert.deepEqual(mine().at(-1), {profile_of: ann.uid,
     set: {$email: 'ann-profile@example.test', $name: 'Ann P', sign_in_provider: 'password', leagues_count: 0, league_ids: [], team_names: []},
-    set_once: {$created: mine().at(-1)!.set_once.$created}})
-  assert.match(mine().at(-1)!.set_once.$created!, /^20\d\d-\d\d-\d\dT/)
+    set_once: {$created: '2026-12-01T15:00:00.000Z'}}) // the first time the API saw her, by the server clock
 
   // What changes the profile sends it again at once; a tap does not, within the hour.
   const created = (await api.call('POST', '/leagues', ann.token, {name: 'Profile League', team_name: 'Ann Team', size: 2})).body

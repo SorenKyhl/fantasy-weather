@@ -27,6 +27,7 @@ interface RequestState {
   // Set by the sign-in step of a route that needs one.
   actor: Actor | null
   sign_in_provider: string | null
+  email: string | null
   is_debug_account: boolean
   league_id: string | null
   week: number | null
@@ -73,7 +74,7 @@ export function buildApp(deps: Deps): FastifyInstance {
       const value = request.headers[header]
       if (typeof value === 'string' && CLIENT_HEADER_VALUE.test(value)) client[field] = value
     }
-    request.state = {started_ms: Date.now(), actor: null, sign_in_provider: null, is_debug_account: false, league_id: (request.params as {league_id?: string}).league_id ?? null, week: null, failure: null, client}
+    request.state = {started_ms: Date.now(), actor: null, sign_in_provider: null, email: null, is_debug_account: false, league_id: (request.params as {league_id?: string}).league_id ?? null, week: null, failure: null, client}
     requestClient.run(client, done)
   })
 
@@ -128,6 +129,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     try {
       const decoded = await deps.auth.verifyIdToken(token)
       request.state.sign_in_provider = decoded.firebase.sign_in_provider
+      request.state.email = decoded.email ?? null
       request.state.is_debug_account = decoded[DEBUG_ACCOUNT_CLAIM] === true
       request.state.actor = {uid: decoded.uid, name: (decoded.name as string | undefined) ?? null, request_id: request.id}
     } catch (error) {
@@ -147,8 +149,9 @@ export function buildApp(deps: Deps): FastifyInstance {
   const profileDue = limiter(1, 3_600_000, deps.now)
   const CHANGES_PROFILE = new Set(['/me', '/leagues', '/leagues/join', '/leagues/:league_id/membership', '/leagues/:league_id/team'])
   async function keepProfile(request: FastifyRequest): Promise<void> {
-    const {uid} = request.state.actor!
-    if (profileDue(uid) || CHANGES_PROFILE.has(request.routeOptions.url!)) await refreshProfile(deps, uid, request.id)
+    const {actor, email, sign_in_provider} = request.state
+    if (profileDue(actor!.uid) || CHANGES_PROFILE.has(request.routeOptions.url!))
+      await refreshProfile(deps, {uid: actor!.uid, email, name: actor!.name, sign_in_provider: sign_in_provider!}, request.id)
   }
   const failureEventAllowed = (key: string) => key === 'no-sign-in' ? anonymousFailureEvents(key) : failureEvents(key)
 
