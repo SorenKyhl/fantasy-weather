@@ -900,6 +900,40 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
+  testWidgets('How scoring works shows each rule with a sum to check', (
+    tester,
+  ) async {
+    await start(tester);
+    await tab(tester, 'League');
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('How scoring works'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RuleCard, skipOffstage: false), findsNWidgets(3));
+    // Buffalo: 7.3 in of snow at 1 point for each 0.2 in is 36.5.
+    final snow = tester.widget<WorkedExample>(
+      find.byType(WorkedExample, skipOffstage: false).first,
+    );
+    expect(snow.city, 'Buffalo');
+    expect(snow.steps, [
+      ('Snow this week', '7.3 in'),
+      ('1 point for each', '0.2 in'),
+    ]);
+    expect(snow.points, '36.5');
+    // New Orleans: 2.67 in counts as 2.7, so the sum gives the 27.0.
+    final rain = tester
+        .widgetList<WorkedExample>(
+          find.byType(WorkedExample, skipOffstage: false),
+        )
+        .firstWhere((example) => example.slot == Slot.rain);
+    expect(rain.steps, contains(('Counted in whole tenths', '2.7 in')));
+    expect(rain.points, '27.0');
+    // Back goes to Settings.
+    await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(game.page, GamePage.settings);
+  });
+
   testWidgets('the week chip opens a menu of the weeks that ended', (
     tester,
   ) async {

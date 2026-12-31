@@ -71,6 +71,7 @@ export 'components/wave_reveal.dart';
 export 'components/week_menu.dart';
 export 'components/week_row.dart';
 export 'components/week_rows.dart';
+export 'components/worked_example.dart';
 export 'effects.dart';
 export 'haptics.dart';
 export 'layout/ends_and_centre.dart';

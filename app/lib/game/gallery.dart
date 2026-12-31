@@ -972,4 +972,14 @@ final galleryEntries = <GalleryEntry>[
     'its picture, where no globe is',
     (_) => _row(const [LiveMascot(cast: null, size: Sizes.mascotSmall)]),
   ),
+  GalleryEntry(
+    'WorkedExample',
+    'a snow city’s week as a sum',
+    (_) => const WorkedExample(
+      city: 'Buffalo',
+      slot: Slot.snow,
+      steps: [('Snow this week', '7.3 in'), ('1 point for each', '0.2 in')],
+      points: '36.5',
+    ),
+  ),
 ];

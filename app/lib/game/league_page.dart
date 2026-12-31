@@ -320,6 +320,7 @@ class SettingsPage extends StatelessWidget {
       onBack: game.back,
       padding: padding,
       children: [
+        row('How scoring works', () => game.open(GamePage.scoring)),
         if (account.isNotEmpty) ...[
           title('Account'),
           for (final (text, action) in account) row(text, action),

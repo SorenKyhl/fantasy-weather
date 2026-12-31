@@ -15,6 +15,7 @@ import 'league_page.dart';
 import 'model.dart';
 import 'my_cities.dart';
 import 'perf.dart';
+import 'scoring_page.dart';
 import 'sheet_motion.dart';
 import 'week_layer.dart';
 
@@ -475,6 +476,7 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       tools: _tools,
       account: widget.exits,
     ),
+    GamePage.scoring => ScoringPage(game: game, padding: padding),
     GamePage.result => ResultPage(game: game, padding: padding),
     GamePage.draft => PickPage(
       game: game,
