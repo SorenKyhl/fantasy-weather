@@ -9,7 +9,8 @@ OUT = Path(os.environ.get("CAST_OUTPUT", APP/"assets/cast"))
 
 
 PAIRS = {"stamp": ("stamp","stampStrike"), "win": ("crown","crownLift"),
-         "drop": ("snowPuff","puffBurst")}
+         "drop": ("snowPuff","puffBurst"),
+         "leanClose": ("snowGauge","gaugeLean"), "spinFront": ("snowGauge","gaugeSpin")}
 PIECES = ["stamp","crown","snowPuff"]
 
 

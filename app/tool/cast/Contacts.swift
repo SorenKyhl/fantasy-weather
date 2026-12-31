@@ -30,7 +30,7 @@ struct Sample {
     }
 }
 
-private struct Clearance {
+struct Clearance {
     let rig: GaugeSockets
     let vertices: [Sample]
     let bones: [CastMesh.Joint]

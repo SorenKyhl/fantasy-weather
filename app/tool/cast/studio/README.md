@@ -10,6 +10,10 @@ python3 tool/cast/studio/models.py avatars   # Old and new neutral turntables
 tool/cast/build.sh motions                  # Bake, verify and film
 tool/cast/build.sh motions enter cheerBig   # Same bake, film only these two
 CAST_REVIEW=0 tool/cast/build.sh motions    # Bake and verify without movies
+python3 tool/cast/studio/roster.py          # All 72 city comparisons
+python3 tool/cast/studio/stagger.py         # Eight simultaneous reads, 60 ms offsets
+python3 tool/cast/studio/models.py coldGauge
+python3 tool/cast/studio/cold.py            # CastLevel live fill and small-size test
 python3 tool/cast/studio/inventory.py       # Refresh the marked table in docs/cast.md
 ```
 

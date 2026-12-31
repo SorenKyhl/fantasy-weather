@@ -66,8 +66,10 @@ SHOTS = {
     "weatherRain": Shot("Puddle jump","rain",.287,(0,.08,.26,256/600,.526,.665,.869,1.4)),
     "weatherHeat": Shot("A cool breeze","heat",.313,(0,.214,.357,.46,.707,.895,1.34,1.8)),
     "weatherCold": Shot("Cold snap","snow",.259,(0,.156,.275,.444,.608,.773,1.113,1.55)),
-    "lineupNudge": Shot("One spot left", "wait", .323),
+    "lineupNudge": Shot("One spot left", "wait", .290),
     "idleBreath": Shot("A little breath", "wave", .342),
+    "leanClose": Shot("Rest on the gauge","lean",.282,(0,.184,.39,.71,1.32,1.987,2.296,2.9),foot=.852),
+    "spinFront": Shot("Double spin","spin",.235,(0,.434,.71,1.257,1.582,2.623333,2.814,3.25),foot=.812,center=.433),
     "stamp": Shot("League created", "cheer", .266, (0,.067,.17,.3,.371,.42,.526,.8)),
     "win": Shot("Week won", "cheer", .264, (0,.094,.311,.512,.724,.9,1.12,1.4),center=.456),
     "drop": Shot("City pick", "idle", .168, (0,.13,.22,.259,.32,.366,.445,.6), pitch=5),
@@ -146,6 +148,8 @@ def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summar
                 model = "cityBuffalo" if parent == "drop" else "mascot"
             elif cue["name"] in PAIRS and cue["name"] != "drop":
                 cfg["PROP_TAKE"] = OUT/("motion-"+PAIRS[cue["name"]][1]+".cue")
+    elif shot.baseline in ("lean","spin"):
+        cfg.update(ACTION=shot.baseline,FILL=.73,TEST_BOUNDS=1)
     elif shot.baseline == "empty":
         cfg["FILL"] = 0
     elif shot.baseline != "idle":

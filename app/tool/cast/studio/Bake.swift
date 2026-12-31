@@ -119,6 +119,7 @@ struct TakeSource {
         sources += Cloud.picks(hands)
         sources += Cloud.idles
         sources += Cloud.seasons
+        sources += CloseGauge(hands,try mesh("snowGauge")).takes
         for style in ["rain","snow","heat","cold"] {
             let model = style+"Gauge"
             let rig = try mesh(model).joints

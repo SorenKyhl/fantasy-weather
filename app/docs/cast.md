@@ -14,9 +14,14 @@ The portrait cues append a character to the action name. Use `pickedBear` or `ar
 
 For ambient life, start with `idleBreath`, then vary the pause with `idleLook`, `idleTap` or `idleStretch`. Switch on a loop boundary. These four idles share their visible neutral pose with the end of all 15 unpaired mascot reactions. Only the hero holds its trophy pose after `win`. The three pick strengths have different silhouettes and contact times. Keep `cheerBig` for the last city. `weatherSnow` catches the first flakes, while `weatherCold` huddles against the wind.
 
+The paired gauge studies use `leanClose` with `snowGauge` and `gaugeLean`, or `spinFront` with `snowGauge` and `gaugeSpin`. These decorative takes show the original review’s 73% reading. Keep the existing live instrument for real scores. On the shipped mascot, the longest shoulder-to-wrist reach changed from 1.377 to 0.889 units on the lean and 1.689 to 1.150 on the spin. The new wrist stays at least 0.174 units in front of the dial through the grip. All 3,692 samples clear the ruler and snow cap. The original `interact` commands still use their procedural paths.
+
+`coldGauge` retains the original reading pivots. The new column and pointer change 11 pixels on the first step at 44 px, up from 6 at a 24/255 channel threshold. See `studio/coldGauge/readings/` for the old and new live fill animation. Every city has a comparison with its local idle under `studio/cities/<stem>/`. Use `studio/lineUp/eight.mp4` to check the stagger. Each start is 36 ticks after the last.
+
 <!-- Studio index -->
 | Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |
 |---|---:|---:|---:|---:|---:|---|
+| `coldGauge` | 375,962 | 46,304 | +3,356 | 17,096 | 3 | Fixed low and high sockets, wider cyan column, enamel pointer on the moving level. |
 | `stamp` | 96,611 | 28,702 | +125,313 | 7,992 | 1 | Brass and teal stamp. Two side grips. See stampModel for its turntable. |
 | `crown` | 120,245 | 34,956 | +155,201 | 9,796 | 1 | Five peaks, an enamel jewel and a flat lining for the raised palm. |
 | `snowPuff` | 22,842 | 21,242 | +44,084 | 1,620 | 7 | Six independent puffs, each with a trailing grain. |
@@ -29,11 +34,11 @@ For ambient life, start with `idleBreath`, then vary the pause with `idleLook`, 
 | `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
 | `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+729,435 bytes** against `3dbbcb5`. Studio adds **2,056,742 bytes** including cues and catalog. The full cast directory is **14,181,766 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
+Models and fallbacks change the bundle by **+732,791 bytes** against `3dbbcb5`. Studio adds **2,179,160 bytes** including cues and catalog. The full cast directory is **14,304,184 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
 Portraits already exceed 3 MB (3,482,482 bytes). To trim that set, keep all eight characters and test 384 px fallback art first.
 Cities already exceed 3 MB (5,977,278 bytes). To trim that set, keep the playable models and test smaller fallback art for the 96 pt cards.
 
-The 107 motion files use **1,314,960 bytes**. The catalog adds **12,347 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
+The 111 motion files use **1,433,485 bytes**. The catalog adds **12,884 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -68,10 +73,14 @@ The 107 motion files use **1,314,960 bytes**. The catalog adds **12,347 bytes**.
 | `weatherRain` | `mascot` | 1.4 | 0.4267 | 58,309 | 27,970 | Jumps into a puddle, splashes and shakes dry. |
 | `weatherHeat` | `mascot` | 1.8 | 0.46 | 40,764 | 27,970 | Wilts, snaps out the folding fan and sighs with relief. |
 | `weatherCold` | `mascot` | 1.55 | 0.275 | 47,959 | 27,970 | Tucks the mitts in, shivers and shakes off the frost. |
+| `leanClose` | `mascot` | 2.9 | 0.71 | 41,296 | 27,970 | Shorter reach onto the snow cap. Use with gaugeLean. |
+| `gaugeLean` | `snowGauge` | 2.9 | — | 1,871 | 23,084 | Silent snowGauge partner. The cap presses down under the palm. |
+| `spinFront` | `mascot` | 3.25 | 2.623 | 64,312 | 27,970 | Front grip, two turns and a cushioned return. Use with gaugeSpin. |
+| `gaugeSpin` | `snowGauge` | 3.25 | — | 11,046 | 23,084 | Silent snowGauge partner. The bank stays on the ground. |
 | `fillPulseRain` | `rainGauge` | 0.35 | 0.1 | 3,052 | 18,784 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseSnow` | `snowGauge` | 0.35 | 0.1 | 2,893 | 23,084 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseHeat` | `heatGauge` | 0.35 | 0.1 | 2,227 | 13,244 | First point on a ten-step scale. The case swells to 108% width. |
-| `fillPulseCold` | `coldGauge` | 0.35 | 0.1 | 2,053 | 15,984 | First point on a ten-step scale. The case swells to 108% width. |
+| `fillPulseCold` | `coldGauge` | 0.35 | 0.1 | 2,053 | 17,096 | First point on a ten-step scale. The case swells to 108% width. |
 | `pickedBear` | `bearAvatar` | 0.5 | 0.32 | 11,679 | 27,034 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
 | `arriveBear` | `bearAvatar` | 0.45 | 0.2 | 9,190 | 27,034 | Pop above the seat and wave, then settle on the rim. |
 | `happyBear` | `bearAvatar` | 0.65 | — | 3,085 | 27,034 | Eyes curve into crescents or shades tilt, then hold the grin. |

@@ -18,7 +18,7 @@ GLASS = paint(159,206,236,.07,.92,27)
 CHIP = paint(75,151,246,.12,.72,29)
 FROST = paint(83,213,254,.19,.70,34)
 RED = paint(252,73,52,.16,.9,30)
-COLD = paint(28,206,249,.13,.9,31)
+COLD = paint(8,188,255,.13,.9,31)
 STORM = paint(41,48,69,.18,.93,32)
 ELECTRIC = paint(255,173,4,.145,.88,33)
 ORANGE = paint(255,95,49,.16,.77,30)
@@ -259,12 +259,14 @@ def temperature(m,f,hot):
     dye = RED if hot else COLD
     # The colored column is round in section. A contrasting porcelain
     # recess remains visible above the liquid and a ring frames the bulb.
-    w = r[0]*(.83 if hot else 1.02)
+    w = r[0]*(.83 if hot else 1.44)
     x,z = p[0],.227
-    lo,hi = bulb[1],p[1]+r[1]-w*.17
-    outer = paint(203,44,10,.28,.33,26) if hot else paint(178,212,233,.2,.51,26)
+    # Preserve the shipped low/high calibration even with the wider
+    # trough. A dark recess gives the cyan column a legible leading edge.
+    lo,hi = bulb[1],p[1]+r[1]-r[0]*(.83 if hot else 1.02)*.17
+    outer = paint(203,44,10,.28,.33,26) if hot else paint(30,59,104,.2,.51,26)
     panel(m,'base',outer,[x,p[1],.203],[w*1.13,r[1]+.058,.014],w,.012,n=7)
-    lining = paint(176,201,223,.18,.57,35)
+    lining = paint(176,201,223,.18,.57,35) if hot else paint(19,40,78,.3,.23,26)
     tube(m,'base',lining,[x,p[1],.184],w*.838,r[1],.051,30)
     oval(m,'base',lining,[x,p[1]+r[1]-.023,.184],[w*.823]*3,24,12)
     oval(m,'base',outer,bulb+[0,0,.021],q*[1.008,1.008,.21],32,13)
@@ -275,7 +277,7 @@ def temperature(m,f,hot):
     m.joint('fill',[x,lo,z])
     m.joint('level',[x,hi,z])
     tube(m,'fill',dye,[x,(lo+hi)/2,z+.004],w*.88,(hi-lo)/2,.003,32)
-    oval(m,'level',dye,[x,hi,z+.004],[.88*w,.841*w,.88*w],28,14)
+    oval(m,'level',dye,[x,hi,z+.004],[.88*w,(.841 if hot else .413)*w,.88*w],28,14)
     if hot:
         pos,r = f['sun']
         axis = m.joint('sun',pos)
@@ -284,6 +286,13 @@ def temperature(m,f,hot):
             direction = np.array([np.sin(a),np.cos(a),0])
             capsule(m,axis,ORANGE,pos+.307*direction,pos+.384*direction,.055,12,4)
     else:
+        # A little enamel arrow rides the meniscus. Its point stays
+        # exactly at the reading, even when the tube flexes on a score.
+        profile = np.array([(-.114,-.023),(-.087,-.048),(.076,-.048),(.157,0),
+                            (.076,.048),(-.087,.048),(-.114,.023)])
+        edge = fillet(profile,[.015,.015,.013,.012,.013,.015,.015],4)
+        relief(m,'level',INK,(x,hi,.311),edge,.029,.014,steps=3)
+        relief(m,'level',SNOW,(x,hi,.34),edge*[.854,.644],.014,.009,steps=3)
         ice_cap(m,f['cap'][0]-[0,.005,0],f['cap'][1]*[.969,1.26,1.367])
         for x,y,h,rad in [(-.312,1.641,.19,.036),(-.237,1.585,.23,.026),
                           (.314,1.625,.199,.035),(.214,1.692,.147,.031),(.265,1.416,.105,.033)]:

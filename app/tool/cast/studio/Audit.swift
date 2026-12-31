@@ -152,6 +152,8 @@ import simd
         let cloud = try CastAsset(device: device,package: data("mascot.cast")).mesh
         verifySettle(sources,cloud)
         PairCheck.verify(sources,mesh: cloud)
+        let snow = try CastAsset(device: device,package: data("snowGauge.cast")).mesh
+        GaugeCheck.verify(sources,cloud: cloud,gauge: snow)
         print("PASS · \(files.count) CST1 · \(sources.count) motion files · \(total) motion bytes")
     }
 

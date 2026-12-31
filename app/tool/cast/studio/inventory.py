@@ -6,6 +6,10 @@ from catalogue import APP, OUT, WORK, entries
 NOTES = {
     "stamp": "Two-handed lift, hard strike and recoil. Pair with stampStrike.",
     "stampStrike": "Silent stamp partner. Matched to the two outer grip pads.",
+    "leanClose": "Shorter reach onto the snow cap. Use with gaugeLean.",
+    "gaugeLean": "Silent snowGauge partner. The cap presses down under the palm.",
+    "spinFront": "Front grip, two turns and a cushioned return. Use with gaugeSpin.",
+    "gaugeSpin": "Silent snowGauge partner. The bank stays on the ground.",
     "win": "Full turn and a wink, then hold the hero pose. Pair with crownLift.",
     "crownLift": "Silent partner. The lining settles onto the upturned palm.",
     "puffBurst": "Six short powder arcs. Optional partner for standalone drop only.",
@@ -41,6 +45,7 @@ NOTES = {
 
 
 MODELS = {
+    "coldGauge": "Fixed low and high sockets, wider cyan column, enamel pointer on the moving level.",
     "stamp": "Brass and teal stamp. Two side grips. See stampModel for its turntable.",
     "crown": "Five peaks, an enamel jewel and a flat lining for the raised palm.",
     "snowPuff": "Six independent puffs, each with a trailing grain.",
