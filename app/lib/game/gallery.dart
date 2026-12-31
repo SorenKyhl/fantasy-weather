@@ -539,7 +539,7 @@ final galleryEntries = <GalleryEntry>[
     'ActionBanner',
     'after a swap',
     (_) => const ActionBanner(
-      text: 'Jackson in, New Orleans out',
+      text: 'Cheyenne in, New Orleans out',
       action: 'Undo',
       primary: false,
       id: _id,
@@ -579,7 +579,7 @@ final galleryEntries = <GalleryEntry>[
     (_) => const Column(
       children: [
         FreeRow(
-          name: 'Jackson',
+          name: 'Cheyenne',
           line: 'Big snow Wed–Fri',
           guess: 48,
           onAdd: _none,
@@ -598,7 +598,7 @@ final galleryEntries = <GalleryEntry>[
   GalleryEntry(
     'FreeCityHead',
     'a free city',
-    (_) => const FreeCityHead(name: 'Jackson', guess: '48.0'),
+    (_) => const FreeCityHead(name: 'Cheyenne', guess: '48.0'),
   ),
   GalleryEntry(
     'ChoiceRow',
@@ -807,7 +807,7 @@ final galleryEntries = <GalleryEntry>[
         link: ('See all 72 cities', _none),
         children: [
           FreeRow(
-            name: 'Jackson',
+            name: 'Cheyenne',
             line: 'Big snow Wed–Fri',
             guess: 48,
             onAdd: _none,

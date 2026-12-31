@@ -9124,57 +9124,57 @@
    }
   },
   {
-   "name": "Jackson",
+   "name": "Cheyenne",
    "state": "WY",
    "owner": null,
    "usual": {
-    "kind": "snow",
-    "points": 17.4
+    "kind": "temperature",
+    "points": 17.9
    },
    "next": {
     "rain": {
-     "points": 16,
+     "points": 1,
      "days": [
       0,
       0,
-      5,
-      5,
-      6,
       0,
-      0
+      0,
+      0,
+      0,
+      1
      ]
     },
     "snow": {
-     "points": 48,
+     "points": 4,
      "days": [
       0,
       0,
-      17,
-      16,
-      15,
       0,
-      0
+      0,
+      0,
+      0,
+      4
      ]
     },
     "temperature": {
-     "points": 14,
+     "points": 21,
      "days": [
-      1.4,
-      0.8,
-      0.2,
-      4,
-      3.6,
+      1.8,
+      2.6,
       3.2,
-      0.8
+      4.4,
+      3.4,
+      3.8,
+      1.8
      ],
      "swing": [
-      5.2,
-      3.2,
-      0.4,
-      13.8,
-      13.1,
-      10.8,
-      3.3
+      6.6,
+      9,
+      11.2,
+      15.3,
+      11.9,
+      13.2,
+      6.6
      ]
     }
    }

@@ -1240,45 +1240,48 @@ void main() {
     await tester.tap(find.text('Free cities (8)'));
     await tester.pumpAndSettle();
     expect(find.text('See all 72 cities'), findsOneWidget);
-    expect(find.text('Jackson'), findsOneWidget);
-    expect(find.text('48.0'), findsOneWidget);
+    expect(find.text('St. Louis'), findsOneWidget);
+    expect(find.text('27.6'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Swap in Jackson'));
+    await tester.tap(find.bySemanticsLabel('Swap in St. Louis'));
     await tester.pumpAndSettle();
     expect(find.text('Swap out'), findsOneWidget);
     // The same number as on the list.
-    expect(find.text('48.0'), findsNWidgets(2));
+    expect(find.text('27.6'), findsNWidgets(2));
     // The weakest of my cities is chosen already.
     expect(game.league!.weakest, 'New Orleans');
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Swap out'), findsNothing);
-    expect(game.league!.next.containsKey('Jackson'), isFalse);
+    expect(game.league!.next.containsKey('St. Louis'), isFalse);
 
-    await tester.tap(find.bySemanticsLabel('Swap in Jackson'));
+    await tester.tap(find.bySemanticsLabel('Swap in St. Louis'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Swap'));
     await tester.pumpAndSettle();
     // Back on My cities, with the change named and an Undo.
     expect(find.text('Next week'), findsOneWidget);
-    expect(find.text('Jackson in, New Orleans out'), findsOneWidget);
-    // Jackson is in the place the best lineup gives it, not in the rain
+    expect(find.text('St. Louis in, New Orleans out'), findsOneWidget);
+    // St. Louis is in the place the best lineup gives it, not in the rain
     // place of the city that went out.
     final before = Map.of(game.league!.next);
-    expect(before['Jackson'], Slot.snow);
+    expect(before['St. Louis'], Slot.temperature);
     expect(game.best, isNull);
     expect(find.text('Saved'), findsOneWidget);
 
     // A city picked before Undo does not stay picked: it can be gone.
     await tester.tap(
-      find.descendant(of: find.byType(CityRow), matching: find.text('Jackson')),
+      find.descendant(
+        of: find.byType(CityRow),
+        matching: find.text('St. Louis'),
+      ),
     );
     await tester.pumpAndSettle();
-    expect(game.picked, 'Jackson');
+    expect(game.picked, 'St. Louis');
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(game.picked, isNull);
-    expect(game.league!.next.containsKey('Jackson'), isFalse);
+    expect(game.league!.next.containsKey('St. Louis'), isFalse);
     // Undo puts back the whole lineup from before the swap.
     expect(game.league!.next['New Orleans'], Slot.rain);
     expect(game.league!.next['Denver'], Slot.snow);

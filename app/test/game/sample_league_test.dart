@@ -201,15 +201,16 @@ void main() {
       expect(seen.last.lineup.map((e) => e.$2), lineupSlots);
 
       // A free city goes at once to the place the best lineup gives it:
-      // Jackson is a snow city, whatever place the dropped city had.
+      // St. Louis is a temperature city, whatever place the dropped city
+      // had.
       final before = seen.last.next;
       final free = seen.last.free.first.name;
       final out = seen.last.weakest;
-      expect(free, 'Jackson');
-      expect(before[out], isNot(Slot.snow));
+      expect(free, 'St. Louis');
+      expect(before[out], isNot(Slot.temperature));
       await repository.swapIn(free, out);
       await pumpEventQueue();
-      expect(seen.last.next[free], Slot.snow);
+      expect(seen.last.next[free], Slot.temperature);
       expect(seen.last.bestLineup, isNull);
       expect(seen.last.lineup.map((e) => e.$2), lineupSlots);
       expect(seen.last.next.containsKey(out), isFalse);

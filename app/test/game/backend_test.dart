@@ -155,12 +155,11 @@ void main() {
     expect(league.lastWeek?.bestCity, sample.lastWeek?.bestCity);
     expect(league.lastWeek?.place, sample.lastWeek?.place);
     expect(league.next, sample.next);
-    // Free: in the pool and on no roster of next week. Jackson has no
-    // report station, so the backend keeps it out of every pool.
+    // Free: in the pool and on no roster of next week. Cheyenne has a
+    // report station, so it is in the pool with the others.
     final free = {for (final city in league.free) city.name};
-    expect(free, hasLength(7));
-    expect(free, isNot(contains('Jackson')));
-    expect(free, containsAll(['St. Louis', 'Tulsa', 'San Diego']));
+    expect(free, hasLength(8));
+    expect(free, containsAll(['St. Louis', 'Tulsa', 'San Diego', 'Cheyenne']));
     expect(free.intersection(league.next.keys.toSet()), isEmpty);
     // The projection is the server's own, and equals the sample's.
     for (final city in league.home.starters) {
@@ -176,7 +175,8 @@ void main() {
     expect(leagueFrom(fisherHall(team: 'team-5')).winChance, 59);
     // Next week's projection for each city, in the place it holds.
     expect(league.guess('New Orleans'), 7.67);
-    expect(league.guess('Miami'), isNull);
+    // A bench city has the server's projection too.
+    expect(league.guess('Miami'), 7.33);
   });
 
   test('before the first week ends every team stands at 0–0', () {

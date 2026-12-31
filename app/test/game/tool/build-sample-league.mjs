@@ -174,7 +174,8 @@ const results = Array.from({length: week - 1}, (_, i) => {
 const snapshot = await json('weather-forecast.json')
 const forecast = forecastPoints(snapshot, full, {}, Date.parse(snapshot.fetchedAt))
 function ahead(name) {
-  const next = forecast.city(name)?.[1]
+  // The week after the sample's own, wherever the snapshot has it.
+  const next = forecast.city(name)?.find(week => week.start === plus(weekStart, 7))
   if (!next || next.start !== plus(weekStart, 7)) throw new Error('No forecast for ' + name)
   return Object.fromEntries(next.scores.map((s, i) => [METRICS[i], s.points == null ? null : {
     points: num(s.points, 1),
