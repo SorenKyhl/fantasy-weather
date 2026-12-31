@@ -279,6 +279,8 @@ class FakeSource implements BackendSource {
 
   @override
   Future<void> signOut() async {
+    // A new account after it is not gone.
+    gone = false;
     who = null;
     changed();
   }

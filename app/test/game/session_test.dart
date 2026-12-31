@@ -461,12 +461,16 @@ void main() {
       final session = open(
         who: const Account(uid: 'seed-soren', anonymous: false),
       );
+      source.docs['users/seed-soren'] = {
+        'leagues': {
+          'fisher-hall': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
       source.gone = true;
-      final begun = session.begin();
-      // The sign-out lets a new account in.
-      source.gone = false;
-      await begun;
+      await session.begin();
+      // Not the old person's league: a new start, with no name.
       expect(session.stage, Stage.welcome);
+      expect(session.account!.anonymous, isTrue);
     });
 
     for (final (what, status, code, sentence) in [
