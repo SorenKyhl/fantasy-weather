@@ -18,10 +18,19 @@ class ReaderTest(unittest.TestCase):
                      app_version='2.7.1+923',app_build='923')
         phone.check_device_context(context,device,apk)
         for bad in [None,{},dict(context,platform='ios'),dict(context,app_build=923),
-                    dict(context,app_version='2.7.1'),dict(context,os_version='36'),
+                    dict(context,app_version='2.7.1'),dict(context,app_version='2.7.1+923+923'),
+                    dict(context,os_version='36'),
                     dict(context,device_model='wrong'),dict(context,device_id='forbidden')]:
             with self.subTest(bad=bad),self.assertRaises(ValueError):
                 phone.check_device_context(bad,device,apk)
+
+    def test_tracker_and_problem_reporter_must_keep_the_native_context(self):
+        results=dict(early=True,events=True,signIn=True,problem=True)
+        phone.check_tracker(results)
+        for bad in [None,{},dict(results,early=False),dict(results,events=False),dict(results,problem=False),
+                    dict(results,signIn=1),dict(results,extra=True)]:
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                phone.check_tracker(bad)
 
     def test_only_one_measurement_layer(self):
         layer=f'71 SurfaceView[{phone.LAB}/{phone.APP}.MainActivity](BLAST)#123'

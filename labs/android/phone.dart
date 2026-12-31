@@ -1,9 +1,14 @@
 // Entry point of an isolated release build, never the game APK.
 // Only sample data and route measurements leave this process, via local adb.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import 'package:fantasy_weather/game/backend/api.dart';
+import 'package:fantasy_weather/game/backend/device.dart';
+import 'package:fantasy_weather/game/backend/problems.dart';
+import 'package:fantasy_weather/game/backend/tracker.dart';
 import 'package:fantasy_weather/game/game_controller.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/league_page.dart';
@@ -13,6 +18,8 @@ import 'package:fantasy_weather/main.dart' as game;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 GameShellState? findGame() {
   GameShellState? found;
@@ -124,6 +131,73 @@ Future<Map<String, dynamic>> observe(GameShellState state, String route) async {
   }
 }
 
+// Exercise the production reader and serializers after the measured route.
+// All requests terminate in memory. Keep only the check results, never the
+// synthetic session, event IDs, problem reference or request headers.
+Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
+  final events = <Map<String, dynamic>>[];
+  final problem = Completer<Map<String, dynamic>>();
+  final client = MockClient((request) async {
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    switch (request.url.path) {
+      case '/events':
+        events.addAll((body['events'] as List).cast<Map<String, dynamic>>());
+      case '/client-problems':
+        problem.complete(body);
+      default:
+        throw StateError('Unexpected local route');
+    }
+    return http.Response('{}', 200);
+  });
+  final api = ApiClient(
+    base: Uri.parse('https://offline.invalid'),
+    token: ({bool fresh = false}) async => 'sample',
+    client: client,
+  );
+  final tracker = ApiTracker(
+    api: api,
+    token: () async => 'sample',
+    every: null,
+  );
+  try {
+    tracker
+      ..identify('sample')
+      ..track('client.page.viewed', properties: {'page': 'welcome'});
+    final device = await DeviceInfo.read();
+    tracker
+      ..device = device
+      ..track('client.auth.signed_in')
+      ..track('client.page.viewed', properties: {'page': 'week'});
+    ProblemReporter(
+      api: api,
+      tracker: tracker,
+      device: device,
+    ).report('sample', null, kind: 'sample');
+    await tracker.flush();
+    final report = await problem.future.timeout(const Duration(seconds: 2));
+    bool matches(Map<String, dynamic> row) =>
+        row['platform'] == info['platform'] &&
+        row['app_version'] == info['app_version'];
+    const extra = ['os_version', 'device_model', 'app_build'];
+    final detail = (report['detail'] as String).split('\n');
+    return {
+      'early':
+          events.isNotEmpty && events.first['platform'] == info['platform'],
+      'events': events.length == 4 && events.skip(1).every(matches),
+      'signIn':
+          events.length > 1 &&
+          events[1]['event'] == 'client.auth.signed_in' &&
+          extra.every((key) => events[1]['properties'][key] == info[key]),
+      'problem':
+          matches(report) &&
+          extra.every((key) => detail.contains('$key: ${info[key]}')),
+    };
+  } finally {
+    tracker.dispose();
+    client.close();
+  }
+}
+
 // Flutter's release logger truncates even ASCII at 1,023 bytes on Android.
 // Compress after the last measurement, then leave room for the chunk header.
 // The host verifies order, gzip checksum and JSON. No app logs or tokens.
@@ -167,7 +241,11 @@ Future<void> main() async {
     if (info == null || !mapEquals(info, attached)) {
       throw StateError('Device context changed after globe creation');
     }
-    publish({...data, 'device': info});
+    publish({
+      ...data,
+      'device': info,
+      'contextChecks': await checkTracker(info),
+    });
   } catch (error) {
     print('SNOW_FAILED ${error.runtimeType}');
   } finally {

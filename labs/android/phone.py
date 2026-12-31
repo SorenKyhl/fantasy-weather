@@ -122,6 +122,12 @@ def check_device_context(actual,device,manifest):
         raise ValueError('Unexpected device context from fantasy_weather/device')
 
 
+def check_tracker(results):
+    keys={'early','events','signIn','problem'}
+    if not isinstance(results,dict) or set(results)!=keys or any(v is not True for v in results.values()):
+        raise ValueError('Tracker or problem reporter did not preserve the Android device context')
+
+
 def check_route(route,seen):
     # A dropped tap can still produce a perfectly complete timing report.
     # Check what the actual screen and platform view observed.
@@ -282,6 +288,7 @@ class Device:
         if self.process() is not None:
             raise RuntimeError('The test app did not exit')
         check_device_context(data.get('device'),self.info,info)
+        check_tracker(data.get('contextChecks'))
         return finish(root,data,route,records,self.emulator)
 
 

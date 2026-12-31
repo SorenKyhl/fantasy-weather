@@ -51,6 +51,8 @@ The engine-wide `MethodChannel('fantasy_weather/device')` is available before a 
 
 The channel reads no identifier and needs no permission. It makes no network call. The release rehearsal reads the map before app startup and again with the globe attached. It compares both reads to the system properties and the APK manifest. Extra keys fail the test.
 
+After each route the isolated app exercises the shared Flutter reader, tracker and problem reporter. The first event must say Android even before the channel replies. An in-memory HTTP client checks the subsequent sign-in, page and problem events and the problem report. Each must retain the platform and the combined version with exactly one build suffix. The sign-in and report must also include the OS, model and build. The device check exports four pass flags in `contextChecks` and the five public strings through local adb. No requests reach a server.
+
 ## How a frame reaches the screen
 
 1. Flutter builds the platform view `earth` with the original draft. [EarthView](../android/app/src/main/kotlin/com/mcmackmedia/fantasysnowfall/EarthView.kt) registers `earth/<viewId>`. Every controller request uses the same name and payload on both platforms. The view's render looper orders calls, touch samples, Choreographer ticks and GPU submissions. Image decoding runs on workers. [Scene](../android/app/src/main/cpp/scene.cpp) owns the public state, replies and events.
