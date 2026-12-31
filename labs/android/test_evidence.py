@@ -29,6 +29,14 @@ class EvidenceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit.coverage([f for f in fixtures if f['id']!=omit])
 
+    def test_disposal_waits_for_the_actual_render_thread(self):
+        log=b'12-30 20:07:50.940 29558 29594 I Snowfall: View disposed\n'
+        self.assertTrue(parity.renderer_stopped(29558,log,b'29558 29595\n'))
+        self.assertFalse(parity.renderer_stopped(29558,log,b'29558 29594 29595\n'))
+        self.assertFalse(parity.renderer_stopped(29558,log,b''))
+        self.assertFalse(parity.renderer_stopped(1558,log,b'1558 29884\n'))
+        self.assertFalse(parity.renderer_stopped(29558,b'',b'29558\n'))
+
     @patch('parity.sources',return_value=dict(renderer='current',game='app'))
     def test_capture_digest(self,_):
         for name in ('ios.png','android.png','ios.json','android.json','ios.err','ios.log','android.log'):

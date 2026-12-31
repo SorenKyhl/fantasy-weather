@@ -63,16 +63,24 @@ def run(*args,**kw):
     return sp.check_output([str(a) for a in args],**kw)
 
 
+def swift_compiler(sim):
+    # Select the simulator sysroot for both Swift and its Clang linker.
+    args=['xcrun']
+    if sim:
+        args+=['--sdk','iphonesimulator']
+    args+=['swiftc','-O','-parse-as-library']
+    if sim:
+        args+=['-target','arm64-apple-ios17.0-simulator']
+    return args
+
+
 def swift(out, sim):
     # The Swift files also define UIKit-only types below the math structs.
     # Select the complete original structs verbatim, without their app glue.
     for name,marker in [('GlobeMath','#if os(iOS)'),('GlobeNavigation','struct CityAnchor')]:
         code=(IOS/(name+'.swift')).read_text().split(marker)[0]
         (out/(name+'.swift')).write_text(code)
-    args=['xcrun','swiftc','-O','-parse-as-library']
-    if sim:
-        sdk=run('xcrun','--sdk','iphonesimulator','--show-sdk-path').decode().strip()
-        args+=['-sdk',sdk,'-target','arm64-apple-ios17.0-simulator']
+    args=swift_compiler(sim)
     exe=out/'camera-reference'
     run(*args,out/'GlobeMath.swift',out/'GlobeNavigation.swift',IOS/'GlobeCamera.swift',
         LAB/'camera_trace.swift','-o',exe)

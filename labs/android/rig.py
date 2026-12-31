@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare the original Swift and NDK deformation matrices on the two devices."""
-from camera import IOS, ROOT, LAB, run
+from camera import IOS, ROOT, LAB, run, swift_compiler
 from parity import cast_models
 import argparse
 import json
@@ -66,10 +66,7 @@ def main():
         math=build/'GlobeMath.swift'
         math.write_text((IOS/'GlobeMath.swift').read_text().split('#if os(iOS)')[0])
         exe=build/'rig-reference'
-        swift=['xcrun','swiftc','-O','-parse-as-library']
-        if args.sim:
-            sdk=run('xcrun','--sdk','iphonesimulator','--show-sdk-path').decode().strip()
-            swift.extend(['-sdk',sdk,'-target','arm64-apple-ios17.0-simulator'])
+        swift=swift_compiler(args.sim)
         files='Mesh Pose Motion Animation Grip Choreography Interaction'.split()
         run(*swift,math,*[IOS/('Cast'+item+'.swift') for item in files],LAB/'rig_trace.swift','-o',exe)
         prefix=['xcrun','simctl','spawn',args.sim] if args.sim else []

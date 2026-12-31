@@ -166,6 +166,7 @@ def verify_pair(folder, spec, metrics):
     need('Metal API Validation Enabled' in metal and 'Earth ready' in metal,'No validated Metal frame')
     need('Vulkan validation on' in vk and 'View disposed' in vk and
          re.search(r'Snowfall: Vulkan .+, \d+x\d+, ASTC [01]',vk), 'No validated Vulkan view lifecycle')
+    need('sending message to a Handler on a dead thread' not in vk, 'Callback after looper exit')
     for pattern,log in [(r'Validation Error|failed assertion|Earth frame failed|Earth startup:|Unhandled Exception',metal),
                         (r'VUID-|VALIDATION: .*?(?:Error|Warning)|E (?:flutter|Snowfall)|FATAL EXCEPTION|Unhandled Exception|MissingPluginException',vk)]:
         bad=re.search('^.*(?:'+pattern+').*$',log,re.M)

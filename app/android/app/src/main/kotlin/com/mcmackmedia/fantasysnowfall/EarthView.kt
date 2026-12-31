@@ -154,6 +154,9 @@ class EarthView(
         }
     }
 
+    // A map can finish decoding on the image worker during disposal. Make
+    // the check and enqueue atomic with closing the render queue.
+    @Synchronized
     private fun deliver(call: MethodCall, result: MethodChannel.Result, pixels: ByteArray?) {
         if (disposed) {
             result.error("renderer", "Earth disposed", null)
@@ -249,23 +252,24 @@ class EarthView(
                     val key = item.getInt(0)
                     images.execute {
                         val stamp = lettering.make(item.getJSONArray(1))
-                        if (!disposed) render.post {
-                            safely { Vulkan.ink(native, key, stamp.widths, stamp.rgba) }
-                        }
+                        upload { Vulkan.ink(native, key, stamp.widths, stamp.rgba) }
                     }
                 } else if (name == "_mapTile") {
                     val item = event.getJSONArray(1)
                     val key = MapKey(item.getInt(0), item.getInt(1), item.getInt(2), item.getInt(3))
                     tiles.load(key) { bytes ->
-                        if (!disposed) render.post {
-                            safely { Vulkan.tile(native, key.layer, key.z, key.x, key.y, bytes) }
-                        }
+                        upload { Vulkan.tile(native, key.layer, key.z, key.x, key.y, bytes) }
                     }
                 } else {
                     channel.invokeMethod(name, decode(event[1]))
                 }
             }
         }
+    }
+
+    @Synchronized
+    private fun upload(action: () -> Unit) {
+        if (!disposed) render.post { safely(action) }
     }
 
     // The same WebP as the iOS low-memory overlay. Use the platform WebP
@@ -282,7 +286,7 @@ class EarthView(
             val width = image.width
             val height = image.height
             image.recycle()
-            render.post { safely { Vulkan.poster(native, model, width, height, bytes.array()) } }
+            upload { Vulkan.poster(native, model, width, height, bytes.array()) }
         } catch (error: Exception) {
             Log.e("Snowfall", "Cannot decode cast still", error)
         }
@@ -401,6 +405,7 @@ class EarthView(
         return true
     }
 
+    @Synchronized
     override fun dispose() {
         if (disposed) return
         disposed = true
@@ -411,12 +416,25 @@ class EarthView(
         view.setOnTouchListener(null)
         view.holder.removeCallback(this)
         render.post {
-            Choreographer.getInstance().removeFrameCallback(this)
             finishMeasurement(null)
             if (native != 0L) Vulkan.destroy(native)
             native = 0
             if (logging) Log.i("Snowfall", "View disposed")
-            thread.quitSafely()
+            if (!posted) {
+                thread.quitSafely()
+                return@post
+            }
+            // Removing a frame callback cannot retract a requested vsync.
+            // Consume it without rendering before closing the looper. A
+            // sleeping display may never deliver it, so bound the wait.
+            val clock = Choreographer.getInstance()
+            clock.removeFrameCallback(this)
+            val quit = Runnable { thread.quitSafely() }
+            clock.postFrameCallback {
+                render.removeCallbacks(quit)
+                quit.run()
+            }
+            render.postDelayed(quit, 500L)
         }
     }
 }

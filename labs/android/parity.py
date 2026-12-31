@@ -498,6 +498,14 @@ def ios(sim, spec, folder):
             until(lambda:sp.run(['ps','-p',str(pid)],capture_output=True).returncode,'iOS exit',6)
 
 
+def renderer_stopped(pid, log, tasks):
+    # logcat's threadtime format includes the PID and TID. Wait until
+    # Android has retired that exact render thread before collecting the
+    # final log, so late callbacks cannot escape the lifecycle check.
+    rows=re.findall(rb'\b'+str(pid).encode()+rb'\s+(\d+)\s+I\s+Snowfall\s*: View disposed\b',log)
+    return bool(rows) and rows[-1] not in tasks.split() and str(pid).encode() in tasks.split()
+
+
 def android(serial, spec, folder):
     def adb(*args,**kw):
         return run('adb','-s',serial,*args,**kw)
@@ -546,8 +554,9 @@ def android(serial, spec, folder):
         (folder/('android-return.png' if spec['group']=='share' else 'android.png')).write_bytes(png)
         adb('shell','-T','run-as',APP,'sh','-c',"'cat > code_cache/earth-finished.txt'",
             input=spec['id'].encode())
-        until(lambda:b'View disposed' in adb('logcat','-d','--pid='+str(pid)),
-              'Vulkan view disposal',8)
+        until(lambda:renderer_stopped(pid,adb('logcat','-d','--pid='+str(pid),'-v','threadtime'),
+                                       local('ls',f'/proc/{pid}/task')),
+              'Vulkan view disposal and render thread exit',8)
     finally:
         (folder/'android.log').write_bytes(adb('logcat','-d','--pid='+str(pid)))
         if local('cat',f'/proc/{pid}/cmdline').split(b'\0')[0] == APP.encode():
