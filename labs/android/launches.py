@@ -9,7 +9,7 @@ import sys
 from PIL import Image, ImageDraw
 
 from checks import need, values
-from parity import MEDIA, ROOT, fixtures, same_fixture, verify_pair
+from parity import MEDIA, ROOT, fixtures, reusable, verify_pair
 
 
 def main():
@@ -34,7 +34,7 @@ def main():
             sp.run([sys.executable, ROOT/'labs/android/parity.py', '--only', 'week', '--out', path,
                     '--android', args.android, '--sim', args.sim], check=True)
         case = path/'target/week'
-        need(same_fixture(spec, json.loads((case/'spec.json').read_text())), 'Stale cold launch')
+        need(reusable(case, spec), 'Incomplete or stale cold launch')
         diff = json.loads((case/'android-diff.json').read_text())
         verify_pair(case, spec, diff)
         record = dict(run=i+1, anchors=diff['anchorMaxPoints'], mae=diff['whole']['mae'])

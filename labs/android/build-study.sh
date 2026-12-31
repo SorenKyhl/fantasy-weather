@@ -12,6 +12,8 @@ mkdir -p "$copy/tool"
 for dir in lib assets "$platform"; do
     mkdir -p "$copy/$dir"
     rsync -a --exclude=local.properties --exclude=google-services.json --exclude=ephemeral --exclude=.cxx --exclude=.gradle \
+      --exclude=key.properties --exclude='*.jks' --exclude='*.keystore' --exclude='*.mobileprovision' \
+      --exclude=GoogleService-Info.plist --exclude=xcuserdata --exclude=.kotlin \
       --exclude=Generated.xcconfig --exclude=flutter_export_environment.sh "app/$dir/" "$copy/$dir/"
 done
 cp app/pubspec.yaml app/pubspec.lock app/.metadata "$copy/"

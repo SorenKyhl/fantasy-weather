@@ -120,7 +120,8 @@ def main():
     compiler=['clang++']
     if args.android:
         adb=['adb','-s',args.android]
-        assert run(*adb,'shell','getprop','ro.kernel.qemu').strip()==b'1'
+        if run(*adb,'shell','getprop','ro.kernel.qemu').strip()!=b'1':
+            raise ValueError('Choose the dedicated emulator')
         compiler=[Path(os.environ['ANDROID_HOME'])/'ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android28-clang++','-static-libstdc++']
     run(*compiler,'-std=c++20','-O2','-ffp-contract=off','-I',CPP,CPP/'camera.cpp',LAB/'camera_trace.cpp','-o',exe)
     if args.android:
