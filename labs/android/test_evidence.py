@@ -13,6 +13,7 @@ import audit
 import checks
 import device_log
 import parity
+import rig
 
 
 class EvidenceTest(unittest.TestCase):
@@ -33,6 +34,29 @@ class EvidenceTest(unittest.TestCase):
                      'miss','repeat-roof','clear-selection','double-tap','empty-day','empty-night'):
             with self.assertRaises(ValueError):
                 audit.coverage([f for f in fixtures if f['id']!=omit])
+
+    def test_city_motion_only_runs_on_the_authored_rigs(self):
+        catalog=audit.APP/'assets/cast'
+        book=json.loads((catalog/'motion-catalog.json').read_text())['cues']
+        models={p.stem for p in catalog.glob('city*.cast')}
+        samples=rig.cue_schedule(catalog)
+        fixtures={s['id']:s for s in parity.fixtures()}
+        for key,take in book.items():
+            model=take['rig']
+            if not model.startswith('city'):
+                continue
+            case=fixtures['cue-'+key]
+            expected=models if model=='city' else {model}
+            self.assertEqual({row['model'] for row in samples if row['cue']==key},expected)
+            self.assertEqual(case['group'],'cue-city')
+            self.assertIn(case['env']['CAST_MODEL'],expected)
+        buffalo=fixtures['cue-scoredBuffalo']
+        self.assertEqual(buffalo['tracks'],['scoredBuffalo','bisonFlurry'])
+        self.assertEqual(buffalo['skinned'],2)
+        self.assertNotIn('prop',buffalo['commands'][0][1])
+        self.assertEqual([r['tick'] for r in buffalo['expectedHits']],[192])
+        self.assertEqual(fixtures['cue-wrong-city']['expectedHits'],[])
+        self.assertTrue(fixtures['quiet-bison']['expectedHits'][0]['reduced'])
 
     def test_capture_includes_late_and_repeated_events_without_repairing_missing_ones(self):
         ready={'events':[dict(type='attach',args={}),dict(type='ack:cast',args=None)]}

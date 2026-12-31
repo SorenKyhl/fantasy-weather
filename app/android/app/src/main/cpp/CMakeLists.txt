@@ -72,6 +72,39 @@ endforeach()
 file(GENERATE OUTPUT city-models.inc CONTENT "${CITY_TABLE}")
 file(GENERATE OUTPUT city-ids.inc CONTENT "${CITY_IDS}")
 
+# A paired take can ship before the public enum gains a standalone case.
+# Generate the native fits from the same bundled catalog that selects props.
+set(PIECE_CATALOG "${APP}/assets/cast/motion-catalog.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PIECE_CATALOG}")
+file(READ "${PIECE_CATALOG}" BOOK)
+string(JSON PIECES GET "${BOOK}" pieces)
+string(JSON PIECE_COUNT LENGTH "${PIECES}")
+math(EXPR LAST_PIECE "${PIECE_COUNT} - 1")
+set(PIECE_TABLE "")
+foreach(index RANGE ${LAST_PIECE})
+    string(JSON name MEMBER "${PIECES}" ${index})
+    if(NOT name MATCHES "^[a-zA-Z][a-zA-Z0-9_]*$" OR
+       NOT EXISTS "${APP}/assets/cast/${name}.cast" OR
+       NOT EXISTS "${APP}/assets/cast/${name}.webp")
+        message(FATAL_ERROR "Invalid cast piece ${name}")
+    endif()
+    foreach(key center foot scale pitch)
+        string(JSON kind TYPE "${PIECES}" "${name}" "${key}")
+        if(NOT kind STREQUAL "NUMBER")
+            message(FATAL_ERROR "Non-numeric cast fit for ${name}.${key}")
+        endif()
+        string(JSON ${key} GET "${PIECES}" "${name}" "${key}")
+    endforeach()
+    if(name STREQUAL "inviteTicket")
+        set(shadow .388f)
+    else()
+        set(shadow .405f)
+    endif()
+    string(APPEND PIECE_TABLE "{\"${name}\", {float(${center}), float(${foot}), float(${scale}), float(${pitch}), ${shadow}}},\n")
+endforeach()
+file(GENERATE OUTPUT piece-models.inc CONTENT "${PIECE_TABLE}")
+
+
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 find_program(GLSLC glslc HINTS "${CMAKE_ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}"
     "${CMAKE_ANDROID_NDK}/shader-tools/darwin-x86_64"

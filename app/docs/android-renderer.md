@@ -57,7 +57,7 @@ The channel reads no identifier and needs no permission. It makes no network cal
 
 Run the paired study below with `--only device-info`. The driver compares the raw channel to `DeviceInfo.read()` before opening the globe, with it attached and after disposal. On Android the host waits for the Vulkan thread to exit before allowing that last read. All three phases exercise malformed arguments and unknown methods too. Inspect the device maps in `diagnostics/device-info/{ios,android}.json` beside `android-pair.png`. The Android release rehearsal independently compares the map to system properties and the installed APK manifest. Extra keys fail both tests.
 
-After each route the isolated app exercises the shared Flutter reader, tracker and problem reporter against an in-memory HTTP client. The tracker must identify Android before the channel replies. Each queued event is stamped with separate top-level version, build, OS and model fields when sent. Problem reports retain the combined version and include OS, model and build in the detail. The rehearsal checks the session, platform and build headers on both routes and verifies two consecutive taps have distinct event IDs and successive sequence numbers. Only the six pass flags in `contextChecks` and the five public device strings leave this check through local adb. No requests reach a server.
+After each route the isolated app exercises the shared Flutter reader, tracker and problem reporter against an in-memory HTTP client. The tracker must identify Android before the channel replies. Each queued event is stamped with separate top-level version, build, OS and model fields when sent. Problem reports retain the combined version and include OS, model and build in the detail. The rehearsal checks the session, platform and build headers on both routes and verifies two consecutive taps have distinct event IDs and successive sequence numbers. Only the seven pass flags in `contextChecks` and the five public device strings leave this check through local adb. No requests reach a server.
 
 ### System Back
 
@@ -89,20 +89,48 @@ The Android chooser uses `fantasy_weather/share` and `shareResult`. PNGs are ser
 
 ## Native events
 
-The renderer invokes `telemetry` on the existing `earth/<viewId>` channel. [The contract](globe-channel.md#native-telemetry) and [the tracker catalog](../../backend/docs/events.md) define its flat fields. Android uses those 13 globe events. It has no separate transport. The engine-wide device context above is independent of view creation and loss.
+The renderer invokes `telemetry` on the existing `earth/<viewId>` channel. [The contract](globe-channel.md#native-telemetry) and [the tracker catalog](../../backend/docs/events.md) define its flat fields. Android uses all 14 native globe events. It has no separate transport. The engine-wide device context above is independent of view creation and loss.
 
 - One gesture spans first contact through final lift or cancellation. The renderer saves the camera before momentum, recognizes a touch pair modulo 180° and keeps all simultaneous movement flags. A single tap can still become a double tap for 340 ms. Selection and haptic feedback happen immediately. A later spring pulse does not change the saved finger-up fields.
 - Flight, duel and sheet events follow state changes. A submitted draw can expose new rain, snow or lightning. Cast actions distinguish rejection, interruption and completion. A slot name stays private to the controller. Only a verified take can contribute its cue to telemetry. A dropped frame cannot finish it.
 - The original 180-byte `assets/tiles/coverage.json` lists the 63 day/night pairs. Exclude open ocean before choosing the nearest six tiles. A damaged list reports `tile_local/invalid` once and keeps individual lookups available. A broken declared pair reports `tile_local/decode`. Load failures coalesce by bounded source and reason with a ten-second trailing count. A rejected map that has already emitted a failure sets error details to `reported` so Dart can avoid double counting.
 - Android thermal statuses 0, 1–2, 3 and 4–6 map to nominal, fair, serious and critical respectively. An unavailable reading is −1. Quality changes report the submitted surface and destination tier. Frame windows accumulate ten seconds of active callback intervals. The GPU measurement and requested rate travel with each submission. A missing timestamp is excluded from the mean. A completed window at an old rate cannot trigger a new rate decision. These values describe renderer load. Only a physical display test can establish frame rate.
+- Android listens for thermal and energy saver changes, including brief intervals while another frame is rendering. Devices without the thermal API retain the unknown code. A failed listener registration falls back to polling. `client.globe.rate_changed` carries exactly `from_hz`, `to_hz`, `reason`, `thermal`, `low_power` and `active`. A wake caused by a camera command precedes its flight event. Repeat notifications and replacement surfaces inherit the current request without duplicating the event.
+
+### Interactive refresh
+
+The [shared policy](automatic-quality.md#interactive-refresh) caps active requests at 60 Hz from the first fair reading or battery saver notification and at 30 Hz for critical heat. Normal rest is 30 Hz, saver rest is 20 Hz and serious or critical rest is 15 Hz. The optional iOS diagnostic preflight has no Android channel command.
+
+Returning to 120 Hz after a thermal or saver limit requires 30 continuous seconds at nominal power and 12 consecutive eight-frame windows at 60 Hz averaging at most 7.5 ms each. These intervals can overlap. A missed submission, slow window, gap over 300 ms, restart after rest or lighting tier change clears the recent evidence. A shorter thermal episode cannot shorten a GPU retry delay. Persistent overload at nominal power triggers retries after 4, 12, 36 and then 60 seconds. The sky and ground have their own 45-second cooldown.
 
 ## Cast Studio playback
 
 The [NDK reader](../android/app/src/main/cpp/cast/cue.cpp) follows [Take.swift](../tool/cast/studio/Take.swift) and the [channel contract](globe-channel.md#cast-playback-and-feedback). The Flutter asset bundle is the only source of the catalog, CST1s, textures, WebPs and compressed motion files. No conversion or network fetch runs at playback. A serial asset worker validates the v1 catalog and decodes at most 1 MB of LZFSE to at most 4 MB of JSON per take. It checks rig and joint names, monotone ticks, numeric bounds, quaternion length and direction, and the contact schedule. A cache of 24 takes can be dropped on memory pressure. A late read cannot replace a newer command in the same slot.
 
-The primary and its optional companion use one anchor, clock and depth policy. The companion uses the primary model transform directly, with no extra ground shadow. A city keeps unauthored moving parts. Interruptions blend from the outgoing pose for 80 ms without shifting contacts. A repeated placement of the same actor and request preserves its clock. Play starts a new take. An invalid key or incomplete pair returns a cast argument error. An unavailable track or incompatible model falls back to the old clip or idle motion.
+CMake reads the catalog’s `pieces` object at configure time, validates each name, asset pair and numeric camera fit, and generates the native standalone table. An additional piece can therefore accompany its primary even before the public Dart enum grows. City names come from `CastModel`. Asset paths supplied over the channel are never used as filenames.
+
+The primary and its optional companion use one anchor, clock and depth policy. The companion uses the primary model transform directly, with no extra ground shadow. The shared `city` rig preserves procedural motion in unauthored parts. A take named for one city starts from its own authored pose. Buffalo’s `scoredBuffalo` calls for the silent `snowPuff` companion `bisonFlurry` on the same clock. `drop` still takes an optional puff. Interruptions blend from the outgoing pose for 80 ms without shifting contacts. A repeated placement of the same actor and request preserves its clock. Play starts a new take. An invalid key or incomplete pair returns a cast argument error. An unavailable track or incompatible model falls back to the old clip or idle motion.
 
 The first visible pose starts the clock. Only a successful Vulkan submission consumes the impacts crossed since the last submitted pose. A skipped draw, hidden anchor or fallback plate cannot send a hit. The cursor survives graphics replacement, a long frame can report several contacts and a looping take reports each contact once. Reduce Motion selects the authored still, zeroes its animated light and sends at most the first contact with `reduced: true`. Private previews never send game feedback. The local slot exists in `castHit` only.
+
+### Weather rewards
+
+Request the primary cue on the mascot or a city. The catalog supplies the companion. Each row produces one contact from the primary and none from the companion.
+
+| Effect | City cue | Mascot cue | Piece | Contact at 600 ticks/s |
+| --- | --- | --- | --- | ---: |
+| Snow | `bigSnowCity` | `bigSnowHero` | `snowDump` | 285 |
+| Rain | `bigRainCity` | `bigRainHero` | `rainBurst` | 294 |
+| Heat | `bigHeatCity` | `bigHeatHero` | `heatShimmer` | 276 |
+| Cold | `bigColdCity` | `bigColdHero` | `coldSnap` | 285 |
+
+For each primary, compare the `cue-` pair at impact, the `quiet-` pair with Reduce Motion and the `hit-` pair from the public Flutter controller. The city’s own idle motion continues after a generic take ends. The four `after-` pairs freeze both renderers exactly 480 ticks past the authored duration. The live city cases require two skinned meshes, one seven-field contact, a committed finish and then a cleared stage. The final screenshot checks removal. The live mascot cases keep the last pose. The rig test also samples each generic track on all 72 city packages. The standalone anchors use a horizontal center of 0.5, foot of 0.934, scale of 0.423 and pitch of 5°.
+
+### Rivalry
+
+Place the left avatar in the slot. Use the center of the card and a height of `floor(0.27 × width)`, which is 108 points for the 402-point comparison. The left `duelStare`, `duelFlex`, `duelSlump` and `duelShake` tracks send one contact each at ticks 246, 330, 330 and 288. Their matching right `rival` tracks are silent. The catalog defines the default partner. An alternate partner requires support in the shared reader contract.
+
+Run `--only cue-rivals` for the impact, reduced still and four-beat sequences through the public controller. Each sequence uses one placement and three plays in the same slot. The [rig check](../../labs/android/rig.py) also uses the skinned glove vertices from each independent role on every tick from 288 through 619 inclusive. It compares all 64 combinations against the studio limits of 0.0025 separation and 0.0015 overreach in model units. See `rig/cues/*-grips.json` for each pair's worst tick. The geometry check does not send alternate partners through the channel.
 
 ## Device, surface and clock recovery
 
@@ -156,15 +184,24 @@ The [trace exporter](../../labs/android/event_traces.py) runs in the audit. For 
 python3 labs/android/parity.py --sim "$sim" --android "$avd" --resume \
   --only touch --only redirect --only after-drag --only rain --only storm \
   --only grip --only invalid --only hit-controller --only hit-cancel --only hit-preview \
-  --only tracking --only reset-day --only late-radar --only hit-recovery --only menu --only share
+  --only tracking --only device-info --only reset-day --only late-radar --only hit-recovery --only menu --only share
 python3 labs/android/event_traces.py
 ```
 
 Read `telemetry/index.md` and `telemetry/index.json` under the media directory. Each range points to an ordered JSON array and its pair. `touch01.json` through `touch04.json` are Android packets. The `-ios.json` files are the Metal and system menu references. Share replies are separate. Capture logs include callbacks through the screenshot handshake. Live finite cue comparisons wait for the committed finish on each platform. A cut from stamp to crown must cancel the outgoing take and finish the incoming take. The recovery study also saves `telemetry.json` beside the Android-only exhaustion and foreground cases.
 
+After the device, trace and recovery runs, replay the captured events with the shared controller and tracker. The in-memory client checks the ordered events and all flat fields through batch serialization. The second pass refuses each multi-event batch. Every retry must arrive separately with the original ID, fields and context. The Android journal includes the terminal retry case from the recovery study. Set `GLOBE_RETRY` to its emulator directory if it ran on a separate AVD.
+
+```sh
+export GLOBE_RETRY="$GLOBE_MEDIA/retry/$avd"
+(cd app && flutter test --no-pub ../labs/android/tracker_test.dart)
+```
+
 Run `(cd app/android && ./gradlew :app:testDebugUnitTest :app:lintDebug)` for Android boundary checks. The tests feed category codes directly to the chooser reply mapping, including selection with a cancelled activity result. No test opens a receiving app. Only an actual device run with an approved recipient can verify the receiving side.
 
-The thermal case refuses physical devices, prior overrides and non-nominal emulators. It temporarily sets the dedicated AVD's thermal service to light, moderate, severe, critical and nominal. The driver resets the service and verifies automatic control even on test failure. The iOS simulator holds the same scene without a heat override. Natural heat, display response and sustained frame rate need a real phone.
+The `tracking/rate-cycle` case compares a resting view, the first display request on a `pose` command, both flight events and the return to rest. The trace checker verifies the six fields, power limits, activity, frequency continuity and reason on every request in a view. Different displays can request different active frequencies.
+
+The thermal cases refuse physical devices, prior overrides and non-nominal emulators. At rest, the dedicated AVD visits light, moderate, severe, critical and nominal. A moving Miami toy tests a short critical interval after light heat. The active request drops to 30 Hz and returns to 60 Hz when the thermal callback reaches nominal. The driver resets the service and verifies automatic control even on test failure. The iOS simulator holds the same scene without a heat override. Natural heat, display response and sustained frame rate need a real phone.
 
 The emulator-only [retry study](../../labs/android/recovery.py) additionally checks normal pause, two retries, exhaustion, a same-process foreground return and swapchain invalidation. Inspect `retry/<emulator>/checks.json` and each `before-after.png` for the healthy Android control and recovered view. The stopped state is excluded from image claims. No test requests an actual GPU hang. The emulator establishes pictures and logic only. Frame rate needs a physical phone.
 
@@ -179,6 +216,13 @@ Use `--only cues --only cue-city --only cue-avatars --only cue-rewards --only cu
 The camera script supplies both implementations the same 23 seconds of input at 60 and 120 simulated ticks per second. Inspect `camera/{60,120}/swift.csv`, `android.csv`, `android-errors.json` and `android-curves.png`. The rig check compares every sampled joint, material control and prop against Swift, with a maximum absolute error of 0.00015. The motion comparison writes `rig/cues/cases.json`, raw Swift and Android float streams, and `rig/cues/android-errors.json`. It tests every city on every generic city track, half a tick around each contact, a second cycle, held end poses and two samples of each reduced still. These tests and the emulator verify images and logic. Frame rate requires a real Android phone.
 
 The [pacing replay](../../labs/android/pacing.py) compiles the unmodified iOS `FramePacing.swift` and the production NDK policy. It feeds both programs the same synthetic cost samples, including completions at a previous refresh request, idle gaps, battery saver, heat changes, camera zoom, duels and reversals during a fade. The policy discards load history once per sky or ground destination change. Passive channel traffic leaves the input timer alone. Under `pacing/`, compare `swift.csv` and `android.csv` using the column names in the script. The `android.json` report requires exact discrete decisions and an absolute tolerance of 0.000001 for blends. A synthetic request cannot measure physical presentation.
+
+For an additional address and undefined behavior sanitizer check, run these after the motion comparison. The host reader uses the original on-device Swift sample times and checks the held poses and every impact boundary again. Read `rig/cues/sanitized-errors.json` beside `android-errors.json`.
+
+```sh
+bash labs/android/tests.sh sanitize
+python3 labs/android/rig.py --android "$avd" --read --sanitize
+```
 
 ## Physical phone checklist
 
@@ -212,6 +256,7 @@ The collector checks the actual screen state in `frames.json` under `observed`. 
 
 - Keep `device.json`, `frames.json`, `surface.csv` and `summary.json` for each repetition under `$GLOBE_MEDIA/phone/<route>/`. Report presented frames per second, p50, p95, p99 and worst presentation gaps by route and repeat. Keep the Flutter build/raster distributions and native GPU times separate. Inspect the route with the largest gap before attributing it to the renderer. Report idle separately, since the globe intentionally slows at rest.
 - For a sustained run use `--route duel --repetitions 10` with the duel build, then repeat drag and fly while warm. Compare early and late runs against thermal status and power saving. Confirm that high-refresh motion requests reach the physical screen, including when the platform view has a virtual display. Verify the window hint clears after the gesture, on background and on disposal.
+- On a 120 Hz device, correlate `rate_changed` with `thermal_changed`, actual presentation times and GPU submission times during a warm run and a return to nominal. Ask Michael to toggle Battery Saver once if he is willing. Verify the cap through gestures, tier changes and resume. Check at least 30 seconds of cool activity and 96 consecutive qualifying submissions before expecting the first restored 120 Hz request. Record sustained 60 Hz if there is insufficient headroom. Do not heat or override a physical phone.
 - Check actual touch and haptic feel on the ordinary app. Pan and pinch through both elastic limits, reverse a fly-to, pick an edge roof, tilt a duel and pinch back, drag the sheet over local weather, and move between tabs. Check three-button and gesture navigation clearance, interrupted surface recreation, low-memory recovery, Reduce Motion and cancellation of both share sheets. Confirm both enabled and disabled haptic behavior with the owner. Do not send a share or change permissions.
 - With the sample open, background and resume for five seconds ten times, alternating a week, a duel and a foreground mascot. Include one screen-off and unlock cycle with Michael. Check visible terrain, five observations, saved camera, selection, a fresh tap and uninterrupted sheet input each time. Inspect app-only logs for late callbacks and fault events. Keep the owner in control of unlocking. Record any spontaneous driver loss separately from debug simulations. Never provoke an actual hang.
 

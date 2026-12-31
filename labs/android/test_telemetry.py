@@ -50,11 +50,52 @@ class ActionEvents(unittest.TestCase):
         with self.assertRaises(ValueError):
             event_traces.extract(records+[records[-1]],'share')
 
+    def test_exact_rate_contract_and_power_precedence(self):
+        def rate(start,end,reason,thermal=0,saving=False,active=True):
+            return dict(from_hz=start,to_hz=end,reason=reason,thermal=thermal,low_power=saving,active=active)
+        for fields in (rate(60,120,'active'),rate(60,120,'headroom'),rate(30,60,'recovery'),
+                       rate(30,60,'display',-1),rate(120,60,'gpu_pressure'),rate(120,60,'thermal',1),
+                       rate(30,60,'thermal',2,True),rate(60,30,'thermal',3),rate(120,60,'low_power',0,True),
+                       rate(60,20,'idle',1,True,False),rate(30,15,'idle',2,True,False),
+                       rate(60,15,'cool_start',active=False)):
+            telemetry.check_packet('rate_changed',fields)
+        for bad in (rate(60,60,'display'),rate(60,80,'active'),rate(80,60,'display'),
+                    rate(30,120,'headroom'),rate(120,60,'thermal'),rate(120,60,'low_power',1,True),
+                    rate(60,120,'active',2),rate(60,30,'idle'),rate(60,30,'unknown',active=False),
+                    rate(120,30,'idle',0,True,False),rate(120,60,'gpu_pressure',0,True),
+                    rate(30,60,'display',active=1),rate(60,120,'active')|{'fps':120}):
+            with self.subTest(fields=bad),self.assertRaises(ValueError):
+                telemetry.check_packet('rate_changed',bad)
+        def cycle(hz,reason):
+            return [event('rate_changed',rate(hz,30,'idle',active=False)),
+                    event('rate_changed',rate(30,hz,reason)),
+                    event('flight',dict(phase='start',source='pose',duration_ms=0)),
+                    event('flight',dict(phase='finish',source='pose',duration_ms=805)),
+                    event('rate_changed',rate(hz,30,'idle',active=False))]
+        spec=dict(group='tracking',id='rate-cycle')
+        left,right=cycle(120,'active'),cycle(60,'display')
+        telemetry.compare(left,right,spec)
+        for wrong in ([],right[:-1],right[:1]+right,left[:2]+right[2:],
+                      [right[i] for i in (0,2,1,3,4)]):
+            with self.assertRaises(ValueError):
+                telemetry.compare(left,wrong,spec)
+
     def test_real_android_heat_edges_and_cool_reference(self):
         spec=dict(group='tracking',id='thermal-cycle')
         rows=[event('thermal_changed',{'from':a,'to':b}) for a,b in [(0,1),(1,2),(2,3),(3,0)]]
-        telemetry.compare([],rows,spec)
-        for wrong in [[],rows[:-1],rows[1:],rows[:2]+rows,rows[::-1]]:
+        def request(start,end,heat,reason,active=False):
+            return event('rate_changed',dict(from_hz=start,to_hz=end,reason=reason,thermal=heat,
+                                             low_power=False,active=active))
+        quiet=rows[:2]+[request(30,15,2,'idle')]+rows[2:]+[request(15,30,0,'idle')]
+        active=[rows[0],event('thermal_changed',{'from':1,'to':3}),request(60,30,3,'thermal',True),
+                rows[3],request(30,60,0,'display',True)]
+        telemetry.compare([],quiet,spec)
+        moving=dict(spec,id='thermal-active')
+        telemetry.compare([],active,moving)
+        for wrong in [[],rows,active[:-1],quiet]:
+            with self.assertRaises(ValueError):
+                telemetry.compare([],wrong,moving)
+        for wrong in [[],rows,active,quiet[:-1],quiet[1:],quiet[:2]+quiet,quiet[::-1]]:
             with self.assertRaises(ValueError):
                 telemetry.compare([],wrong,spec)
 

@@ -27,6 +27,7 @@ SCHEMAS.update({
     'load_failed':dict(source=str,reason=str,count=int),
     'quality_changed':{'mode':str,'from':str,'to':str,'requested_hz':int,'thermal':int},
     'thermal_changed':{'from':int,'to':int},
+    'rate_changed':dict(from_hz=int,to_hz=int,reason=str,thermal=int,low_power=bool,active=bool),
     'frame_budget':dict(duration_ms=int,frames=int,over_budget=int,missed=int,requested_hz=int,
                         gpu_ms=NUMBER,max_ms=NUMBER,thermal=int),
 })
@@ -51,7 +52,7 @@ def vocabulary():
     book=json.loads((app/'assets/cast/motion-catalog.json').read_text())
     ids=set(re.findall(r"^  city\w+\('([a-z-]+)'\)",source,re.M))
     return dict(city_id=ids,left_id=ids,right_id=ids,clip=names('CastClip'),
-                move=names('CastInteraction'),model=names('CastModel')|{'unknown'},cue=set(book['cues']))
+                move=names('CastInteraction'),model=names('CastModel')|set(book['pieces'])|{'unknown'},cue=set(book['cues']))
 # Substitute only these results, never force a real device into a hang.
 FAULTS = {'frame': ('command_error','frame',2),
           'clock': ('no_frame','display',0),
@@ -125,6 +126,22 @@ def check_packet(name,fields):
     if name=='thermal_changed':
         require(-1<=fields['from']<=3 and -1<=fields['to']<=3 and fields['from']!=fields['to'],
                 'Invalid thermal transition')
+    if name=='rate_changed':
+        before,after,reason=fields['from_hz'],fields['to_hz'],fields['reason']
+        heat,saving=fields['thermal'],fields['low_power']
+        require(before in (15,20,30,60,120) and before!=after,'Invalid previous rate or repeated request')
+        if not fields['active']:
+            resting=15 if heat>=2 else 20 if saving else 30
+            valid={'idle':resting,'cool_start':15}
+        elif heat>0:
+            valid={'thermal':30 if heat==3 else 60}
+        elif saving:
+            valid={'low_power':60}
+        else:
+            valid={'display':60,'gpu_pressure':60,'recovery':60,'active':120}
+            if before==60:
+                valid['headroom']=120
+        require(valid.get(reason)==after,'Inconsistent display request')
     if name=='frame_budget':
         # max_ms is a display interval, gpu_ms a mean GPU execution time.
         # Completions can cross the reporting boundary.
@@ -150,9 +167,32 @@ def packets(records):
 
 def validate(records, spec, side):
     all_events=list(packets(records))
-    if spec.get('id')=='thermal-cycle' and side=='android':
+    rates=[p for n,p in all_events if n=='rate_changed']
+    require(all(x['to_hz']==y['from_hz'] for x,y in zip(rates,rates[1:])),
+            'Nonconsecutive requested rates in a view')
+    if spec.get('id')=='rate-cycle':
+        edges=[p['active'] for p in rates]
+        require(edges[-3:]==[False,True,False],f'Missing idle, wake or return to rest on {side}: {edges}')
+        phases=[p['phase'] if n=='flight' else 'wake' if p['active'] else 'idle'
+                for n,p in all_events if n in ('flight','rate_changed')]
+        require(phases[-5:]==['idle','wake','start','finish','idle'],
+                f'Missing pre-flight wake or unexpected clock change on {side}: {phases}')
+    if spec.get('id') in ('thermal-cycle','thermal-active') and side=='android':
         temperatures=[(p['from'],p['to']) for n,p in all_events if n=='thermal_changed']
-        require(temperatures==[(0,1),(1,2),(2,3),(3,0)],f'Unexpected thermal edges {temperatures}')
+        active=spec['id']=='thermal-active'
+        edges=[(0,1),(1,3),(3,0)] if active else [(0,1),(1,2),(2,3),(3,0)]
+        require(temperatures==edges,f'Unexpected thermal edges {temperatures}')
+        # Exercise both the critical cap while moving and the serious
+        # threshold at rest. A warm request that stays at 60 is silent.
+        after_edge=False
+        transitions=[]
+        for name,p in all_events:
+            if name=='thermal_changed':
+                after_edge=True
+            if after_edge and name=='rate_changed' and p['active']==active:
+                transitions.append((p['from_hz'],p['to_hz'],p['thermal']))
+        expected=[(60,30,3),(30,60,0)] if active else [(30,15,2),(15,30,0)]
+        require(transitions==expected,f'Incorrect thermal rate transitions {transitions}')
     events = [(name,fields) for name,fields in all_events if name in GPU_NAMES]
     kind = (spec.get('injectLoss',{}).get('kind') if side=='android' else
             spec.get('env',{}).get('RECOVERY_STUDY'))

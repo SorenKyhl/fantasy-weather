@@ -1,10 +1,41 @@
 #include "cast/cue.hpp"
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 
 using namespace earth::cast;
 using earth::Bytes;
 using earth::V4;
+
+// Match Studio's support vertex on the two-weight CST1 skin. The drop
+// avatar has one free hand. The other hand always holds its canopy.
+struct Finger {
+    V4 p{0, 0, 0, 1};
+    int first, second;
+    float weight;
+    V4 point(const vector<Mat>& transforms) const {
+        auto v = transforms[first] * p;
+        return weight == 1 ? v : v * weight + (transforms[second] * p) * (1 - weight);
+    }
+};
+
+static vector<Finger> glove(const Mesh& mesh, string_view joint) {
+    vector<Finger> result;
+    const auto& data = mesh.vertices;
+    for (size_t i = 0; i < data.size(); i += 48) {
+        if (mesh.joints.at(data[i + 32]).name != joint) continue;
+        earth::validate(!data[i + 38] && !data[i + 39]);
+        Finger f;
+        std::memcpy(&f.p, data.data() + i, 12);
+        f.first = data[i + 32];
+        f.second = data[i + 33];
+        f.weight = data[i + 36] / 255.f;
+        result.push_back(f);
+    }
+    earth::validate(!result.empty());
+    return result;
+}
+
 int main(int argc, char** argv) {
     try {
         const bool cues = argc == 4 && string_view(argv[2]) == "--cues";
@@ -53,17 +84,38 @@ int main(int argc, char** argv) {
                 earth::validate(take.name == key && row.at("duration") == take.duration &&
                                 row.at("still") == take.still && row.at("loop") == take.loop &&
                                 row.at("impacts") == take.impacts);
-                auto sample = [&](float seconds, bool reduced) {
-                    auto under = !reduced && name.starts_with("city")
+                bool left = key.starts_with("duelShake");
+                bool shake = left || key.starts_with("rivalShake");
+                vector<Finger> fingers;
+                if (shake) {
+                    auto mitt = left && name != "dropAvatar" ? "mitt1" : "mitt0";
+                    fingers = glove(Package::load(load, name).mesh, mitt);
+                }
+                auto sample = [&](int halfTicks, bool reduced) {
+                    float seconds = halfTicks / 1200.f;
+                    // Only the generic city rig inherits procedural motion.
+                    auto under = !reduced && take.rig == "city"
                                      ? Pose::object(bones, .73f, seconds, false, name,
                                                     Level(0, name).response(2, false))
                                      : Pose{};
-                    emit(take.sample(seconds, reduced, std::move(under)), bones);
+                    auto pose = take.sample(seconds, reduced, std::move(under));
+                    emit(pose, bones);
+                    if (!shake) return;
+                    V4 point{};
+                    if (!reduced && halfTicks >= 576 && halfTicks <= 1238) {
+                        auto parts = pose.matrices(bones);
+                        point = fingers.front().point(parts);
+                        for (const auto& f : fingers) {
+                            auto p = f.point(parts);
+                            if (left ? p.x > point.x : p.x < point.x) point = p;
+                        }
+                    }
+                    std::fwrite(&point, sizeof(point), 1, stdout);
                 };
                 for (auto& tick : row.at("times"))
-                    sample(tick.get<float>() / 1200, false);
+                    sample(tick.get<int>(), false);
                 sample(0, true);
-                sample(100, true);
+                sample(120000, true);
             }
             return 0;
         }

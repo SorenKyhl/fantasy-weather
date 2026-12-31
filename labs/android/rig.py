@@ -57,6 +57,8 @@ def cue_schedule(data):
         # poses, end clamping and a second cycle of every looping take.
         duration=cue['duration']
         times=set(range(0,2*duration,20))
+        if name.startswith(('duelShake','rivalShake')):
+            times.update(range(2*288,2*619+1,2))
         times.update([-10,2*duration+300,4*duration+3])
         for tick in [0,cue['still'],duration,*cue['impacts']]:
             times.update((2*tick-1,2*tick,2*tick+1))
@@ -64,6 +66,29 @@ def cue_schedule(data):
             rows.append(dict(model=model,cue=name,times=sorted(times),duration=duration,
                              loop=cue['loop'],still=cue['still'],impacts=cue['impacts']))
     return rows
+
+
+def check_grips(root,other,points):
+    # Each role was sampled independently. Cross them only for the geometry
+    # check. The production channel follows the catalog's binding rules.
+    left,right=points
+    if len(left)!=8 or set(left)!=set(right):
+        raise ValueError('Incomplete rivalry hand coverage')
+    pairs={}
+    for l,a in sorted(left.items()):
+        for r,b in sorted(right.items()):
+            if a.shape!=(332,3) or b.shape!=a.shape:
+                raise ValueError('Missing grip ticks')
+            gaps=np.linalg.norm(a-b,axis=1)
+            pairs[l+'/'+r]=dict(max_gap=float(gaps.max()),tick=int(gaps.argmax())+288)
+    worst=max(pairs,key=lambda k:pairs[k]['max_gap'])
+    reach=max(max(p[:,0].max() for p in left.values()),max(-p[:,0].min() for p in right.values()))
+    summary=dict(pairs=pairs,maximum=float(pairs[worst]['max_gap']),overreach=float(reach),
+                 worst=worst,ticks=[288,619],scope='Independent sampled skins. Frame rate requires a phone.')
+    (root/(other+'-grips.json')).write_text(json.dumps(summary,indent=2)+'\n')
+    print(other,len(pairs),'grip combinations, worst',worst,pairs[worst],'overreach',float(reach))
+    if summary['maximum']>=.0025 or reach>=.0015:
+        raise ValueError('Rivalry hand contact outside the Studio limits')
 
 
 def compare_cues(root,cases,other):
@@ -74,6 +99,7 @@ def compare_cues(root,cases,other):
     cursor=0
     report={}
     total=0
+    hands=[({},{}),({},{})]
     for case in cases:
         key=case['model']+'/'+case['cue']
         count=len(case['times'])+2
@@ -82,10 +108,19 @@ def compare_cues(root,cases,other):
         bones=int(reference[cursor])
         if not 1<=bones<=60:
             raise ValueError('Unexpected cue joint count')
-        width=20+16*bones
+        shake=case['cue'].startswith(('duelShake','rivalShake'))
+        width=20+16*bones+(4 if shake else 0)
         end=cursor+count*width
         a,b=(stream[cursor:end].reshape(count,width) for stream in (reference,native))
-        for matrix in (a,b):
+        for side,matrix in enumerate((a,b)):
+            if shake:
+                ticks=np.array(case['times'])
+                hold=(ticks>=576)&(ticks<=1238)&(ticks%2==0)
+                hand=matrix[:-2,-4:][hold]
+                if not np.array_equal(ticks[hold],np.arange(576,1239,2)) or not np.allclose(hand[:,3],1):
+                    raise ValueError(f'Missing grip vertices on {key}')
+                role=int(case['cue'].startswith('rival'))
+                hands[side][role][case['model']]=hand[:,:3]
             if not np.all(matrix[:,0]==bones) or not np.all(matrix[:,6]==0):
                 raise ValueError(f'Rig drift or unexpected legacy prop on {key}')
             if not np.all(matrix[-2:,4]==0) or not np.array_equal(matrix[-1],matrix[-2]):
@@ -99,6 +134,9 @@ def compare_cues(root,cases,other):
         cursor=end
     if cursor!=reference.size or len(report)!=len(cases):
         raise ValueError('Unexpected cue samples or duplicate case')
+    if any(name['cue'].startswith(('duelShake','rivalShake')) for name in cases):
+        check_grips(root,'swift',hands[0])
+        check_grips(root,other,hands[1])
     (root/(other+'-errors.json')).write_text(json.dumps(report,indent=2))
     worst=max(report,key=lambda k:report[k]['max_error'])
     print(len(cases),'cue/rig pairs',total,'poses',cursor,'values')
@@ -112,6 +150,8 @@ def main():
     parser.add_argument('--sim')
     parser.add_argument('--android')
     parser.add_argument('--read',action='store_true')
+    parser.add_argument('--sanitize',action='store_true',
+                        help='Also run the host binary from tests.sh sanitize on this exact Swift schedule')
     args=parser.parse_args()
     path=Path(os.environ['GLOBE_MEDIA'])/'rig'
     path.mkdir(parents=True,exist_ok=True)
@@ -119,7 +159,10 @@ def main():
     build=tools/'rig'
     build.mkdir(parents=True,exist_ok=True)
     data=ROOT/'app/assets/cast'
-    names=sorted(cast_models())
+    # Include catalog companions even before Dart exposes their standalone
+    # enum values. Each package must be physically present on both devices.
+    pieces=json.loads((data/'motion-catalog.json').read_text())['pieces']
+    names=sorted(set(cast_models())|set(pieces))
     cues=path/'cues'
     cues.mkdir(exist_ok=True)
     cases=cue_schedule(data)
@@ -128,10 +171,16 @@ def main():
     if not args.read:
         math=build/'GlobeMath.swift'
         math.write_text((IOS/'GlobeMath.swift').read_text().split('#if os(iOS)')[0])
+        # Reuse the original skin weights and support calculation without
+        # compiling Contacts.swift's separate command-line entry point.
+        contact=build/'Sample.swift'
+        original=(ROOT/'app/tool/cast/Contacts.swift').read_text()
+        sample=original[original.index('struct Sample {'):original.index('struct Clearance {')]
+        contact.write_text('import Foundation\nimport simd\n'+sample)
         exe=build/'rig-reference'
         swift=swift_compiler(args.sim)
         files='Mesh Pose Motion Animation Grip Choreography Interaction'.split()
-        run(*swift,math,*[IOS/('Cast'+item+'.swift') for item in files],
+        run(*swift,math,contact,*[IOS/('Cast'+item+'.swift') for item in files],
             ROOT/'app/tool/cast/studio/Take.swift',LAB/'rig_trace.swift','-o',exe)
         prefix=['xcrun','simctl','spawn',args.sim] if args.sim else []
         (path/'swift.f32').write_bytes(run(*prefix,exe,data,*names))
@@ -160,6 +209,11 @@ def main():
         raise ValueError('Stale cue schedule')
     compare(path,names,other)
     compare_cues(cues,cases,other)
+    if args.sanitize:
+        binary=tools/'sanitize/rig-trace'
+        env=dict(os.environ,UBSAN_OPTIONS='print_stacktrace=1:halt_on_error=1')
+        (cues/'sanitized.f32').write_bytes(run(binary,data.parent,'--cues',plan,env=env))
+        compare_cues(cues,cases,'sanitized')
 
 
 if __name__=='__main__':

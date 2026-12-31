@@ -51,16 +51,35 @@ import simd
                 try take.check(model: row.model, bones: bones)
                 precondition(take.name == row.cue && take.loop == row.loop && take.duration == row.duration &&
                              take.still == row.still && take.impacts == row.impacts)
-                func sample(_ t: Float, _ reduced: Bool) {
-                    let under = !reduced && row.model.hasPrefix("city")
+                let left = row.cue.hasPrefix("duelShake")
+                let shake = left || row.cue.hasPrefix("rivalShake")
+                let mitt = left && row.model != "dropAvatar" ? "mitt1" : "mitt0"
+                let fingers = shake ? Sample.read(models[row.model]!) { $0 == mitt } : []
+                func sample(_ halfTicks: Int, _ reduced: Bool) {
+                    let t = Float(halfTicks)/1200
+                    // The production CastCue reader checks the take's rig.
+                    let under = !reduced && take.rig == "city"
                         ? CastPose.object(bones, fill: 0.73, at: t, still: reduced, model: row.model,
                                           response: CastLevel(0,model: row.model).response(2,reduced: reduced))
                         : CastPose()
-                    emit(take.sample(t, reduced: reduced, over: under), bones)
+                    let pose = take.sample(t, reduced: reduced, over: under)
+                    emit(pose, bones)
+                    guard shake else { return }
+                    var point = V4.zero
+                    if !reduced && (576...1238).contains(halfTicks) {
+                        let parts = pose.matrices(bones)
+                        var best = fingers.first!.position(parts)
+                        for vertex in fingers {
+                            let candidate = vertex.position(parts)
+                            if left ? candidate.x > best.x : candidate.x < best.x { best = candidate }
+                        }
+                        point = V4(best,1)
+                    }
+                    withUnsafeBytes(of: point) { data.append(contentsOf: $0) }
                 }
-                for tick in row.times { sample(Float(tick)/1200,false) }
+                for tick in row.times { sample(tick,false) }
                 sample(0,true)
-                sample(100,true)
+                sample(120000,true)
                 FileHandle.standardOutput.write(data)
                 data.removeAll(keepingCapacity: true)
             }

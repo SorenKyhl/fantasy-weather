@@ -3,6 +3,12 @@ import json
 from pathlib import Path
 
 CATALOG=Path(__file__).resolve().parents[2]/'app/assets/cast/motion-catalog.json'
+WEATHER_REWARDS=[f'big{effect}{actor}' for effect in ('Snow','Rain','Heat','Cold')
+                 for actor in ('City','Hero')]
+
+RIVAL_BEATS=('Stare','Flex','Slump','Shake')
+# The paired reference surface is 1206 pixels wide at 3x.
+RIVAL_HEIGHT=402*27//100
 
 
 def hits(book, name, slot='demo', reduced=False, through=None):
@@ -28,10 +34,12 @@ def paired_cases(case, cast, place):
             tick=(entry['impacts'] or [entry['still'] or entry['duration']//3])[0]
         if reduced:
             tick=0
+        rival=name.startswith('duel') and model.endswith('Avatar')
+        anchor=dict(y=.5,height=RIVAL_HEIGHT) if rival else {}
         options=dict(cue=name)
         env=dict(CAST_DEMO='on',CAST_MODEL=model,CAST_CLIP='wave',CAST_TIME=tick/600,
                  CAST_CUE=name,CAST_FILL=.73,CAST_REDUCED=int(reduced),
-                 CAST_AT='.5,.45,178',CAST_PLANE='card')
+                 CAST_AT=f'.5,.5,{RIVAL_HEIGHT}' if rival else '.5,.45,178',CAST_PLANE='card')
         # Omit required companions on the wire to verify automatic pairing.
         # A snow puff is opt-in. Also capture the exact same pose without it.
         if not solo and entry.get('optionalProp',False):
@@ -40,18 +48,34 @@ def paired_cases(case, cast, place):
         drawn=[name]
         if 'propCue' in entry and not solo:
             drawn.append(entry['propCue'])
-        actor=cast(**place(model)[1],**options)
+        actor=cast(**place(model,**anchor)[1],**options)
+        if rival:
+            return case('cue-rivals',label or 'cue-'+name,env=env,commands=[actor],roi=[36,755,1170,1460],
+                        settleMs=1650,skinned=2,tracks=drawn,
+                        expectedHits=hits(book,name,reduced=reduced,through=tick))
         group=('cue-controls' if label else 'cue-avatars' if model.endswith('Avatar') else
-               'cue-city' if entry['rig']=='city' else 'cue-rewards' if model.endswith(('Badge','Trophy','Ticket'))
+               'cue-city' if model.startswith('city') else 'cue-rewards' if model.endswith(('Badge','Trophy','Ticket'))
                else 'cues')
         return case(group,label or 'cue-'+name,env=env,commands=[actor],roi=roi,settleMs=1650,
                     skinned=len(drawn),tracks=drawn,expectedHits=hits(book,name,reduced=reduced,through=tick))
 
     for name in sorted(set(book)-companions):
         yield freeze(name)
+        if name.startswith('duel'):
+            yield freeze(name,label='quiet-'+name,reduced=True)
     yield freeze('drop',label='drop-solo',solo=True)
     yield freeze('drop',label='puff-airborne',tick=204)
     yield freeze('drop',label='no-puff-airborne',tick=204,solo=True)
+    # This companion is mandatory. Let the catalog supply it. Check the
+    # visible burst after contact as well as the exact authored hit.
+    yield freeze('scoredBuffalo',label='bison-airborne',tick=264)
+    yield freeze('scoredBuffalo',label='quiet-bison',reduced=True)
+    for reward in WEATHER_REWARDS:
+        yield freeze(reward,label='quiet-'+reward,reduced=True)
+        if reward.endswith('City'):
+            # The city's own six-second motion continues after the authored
+            # take. Compare the same wing phase at +800 ms on both devices.
+            yield freeze(reward,label='after-'+reward,tick=book[reward]['duration']+480)
     yield freeze('stamp',label='before-stamp',tick=251)
     yield freeze('stamp',label='after-stamp',tick=435)
     yield freeze('win',label='quiet-crown',reduced=True)
@@ -72,6 +96,40 @@ def paired_cases(case, cast, place):
     reposition=cast(**dict(mascot[1],x=.54))
     def finish(action,cue):
         return ['wait',dict(action=action,cue=cue)]
+    # Replay all four beats on one persistent slot. Only the left avatar
+    # owns a contact. Its opponent is selected by the catalog on each play.
+    for start in sorted(k for k in book if k.startswith('duelStare')):
+        left=start.removeprefix('duelStare')
+        timeline=[]
+        contacts=[]
+        for beat in RIVAL_BEATS:
+            key='duel'+beat+left
+            if beat=='Stare':
+                operation=place(book[key]['rig'],slot='rivals',height=RIVAL_HEIGHT,y=.5)[1]
+            else:
+                operation=dict(action='play',slot='rivals',clip='wave')
+            timeline.extend([cast(**operation,cue=key),finish(operation['action'],key)])
+            contacts.extend(hits(book,key,'rivals'))
+        yield case('cue-rivals','live-rivals-'+left,commands=timeline,expectedHits=contacts,
+                   castController=True,skinned=2,roi=[36,755,1170,1460],settleMs=800)
+    bison=cast(**place('cityBuffalo',slot='hero')[1],cue='scoredBuffalo')
+    yield live('hit-bison',[bison,finish('place','scoredBuffalo')],
+               hits(book,'scoredBuffalo','hero'),2,controller=True,settle=800)
+    # No prop arguments on either controller. One contact must reach
+    # GlobeCast.onHit while two skinned meshes share the primary clock.
+    for reward in WEATHER_REWARDS:
+        model='cityCincinnati' if reward.endswith('City') else 'mascot'
+        primary=cast(**place(model,slot='hero')[1],cue=reward)
+        timeline=[primary,finish('place',reward)]
+        if reward.endswith('City'):
+            # The physical screenshot command is asynchronous. Verify the
+            # actual two-actor submission, contact and finish, then compare
+            # removal. The fixed after- case preserves the occupied frame.
+            timeline.append(cast('clear',slot='hero'))
+            yield live('hit-'+reward,timeline,hits(book,reward,'hero'),0,controller=True,
+                       settle=800,beforeClear=2)
+        else:
+            yield live('hit-'+reward,timeline,hits(book,reward,'hero'),2,controller=True,settle=800)
     yield live('hit-controller',[mascot,finish('place','stamp'),reposition,['wait',950],
                                 crown,finish('play','win')],stamp+win,2,controller=True,settle=800)
     yield live('hit-restart',[mascot,finish('place','stamp'),cast('play',slot='hero',clip='wave',cue='stamp'),
@@ -96,6 +154,9 @@ def paired_cases(case, cast, place):
     yield live('cue-reject',[mascot,*[cast('play',slot='hero',clip='wave',**a)+['cast'] for a in bad],
                              finish('place','stamp')],stamp,2,settle=800)
     quiet=dict(CAST_DEMO='off',CAST_TIME=0,CAST_REDUCED=1)
+    # Sharing a city skeleton never grants another city its signature.
+    wrong=cast(**place('cityCleveland',slot='hero')[1],cue='scoredBuffalo')
+    yield live('cue-wrong-city',[wrong],[],env=quiet)
     for label,badcue in [('cue-missing',dict(cue='missingMotion')),
                          ('cue-wrong-rig',dict(cue='drop')),
                          ('cue-mismatch',dict(cue='stamp',prop='crown',propCue='crownLift'))]:
@@ -121,6 +182,32 @@ def validate_hits(records, spec):
                 any(type(contact[k]) not in (int,float) for k in ['hit','seconds']) or
                 type(contact['reduced']) is not bool):
             raise ValueError('Wrong castHit field type')
+    weather=spec.get('id','').removeprefix('hit-') in WEATHER_REWARDS
+    if spec.get('castController') and (weather or spec.get('group')=='cue-rivals'):
+        # The owner must commit one contact and finish before the next
+        # play or removal. A silent partner never claims the slot.
+        owner=spec['commands'][0][1]['model']
+        timeline=[]
+        for row in records:
+            if row['type']=='castHit':
+                timeline.append(('contact',row['args']['cue']))
+            if row['type']=='telemetry' and row['args']['event']=='client.globe.cast':
+                p=row['args']['properties']
+                if p['model']!=owner:
+                    raise ValueError('Wrong paired slot owner')
+                timeline.append((p['action'],p['phase'],p.get('cue')))
+        beats=[]
+        for command in spec['commands']:
+            if command[0]!='cast':
+                continue
+            op=command[1]
+            if op['action']=='clear':
+                beats.append(('clear','finish',None))
+            else:
+                beats.extend([(op['action'],'start',None),('contact',op['cue']),
+                              (op['action'],'finish',op['cue'])])
+        if timeline!=beats:
+            raise ValueError(f'Missing or out-of-order paired contacts: {timeline}')
     if spec.get('id')=='hit-recovery':
         sequence=[e['args']['event'] if e['type']=='telemetry' else e['type'] for e in records]
         if sequence.index('castHit')>=sequence.index('client.globe.gpu_reset'):

@@ -213,6 +213,29 @@ int Scene::heat() const {
     return pacing.thermal == 3 ? 2 : 3;
 }
 
+void Scene::reportRate(std::optional<Pacing::Change> change) {
+    if (!change) return;
+    track("rate_changed", {{"from_hz", change->from},
+                           {"to_hz", change->to},
+                           {"reason", change->reason},
+                           {"thermal", heat()},
+                           {"low_power", pacing.lowPower},
+                           {"active", pacing.active()}});
+}
+
+void Scene::power(int status, bool saving, int maxHz, double now, bool resume) {
+    thermalAvailable = status >= 0;
+    pacing.power(status, saving, maxHz, now);
+    weather.hot = status > 0;
+    weather.critical = status >= 3;
+    int thermal = heat();
+    if (lastThermal && thermal != *lastThermal && *lastThermal >= 0 && thermal >= 0)
+        track("thermal_changed", {{"from", *lastThermal}, {"to", thermal}});
+    lastThermal = thermal;
+    if (resume) pacing.wake(now);
+    if (resume || pacing.active()) reportRate(pacing.request(true));
+}
+
 void Scene::committed(const SceneFrame& frame, float density) {
     if (engine) engine->stage.committed(events);
     updateQuality(density);
@@ -281,6 +304,7 @@ void Scene::flushLoads(double now) {
 
 void Scene::interrupted() {
     // Keep accumulated active time but never count the background gap.
+    pacing.suspend();
     budget.last.reset();
     flushLoads(INFINITY);
 }
@@ -288,6 +312,7 @@ void Scene::interrupted() {
 // Vulkan timestamps belong to the submitted frame stored in the recycled
 // command slot. Its rate can differ from this display callback's request.
 void Scene::frameBudget(double now, bool submitted, double gpuMs, int sampledHz) {
+    if (!submitted) pacing.missedSubmission();
     auto& b = budget;
     if (sampledHz > 0 && gpuMs > 0 && std::isfinite(gpuMs)) {
         ++b.samples;

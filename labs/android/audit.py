@@ -12,6 +12,7 @@ from PIL import Image
 
 from checks import need, verify_pair
 import event_traces
+from cues import WEATHER_REWARDS
 from parity import MEDIA, ROOT, cast_models, fixtures, reusable, srgb, verify
 from proof import sources
 
@@ -22,11 +23,16 @@ PLATFORM_CASES={
     'Week picker': ('week-menu','week-three','week-closed'),
     'Cast contacts': ('before-stamp','cue-stamp','after-stamp','quiet-crown','hit-controller',
                       'hit-interrupt','hit-restart','hit-replace','hit-cancel','hit-recovery'),
+    'City signature': ('cue-idleBuffalo','cue-scoredBuffalo','bison-airborne','quiet-bison',
+                       'hit-bison','cue-wrong-city'),
+    'Weather rewards': tuple(prefix+key for key in WEATHER_REWARDS for prefix in ('cue-','quiet-','hit-')),
+    'City after reward': tuple('after-'+k for k in WEATHER_REWARDS if k.endswith('City')),
     'Optional snow puff': ('puff-airborne','no-puff-airborne'),
     'Haptic requests': ('roof','fly-pair','pinch-exit','muted'),
     'Globe taps': ('roof','repeat-roof','miss','clear-selection','double-tap','controls'),
     'Native hit targets': ('toy','marker','duel-name','duel-score','duel-column','guard'),
-    'Native telemetry': ('zoom-limit','quality-cycle','damaged-maps','active-window','thermal-cycle'),
+    'Native telemetry': ('zoom-limit','quality-cycle','damaged-maps','active-window',
+                         'rate-cycle','thermal-cycle','thermal-active'),
     'Week before reports': ('before-draft','empty-day','empty-night','empty-landing','after-landing'),
     'Renderer recovery': ('reset-day','late-radar','surface-night','lost-clock','reset-landing','reset-duel',
                           'matched-recovery','week-recovery'),

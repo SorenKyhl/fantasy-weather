@@ -76,43 +76,68 @@ class Scenery {
 };
 
 class Pacing {
+    // The cost collector lives on the render thread. Keep exactly eight
+    // homogeneous GPU completions, separate from the display policy.
     int samples = 0, lastRate = 0, warming = 8, slow = 0, over = 0, healthy = 0;
-    double total = 0, lastMotion = -INFINITY, recent = 0, retry = INFINITY, delay = 4;
-    bool boost = true, awake = false, nearCapacity = false;
-    void trial() {
-        boost = true;
+    double total = 0, lastMotion = -INFINITY, recent = 0, retry = -INFINITY, delay = 4;
+    std::optional<double> lastHealthy;
+    bool boost = true, awake = false;
+    bool eligible() const { return thermal == 0 && !lowPower; }
+    void clearHeadroom() {
+        healthy = 0;
+        lastHealthy.reset();
+    }
+    void resetWorkload() {
         recent = 0;
-        nearCapacity = false;
         warming = 8;
-        slow = healthy = over = 0;
-        retry = INFINITY;
+        slow = over = 0;
+        clearHeadroom();
+    }
+    int target() const {
+        if (thermal >= 4) return awake ? 30 : 15;
+        if (thermal >= 3) return awake ? 60 : 15;
+        if (!awake) return lowPower ? 20 : 30;
+        return maximum >= 120 && boost && eligible() ? 120 : 60;
     }
 
   public:
+    struct Change {
+        int from, to;
+        const char* reason;
+    };
     int rate = 60, thermal = 0, maximum = 60;
     bool lowPower = false;
     bool pressure() const { return over >= 3; }
     bool active() const { return awake; }
     void wake(double now) { lastMotion = now; }
-    void change() {
-        delay = 4;
-        if (!lowPower && thermal < 3) trial();
+    void suspend() {
+        awake = false;
+        clearHeadroom();
+    }
+    void power(int status, bool saving, int maxHz, double now) {
+        bool wasEligible = eligible();
+        thermal = std::max(0, status);
+        lowPower = saving;
+        maximum = maxHz;
+        if (eligible() == wasEligible) return;
+        boost = false;
+        resetWorkload();
+        // Neither an input edge nor cheaper lighting waives the cooldown.
+        if (eligible()) retry = std::max(retry, now + 30.);
     }
     Lighting lighting(Scenery& scenery, double now, std::string_view mode, bool week, float lens, float zoom,
                       bool moving, bool duel, bool animating) {
-        // A different shading destination changes the cost of the work.
-        // Start one fresh trial at the edge, never on each frame of a fade.
         int before = scenery.level();
         auto light =
             scenery.update(now, thermal, mode, pressure(), week, lens, zoom, moving, duel, animating);
-        if (scenery.level() != before) change();
+        if (scenery.level() != before) resetWorkload();
         return light;
+    }
+    void missedSubmission() {
+        if (!boost) clearHeadroom();
     }
     void observe(double ms, double time, int submittedHz) {
         if (!(ms > 0 && std::isfinite(ms))) return;
-        // The recycled query may describe a frame from before a rate
-        // change. Match GPUWindow's eight homogeneous costs and discard
-        // a completed window if its display request is already obsolete.
         if (lastRate != submittedHz) {
             total = samples = 0;
             lastRate = submittedHz;
@@ -122,17 +147,28 @@ class Pacing {
         if (++samples < 8) return;
         ms = total / samples;
         total = samples = 0;
-        if (rate != submittedHz) return;
-        if (!boost) {
-            if (thermal == 1 || thermal == 2) {
-                if (rate != 60) return;
-                healthy = ms <= 12.5 ? std::min(8, healthy + 1) : 0;
-                if (healthy < 8) return;
-            }
-            if (time >= retry && thermal < 3 && !lowPower) trial();
+        if (rate != submittedHz || !eligible()) return;
+        if (!std::isfinite(time) || !std::isfinite(ms)) {
+            clearHeadroom();
             return;
         }
-        if (rate != 120) return;
+        if (!boost) {
+            if (submittedHz != 60) return;
+            if (ms > 7.5) {
+                clearHeadroom();
+                return;
+            }
+            if (lastHealthy && (time <= *lastHealthy || time - *lastHealthy > .30)) clearHeadroom();
+            lastHealthy = time;
+            healthy = std::min(12, healthy + 1);
+            if (time >= retry && healthy == 12) {
+                boost = true;
+                retry = -INFINITY;
+                resetWorkload();
+            }
+            return;
+        }
+        if (submittedHz != 120) return;
         if (warming > 0) {
             --warming;
             return;
@@ -140,36 +176,34 @@ class Pacing {
         recent = recent ? recent * .7 + ms * .3 : ms;
         over = recent > 7.6 && ms > 7.6 ? std::min(3, over + 1) : 0;
         healthy = ms <= 8.33 ? std::min(30, healthy + 1) : 0;
-        if (healthy == 30 && !thermal) delay = 4;
+        if (healthy == 30) delay = 4;
         slow = ms > 9.6 ? slow + 1 : std::max(0, slow - 2);
-        bool warm = thermal == 1 || thermal == 2;
-        bool saturated = nearCapacity && ms > 1000. / 120.;
-        nearCapacity = ms > 7.6;
-        if (warm ? saturated : slow >= 16) {
+        if (slow >= 16) {
             boost = false;
-            slow = 0;
-            healthy = 0;
-            if (warm) delay = std::max(12., delay);
+            clearHeadroom();
             retry = time + delay;
             delay = std::min(60., delay * 3);
         }
     }
-    void update(double now, bool motion, bool sheetOnly) {
+    std::optional<Change> request(bool interacting) {
+        bool previous = awake;
+        if (interacting && !previous) resetWorkload();
+        awake = interacting;
+        int old = rate;
+        rate = target();
+        if (old == rate) return {};
+        const char* reason = !awake                  ? "idle"
+                             : thermal > 0           ? "thermal"
+                             : lowPower              ? "low_power"
+                             : maximum < 120         ? "display"
+                             : rate == 60            ? (previous ? "gpu_pressure" : "recovery")
+                             : previous && old == 60 ? "headroom"
+                                                     : "active";
+        return Change{old, rate, reason};
+    }
+    std::optional<Change> update(double now, bool motion, bool sheetOnly) {
         if (motion) wake(now);
-        bool active = now - lastMotion < .8 && !sheetOnly;
-        if (active && !awake && maximum >= 120 && !lowPower && thermal < 3 && (boost || now >= retry))
-            trial();
-        awake = active;
-        if (thermal >= 4)
-            rate = active ? 30 : 15;
-        else if (thermal >= 3)
-            rate = active ? 60 : 15;
-        else if (!active)
-            rate = lowPower ? 20 : 30;
-        else if (lowPower || maximum < 120)
-            rate = 60;
-        else
-            rate = boost ? 120 : 60;
+        return request(now - lastMotion < .8 && !sheetOnly);
     }
 };
 } // namespace earth

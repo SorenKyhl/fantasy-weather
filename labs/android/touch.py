@@ -93,7 +93,7 @@ def ios_actions(spec, folder, sim, pid, data, ctl, run, until):
             if kind == 'thermal':
                 # Same channel barrier and hold. The iOS reference stays
                 # nominal. No fake telemetry is sent on either side.
-                time.sleep(8)
+                time.sleep(3.2 if spec["id"]=="thermal-active" else 8)
             elif kind == 'pinch':
                 x,y,r,scale = points
                 ui('pinch','--duration',.65,'--radius',r,x,y,scale)
@@ -132,7 +132,7 @@ def ios_actions(spec, folder, sim, pid, data, ctl, run, until):
             ui('tap',201,125)
 
 
-def thermal_cycle(adb, check_focus, read_status, until):
+def thermal_cycle(adb, check_focus, read_status, until, active=False):
     def status():
         state = adb('shell','dumpsys','thermalservice').decode().splitlines()
         return 'IsStatusOverride: false' in state and 'Thermal Status: 0' in state
@@ -140,12 +140,17 @@ def thermal_cycle(adb, check_focus, read_status, until):
         raise RuntimeError('Thermal rehearsal needs a nominal emulator without overrides')
     check_focus()
     try:
-        # PowerManager is sampled once per second. LIGHT and MODERATE
-        # share the fair class and must produce a single transition.
-        for raw,expected in ((1,1),(2,1),(3,2),(4,3),(0,0)):
+        # Leave a full callback interval even on the polling fallback.
+        # LIGHT and MODERATE together must produce only one transition.
+        # The moving test takes a short critical excursion. Restore nominal
+        # on receipt of the real thermal callback before the still fallback
+        # has idled the display. A missed short edge fails this rehearsal.
+        levels=((1,1),(4,3),(0,0)) if active else ((1,1),(2,1),(3,2),(4,3),(0,0))
+        for raw,expected in levels:
             check_focus()
             adb('shell','cmd','thermalservice','override-status',str(raw))
-            time.sleep(1.6)
+            if not (active and raw==4):
+                time.sleep(1.6)
             until(lambda:read_status()==expected,'Missing thermal class '+str(expected),3)
     finally:
         adb('shell','cmd','thermalservice','reset')
@@ -202,7 +207,7 @@ def android_actions(spec, folder, app, adb, local, until):
             if kind == 'lifecycle':
                 foreground(tag)
             elif kind == 'thermal':
-                if spec['group']!='tracking' or spec['id']!='thermal-cycle':
+                if spec['group']!='tracking' or spec['id'] not in ('thermal-cycle','thermal-active'):
                     raise RuntimeError('Thermal override outside the study')
                 def latest():
                     for row in reversed(local('cat','code_cache/earth-events.jsonl').decode().splitlines()):
@@ -211,7 +216,7 @@ def android_actions(spec, folder, app, adb, local, until):
                             if (packet.get('type')=='telemetry' and
                                     packet['args']['event']=='client.globe.thermal_changed'):
                                 return packet['args']['properties']['to']
-                thermal_cycle(adb,check_focus,latest,until)
+                thermal_cycle(adb,check_focus,latest,until,spec["id"]=="thermal-active")
             elif kind == 'pinch':
                 x,y,r,scale = points
                 args = f'{3*x} {3*y} {3*r} {scale} 650'.encode()

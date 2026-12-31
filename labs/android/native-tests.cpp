@@ -19,6 +19,16 @@ Json input;
 Catalog catalog;
 void motionReader() {
     using namespace cast;
+    const auto& pieces = input.at("pieces");
+    EXPECT(models.size() == input.at("cities").size() + 14 + pieces.size());
+    for (const auto& [name, piece] : pieces.items()) {
+        const auto& fit = models.at(name);
+        EXPECT(fit.center == piece.at("center").get<float>());
+        EXPECT(fit.foot == piece.at("foot").get<float>());
+        EXPECT(fit.unit == piece.at("scale").get<float>());
+        EXPECT(fit.degrees == piece.at("pitch").get<float>());
+        EXPECT(fit.shadow == (name == "inviteTicket" ? .388f : .405f));
+    }
     Json sheet = {{"version", 1},
                   {"rig", "mascot"},
                   {"name", "check"},
@@ -668,16 +678,15 @@ void renderTelemetry() {
     auto first = scene.step(0, 0);
     scene.committed(first, 3);
     scene.takeEvents();
-    scene.thermalAvailable = false;
-    scene.step(.1, 0);
-    scene.thermalAvailable = true;
-    scene.step(.15, 0);
+    scene.power(0, false, 60, 0);
+    scene.power(-1, false, 60, .1);
+    scene.power(0, false, 60, .15);
     EXPECT(tracked(scene.takeEvents(), "thermal_changed").empty());
-    scene.pacing.thermal = 1;
+    scene.power(1, false, 60, .16);
     scene.step(.16, 0);
-    scene.pacing.thermal = 2;
+    scene.power(2, false, 60, .17);
     scene.step(.17, 0);
-    scene.pacing.thermal = 3;
+    scene.power(3, false, 60, .18);
     scene.command("quality", "efficient", .2, 0);
     auto changed = scene.step(.2, 0);
     auto status = scene.takeEvents();
@@ -700,7 +709,7 @@ void renderTelemetry() {
     EXPECT(density.size() == 2 && density[0]["to"] == "2x");
     EXPECT(density[1]["from"] == "2x" && density[1]["to"] == "2x" && density[1]["mode"] == "full");
 
-    scene.pacing.thermal = 0;
+    scene.power(0, false, 60, 1.6);
     for (int i = 0; i <= 600; ++i) {
         double time = 2. + i / 60.;
         scene.pacing.update(time, true, false);
@@ -1082,49 +1091,110 @@ void lightingAndClock() {
     EXPECT(c.rate == 30);
     c.update(.3, true, false);
     EXPECT(c.rate == 120);
-    c.lowPower = true;
+    c.power(0, true, 120, 1);
     c.update(1, true, false);
     EXPECT(c.rate == 60);
     c.update(1.9, false, false);
     EXPECT(c.rate == 20);
-    c.thermal = 3;
+    c.power(3, true, 120, 2);
     c.update(2, false, false);
     EXPECT(c.rate == 15);
-    c.thermal = 4;
+    c.power(4, true, 120, 2.1);
     c.update(2.1, true, false);
     EXPECT(c.rate == 30);
-    // Eight warmup windows precede a trial. Crossing the nominal 120 Hz
-    // budget after a nearly full window triggers the faster fair-state
-    // fallback. Old 60 Hz completions must not poison the new window.
-    Pacing warm;
-    warm.maximum = 120;
-    warm.thermal = 1;
-    warm.update(0, true, false);
-    auto costs = [&](double ms, int windows, double now, int hz) {
-        for (int i = 0; i < 8 * windows; ++i)
-            warm.observe(ms, now, hz);
-        warm.update(now, true, false);
+    // A fair start, a tap, resuming, or a cheaper tier cannot bypass the
+    // cap. Even a one-notification warm interval resets the cool deadline.
+    auto limits = makeScene();
+    auto edge = [&](int from, int to, const char* reason, int heat, bool saver, bool active) {
+        auto rows = tracked(limits.takeEvents(), "rate_changed");
+        Json wanted = {{"from_hz", from}, {"to_hz", to},        {"reason", reason},
+                       {"thermal", heat}, {"low_power", saver}, {"active", active}};
+        EXPECT(rows == Json::array({wanted}));
     };
-    costs(10, 20, .1, 60);
-    costs(11, 8, .2, 120);
-    EXPECT(warm.rate == 120 && !warm.pressure());
-    costs(7.61, 1, .3, 120);
-    EXPECT(warm.rate == 120);
-    costs(8.34, 1, .4, 120);
-    EXPECT(warm.rate == 60);
-    costs(7, 8, 12.3, 60);
-    EXPECT(warm.rate == 60);
-    costs(13, 1, 12.4, 60);
-    costs(12.5, 7, 12.5, 60);
-    EXPECT(warm.rate == 60);
-    costs(12.5, 1, 12.6, 60);
-    EXPECT(warm.rate == 120);
-    costs(11, 10, 13, 120);
-    EXPECT(warm.rate == 60);
-    costs(8, 10, 48.99, 60);
-    EXPECT(warm.rate == 60);
-    costs(8, 1, 49, 60);
-    EXPECT(warm.rate == 120);
+    limits.power(0, false, 120, 0);
+    limits.step(0, 0);
+    edge(60, 120, "active", 0, false, true);
+    limits.power(1, false, 120, .01);
+    edge(120, 60, "thermal", 1, false, true);
+    limits.power(2, false, 120, .02);
+    limits.power(3, false, 120, .03);
+    EXPECT(tracked(limits.takeEvents(), "rate_changed").empty());
+    limits.power(4, false, 120, .04);
+    edge(60, 30, "thermal", 3, false, true);
+    limits.step(1, 0);
+    edge(30, 15, "idle", 3, false, false);
+    limits.power(0, false, 120, 1.01);
+    limits.pacing.wake(1.02);
+    limits.step(1.02, 0);
+    edge(15, 60, "recovery", 0, false, true);
+    limits.power(0, true, 120, 1.1);
+    limits.step(2, 0);
+    edge(60, 20, "idle", 0, true, false);
+    limits.pacing.wake(2.1);
+    limits.step(2.1, 0);
+    edge(20, 60, "low_power", 0, true, true);
+    limits.power(0, false, 90, 2.2);
+    limits.step(3, 0);
+    edge(60, 30, "idle", 0, false, false);
+    limits.pacing.wake(3.1);
+    limits.step(3.1, 0);
+    edge(30, 60, "display", 0, false, true);
+
+    auto windows = [](Pacing& clock, int count, double end, double cost, int hz = 60) {
+        for (int i = count - 1; i >= 0; --i)
+            for (int frame = 0; frame < 8; ++frame)
+                clock.observe(cost, end - i * .13, hz);
+        return clock.request(true);
+    };
+    Pacing warm;
+    warm.power(1, false, 120, 0);
+    EXPECT(!warm.request(true) && warm.rate == 60);
+    windows(warm, 20, 4, 1);
+    EXPECT(warm.rate == 60 && !warm.pressure());
+    warm.power(0, false, 120, 5);
+    EXPECT(!windows(warm, 12, 34.99, 7.5));
+    warm.power(2, false, 120, 35);
+    warm.power(0, false, 120, 35.01);
+    EXPECT(!windows(warm, 12, 65, 7.5));
+    // Each disruption invalidates the recent run of eligible completions.
+    warm.missedSubmission();
+    EXPECT(!windows(warm, 11, 66.5, 7.5));
+    EXPECT(!windows(warm, 11, 68.2, 7.5)); // 400 ms gap
+    EXPECT(!windows(warm, 1, 68.3, 7.501));
+    EXPECT(!windows(warm, 11, 69.8, 7.5));
+    EXPECT(!windows(warm, 1, 69.8, 7.5)); // Duplicate callback timestamp
+    EXPECT(!windows(warm, 10, 71.1, 7.5));
+    warm.suspend();
+    EXPECT(!warm.request(true) && warm.rate == 60);
+    EXPECT(!windows(warm, 11, 72.6, 7.5));
+    Scenery target;
+    warm.lighting(target, 72.65, "efficient", false, 1, 1, true, false, false);
+    EXPECT(!windows(warm, 11, 74.1, 7.5));
+    EXPECT(!windows(warm, 1, 74.2, 5, 120)); // Stale in-flight work
+    auto restored = windows(warm, 1, 74.3, 7.5);
+    EXPECT(restored && restored->to == 120 && std::string_view(restored->reason) == "headroom");
+
+    // Eight cold windows and sixteen late windows trigger a nominal drop.
+    // Verify exponential retry and a full thirty healthy windows to reset it.
+    double t = 80;
+    for (double delay : {4., 12., 36., 60., 4.}) {
+        EXPECT(!windows(warm, 23, t, 10, 120));
+        auto fall = windows(warm, 1, t + .1, 10, 120);
+        EXPECT(fall && fall->to == 60 && std::string_view(fall->reason) == "gpu_pressure");
+        if (delay == 60.) {
+            warm.power(1, false, 120, t + 1);
+            warm.power(0, false, 120, t + 2);
+        }
+        EXPECT(!windows(warm, 12, t + delay, 7.5));
+        EXPECT(windows(warm, 1, t + delay + .2, 7.5) && warm.rate == 120);
+        t += delay + 4;
+        if (delay == 60.) {
+            EXPECT(!windows(warm, 38, t + 2, 6, 120));
+            warm.suspend();
+            EXPECT(!warm.request(true));
+            t += 6;
+        }
+    }
     std::cout << "Lighting transitions, close-zoom hysteresis, compact surface "
                  "and power states passed\n";
 }

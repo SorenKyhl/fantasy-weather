@@ -315,8 +315,15 @@ def fixtures():
     yield case('tracking','quality-cycle',mode='offline',commands=[
         ['wait',1050],['quality','efficient'],['wait',1620],['quality','full'],
         ['wait',1630],['quality','automatic']],settleMs=2150)
+    yield case('tracking','rate-cycle',mode='offline',commands=[
+        ['wait',2100],['pose','home'],['wait',2750]],settleMs=750)
     yield case('tracking','thermal-cycle',mode='offline',commands=[
         ['wait',1500],['touch','thermal-cycle']],settleMs=2300)
+    # A moving foreground actor keeps the active clock through the same
+    # heat sequence. Clear it before comparing the fixed camera.
+    yield case('tracking','thermal-active',mode='offline',commands=[
+        place('cityMiami'),['wait',2400],['touch','thermal-cycle'],
+        cast('clear',slot='demo')],settleMs=2300)
 
     # CastReel uses the native commands on attach. The matching placement
     # updates the same slot without resetting its clock. Real-time channel

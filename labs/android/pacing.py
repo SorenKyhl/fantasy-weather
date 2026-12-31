@@ -53,6 +53,27 @@ def script():
     yield from segment(196,maximum=60)
     yield from segment(86,maximum=90)
     yield from segment(180,ms=0)
+    # A short thermal edge must restart the entire cool interval. Exercise
+    # duty changes, stale GPU work, missed submissions and broken sequences.
+    yield from segment(2900)
+    yield from segment(1,heat=1)
+    yield from segment(3460)
+    yield from segment(64,ms=7.5)
+    yield from segment(48,ms=7.501)
+    yield from segment(80)
+    yield from segment(1,ms=-1)
+    yield from segment(80)
+    yield from segment(40,ms=0)
+    yield from segment(72)
+    yield from segment(128,hz=120)
+    yield from segment(144)
+    # Fixed lighting exposes the complete 4, 12, 36 and 60 second backoff.
+    for seconds in (4,12,36,60):
+        yield from segment(270,mode='full',ms=11)
+        yield from segment(120*seconds,mode='full',ms=7.5)
+    yield from segment(400,mode='full',ms=6)
+    yield from segment(270,mode='full',ms=11)
+    yield from segment(550,mode='full',ms=7.5)
 
 
 def main():

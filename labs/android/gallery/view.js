@@ -9,7 +9,7 @@ const labels = {
   ordering:'Cast and city labels',decode:'Texture compatibility',
   recovery:'Renderer recovery', tracking:'Native telemetry',
   cues:'Mascot and meter cues', 'cue-city':'City motion', 'cue-avatars':'Avatar motion',
-  'cue-rewards':'Rewards and ticket', 'cue-controls':'Motion controls',
+  'cue-rivals':'Avatar rivalries', 'cue-rewards':'Rewards and ticket', 'cue-controls':'Motion controls',
 };
 const names = {
   day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
@@ -19,7 +19,7 @@ const names = {
   'duel-name':'Duel city name', 'duel-score':'Duel score', 'duel-column':'Duel column',
   marker:'Bangor marker', toy:'New Orleans toy', 'zoom-limit':'Zoom resistance',
   'active-window':'Active frame window', 'damaged-maps':'Reject damaged layers', 'quality-cycle':'Quality tiers',
-  'thermal-cycle':'Thermal transitions', 'radar-edge':'Leaving radar coverage', 'late-radar':'Delayed radar replay',
+  'rate-cycle':'Rest and wake', 'thermal-active':'Heat during motion', 'thermal-cycle':'Heat at rest', 'radar-edge':'Leaving radar coverage', 'late-radar':'Delayed radar replay',
   'repeat-roof':'Tap Bangor twice', miss:'Tap open water', 'clear-selection':'Deselect Bangor',
   'double-tap':'Double tap to zoom', 'before-draft':'Before the draft',
   'empty-day':'No reports · day', 'empty-night':'No reports · night',

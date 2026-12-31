@@ -47,6 +47,53 @@ class MotionCatalog(unittest.TestCase):
             for ext in ('.cast','.webp'):
                 self.assertTrue((self.assets/(piece+ext)).is_file())
 
+    def test_live_weather_contact_precedes_finish_and_removal(self):
+        case=next(s for s in fixtures() if s['id']=='hit-bigRainCity')
+        def edge(action,phase,**fields):
+            props=dict(action=action,phase=phase,model='cityCincinnati',**fields)
+            return dict(type='telemetry',args=dict(event='client.globe.cast',properties=props))
+        rows=[edge('place','start'),dict(type='castHit',args=case['expectedHits'][0]),
+              edge('place','finish',cue='bigRainCity'),edge('clear','finish')]
+        validate_hits(rows,case)
+        for order in [[1,0,2,3],[0,2,1,3],[0,1,3],[0,1,2],[0,1,2,2,3]]:
+            with self.assertRaises(ValueError):
+                validate_hits([rows[i] for i in order],case)
+
+    def test_rivalry_slots_and_clocks(self):
+        by_id={s['id']:s for s in fixtures()}
+        partners={'Bear':'Bolt','Cactus':'Penguin','Sun':'Snowman','Yeti':'Drop'}
+        partners.update({v:k for k,v in partners.items()})
+        beats={'Stare':246,'Flex':330,'Slump':330,'Shake':288}
+        for left,right in partners.items():
+            model=left.lower()+'Avatar'
+            live=by_id['live-rivals-'+left]
+            self.assertTrue(live['castController'])
+            self.assertEqual([row['tick'] for row in live['expectedHits']],list(beats.values()))
+            self.assertEqual([row['cue'] for row in live['expectedHits']],
+                             ['duel'+beat+left for beat in beats])
+            for number,(beat,tick) in enumerate(beats.items()):
+                name='duel'+beat+left
+                mate='rival'+beat+right
+                entry=self.cues[name]
+                self.assertEqual((entry['rig'],entry['prop'],entry['propCue']),
+                                 (model,right.lower()+'Avatar',mate))
+                self.assertEqual(self.cues[mate]['impacts'],[])
+                self.assertEqual(entry['impacts'],[tick])
+                operation=live['commands'][2*number][1]
+                self.assertEqual(operation['action'],'play' if number else 'place')
+                self.assertEqual(operation['cue'],name)
+                self.assertEqual(operation['slot'],'rivals')
+                self.assertFalse({'prop','propCue'} & operation.keys())
+                for prefix in ('cue-','quiet-'):
+                    trial=by_id[prefix+name]
+                    self.assertEqual(trial['tracks'],[name,mate])
+                    self.assertEqual(trial['skinned'],2)
+                    place=trial['commands'][0][1]
+                    self.assertEqual((place['x'],place['y'],place['height']),(.5,.5,108))
+                    self.assertEqual(trial['env']['CAST_AT'],'.5,.5,108')
+                    self.assertEqual(trial['expectedHits'][0]['tick'],tick)
+                    self.assertEqual(trial['expectedHits'][0]['reduced'],prefix=='quiet-')
+
     def test_dual_takes(self):
         for cue,model,take,tick in [('stamp','stamp','stampStrike',252),
                                     ('win','crown','crownLift',540),
@@ -56,6 +103,36 @@ class MotionCatalog(unittest.TestCase):
             c=self.cues[cue]
             self.assertEqual((c['prop'],c['propCue'],c['impacts']),(model,take,[tick]))
             self.assertIs(c.get('optionalProp',False),cue=='drop')
+
+    def test_weather_rewards_use_one_contact_and_an_implicit_companion(self):
+        fixtures_by_id={s['id']:s for s in fixtures()}
+        for effect,piece,tick in (('Snow','snowDump',285),('Rain','rainBurst',294),
+                                  ('Heat','heatShimmer',276),('Cold','coldSnap',285)):
+            self.assertEqual(self.pieces[piece],dict(center=.5,foot=.934,scale=.423,pitch=5))
+            for actor in 'Hero','City':
+                key='big'+effect+actor
+                self.assertEqual(self.cues[key]['rig'],'city' if actor=='City' else 'mascot')
+                self.assertEqual(self.cues[key]['prop'],piece)
+                self.assertEqual(self.cues[key]['propCue'],piece+actor)
+                self.assertFalse(self.cues[key].get('optionalProp',False))
+                for prefix in ('cue-','quiet-','hit-'):
+                    case=fixtures_by_id[prefix+key]
+                    command=case['commands'][0][1]
+                    self.assertEqual(command['cue'],key)
+                    self.assertNotIn('prop',command)
+                    self.assertNotIn('propCue',command)
+                    if prefix=='hit-' and actor=='City':
+                        self.assertEqual((case['beforeClear'],case['skinned']),(2,0))
+                        self.assertEqual(case['commands'][-1],['cast',dict(action='clear',slot='hero')])
+                        end=fixtures_by_id['after-'+key]
+                        self.assertEqual(end['env']['CAST_TIME'],(self.cues[key]['duration']+480)/600)
+                        self.assertEqual(end['skinned'],2)
+                    else:
+                        self.assertEqual(case['skinned'],2)
+                    self.assertEqual(case.get('castController',False),prefix=='hit-')
+                    self.assertEqual(case['expectedHits'],[
+                        dict(slot=command['slot'],cue=key,index=0,tick=tick,hit=tick/600,
+                             seconds=self.cues[key]['seconds'],reduced=prefix=='quiet-')])
 
     def test_pairs_include_every_primary_and_companion(self):
         rows=list(fixtures())

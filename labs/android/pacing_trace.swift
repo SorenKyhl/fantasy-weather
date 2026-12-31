@@ -18,19 +18,20 @@ import Foundation
             let maxHz = Int(a[5])!, preference = RenderQuality(rawValue: String(a[6]))!
             let week = a[7] == "1", lens = Float(a[8])!, zoom = Float(a[9])!, duel = a[10] == "1"
             let cost = Double(a[11])!, hz = Int(a[12])!
-            _ = clock.updatePower(heat: heat, lowPower: a[4] == "1")
+            _ = clock.updatePower(heat: heat, lowPower: a[4] == "1", at:t)
             let shared = week && preference == .automatic
             let mode = GameScenery.mode(preference,week:week)
             compact = scenery.surface(shared:shared,zoom:lens,moving:moving) ?? compact
             let changed = quality.update(at:t,heat:heat,mode:mode,pressure:clock.pressure,zoom:zoom)
             let viewport = scenery.update(at:t,moving:moving,zoom:duel ? 1 : zoom,enabled:shared)
-            if changed { clock.changingQuality() }
+            if changed { clock.resetWorkload() }
             let awake = activity.active(at:t,moving:moving,animating:quality.fading,scripted:false)
             let next = awake && !(sheet && !moving && !quality.fading)
-            if next && !active && maxHz >= 120 { clock.beginMotion(at:t) }
+            if next && !active { clock.resetWorkload() }
             active = next
             let request = clock.rate(maximum:maxHz,interacting:active)
             let submitted = hz == 0 ? request : hz
+            if cost < 0 && !clock.boost { clock.clearHeadroom() }
             if let mean = window.add(cost,hz:submitted), submitted == request {
                 clock.observe(milliseconds:mean,requestedHz:submitted,at:t)
             }

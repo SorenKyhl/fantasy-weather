@@ -290,6 +290,12 @@ struct View {
             }
         }
     }
+    void requestRate(Json& events) {
+        if (rate == scene.pacing.rate) return;
+        rate = scene.pacing.rate;
+        nextFrame = 0;
+        events.push_back(Json::array({"_rate", rate}));
+    }
     void replaceDevice() {
         if (!savedCast) savedCast = graphics->renderer.stage.snapshot();
         scene.engine = nullptr;
@@ -387,6 +393,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong
         auto& v = *reinterpret_cast<View*>(ptr);
         v.scene.reduced = reduced;
         auto call = Json::parse(readBytes(env, packet));
+        auto take = [&] {
+            auto events = v.scene.takeEvents();
+            if (v.scene.pacing.active()) v.requestRate(events);
+            return events;
+        };
         try {
             v.settled = 0;
             v.nextFrame = 0;
@@ -396,9 +407,9 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong
 #ifndef NDEBUG
             if (v.study && call.at(0) != "attach") ++v.commands;
 #endif
-            return reply(env, {{"value", result}, {"events", v.scene.takeEvents()}});
+            return reply(env, {{"value", result}, {"events", take()}});
         } catch (const Error& e) {
-            return reply(env, {{"code", e.code}, {"message", e.what()}, {"events", v.scene.takeEvents()}});
+            return reply(env, {{"code", e.code}, {"message", e.what()}, {"events", take()}});
         }
     });
 }
@@ -411,8 +422,9 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(input)(JNIEnv* env, jobject, jlong p
         v.scene.touch({V2{x, y}, span, time, count, angle, bool(cancelled), bool(moved)});
         // A lift can coincide with the last vsync before backgrounding.
         // Send its events without waiting for another drawable.
-        if (count && !cancelled) return nullptr;
+        if (count && !cancelled && v.rate == v.scene.pacing.rate) return nullptr;
         auto events = v.scene.takeEvents();
+        v.requestRate(events);
         return events.empty() ? nullptr : reply(env, events);
     });
 }
@@ -448,20 +460,25 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(pause)(JNIEnv* env, jobject, jlong p
         return events.empty() ? nullptr : reply(env, events);
     });
 }
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(power)(JNIEnv* env, jobject, jlong ptr, jint thermal,
+                                                   jboolean saving, jint maximum, jboolean resume) {
+    return protect(env, [&]() -> jbyteArray {
+        auto& v = *reinterpret_cast<View*>(ptr);
+        double now = timeNow();
+        v.scene.power(thermal, saving, maximum, now, resume);
+        auto events = v.scene.takeEvents();
+        if (v.scene.pacing.active()) v.requestRate(events);
+        return events.empty() ? nullptr : reply(env, events);
+    });
+}
 extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong ptr, jdouble time,
-                                                   jboolean reduced, jint thermal, jboolean lowPower,
-                                                   jint maxHz, jboolean awaitingFrame) {
+                                                   jboolean reduced, jint maxHz, jboolean awaitingFrame) {
     return protect(env, [&]() -> jbyteArray {
         auto& v = *reinterpret_cast<View*>(ptr);
         if (time + .0015 < v.nextFrame) return nullptr;
         auto& clock = v.scene.pacing;
-        clock.lowPower = lowPower;
-        v.scene.thermalAvailable = thermal >= 0;
-        clock.thermal = std::max(0, int(thermal));
         clock.maximum = maxHz;
         v.scene.reduced = reduced;
-        v.scene.weather.hot = thermal > 0;
-        v.scene.weather.critical = thermal >= 3;
         auto frame = v.scene.step(time, utcNow(), time < v.pressureUntil);
         auto& graphics = *v.graphics;
 #ifndef NDEBUG
@@ -491,11 +508,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
                             std::exchange(graphics.gpu.elapsedHz, 0));
         auto events = v.scene.takeEvents();
         if (shown && awaitingFrame) events.push_back(Json::array({"_presented", nullptr}));
-        if (v.rate != clock.rate) {
-            v.rate = clock.rate;
-            v.nextFrame = 0;
-            events.push_back(Json::array({"_rate", v.rate}));
-        }
+        v.requestRate(events);
         if (v.compact != frame.lighting.compact) {
             v.compact = frame.lighting.compact;
             events.push_back(Json::array({"_compact", v.compact}));

@@ -49,6 +49,7 @@ def coverage(traces,side):
         ('gesture','target',{'bar','marker','label','toy','controls','empty'}),
         ('gesture','kind',{'tap','double_tap','pan','pinch'}),
         ('sheet_active','active',{True,False}),
+        ('rate_changed','active',{True,False}),
         ('duel','phase',{'enter','settled','exit','cleared'}),
         ('flight','phase',{'start','finish'}),
         ('cast','phase',{'start','finish','cancel','reject'}),

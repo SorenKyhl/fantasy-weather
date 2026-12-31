@@ -86,8 +86,10 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
         // messages do not extend the input clock.
         if (name == "quality" || name == "effects" || name == "bars" || name == "focusPair" ||
             name == "clearFocus" || name == "skyline" || name == "offset" || name == "light" ||
-            name == "pose" || name == "back" || name == "home" || name == "focus" || name == "weatherReplay")
+            name == "pose" || name == "back" || name == "home" || name == "focus") {
             pacing.wake(now);
+            reportRate(pacing.request(true));
+        }
         if (name == "attach") return attach(args, now);
         if (name == "measure" || name == "cancelMeasure") {
             if (probe && !probe->manual && camera.held) camera.end(now, true);
@@ -105,6 +107,7 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
             }
             engine->stage.apply(args, now, reduced, &events);
             pacing.wake(now);
+            reportRate(pacing.request(true));
             const auto& action = args.at("action");
             if (action == "place" || action == "clear" || action == "preview" || action == "previewGauge")
                 dirty = true;
@@ -138,6 +141,7 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
             weather.stations(args);
         } else if (name == "weatherReplay") {
             weather.replay = args == true;
+            pacing.wake(now);
         } else if (name == "map") {
             if (!engine || !args.contains("layer")) throw Error("map", "Missing map");
             auto layer = args.at("layer").get<std::string>();
@@ -156,6 +160,7 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
                 flags.insert("cityBars");
             if (cities.selected >= 0 && !cities.week->rows.contains(cities.selected)) select(-1);
             setBars(cities.metric, "week", now, cities.week->animate);
+            reportRate(pacing.request(true));
         } else if (name == "bars") {
             if (args.contains("metric") && args.contains("period") &&
                 (args.at("period") == "week" || args.at("period") == "season")) {
@@ -277,6 +282,8 @@ void Scene::pause(double now) {
 void Scene::handleTouch(const Touch& sample) {
     configure();
     pacing.wake(sample.time);
+    if (sample.count > 0 && !sample.cancel && (!previous || sample.count > previous->count))
+        reportRate(pacing.request(true));
     if (!previous && sample.count > 0 && cities.week &&
         sample.point.y >= camera.size.y - cities.week->bottomInset)
         ignoring = true;
@@ -385,10 +392,6 @@ void Scene::handleTouch(const Touch& sample) {
 SceneFrame Scene::step(double now, double utc, bool memoryPressure) {
     configure();
     flushLoads(now);
-    int thermal = heat();
-    if (lastThermal && thermal != *lastThermal && *lastThermal >= 0 && thermal >= 0)
-        track("thermal_changed", {{"from", *lastThermal}, {"to", thermal}});
-    lastThermal = thermal;
     if (probe && now >= probe->start + Probe::duration) {
         emit("_report", probe->result());
         probe.reset();
@@ -474,7 +477,7 @@ SceneFrame Scene::step(double now, double utc, bool memoryPressure) {
                              on("wind"), current.weather);
     bool motion = camera.moving() || (duel ? duel->animating : !cities.settled(now, reduced)) ||
                   out.lighting.fading || out.air.active || (engine && engine->stage.moving);
-    pacing.update(now, motion || (probe && !probe->manual), sheetActive && !motion);
+    reportRate(pacing.update(now, motion || (probe && !probe->manual), sheetActive && !motion));
     previousView = std::move(current);
     if (out.air.feedback) feedback(.62f);
     if (attached && mode != "capture") {

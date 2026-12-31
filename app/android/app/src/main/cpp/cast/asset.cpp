@@ -6,7 +6,6 @@ namespace earth::cast {
 // Calibration from the same square plates used by CastAnchor.swift. The
 // shadow radius, authored pitch and fallback crop belong to the model.
 constexpr Fit cityFit{.5f, .934f, .433f, 5, .431f};
-constexpr Fit pieceFit{.5f, .934f, .423f, 5, .405f};
 const std::map<string, Fit> models{
     {"mascot", {0.47f, 0.89f, 0.5f / 1.22f, 0, 0.49f, 0.74f}},
     {"snowGauge", {0.50195f, 0.97266f, 0.47461f, 2.45f, 0.488f, 0.73f}},
@@ -22,15 +21,7 @@ const std::map<string, Fit> models{
     {"snowmanAvatar", {0.5f, 1, 0.46924f, 0, 0.483f}},
     {"sunAvatar", {0.5f, 1, 0.48730f, 0, 0.423f}},
     {"yetiAvatar", {0.5f, 1, 0.48828f, 0, 0.491f}},
-    {"stamp", pieceFit},
-    {"crown", pieceFit},
-    {"snowPuff", pieceFit},
-    {"weekTrophy", pieceFit},
-    {"seasonTrophy", pieceFit},
-    {"snowBadge", pieceFit},
-    {"upsetBadge", pieceFit},
-    {"lineupBadge", pieceFit},
-    {"inviteTicket", {.5f, .756f, .437f, 0, .388f}},
+#include "piece-models.inc"
 #include "city-models.inc"
 };
 

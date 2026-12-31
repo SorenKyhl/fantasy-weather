@@ -14,6 +14,7 @@ class Scene {
     Json command(const std::string& name, const Json& args, double now, double utc, Data data = {});
     void touch(const Touch& point);
     void pause(double now);
+    void power(int status, bool saving, int maxHz, double now, bool resume = false);
     bool measuring() const { return attached && (pacing.active() || sheetActive); }
     void frameBudget(double now, bool submitted, double gpuMs, int sampledHz);
     void committed(const SceneFrame& frame, float density);
@@ -110,6 +111,7 @@ class Scene {
     void updateQuality(float density);
     std::array<unsigned char, Cities::capacity> shownWeather{};
     std::optional<int> lastThermal;
+    void reportRate(std::optional<Pacing::Change> change);
     std::string lastQuality, lastMode;
     std::map<std::pair<std::string, std::string>, int> failures;
     double deadline = INFINITY;

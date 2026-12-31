@@ -1,7 +1,10 @@
 package com.mcmackmedia.fantasysnowfall
 
 import android.animation.ValueAnimator
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -74,8 +77,10 @@ internal object Vulkan {
                          reduced: Boolean): ByteArray
     external fun input(handle: Long, x: Float, y: Float, span: Float, angle: Float,
                        count: Int, seconds: Double, moved: Boolean, cancelled: Boolean): ByteArray?
-    external fun frame(handle: Long, seconds: Double, reduced: Boolean, thermal: Int,
-                       lowPower: Boolean, maximum: Int, awaitingFrame: Boolean): ByteArray?
+    external fun power(handle: Long, thermal: Int, lowPower: Boolean, maximum: Int,
+                       resume: Boolean): ByteArray?
+    external fun frame(handle: Long, seconds: Double, reduced: Boolean,
+                       maximum: Int, awaitingFrame: Boolean): ByteArray?
     external fun decodeMap(key: String, bytes: ByteArray): ByteArray?
     external fun decodeTile(layer: Int, z: Int, x: Int, y: Int, bytes: ByteArray): ByteArray?
     external fun tile(handle: Long, layer: Int, z: Int, x: Int, y: Int, pixels: ByteArray?)
@@ -119,11 +124,14 @@ class EarthView(
     @Volatile private var disposed = false
     @Volatile private var bottomInset = 0f
 
-    // All the following mutable state belongs to the render looper.
     private val power = context.getSystemService(PowerManager::class.java)
-    private var lastThermalCheck = 0L
-    private var thermal = 0
-    private var lowPower = false
+    private val unregister = mutableListOf<() -> Unit>()
+
+    // All the following mutable state belongs to the render looper.
+    private var thermal = readThermal()
+    private var lowPower = power?.isPowerSaveMode == true
+    private var pollPower = false
+    private var nextPoll = 0L
     private var measurement: MethodChannel.Result? = null
     private val images = Executors.newSingleThreadExecutor()
     private val lettering by lazy { DuelInk(context.assets) }
@@ -153,9 +161,11 @@ class EarthView(
     }
 
     init {
+        monitorPower(context.applicationContext)
         render.post {
             safely {
                 native = retryUpload("rebuild", create)
+                applyPower()
                 needsDevice = false
             }
         }
@@ -206,13 +216,60 @@ class EarthView(
         stalled = false
     }
 
-    private fun heat(): Int =
-        if (Build.VERSION.SDK_INT < 29 || power == null || lastThermalCheck == 0L) -1 else thermalClass(thermal)
+    private fun heat(): Int = thermalClass(thermal)
+
+    private fun readThermal() = if (Build.VERSION.SDK_INT >= 29) {
+        runCatching { power?.currentThermalStatus ?: -1 }.getOrDefault(-1)
+    } else -1
+
+    // Preserve each notification, including a short warm interval while the
+    // render thread is busy. Sampling later can miss the entire cooldown.
+    private fun monitorPower(app: Context) {
+        val service = power ?: return
+        if (Build.VERSION.SDK_INT >= 29) {
+            val listener = PowerManager.OnThermalStatusChangedListener { status ->
+                render.post {
+                    thermal = status
+                    safely { applyPower() }
+                }
+            }
+            try {
+                service.addThermalStatusListener(app.mainExecutor, listener)
+                unregister.add { service.removeThermalStatusListener(listener) }
+            } catch (_: RuntimeException) {
+                pollPower = true
+            }
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) return
+                val saving = service.isPowerSaveMode
+                render.post {
+                    lowPower = saving
+                    safely { applyPower() }
+                }
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else app.registerReceiver(receiver, filter)
+            unregister.add { app.unregisterReceiver(receiver) }
+        } catch (_: RuntimeException) {
+            pollPower = true
+        }
+    }
+
+    private fun applyPower(resume: Boolean = false) {
+        if (native != 0L) receive(Vulkan.power(native, thermal, lowPower, maxHz, resume))
+    }
 
     private fun rebuild() {
         if (native == 0L) native = create()
         else if (needsDevice) Vulkan.replaceDevice(native)
         needsDevice = false
+        applyPower()
         bindTarget()
         schedule()
     }
@@ -518,13 +575,14 @@ class EarthView(
         posted = false
         if (!active || !surfaceReady) return
         safely {
-            if (frameTimeNanos - lastThermalCheck > 1_000_000_000L) {
+            if (pollPower && frameTimeNanos >= nextPoll) {
+                nextPoll = frameTimeNanos + 1_000_000_000L
                 lowPower = power?.isPowerSaveMode == true
-                if (Build.VERSION.SDK_INT >= 29) thermal = power?.currentThermalStatus ?: 0
-                lastThermalCheck = frameTimeNanos
+                thermal = readThermal()
+                applyPower()
             }
             val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled(),
-                                     if (heat() < 0) -1 else thermal, lowPower, maxHz, recoveringSince != null)
+                                     maxHz, recoveringSince != null)
             receive(batch)
             schedule()
         }
@@ -573,6 +631,11 @@ class EarthView(
                 return@post
             }
             safely {
+                if (running && !active) {
+                    thermal = readThermal()
+                    lowPower = power?.isPowerSaveMode == true
+                    applyPower(resume = true)
+                }
                 active = running
                 if (!running) {
                     receive(Vulkan.pause(native))
@@ -673,6 +736,8 @@ class EarthView(
     override fun dispose() {
         if (disposed) return
         disposed = true
+        unregister.forEach { remove -> runCatching { remove() } }
+        unregister.clear()
         removed(this)
         tiles.close()
         images.shutdown()

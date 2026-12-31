@@ -3,8 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source labs/android/env.sh
-serial=${1:?Usage: tests.sh emulator-N | host}
+serial=${1:?Usage: tests.sh emulator-N | host | sanitize}
 out="$GLOBE_TOOLS/test-$serial"
+if [[ "$serial" == sanitize ]]; then
+    out="$GLOBE_TOOLS/sanitize"
+    export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
+fi
 mkdir -p "$out" "$GLOBE_MEDIA/logs"
 python3 - "$out/test-data.json" <<'PY'
 import json
@@ -17,10 +21,18 @@ sample=json.loads(Path("app/assets/draft/city-bars.json").read_text())["cities"]
 tiles=[Path(f"app/assets/tiles/{i}.jpg").is_file() for i in range(72)]
 assert tiles == [Path(f"app/assets/tiles/n{i}.jpg").is_file() for i in range(72)]
 coverage=Path('app/assets/tiles/coverage.json').read_text()
-Path(sys.argv[1]).write_text(json.dumps(dict(cities=cities,sample=sample,tiles=tiles,coverage=coverage)))
+pieces=json.loads(Path('app/assets/cast/motion-catalog.json').read_text())['pieces']
+Path(sys.argv[1]).write_text(json.dumps(dict(cities=cities,sample=sample,tiles=tiles,coverage=coverage,
+                                            pieces=pieces)))
 PY
-args=(-G Ninja -S app/android/app/src/main/cpp -B "$out" -DGLOBE_TESTS=ON -DCMAKE_BUILD_TYPE=Release -Wno-dev)
-if [[ "$serial" == host ]]; then
+args=(-G Ninja -S app/android/app/src/main/cpp -B "$out" -DGLOBE_TESTS=ON -Wno-dev)
+if [[ "$serial" == sanitize ]]; then
+    args+=(-DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -O1"
+           -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined)
+else
+    args+=(-DCMAKE_BUILD_TYPE=Release)
+fi
+if [[ "$serial" == host || "$serial" == sanitize ]]; then
     export PATH="$GLOBE_TOOLS/venv/bin:$PATH"
     args+=(-DCMAKE_PREFIX_PATH=/opt/homebrew)
 else
@@ -34,7 +46,7 @@ else
 fi
 cmake "${args[@]}"
 cmake --build "$out" --target earth-tests rig-trace --parallel 8
-if [[ "$serial" == host ]]; then
+if [[ "$serial" == host || "$serial" == sanitize ]]; then
     export VK_DRIVER_FILES="${VK_DRIVER_FILES:-$GLOBE_TOOLS/deps/MoltenVK/MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json}"
     export MVK_CONFIG_LOG_LEVEL=${MVK_CONFIG_LOG_LEVEL:-1}
     "$out/earth-tests" "$out/test-data.json" app/assets/weather
