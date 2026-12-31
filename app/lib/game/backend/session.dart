@@ -59,6 +59,7 @@ class Session extends ChangeNotifier {
     this.pickPhoto,
     this.photoFile,
     this.testAccount,
+    this.onProblem,
     Tracker? tracker,
   }) : tracker = tracker ?? DebugTracker();
 
@@ -103,6 +104,9 @@ class Session extends ChangeNotifier {
       unawaited(_run(() => api.delete('/me/photo')));
     }
   }
+
+  /// Reports a problem that the app found, and gives its reference.
+  final String? Function(Object error, StackTrace stack)? onProblem;
 
   /// Dev builds only: signs in with the build's test account, where Google
   /// sign-in is not turned on yet. Null in every other build.
@@ -414,6 +418,16 @@ class Session extends ChangeNotifier {
         busy = false;
         await signOut();
       }
+    } on Exception catch (error, stack) {
+      // Not the API: the sign-in sheet, the photo, the phone. The person
+      // gets a line with a reference, and the report has the cause.
+      failure = ApiFailure(
+        code: 'client/failed',
+        userMessage: 'That didn’t work. Try again.',
+        ref: onProblem?.call(error, stack) ?? clientRef(),
+        status: 0,
+        route: '',
+      );
     } finally {
       busy = false;
       notifyListeners();

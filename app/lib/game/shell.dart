@@ -31,6 +31,7 @@ class GameShell extends StatefulWidget {
     this.lookDevelopment,
     this.route,
     this.exits = const [],
+    this.clearFoot = true,
   });
 
   final GameController game;
@@ -38,6 +39,10 @@ class GameShell extends StatefulWidget {
 
   /// The globe lane's prototype controls, reachable from the review tools.
   final WidgetBuilder? lookDevelopment;
+
+  /// True where the phone's bottom inset is clear glass, as an iPhone's
+  /// home indicator zone. False where a navigation bar covers it.
+  final bool clearFoot;
 
   /// The ways out of this league, as rows of Settings: to the welcome
   /// from a look around, or a sign-out.
@@ -239,8 +244,12 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     final size = media.size;
     final bottom = math.max(inset.bottom, 16.0);
     final sheetHeight = CitySheet.contentHeight + bottom;
-    // The boards' bar is 72 with a 22-point home indicator zone.
-    final tabHeight = 50 + bottom;
+    // The boards' bar is 72 with a 22-point home indicator zone: on an
+    // iPhone the tabs may reach 6 points into that zone, which is clear.
+    // Android's navigation bar is not clear, so there the whole 56 points
+    // of the tabs (8 above them, 48 of touch height) stay above it.
+    final tabHeight =
+        (widget.clearFoot ? Sizes.tabs : Sizes.tabsAndroid) + bottom;
     if (size != _size || sheetHeight != sheet.height) {
       _size = size;
       _tabHeight = tabHeight;

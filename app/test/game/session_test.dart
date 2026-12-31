@@ -402,6 +402,19 @@ void main() {
     );
   });
 
+  test('a sign-in sheet that fails leaves a line with a reference', () async {
+    final session = open();
+    await session.begin();
+    session.want(Goal.start);
+    session.next();
+    source.googleFails = true;
+    await session.google();
+    expect(session.stage, Stage.signIn);
+    expect(session.failure!.userMessage, 'That didn’t work. Try again.');
+    expect(session.failure!.ref, startsWith('C-'));
+    expect(session.busy, isFalse);
+  });
+
   test('an event goes to /events in the shape that the rules take', () async {
     final source = FakeSource();
     final tracker = BackendTracker(source: source, appVersion: '0.1.0+1');

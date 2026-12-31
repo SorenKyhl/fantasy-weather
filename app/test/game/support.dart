@@ -251,8 +251,11 @@ class FakeSource implements BackendSource {
     changed();
   }
 
+  bool googleFails = false;
+
   @override
   Future<bool> signInWithGoogle() async {
+    if (googleFails) throw Exception('No client id');
     who = const Account(uid: 'anonymous-1', anonymous: false, name: 'Sam');
     changed();
     return true;

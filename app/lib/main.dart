@@ -103,6 +103,8 @@ Future<void> main() async {
         maxHeight: _photoEdge,
         imageQuality: _photoQuality,
       ))?.path,
+      onProblem: (error, stack) =>
+          problems.report(error, stack, kind: 'action_failed'),
       testAccount: email.isNotEmpty && config.emulatorHost == null
           ? testAccount
           : null,
@@ -272,6 +274,7 @@ class _GameScreenState extends State<GameScreen> {
                   game: game,
                   background: earth!,
                   route: _route,
+                  clearFoot: defaultTargetPlatform != TargetPlatform.android,
                   exits: [
                     if (session != null && session.looking)
                       ('Start or join a league', session.leave),

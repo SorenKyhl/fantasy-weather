@@ -967,6 +967,45 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Android’s navigation bar covers no part of a tab', (
+    tester,
+  ) async {
+    usePhone(tester);
+    // Three-button navigation: 48 points at the foot of the screen.
+    tester.view.padding = const FakeViewPadding(top: 94, bottom: 96);
+    globe = FakeGlobe();
+    game = GameController(repository: sampleRepository(), globe: globe);
+    addTearDown(game.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData.fromView(tester.view),
+          child: ListenableBuilder(
+            listenable: game,
+            builder: (context, _) => GameShell(
+              game: game,
+              clearFoot: false,
+              background: const ColoredBox(color: Color(0xff000000)),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['This week', 'My cities', 'League']) {
+      final target = tester.getRect(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate(
+            (w) => w is SizedBox && w.height == 48 && w.width == 96,
+          ),
+        ),
+      );
+      expect(target.bottom, lessThanOrEqualTo(844 - 48), reason: label);
+    }
+  });
+
   testWidgets('the week chip opens a menu of the weeks that ended', (
     tester,
   ) async {

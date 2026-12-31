@@ -49,6 +49,11 @@ abstract final class Sizes {
   static const mascotSmall = 132.0;
   static const toy = 64.0;
 
+  /// The tab bar above the phone's bottom inset: on an iPhone, and where
+  /// the system's navigation bar is not clear (Android).
+  static const tabs = 50.0;
+  static const tabsAndroid = 56.0;
+
   /// A small button, as in "Back to the game".
   static const smallButton = 44.0;
 
