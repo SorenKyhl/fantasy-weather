@@ -18,7 +18,9 @@ import 'feel/feel_lab.dart';
 import 'game/format.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
+import 'game/moments.dart';
 import 'game/onboarding.dart';
+import 'game/perf.dart';
 import 'game/repository.dart';
 import 'game/shell.dart';
 import 'globe/cast.dart';
@@ -204,6 +206,40 @@ class _GameScreenState extends State<GameScreen> {
   final _earth = GlobalKey();
   late final globe = NativeGlobe(controller);
 
+  // The big moments of the person's own, which the cast plays over the
+  // globe. An authored take plays on iOS only today.
+  final moments = MomentDirector(
+    cues: defaultTargetPlatform == TargetPlatform.iOS,
+  );
+
+  // What the way into a league says happened, as a moment.
+  void _moment(String kind, Map<String, Object> about) {
+    switch (kind) {
+      case 'league_created':
+        moments.play(Moment.leagueCreated(about['name']! as String));
+      case 'character_picked':
+        moments.play(Moment.character(about['model']! as String));
+      case 'your_turn':
+        moments.play(Moment.yourTurn());
+      case 'picked':
+        // The last pick has its own page, where the mascot cheers and the
+        // eight toys line up: no stage in front of it.
+        if (about['last']! as bool) return;
+        moments.play(
+          Moment.pick(about['city']! as String, about['strength']! as String),
+        );
+      case 'friend_arrived':
+        // Not the person's own: the page keeps the screen, and the seat
+        // that fills is its reaction.
+        Haptics.play(Haptic.rest);
+        Telemetry.event('client.moment.finished', {
+          'moment': kind,
+          'shown': false,
+          'why': 'in_place',
+        });
+    }
+  }
+
   // The game of the league that is open. Another league is another game.
   GameController? _game;
   bool _bare = false;
@@ -218,6 +254,8 @@ class _GameScreenState extends State<GameScreen> {
           ? null
           : (GameController(repository: league, globe: globe)
               ..addListener(_leagueCame)
+              ..onBench = ((out, back) =>
+                  moments.play(Moment.lineup(out, back)))
               ..onEvent = (event, properties) =>
                   Telemetry.event(event, properties));
     }
@@ -238,6 +276,19 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   String? _viewed;
+
+  // A page on the stage that a moment of the cast can take.
+  // Only the stage hears the moments: the page under it is not built again
+  // when one starts or ends, so neither edge costs a long frame.
+  Widget _staged(Widget page) => ListenableBuilder(
+    listenable: moments,
+    builder: (context, page) => MomentStage(
+      lines: moments.now?.lines,
+      onSkip: moments.skip,
+      child: page!,
+    ),
+    child: page,
+  );
 
   /// Where the person is now, for the stamp on every event: the screen,
   /// the league, the week that shows, and who they are.
@@ -272,6 +323,7 @@ class _GameScreenState extends State<GameScreen> {
 
   // One record of how the globe started: ready, or the error that shows.
   void _globeChanged() {
+    moments.cast = controller.ready ? controller.cast : null;
     if (_globeSaid) return;
     if (controller.error case final message?) {
       _globeSaid = true;
@@ -295,16 +347,25 @@ class _GameScreenState extends State<GameScreen> {
         ..shown(cold: true, reduceMotion: _reduced());
     }
     widget.problems?.where = _where;
+    widget.session?.onMoment = _moment;
     controller
       ..addListener(_globeChanged)
       // What the native globe says about itself: its gestures, a GPU
       // reset, a recovery. Passed on as it is.
-      ..onTelemetry = Telemetry.event;
+      ..onTelemetry = (event, properties) {
+        // A moment needs a globe that draws: none while it recovers.
+        if (event == 'client.globe.gpu_reset') moments.recovering = true;
+        if (event == 'client.globe.renderer_recovered') {
+          moments.recovering = false;
+        }
+        Telemetry.event(event, properties);
+      };
   }
 
   @override
   void dispose() {
     _game?.dispose();
+    moments.dispose();
     globe.dispose();
     controller.dispose();
     widget.repository?.dispose();
@@ -366,19 +427,28 @@ class _GameScreenState extends State<GameScreen> {
                   children: [
                     earth!,
                     if (session != null)
-                      OnboardingPage(
-                        session: session,
-                        cast: controller.ready ? controller.cast : null,
-                        share: (text) => unawaited(
-                          shareResult(text: text).then(
-                            (_) =>
-                                Telemetry.event('client.invite.share_closed'),
-                            onError: (Object error) =>
-                                Telemetry.event('client.invite.share_failed', {
+                      _staged(
+                        OnboardingPage(
+                          session: session,
+                          cast: controller.ready ? controller.cast : null,
+                          share: (text) => unawaited(
+                            shareResult(text: text).then(
+                              (outcome) => Telemetry.event(
+                                'client.invite.share_closed',
+                                {
+                                  'completed': ?outcome?.completed,
+                                  'activity': ?outcome?.activity,
+                                },
+                              ),
+                              onError: (Object error) => Telemetry.event(
+                                'client.invite.share_failed',
+                                {
                                   'code': error is PlatformException
                                       ? error.code
                                       : '${error.runtimeType}',
-                                }),
+                                },
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -394,6 +464,7 @@ class _GameScreenState extends State<GameScreen> {
                       cities: game.league!.next.keys.toList(),
                       deadline: deadlineLabel(game.league!.deadline),
                       cast: controller.ready ? controller.cast : null,
+                      live: moments.cues && !moments.reduced,
                       onChoose: () {
                         game.show(GameTab.cities);
                         session.celebrated();
@@ -407,6 +478,7 @@ class _GameScreenState extends State<GameScreen> {
                   background: earth!,
                   route: _route,
                   clearFoot: defaultTargetPlatform != TargetPlatform.android,
+                  stage: _staged,
                   // For a measurement only: the draft board one pick before
                   // its end, and the page after the last pick, with this
                   // league's own cities. Neither can pick or change.
@@ -435,8 +507,23 @@ class _GameScreenState extends State<GameScreen> {
                       cities: game.league!.next.keys.toList(),
                       deadline: deadlineLabel(game.league!.deadline),
                       cast: controller.ready ? controller.cast : null,
+                      live: moments.cues && !moments.reduced,
                       onChoose: () {},
                     ),
+                  },
+                  // For a measurement only: three pick moments over the game,
+                  // a small one, a great one, and one that a touch would
+                  // end. Nothing is picked.
+                  routes: {
+                    'moment': () async {
+                      final city = game.league!.next.keys.first;
+                      for (final strength in const ['small', 'great']) {
+                        await pause(Measure.before);
+                        moments.play(Moment.pick(city, strength));
+                        await pause(Measure.pick);
+                      }
+                      await pause(Measure.before);
+                    },
                   },
                   exits: [
                     if (session != null && session.looking)

@@ -15,11 +15,16 @@ class LiveMascot extends StatefulWidget {
     super.key,
     required this.cast,
     this.clip = CastClip.wave,
+    this.cue,
     this.size = Sizes.mascot,
   });
 
   final GlobeCast? cast;
   final CastClip clip;
+
+  /// An authored take of the motion catalog. [clip] stands where the
+  /// take cannot play.
+  final String? cue;
   final double size;
 
   @override
@@ -51,6 +56,7 @@ class _LiveMascotState extends State<LiveMascot> {
     try {
       await cast.place(
         clip: widget.clip,
+        cue: widget.cue,
         anchor: CastAnchor.globe(
           x: feet.dx / screen.width,
           // A little above what lies under its feet.
@@ -58,6 +64,13 @@ class _LiveMascotState extends State<LiveMascot> {
           height: widget.size,
         ),
       );
+      if (widget.cue case final cue?) {
+        Telemetry.event('client.moment.started', {
+          'moment': cue,
+          'cue': cue,
+          'staged': false,
+        });
+      }
       if (mounted) setState(() => _live = true);
     } on Exception {
       // No model: the picture stays.
@@ -68,7 +81,9 @@ class _LiveMascotState extends State<LiveMascot> {
   void dispose() {
     final cast = widget.cast;
     // The same call is safe when no model was placed.
-    if (cast != null) unawaited(cast.clear().catchError((Object _) {}));
+    if (cast != null) {
+      unawaited(cast.clear(slot: 'hero').catchError((Object _) {}));
+    }
     super.dispose();
   }
 

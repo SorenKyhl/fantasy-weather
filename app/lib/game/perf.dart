@@ -219,6 +219,12 @@ class ScriptedFinger {
   }
 }
 
+/// How long the measurement of a moment waits: before each moment, and
+/// for the longest pick to end and the page to come back.
+abstract final class Measure {
+  static const before = 900, pick = 1900;
+}
+
 Future<void> pause(int milliseconds) =>
     Future<void>.delayed(Duration(milliseconds: milliseconds));
 

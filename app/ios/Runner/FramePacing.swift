@@ -189,23 +189,6 @@ struct InteractionClock {
     }
 }
 
-/// GPU completion and display callbacks use different queues. Reuse
-/// GPUWindow's existing lock to increment three counters, then drain them
-/// only when an active window closes. Nothing is published per frame.
-struct GlobeGPUCosts {
-    private(set) var samples = 0
-    private(set) var over = 0
-    private var total = 0.0
-    var average: Double { samples > 0 ? total/Double(samples) : 0 }
-
-    mutating func add(_ ms:Double, at hz:Int) {
-        guard hz > 0, ms > 0, ms.isFinite else { return }
-        total += ms
-        samples += 1
-        if ms > 1000/Double(hz) { over += 1 }
-    }
-}
-
 /// Report the whole eight-frame window. A single sample every eight frames
 /// can repeatedly hit the cost of a texture upload or a Flutter transition.
 /// Metal calls this from its completion handlers, off the display thread.
@@ -260,7 +243,7 @@ struct FramePacing {
     private var warming = 8
     private var pressureWindows = 0
     private var lateWindows = 0
-    private var nearCapacity = false
+    private var fallback = 60
     private var retry = Double.infinity
     private var retryDelay = 4.0
     private var healthyWindows = 0
@@ -285,7 +268,6 @@ struct FramePacing {
         lateWindows = 0
         healthyWindows = 0
         pressureWindows = 0
-        nearCapacity = false
         retry = .infinity
     }
 
@@ -306,15 +288,15 @@ struct FramePacing {
     mutating func observe(milliseconds: Double, requestedHz: Int = 120, at time: Double = 0) {
         guard milliseconds > 0 && milliseconds.isFinite else { return }
         if !boost {
-            // Allow the 60 Hz GPU to downclock. Before a continuous fair
-            // run can probe again, reserve 25% for composition for 64
-            // frames. A fresh touch after idle still gets its own trial.
-            if heat == .fair {
-                guard requestedHz == 60 else { return }
-                healthyWindows = milliseconds <= 12.5 ? min(8,healthyWindows+1) : 0
-                guard healthyWindows == 8 else { return }
+            if time >= retry {
+                startTrial()
+            } else if requestedHz == 80 && fallback == 80 {
+                // Only abandon the 12.5 ms budget if the device cannot
+                // meet it. Ignore the first two windows after the change.
+                if warming > 0 { warming -= 1; return }
+                lateWindows = milliseconds > 12.5 ? lateWindows+1 : max(0,lateWindows-2)
+                if lateWindows >= 3 { fallback = 60 }
             }
-            if time >= retry { startTrial() }
             return
         }
         guard requestedHz == 120, boost else { return }
@@ -331,20 +313,18 @@ struct FramePacing {
         healthyWindows = milliseconds <= 8.33 ? min(30,healthyWindows+1) : 0
         if healthyWindows == 30 && heat == .nominal { retryDelay = 4 }
         lateWindows = milliseconds > 9.6 ? lateWindows+1 : max(0,lateWindows-2)
-        // A fair phone can still run at 120 Hz. In the sustained trace,
-        // the first missed draws followed two consecutive windows at the
-        // edge of the budget. Waiting for two 9.6 ms means, then a further
-        // five windows at 80 Hz, kept feeding an already saturated queue.
+        // At fair, iOS can substantially reduce GPU clocks before it
+        // reports serious heat. Sixteen slow windows took more than two
+        // seconds on device. Respond in two and try 80 before 60. Quality
+        // changes have their own grace period and start a fresh trial.
         let warm = heat == .fair
-        let saturated = nearCapacity && milliseconds > 1000/120.0
-        nearCapacity = milliseconds > 7.6
-        if warm ? saturated : lateWindows >= 16 {
+        if lateWindows >= (warm ? 2 : 16) {
             boost = false
+            fallback = warm ? 80 : 60
             lateWindows = 0
-            healthyWindows = 0
-            let delay = warm ? max(12,retryDelay) : retryDelay
-            retry = time+delay
-            retryDelay = min(60,delay*3)
+            warming = 2
+            retry = time+retryDelay
+            retryDelay = min(60,retryDelay*3)
         }
     }
 
@@ -365,6 +345,6 @@ struct FramePacing {
         if heat == .serious { return interacting ? 60 : 15 }
         if !interacting { return lowPower ? 20 : 30 }
         guard maximum >= 120 && !lowPower else { return 60 }
-        return boost ? 120 : 60
+        return boost ? 120 : fallback
     }
 }

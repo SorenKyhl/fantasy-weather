@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../globe/cast.dart';
 import 'backend/session.dart';
 import 'design/design.dart';
 import 'game_controller.dart';
@@ -275,4 +276,99 @@ class _LeagueDraftPageState extends State<LeagueDraftPage> {
       ),
     );
   }
+}
+
+/// One time, when the draft ends: the mascot cheers over the globe, the
+/// eight cities stand in a row, and one button goes to the lineup.
+class DraftDonePage extends StatelessWidget {
+  const DraftDonePage({
+    super.key,
+    required this.cities,
+    required this.deadline,
+    required this.onChoose,
+    this.cast,
+    this.live = false,
+  });
+
+  /// True where the cast can play an authored take: the eight toys line
+  /// up over the globe, one after the other. Else their pictures stand in
+  /// the sheet.
+  final bool live;
+
+  /// My eight cities, by name.
+  final List<String> cities;
+
+  /// "Mon 12 PM".
+  final String deadline;
+  final VoidCallback onChoose;
+  final GlobeCast? cast;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      const Spacer(),
+      LiveMascot(
+        cast: cast,
+        clip: CastClip.landing,
+        cue: live ? Cues.cheerBig : null,
+        size: live
+            ? Sizes.take(MediaQuery.sizeOf(context).width)
+            : Sizes.mascot,
+      ),
+      if (live && cast != null)
+        Padding(
+          padding: const EdgeInsets.only(top: Space.s4, bottom: Space.s10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final (i, city) in cities.indexed)
+                LiveToy(
+                  city,
+                  cast: cast,
+                  cue: Cues.lineUp,
+                  wait: Cues.stagger * i,
+                  size: Sizes.lineToy,
+                ),
+            ],
+          ),
+        ),
+      SheetSurface(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            Space.s24,
+            Space.s24,
+            Space.s24,
+            MediaQuery.paddingOf(context).bottom + Space.s16,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Headline(['You have', '${cities.length} cities.'], center: true),
+              const Gap.h(Space.s14),
+              if (!live || cast == null) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final city in cities) CityToy(city, size: Space.s36),
+                  ],
+                ),
+                const Gap.h(Space.s14),
+              ],
+              Text(
+                'Choose the 7 that count by $deadline.',
+                textAlign: TextAlign.center,
+                style: Txt.body.tint(Ink.soft),
+              ),
+              const Gap.h(Space.s20),
+              PillButton(
+                'Choose my 7',
+                id: 'draft_done.choose',
+                onTap: onChoose,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 }

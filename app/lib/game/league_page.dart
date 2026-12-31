@@ -143,15 +143,18 @@ class _ResultPageState extends State<ResultPage> {
       'result': last.result,
     });
     try {
-      await widget.game.globe.share(
+      final outcome = await widget.game.globe.share(
         '$verb ${points(last.score)} to ${points(last.against)} '
         'against ${last.opponent} in Fantasy Snowfall.',
         png: png?.buffer.asUint8List(),
         from: from,
       );
-      // The system does not say whether the person sent it or closed it.
+      // Sent or closed, and by which kind of app: never to whom. An older
+      // native side does not say.
       Telemetry.event('client.result.share_closed', {
         'ms': time.elapsedMilliseconds,
+        'completed': ?outcome?.completed,
+        'activity': ?outcome?.activity,
       });
     } on PlatformException catch (error) {
       // The sheet is already open, or the system could not show it.

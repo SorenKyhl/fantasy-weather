@@ -295,6 +295,27 @@ final galleryEntries = <GalleryEntry>[
       const Drag(id: _id, child: CapsPill('Drag')),
       const Finger(under: CapsPill('Finger'), over: SizedBox.shrink()),
       const ScrollWatch(id: _id, child: CapsPill('ScrollWatch')),
+      const TouchWatch(id: _id, onTouch: _none, child: CapsPill('TouchWatch')),
+    ]),
+  ),
+  GalleryEntry(
+    'MomentStage',
+    'a moment has the screen: the page is gone, its headline stands',
+    (_) => const SizedBox(
+      height: Sizes.mascot,
+      child: MomentStage(
+        lines: ['Your turn'],
+        onSkip: _none,
+        child: CapsPill('The page'),
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'LiveToy',
+    'its picture, where no globe is',
+    (_) => _row(const [
+      LiveToy('Buffalo', cast: null, cue: Cues.lineUp, size: Sizes.lineToy),
+      LiveToy('Seattle', cast: null, cue: Cues.lineUp, size: Sizes.lineToy),
     ]),
   ),
   GalleryEntry(

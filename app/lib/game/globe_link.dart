@@ -63,7 +63,7 @@ abstract class GlobeLink implements Listenable {
 
   /// Opens the system share sheet with a line of text and a picture. [from]
   /// is the place of the button on the screen.
-  Future<void> share(String text, {Uint8List? png, Rect? from});
+  Future<ShareOutcome?> share(String text, {Uint8List? png, Rect? from});
 
   /// Tells the globe that a sheet above it moves ([active]) or is still
   /// again, so it can draw less while the sheet moves. Edges only.
@@ -259,7 +259,7 @@ class NativeGlobe extends ChangeNotifier implements GlobeLink {
   bool get systemMenus => true;
 
   @override
-  Future<void> share(String text, {Uint8List? png, Rect? from}) =>
+  Future<ShareOutcome?> share(String text, {Uint8List? png, Rect? from}) =>
       shareResult(text: text, png: png, sourceRect: from);
 
   @override

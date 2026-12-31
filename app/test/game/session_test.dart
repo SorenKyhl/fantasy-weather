@@ -6,6 +6,7 @@ import 'package:fantasy_weather/game/backend/device.dart';
 import 'package:fantasy_weather/game/backend/session.dart';
 import 'package:fantasy_weather/game/backend/source.dart';
 import 'package:fantasy_weather/game/backend/tracker.dart';
+import 'package:fantasy_weather/globe/cast.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +72,57 @@ void main() {
       'owner_uid': 'anonymous-1',
     };
   }
+
+  test(
+    'the person’s own moments: a league, a turn, a pick, a friend',
+    () async {
+      final session = open();
+      final moments = <(String, Map<String, Object>)>[];
+      session.onMoment = (kind, about) => moments.add((kind, about));
+      await session.begin();
+      await session.google();
+      session.choose(CastModel.penguinAvatar);
+      expect(moments.last.$1, 'character_picked');
+      expect(moments.last.$2, {'model': 'penguinAvatar'});
+      formLeague();
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'porch': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      final again = open(
+        who: const Account(uid: 'anonymous-1', anonymous: false),
+      )..onMoment = (kind, about) => moments.add((kind, about));
+      formLeague();
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'porch': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      await again.begin();
+      await pumpEventQueue();
+      expect(again.stage, Stage.lobby);
+      moments.clear();
+      // A friend takes the second seat.
+      source.docs['leagues/porch/teams/team-2'] = {
+        'name': 'Squall Line',
+        'seat': 1,
+      };
+      source.changed();
+      await pumpEventQueue();
+      expect(moments.single.$1, 'friend_arrived');
+      expect(moments.single.$2, {'name': 'Squall Line'});
+      // The draft starts, and the first turn is mine: one time.
+      moments.clear();
+      formLeague(status: 'drafting');
+      source.changed();
+      await pumpEventQueue();
+      source.changed();
+      await pumpEventQueue();
+      expect(moments.single.$1, 'your_turn');
+      expect(moments.single.$2, {'pick': 1});
+    },
+  );
 
   test('first launch: no name, no league, the welcome', () async {
     final session = open();
@@ -989,6 +1041,44 @@ void main() {
       expect(batch.last['week'], 4);
       // The count rises by one, so a gap says that an event was lost.
       expect([for (final event in batch) event['seq']], [1, 2]);
+    });
+
+    test('a packet of the native globe reaches the batch unchanged', () async {
+      // As GlobeController.onTelemetry gives it: a name and flat values.
+      const packet = <String, Object>{
+        'kind': 'pinch',
+        'target': 'empty',
+        'duration_ms': 412,
+        'fingers': 2,
+        'start_zoom': 1.25,
+        'end_zoom': 2.5,
+        'start_lat': 41.5,
+        'start_lon': -93.25,
+        'cancelled': false,
+        'rubber_band': true,
+        'city_id': 'buffalo',
+      };
+      final tracker = tracker0()
+        ..context = (() => {'screen': 'week', 'league_id': 'porch', 'week': 3})
+        ..identify('a')
+        ..track('client.globe.gesture', properties: packet)
+        ..track(
+          'client.globe.gpu_reset',
+          properties: const {'reason': 'command_error', 'gpu_code': -4},
+        );
+      await tracker.flush();
+      final batch = events(sent.single);
+      expect(batch.first['event'], 'client.globe.gesture');
+      expect(batch.first['properties'], packet);
+      // With the same stamp as a tap: where the person was, and in order.
+      expect(batch.first['screen'], 'week');
+      expect(batch.first['league_id'], 'porch');
+      expect(batch.first['seq'], 1);
+      expect(batch.last['event'], 'client.globe.gpu_reset');
+      expect(batch.last['properties'], {
+        'reason': 'command_error',
+        'gpu_code': -4,
+      });
     });
 
     test('an event from before the account waits, and goes as it', () async {

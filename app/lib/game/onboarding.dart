@@ -128,7 +128,16 @@ class WelcomePage extends StatelessWidget {
               ),
           ],
         ),
-        LiveMascot(cast: cast, clip: CastClip.welcome),
+        // Room for the mascot's entrance over its head.
+        SizedBox(
+          height: Sizes.mascot - Sizes.take(MediaQuery.sizeOf(context).width),
+        ),
+        LiveMascot(
+          cast: cast,
+          clip: CastClip.welcome,
+          cue: Cues.enter,
+          size: Sizes.take(MediaQuery.sizeOf(context).width),
+        ),
         SheetSurface(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
@@ -173,69 +182,6 @@ class WelcomePage extends StatelessWidget {
       ],
     );
   }
-}
-
-/// One time, when the draft ends: the mascot cheers over the globe, the
-/// eight cities stand in a row, and one button goes to the lineup.
-class DraftDonePage extends StatelessWidget {
-  const DraftDonePage({
-    super.key,
-    required this.cities,
-    required this.deadline,
-    required this.onChoose,
-    this.cast,
-  });
-
-  /// My eight cities, by name.
-  final List<String> cities;
-
-  /// "Mon 12 PM".
-  final String deadline;
-  final VoidCallback onChoose;
-  final GlobeCast? cast;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      const Spacer(),
-      LiveMascot(cast: cast, clip: CastClip.landing),
-      SheetSurface(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            Space.s24,
-            Space.s24,
-            Space.s24,
-            MediaQuery.paddingOf(context).bottom + Space.s16,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Headline(['You have', '${cities.length} cities.'], center: true),
-              const Gap.h(Space.s14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final city in cities) CityToy(city, size: Space.s36),
-                ],
-              ),
-              const Gap.h(Space.s14),
-              Text(
-                'Choose the 7 that count by $deadline.',
-                textAlign: TextAlign.center,
-                style: Txt.body.tint(Ink.soft),
-              ),
-              const Gap.h(Space.s20),
-              PillButton(
-                'Choose my 7',
-                id: 'draft_done.choose',
-                onTap: onChoose,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ],
-  );
 }
 
 /// The first start found no connection: one line, and one way on.

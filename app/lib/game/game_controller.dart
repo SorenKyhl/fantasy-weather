@@ -46,6 +46,10 @@ class GameController extends ChangeNotifier {
   /// What a person did, for the record: an event of the backend's
   /// docs/events.md, by its whole name, and its flat properties.
   void Function(String event, Map<String, Object> properties)? onEvent;
+
+  /// One city left the seven that count and another came in: [out] sits
+  /// out, [back] counts again. For the screen's moment.
+  void Function(String out, String back)? onBench;
   late final StreamSubscription<League> _watch;
 
   /// The league in the week in play: My cities and League read this.
@@ -449,6 +453,10 @@ class GameController extends ChangeNotifier {
     picked = null;
     await _change(() async {
       if (await repository.exchange(first, name)) {
+        final a = next[first], b = next[name];
+        if (a != null && b != null && a.starts != b.starts) {
+          a.starts ? onBench?.call(first, name) : onBench?.call(name, first);
+        }
         swapped = null;
         _changed();
         Haptics.play(Haptic.success);

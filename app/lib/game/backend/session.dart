@@ -101,6 +101,7 @@ class Session extends ChangeNotifier {
       },
     );
     character = next;
+    onMoment?.call('character_picked', {'model': next.name});
     // A character takes the place of a photo.
     var had = false;
     try {
@@ -147,6 +148,11 @@ class Session extends ChangeNotifier {
   /// The pictures of the league's managers, by team id. Empty in a look
   /// around: the rules give no profile to an account with no name.
   final photos = <String, Uint8List>{};
+
+  /// A moment of the person's own, for the screen to play: `league_created`,
+  /// `character_picked`, `your_turn`, `picked`, `friend_arrived`. Each with
+  /// what the screen needs to show it.
+  void Function(String kind, Map<String, Object> about)? onMoment;
 
   /// The characters of the league's managers, by team id.
   final characters = <String, CastModel>{};
@@ -386,16 +392,33 @@ class Session extends ChangeNotifier {
           }
           league = doc;
           _place();
+          // The turn came to the person: one time for each turn.
+          final mine = stage == Stage.draft && myTurn;
+          if (mine && !_myTurn) {
+            onMoment?.call('your_turn', {'pick': myPicks.length + 1});
+          }
+          _myTurn = mine;
         }, onError: _lost),
       )
       ..add(
         source.collection('leagues/$id/teams').listen((docs) {
+          final before = {for (final team in teams) team.id};
           teams = [...docs]
             ..sort(
               (a, b) => (a.data['seat'] as int? ?? 0).compareTo(
                 b.data['seat'] as int? ?? 0,
               ),
             );
+          // A seat filled while the person waits in the lobby.
+          if (stage == Stage.lobby && before.isNotEmpty) {
+            for (final team in teams) {
+              if (!before.contains(team.id) && team.id != teamId) {
+                onMoment?.call('friend_arrived', {
+                  'name': team.data['name'] as String? ?? '',
+                });
+              }
+            }
+          }
           notifyListeners();
           unawaited(_readPhotos());
         }, onError: _lost),
@@ -423,7 +446,10 @@ class Session extends ChangeNotifier {
 
   // The league can no longer be read: the person is not in it any more,
   // or the backend refused. Back to the start, which finds what is true.
+  bool _leaving = false;
+
   void _lost(Object error) {
+    if (_leaving) return;
     tracker.track(
       'client.league.lost',
       leagueId: leagueId,
@@ -630,6 +656,13 @@ class Session extends ChangeNotifier {
     stage = Stage.you;
   });
 
+  /// A pick among the best tenth of the cities left is great, and among
+  /// the best half good.
+  static const great = 0.1, good = 0.5;
+
+  /// How many cities each team picks.
+  static const picksEach = 8;
+
   /// The longest name that a table row shows in full.
   static const nameLimit = 20;
 
@@ -661,6 +694,7 @@ class Session extends ChangeNotifier {
       properties: {'size': size},
     );
     _open(made['league_id'] as String, made['team_id'] as String);
+    onMoment?.call('league_created', {'name': name.trim()});
   });
 
   Future<void> join(String code) => _run(
@@ -692,9 +726,26 @@ class Session extends ChangeNotifier {
     tracker.track('client.draft.started', leagueId: leagueId);
   });
 
+  bool _myTurn = false;
+
   Future<void> pick(String cityId) => _run(() async {
+    // How strong the pick is: its place among the cities that were left,
+    // by what each usually scores.
+    final left = freeCities;
+    final place = left.indexWhere((city) => city.name == cityName(cityId));
     final made = await api.post('/leagues/$leagueId/draft/picks', {
       'city_id': cityId,
+    });
+    onMoment?.call('picked', {
+      'city': cityName(cityId),
+      'strength': place < 0 || left.isEmpty
+          ? 'small'
+          : place < left.length * Session.great
+          ? 'great'
+          : place < left.length * Session.good
+          ? 'good'
+          : 'small',
+      'last': myPicks.length >= Session.picksEach - 1,
     });
     tracker.track(
       'client.draft.picked',
@@ -729,7 +780,14 @@ class Session extends ChangeNotifier {
   Future<void> leaveLeague() => _run(() async {
     final deleted = leavingDeletes;
     final left = leagueId;
-    await api.delete('/leagues/$leagueId/membership');
+    // The league's listeners lose their right to read at once: that is
+    // the leave, not a lost league.
+    _leaving = true;
+    try {
+      await api.delete('/leagues/$leagueId/membership');
+    } finally {
+      _leaving = false;
+    }
     tracker.track(
       'client.league.left',
       leagueId: left,

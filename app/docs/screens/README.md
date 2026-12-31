@@ -312,3 +312,26 @@ The audit is `inbox-screens/telemetry-audit.md` in the orchestrator's folder. Th
 - **Tests:** `test/game/telemetry_test.dart` presses every enabled control of every page, every step of the way in and every gallery entry, and expects one event with a control id for each. Four rule tests keep the doors closed (see design-system.md).
 - **Not from the app yet:** the gestures on the native globe (`client.globe.gesture` and the three renderer events) come through `GlobeController.onTelemetry` when lane globe ships it. The system week menu does not say when it closes with no choice, and the share sheet does not say whether the person sent or cancelled.
 - A build with no backend (the bundled sample) has no tracker and sends nothing.
+
+## The 3D moments of the way in (December 30)
+
+Michael's words: "there weren't enough beautiful stunning animations / haptics / big moments on the onboarding flow". The cast's authored takes (lane globe and lane cast: [cast.md](../cast.md), `assets/cast/motion-catalog.json`) now play in the real flow, in today's look. Films and captures: `media/screens/moments/` in the orchestrator's folder.
+
+| Moment | What plays | How |
+| --- | --- | --- |
+| Welcome | The mascot's `enter` | In place: the globe shows there. |
+| A character is chosen | The character's `picked…` take | Stage, at most 0.52 s |
+| The league is created | The mascot's `stamp`, with the stamp in its hand, and the league's name | Stage, at most 1.1 s |
+| A friend takes a seat | The seat fills on the page, with a light haptic | In place: not the person's own moment |
+| The turn comes | The mascot's `yourTurn` and "Your turn" | Stage, at most 0.48 s |
+| A pick | The city's toy `drop` with its puff of snow at once, then the mascot's `pickSmall`, `pickGood` or `pickGreat` by the city's place among the cities left (best tenth, best half, the rest) | Stage: 0.9 s, and 1.4 s for a great pick |
+| The draft ends | The mascot's `cheerBig`, and the eight toys `lineUp` over the globe, 60 ms apart | In place, on "You have 8 cities" |
+| A change of the seven that count | The two toys: `sitOut` and `backIn` | Stage, at most 0.52 s |
+
+- **The stage** (`MomentStage`, `lib/game/moments.dart`): the native cast draws under Flutter, so a page that is opaque fades to the live globe (120 ms) for the length of the moment, and comes back. The page stays built in the same place in the tree: it keeps its scroll and its state, and only the stage is built again at a moment's edge.
+- **A touch ends a moment at once**, and the touch goes on to the control under it. A person who picks fast never waits.
+- **No stage** when the globe is not ready, while it recovers from a GPU reset, with Reduce Motion, or where the cast cannot play a take (Android today). The page keeps the screen, and the record says why (`client.moment.finished {shown: false, why}`).
+- **Haptics come from the contact** (`cast.onHit`, on the frame that shows it), never from a timer: heavy for the stamp and the big cheer (`Haptic.impact`), medium for a great pick, a tick for each toy of the line, light for the rest. Under Reduce Motion the contact is quiet.
+- **Events:** `client.moment.started` says what the game asked for and why (the city, the strength), `client.moment.hit` each contact, `client.moment.finished` how it ended. What the cast played is the globe's own record (`client.globe.cast`).
+- **Sizes** follow lane cast's fit: the mascot is 164 points high in a take (132 under 360 points of width), so a stamp, a crown and a jump stay on the screen.
+- **Measure:** route `moment` of the frame recorder plays a small and a great pick over the game (`measure-screens.sh <id> moment`).

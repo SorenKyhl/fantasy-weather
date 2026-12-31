@@ -1,0 +1,297 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../globe/cast.dart';
+import '../globe/city.dart';
+import 'design/design.dart';
+
+/// One actor of a moment: its model, the take it plays, and where it
+/// stands.
+class MomentActor {
+  const MomentActor({
+    required this.slot,
+    required this.model,
+    required this.cue,
+    required this.stand,
+    this.prop,
+    this.wait = Duration.zero,
+  });
+
+  /// How long after the moment starts this actor comes.
+  final Duration wait;
+
+  final String slot;
+  final CastModel model;
+  final String cue;
+  final Stand stand;
+
+  /// A second model that plays with the first: the stamp, the snow puff.
+  final ({String prop, String cue})? prop;
+}
+
+/// A big moment of the person's own: what plays, what the headline says,
+/// and how long it may hold the screen.
+class Moment {
+  const Moment(
+    this.name,
+    this.lines,
+    this.actors,
+    this.most, {
+    this.about = const {},
+  });
+
+  /// What the game asked for and why, for the record: the city and the
+  /// strength of a pick. What the cast played is the globe's own record.
+  final Map<String, Object> about;
+
+  /// Its name in the record: `pick`, `your_turn`, `league_created`.
+  final String name;
+  final List<String> lines;
+  final List<MomentActor> actors;
+  final Duration most;
+
+  /// The league has its stamp.
+  factory Moment.leagueCreated(String league) => Moment(
+    'league_created',
+    [league, 'is open.'],
+    const [
+      MomentActor(
+        slot: 'hero',
+        model: CastModel.mascot,
+        cue: Cues.stamp,
+        stand: Cues.centre,
+        prop: Cues.stampProp,
+      ),
+    ],
+    Cues.stampFor,
+  );
+
+  /// The person chose a character.
+  static Moment? character(String model) {
+    final found = CastModel.values.where((m) => m.name == model).firstOrNull;
+    return found == null
+        ? null
+        : Moment('character_picked', const [], [
+            MomentActor(
+              slot: 'hero',
+              model: found,
+              cue: Cues.picked(model),
+              stand: Cues.centre,
+            ),
+          ], Cues.shortFor);
+  }
+
+  /// The turn came to the person.
+  factory Moment.yourTurn() => const Moment(
+    'your_turn',
+    ['Your turn'],
+    [
+      MomentActor(
+        slot: 'hero',
+        model: CastModel.mascot,
+        cue: Cues.yourTurn,
+        stand: Cues.centre,
+      ),
+    ],
+    Cues.turnFor,
+  );
+
+  /// The person's pick: the city's toy drops, and the mascot answers by
+  /// how strong the pick is.
+  factory Moment.pick(String city, String strength) => Moment(
+    'pick',
+    [city],
+    [
+      MomentActor(
+        slot: 'hero',
+        model: CastModel.mascot,
+        cue: Cues.pick(strength),
+        stand: Cues.left,
+        wait: Cues.answerAfter(strength),
+      ),
+      if (CastModel.forCity(cityId(city)) case final toy?)
+        MomentActor(
+          slot: 'toy',
+          model: toy,
+          cue: Cues.drop,
+          stand: Cues.right,
+          prop: Cues.puff,
+        ),
+    ],
+    Cues.pickFor(strength),
+    about: {'city': city, 'strength': strength},
+  );
+
+  /// A change of the seven that count: one city sits out, one comes in.
+  static Moment? lineup(String out, String back) {
+    final a = CastModel.forCity(cityId(out));
+    final b = CastModel.forCity(cityId(back));
+    if (a == null || b == null) return null;
+    return Moment(
+      'lineup_changed',
+      const [],
+      [
+        MomentActor(slot: 'toy', model: a, cue: Cues.sitOut, stand: Cues.left),
+        MomentActor(
+          slot: 'toy2',
+          model: b,
+          cue: Cues.backIn,
+          stand: Cues.right,
+        ),
+      ],
+      Cues.shortFor,
+      about: {'city': out, 'other_city': back},
+    );
+  }
+}
+
+/// Plays the moments of the cast, one at a time. A moment takes the screen
+/// only when the globe can show it well: it is ready, it draws, the phone
+/// plays motion, and the cast can play an authored take. In every other
+/// case the page keeps the screen, and only the record says that a moment
+/// came. A touch ends a moment at once.
+///
+/// It owns the cast's contacts too: each one gives its haptic here, on the
+/// frame that shows it, and its record. No haptic comes from a timer.
+class MomentDirector extends ChangeNotifier {
+  MomentDirector({required this.cues});
+
+  /// True where the cast can play an authored take (iOS today).
+  final bool cues;
+
+  /// The globe's cast, when the globe is ready. Null before.
+  GlobeCast? get cast => _cast;
+  GlobeCast? _cast;
+  set cast(GlobeCast? next) {
+    if (identical(next, _cast)) return;
+    _cast = next;
+    next?.onHit = hit;
+  }
+
+  /// The phone asks for less motion.
+  bool reduced = false;
+
+  /// The globe lost its renderer and has not drawn again yet.
+  bool recovering = false;
+
+  /// The moment that has the screen now.
+  Moment? now;
+
+  final _time = Stopwatch();
+  Timer? _ends;
+  final _comes = <Timer>[];
+  int _hits = 0;
+
+  /// Why no stage can play now, or null when it can.
+  String? get _held => !cues
+      ? 'no_cues'
+      : _cast == null
+      ? 'globe_not_ready'
+      : recovering
+      ? 'globe_recovering'
+      : reduced
+      ? 'reduce_motion'
+      : null;
+
+  /// Plays [moment], in place of the one that plays now.
+  void play(Moment? moment) {
+    if (moment == null) return;
+    if (now != null) _finish('replaced');
+    final held = _held;
+    if (held != null || moment.actors.isEmpty) {
+      Telemetry.event('client.moment.finished', {
+        'moment': moment.name,
+        'shown': false,
+        'why': held ?? 'no_model',
+      });
+      return;
+    }
+    now = moment;
+    _hits = 0;
+    _time
+      ..reset()
+      ..start();
+    Telemetry.event('client.moment.started', {
+      'moment': moment.name,
+      'cue': moment.actors.first.cue,
+      'staged': true,
+      ...moment.about,
+    });
+    notifyListeners();
+    for (final actor in moment.actors) {
+      _comes.add(Timer(actor.wait, () => _place(actor)));
+    }
+    _ends = Timer(moment.most, () => _finish('ended'));
+  }
+
+  void _place(MomentActor actor) {
+    final cast = _cast;
+    if (cast == null) return _finish('failed');
+    unawaited(
+      cast
+          .place(
+            slot: actor.slot,
+            model: actor.model,
+            cue: actor.cue,
+            prop: actor.prop?.prop,
+            propCue: actor.prop?.cue,
+            anchor: CastAnchor.card(
+              x: actor.stand.x,
+              y: actor.stand.y,
+              height: actor.stand.height,
+            ),
+          )
+          // The model cannot show: the page comes back.
+          .catchError((Object _) => _finish('failed')),
+    );
+  }
+
+  /// A touch: the page is back at once.
+  void skip() => _finish('skipped');
+
+  void _finish(String how) {
+    final moment = now;
+    if (moment == null) return;
+    _ends?.cancel();
+    for (final timer in _comes) {
+      timer.cancel();
+    }
+    _comes.clear();
+    now = null;
+    _time.stop();
+    for (final actor in moment.actors) {
+      unawaited(_cast?.clear(slot: actor.slot).catchError((Object _) {}));
+    }
+    Telemetry.event('client.moment.finished', {
+      'moment': moment.name,
+      'shown': true,
+      'how': how,
+      'ms': _time.elapsedMilliseconds,
+      'hits': _hits,
+    });
+    notifyListeners();
+  }
+
+  /// A take made its contact on this frame: the haptic, and the record.
+  /// Under Reduce Motion the take is a still, and the contact is quiet.
+  void hit(CastHit hit) {
+    _hits++;
+    if (!hit.reduced) Haptics.play(Cues.feel(hit.cue));
+    Telemetry.event('client.moment.hit', {
+      'cue': hit.cue,
+      'slot': hit.slot,
+      'index': hit.index,
+      'ms': (hit.hit * Duration.millisecondsPerSecond).round(),
+      'reduced': hit.reduced,
+      'moment': ?now?.name,
+    });
+  }
+
+  @override
+  void dispose() {
+    _ends?.cancel();
+    _cast?.onHit = null;
+    super.dispose();
+  }
+}

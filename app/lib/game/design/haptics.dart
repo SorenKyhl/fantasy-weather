@@ -18,6 +18,10 @@ enum Haptic {
   /// "Saved": the change is in.
   success,
 
+  /// A big moment lands: the league's stamp, the cheer after the last
+  /// pick.
+  impact,
+
   /// The tap changed nothing, and a line says why.
   warning,
 
@@ -37,6 +41,8 @@ abstract final class Haptics {
         sent = HapticFeedback.lightImpact();
       case Haptic.confirm:
         sent = HapticFeedback.mediumImpact();
+      case Haptic.impact:
+        sent = HapticFeedback.heavyImpact();
       case Haptic.success:
         sent = HapticFeedback.successNotification();
       case Haptic.warning:

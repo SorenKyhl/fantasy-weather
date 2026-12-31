@@ -7,6 +7,7 @@ import 'package:fantasy_weather/game/design/design.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/model.dart';
 import 'package:fantasy_weather/game/repository.dart';
+import 'package:fantasy_weather/globe/share.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -143,8 +144,10 @@ class FakeGlobe extends ChangeNotifier implements GlobeLink {
   final shared = <(String, int)>[];
 
   @override
-  Future<void> share(String text, {Uint8List? png, Rect? from}) async =>
-      shared.add((text, png?.length ?? 0));
+  Future<ShareOutcome?> share(String text, {Uint8List? png, Rect? from}) async {
+    shared.add((text, png?.length ?? 0));
+    return (completed: true, activity: 'messages');
+  }
 
   @override
   void focus(String city) {

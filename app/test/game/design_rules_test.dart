@@ -166,6 +166,7 @@ const pressables = [
   'Hold',
   'Drag',
   'ScrollWatch',
+  'TouchWatch',
   'PillButton',
   'TextLink',
   'RoundButton',
@@ -414,12 +415,13 @@ void main() {
   });
 
   group('a tap cannot be silent', () {
-    // The two files that may hear a finger: Tap and Hold, Drag, Finger and
-    // ScrollWatch. Nothing else in lib/game or main.dart may use an API
+    // The three files that may hear a finger: Tap and Hold, Drag and
+    // Finger, ScrollWatch and TouchWatch. Nothing else in lib/game or main.dart may use an API
     // that hears a touch, a key or a scroll, under any import prefix.
     bool door(Source source) =>
         source.path.endsWith('components/tap.dart') ||
-        source.path.endsWith('components/drag.dart');
+        source.path.endsWith('components/drag.dart') ||
+        source.path.endsWith('components/watch.dart');
 
     // What each other file may use, and why.
     const allowed = {
@@ -633,16 +635,6 @@ void main() {
             for (final (_, text) in source.strings)
               if (event.matchAsPrefix(text)?.end == text.length) text,
       };
-      expect(
-        made.difference(listed),
-        isEmpty,
-        reason: 'Add the event to backend/docs/events.md, Client events.',
-      );
-      expect(
-        listed.difference(made),
-        isEmpty,
-        reason: 'The catalog names a client event that no code makes.',
-      );
       // The native globe's names: each one is in the native code, as the
       // last part that it gives to its `telemetry` call.
       final nativeCode = [
@@ -663,6 +655,17 @@ void main() {
         reason:
             'The catalog names a globe event that no native code makes. '
             'Take the row out, or add the native code.',
+      );
+      expect(
+        // The app may name a globe event to act on it: it does not make it.
+        made.difference(listed).difference(fromGlobe),
+        isEmpty,
+        reason: 'Add the event to backend/docs/events.md, Client events.',
+      );
+      expect(
+        listed.difference(made),
+        isEmpty,
+        reason: 'The catalog names a client event that no code makes.',
       );
       final ids = {for (final (_, found) in controlIds().$1) ...found};
       final table = named(

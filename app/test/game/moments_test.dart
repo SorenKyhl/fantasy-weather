@@ -1,0 +1,249 @@
+// The big moments of the person's own: what the cast is asked to play,
+// when the page gives up the screen, and what the record and the phone's
+// motor say.
+import 'package:fantasy_weather/game/design/design.dart';
+import 'package:fantasy_weather/game/moments.dart';
+import 'package:fantasy_weather/globe/cast.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support.dart';
+
+void main() {
+  setUpAll(loadFonts);
+
+  final events = <(String, Map<String, Object>)>[];
+  final sent = <Map<String, Object>>[];
+  final haptics = <String>[];
+  late GlobeCast cast;
+  late MomentDirector director;
+
+  setUp(() {
+    events.clear();
+    sent.clear();
+    haptics.clear();
+    Telemetry.sink = (name, properties) => events.add((name, properties));
+    cast = GlobeCast((payload) async => sent.add(payload));
+    director = MomentDirector(cues: true)..cast = cast;
+    TestWidgetsFlutterBinding.ensureInitialized();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add('${call.arguments}');
+          }
+          return null;
+        });
+  });
+  tearDown(() {
+    Telemetry.sink = null;
+    director.dispose();
+  });
+
+  List<String> names() => [for (final event in events) event.$1];
+  Map<String, Object> last(String name) =>
+      events.lastWhere((event) => event.$1 == name).$2;
+
+  CastHit hit(String cue, {String slot = 'hero', bool reduced = false}) =>
+      CastHit.tryParse({
+        'slot': slot,
+        'cue': cue,
+        'index': 0,
+        'tick': 252,
+        'hit': 0.42,
+        'seconds': 0.8,
+        'reduced': reduced,
+      })!;
+
+  testWidgets('a pick: the toy drops at once, the mascot answers after', (
+    tester,
+  ) async {
+    director.play(Moment.pick('Buffalo', 'great'));
+    expect(director.now!.lines, ['Buffalo']);
+    await tester.pump(Duration.zero);
+    // The toy first, with its puff of snow.
+    expect(sent.single['slot'], 'toy');
+    expect(sent.single['cue'], 'drop');
+    expect(sent.single['prop'], 'snowPuff');
+    expect(sent.single['propCue'], 'puffBurst');
+    expect(sent.single['plane'], 'card');
+    await tester.pump(Cues.answerAfter('great'));
+    expect(sent.last['slot'], 'hero');
+    expect(sent.last['cue'], 'pickGreat');
+    // The record says what the game asked for and why. What played is
+    // the globe's own record (client.globe.cast).
+    expect(last('client.moment.started'), {
+      'moment': 'pick',
+      'cue': 'pickGreat',
+      'staged': true,
+      'city': 'Buffalo',
+      'strength': 'great',
+    });
+    // It ends by itself, and the actors leave.
+    await tester.pump(Cues.pickFor('great'));
+    expect(director.now, isNull);
+    expect([
+      for (final call in sent.where((c) => c['action'] == 'clear'))
+        call['slot'],
+    ], containsAll(['hero', 'toy']));
+    expect(last('client.moment.finished')['how'], 'ended');
+    expect(last('client.moment.finished')['shown'], true);
+  });
+
+  test('how long a pick may hold the screen', () {
+    // A person who picks fast must not wait: under a second, and only a
+    // great pick, the reward, may run longer. The turn is the shortest.
+    expect(Cues.pickFor('small'), lessThan(const Duration(seconds: 1)));
+    expect(Cues.pickFor('good'), lessThan(const Duration(seconds: 1)));
+    expect(Cues.pickFor('great'), lessThan(const Duration(milliseconds: 1500)));
+    expect(Cues.turnFor, lessThan(const Duration(milliseconds: 500)));
+    expect(Cues.pick('small'), 'pickSmall');
+    expect(Cues.pick('good'), 'pickGood');
+    expect(Cues.arrive('bearAvatar'), 'arriveBear');
+    expect(Cues.picked('penguinAvatar'), 'pickedPenguin');
+  });
+
+  testWidgets('the haptic comes from the contact, heavier for the stamp', (
+    tester,
+  ) async {
+    director.play(Moment.leagueCreated('Porch'));
+    await tester.pump(Duration.zero);
+    expect(sent.single['cue'], 'stamp');
+    expect(sent.single['prop'], 'stamp');
+    // Nothing from a timer: the motor waits for the frame of the contact.
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(haptics, isEmpty);
+    cast.onHit!(hit('stamp'));
+    expect(haptics, ['HapticFeedbackType.heavyImpact']);
+    expect(last('client.moment.hit')['cue'], 'stamp');
+    expect(last('client.moment.hit')['moment'], 'league_created');
+    cast.onHit!(hit('pickSmall'));
+    expect(haptics.last, 'HapticFeedbackType.lightImpact');
+    // Under Reduce Motion the take is a still: its contact is quiet.
+    haptics.clear();
+    cast.onHit!(hit('stamp', reduced: true));
+    expect(haptics, isEmpty);
+    expect(last('client.moment.hit')['reduced'], true);
+    await tester.pump(Cues.stampFor);
+  });
+
+  test('no stage where the globe cannot show it well', () {
+    for (final (why, set) in <(String, void Function(MomentDirector))>[
+      ('globe_not_ready', (d) => d.cast = null),
+      ('globe_recovering', (d) => d.recovering = true),
+      ('reduce_motion', (d) => d.reduced = true),
+    ]) {
+      final held = MomentDirector(cues: true)..cast = cast;
+      set(held);
+      sent.clear();
+      held.play(Moment.yourTurn());
+      expect(held.now, isNull, reason: why);
+      expect(sent, isEmpty, reason: why);
+      expect(last('client.moment.finished'), {
+        'moment': 'your_turn',
+        'shown': false,
+        'why': why,
+      });
+      held.dispose();
+    }
+    // Android today: the cast cannot play an authored take.
+    final android = MomentDirector(cues: false)..cast = cast;
+    android.play(Moment.yourTurn());
+    expect(android.now, isNull);
+    expect(last('client.moment.finished')['why'], 'no_cues');
+    android.dispose();
+  });
+
+  testWidgets('a touch ends the moment at once, and still counts', (
+    tester,
+  ) async {
+    usePhone(tester);
+    var taps = 0;
+    final scroll = ScrollController(initialScrollOffset: 120);
+    addTearDown(scroll.dispose);
+    Widget app() => inApp(
+      ListenableBuilder(
+        listenable: director,
+        builder: (context, _) => MomentStage(
+          lines: director.now?.lines,
+          onSkip: director.skip,
+          child: ListView(
+            controller: scroll,
+            children: [
+              const _Counts(),
+              const SizedBox(height: 400),
+              PillButton('Pick', id: 'draft.pick', onTap: () => taps++),
+              const SizedBox(height: 1200),
+            ],
+          ),
+        ),
+      ),
+    );
+    _Counts.made = 0;
+    await tester.pumpWidget(app());
+    final at = tester.getCenter(find.text('Pick'));
+    director.play(Moment.pick('Buffalo', 'small'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    // The page is gone from sight and its headline stands.
+    expect(find.text('BUFFALO'), findsOneWidget);
+    expect(
+      tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity,
+      0,
+    );
+    // It kept its place.
+    expect(scroll.offset, 120);
+    events.clear();
+    await tester.tapAt(at);
+    await tester.pump();
+    // The moment is over at once, and the tap pressed the button under it.
+    expect(director.now, isNull);
+    expect(taps, 1);
+    expect(find.text('BUFFALO'), findsNothing);
+    expect(names(), [
+      'client.ui.touched',
+      'client.moment.finished',
+      'client.ui.tapped',
+    ]);
+    expect(last('client.moment.finished')['how'], 'skipped');
+    expect(scroll.offset, 120);
+    // The page under the stage was built one time: it kept its state.
+    expect(_Counts.made, 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a new moment takes the place of the one that plays', (
+    tester,
+  ) async {
+    director.play(Moment.yourTurn());
+    director.play(Moment.pick('Seattle', 'good'));
+    expect(director.now!.name, 'pick');
+    expect(
+      events.where((e) => e.$1 == 'client.moment.finished').single.$2['how'],
+      'replaced',
+    );
+    await tester.pump(Cues.pickFor('good'));
+    expect(director.now, isNull);
+  });
+}
+
+/// Counts how many times its state was made: one time for a page that
+/// keeps its state.
+class _Counts extends StatefulWidget {
+  const _Counts();
+  static int made = 0;
+
+  @override
+  State<_Counts> createState() => _CountsState();
+}
+
+class _CountsState extends State<_Counts> {
+  @override
+  void initState() {
+    super.initState();
+    _Counts.made++;
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}

@@ -33,6 +33,8 @@ class GameShell extends StatefulWidget {
     this.route,
     this.exits = const [],
     this.replays = const {},
+    this.routes = const {},
+    this.stage,
     this.clearFoot = true,
   });
 
@@ -43,6 +45,14 @@ class GameShell extends StatefulWidget {
   /// again, by the name of its route: the draft board and the page after
   /// the last pick, with the league's own cities. They change nothing.
   final Map<String, WidgetBuilder> replays;
+
+  /// Measurement routes that the app itself plays, by name: a moment of
+  /// the cast over the game.
+  final Map<String, Future<void> Function()> routes;
+
+  /// Puts the game's own parts on a stage that a moment of the cast can
+  /// take: see MomentStage. The globe is not part of it.
+  final Widget Function(Widget page)? stage;
 
   /// The globe lane's prototype controls, reachable from the review tools.
   final WidgetBuilder? lookDevelopment;
@@ -199,13 +209,15 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   /// scripted touches from Flutter, so a city is opened by the same call a
   /// tap on its bar makes.
   Future<FrameReport> measure(String route) async {
-    Future<void> body() => runRoute(
-      route,
-      game: game,
-      size: _size,
-      cardHeight: sheet.height,
-      rowsTop: _size.height - _tabHeight - WeekRows.tall,
-    );
+    Future<void> body() =>
+        widget.routes[route]?.call() ??
+        runRoute(
+          route,
+          game: game,
+          size: _size,
+          cardHeight: sheet.height,
+          rowsTop: _size.height - _tabHeight - WeekRows.tall,
+        );
 
     final replay = widget.replays.containsKey(route);
     if (replay) setState(() => _replay = route);
@@ -239,9 +251,11 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
       ('Measure the first view of a win', 'win'),
       ('Measure the draft list', 'draft'),
       ('Measure the page after the last pick', 'celebrate'),
+      ('Measure a pick moment', 'moment'),
     ])
-      if (route != 'draft' && route != 'celebrate' ||
-          widget.replays.containsKey(route))
+      if (!const {'draft', 'celebrate', 'moment'}.contains(route) ||
+          widget.replays.containsKey(route) ||
+          widget.routes.containsKey(route))
         (
           text,
           () {
@@ -353,165 +367,174 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
           fit: StackFit.expand,
           children: [
             widget.background,
-            if (error != null)
-              Center(child: Text(error, style: Txt.body.tint(Ink.soft))),
-            // A shade under the scores keeps the type readable. It is shorter
-            // over an open city card.
-            AnimatedBuilder(
-              animation: sheet.position,
-              builder: (context, child) => Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  height:
-                      top +
-                      lerpDouble(
-                        Sizes.shadeTall,
-                        Sizes.shadeShort,
-                        sheet.progress,
-                      )!,
-                  child: child,
-                ),
-              ),
-              child: const ScoreShade(),
-            ),
-            if (league != null) ...[
-              // This week: the scores and the rows. They fade as
-              // the city card rises, on the sheet's own position.
-              SheetFade(
-                sheet: sheet,
-                shownWhenOpen: false,
-                // The veil of the other tabs is not opaque: This week goes
-                // out from under it.
-                child: Shown(
-                  shown: week,
-                  // At once: its glass cannot fade in a layer of its own
-                  // without the cost of one late frame.
-                  time: Duration.zero,
-                  child: WeekLayer(
-                    game: game,
-                    league: league,
-                    top: top,
-                    tabHeight: tabHeight,
-                    size: size,
-                    reduced: _reduced,
-                    onRows: (shown) {
-                      _rowsRest = shown;
-                      _place();
-                    },
-                  ),
-                ),
-              ),
-              // City card: back, and the amount beside the bar.
-              SheetFade(
-                sheet: sheet,
-                shownWhenOpen: true,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ..._callouts(game.find(_card)),
-                    Positioned(
-                      top: top,
-                      left: Space.s12,
-                      child: RoundButton(
-                        GameIcon.back,
-                        id: 'city.back',
-                        label: 'Back',
-                        onTap: () => game.closeCity(by: 'back'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_warm)
-                const WarmUp(
-                  children: [
-                    Align(
+            // The game's own parts: a moment of the cast can take the
+            // screen from them, and the globe stays.
+            (widget.stage ?? _plain)(
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (error != null)
+                    Center(child: Text(error, style: Txt.body.tint(Ink.soft))),
+                  // A shade under the scores keeps the type readable. It is shorter
+                  // over an open city card.
+                  AnimatedBuilder(
+                    animation: sheet.position,
+                    builder: (context, child) => Align(
                       alignment: Alignment.topCenter,
                       child: SizedBox(
-                        height: Sizes.waveHeight,
-                        child: WaveReveal(play: false, at: 0.5),
+                        height:
+                            top +
+                            lerpDouble(
+                              Sizes.shadeTall,
+                              Sizes.shadeShort,
+                              sheet.progress,
+                            )!,
+                        child: child,
                       ),
                     ),
-                    // The glyphs of the result page.
-                    Text('You won lost. Tied', style: Txt.result),
-                    Text('0123456789. to', style: Txt.numResult),
-                  ],
-                ),
-              // My cities, League and the pages above them, over the live
-              // globe under its veil. The veil is no part of the fade: a blur
-              // of what is behind cannot fade with its own layer.
-              IgnorePointer(
-                ignoring: week,
-                child: GlobeVeil(shown: !week, time: quick),
-              ),
-              Shown(
-                shown: !week,
-                time: quick,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Both tab pages stay laid out, so a tab change never
-                    // pays for a first build.
-                    for (final (tab, base) in [
-                      (
-                        GameTab.cities,
-                        MyCitiesPage(game: game, padding: pagePadding),
-                      ),
-                      (
-                        GameTab.league,
-                        LeaguePage(game: game, padding: pagePadding),
-                      ),
-                    ])
-                      Offstage(
-                        offstage: game.tab != tab || game.page != null,
-                        child: base,
-                      ),
-                    AnimatedSwitcher(
-                      duration: quick,
-                      child: KeyedSubtree(
-                        key: ValueKey(game.page),
-                        child: page ?? const SizedBox.shrink(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              AnimatedBuilder(
-                animation: sheet.position,
-                builder: (context, child) => Transform.translate(
-                  offset: Offset(0, tabHeight * sheet.progress),
-                  child: child,
-                ),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: IgnorePointer(
-                    ignoring: !bar,
-                    child: AnimatedOpacity(
-                      opacity: bar ? 1 : 0,
-                      duration: quick,
-                      child: GameTabBar(
-                        height: tabHeight,
-                        current: game.tab,
-                        glass: week,
-                        onChanged: game.show,
-                      ),
-                    ),
+                    child: const ScoreShade(),
                   ),
-                ),
+                  if (league != null) ...[
+                    // This week: the scores and the rows. They fade as
+                    // the city card rises, on the sheet's own position.
+                    SheetFade(
+                      sheet: sheet,
+                      shownWhenOpen: false,
+                      // The veil of the other tabs is not opaque: This week goes
+                      // out from under it.
+                      child: Shown(
+                        shown: week,
+                        // At once: its glass cannot fade in a layer of its own
+                        // without the cost of one late frame.
+                        time: Duration.zero,
+                        child: WeekLayer(
+                          game: game,
+                          league: league,
+                          top: top,
+                          tabHeight: tabHeight,
+                          size: size,
+                          reduced: _reduced,
+                          onRows: (shown) {
+                            _rowsRest = shown;
+                            _place();
+                          },
+                        ),
+                      ),
+                    ),
+                    // City card: back, and the amount beside the bar.
+                    SheetFade(
+                      sheet: sheet,
+                      shownWhenOpen: true,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ..._callouts(game.find(_card)),
+                          Positioned(
+                            top: top,
+                            left: Space.s12,
+                            child: RoundButton(
+                              GameIcon.back,
+                              id: 'city.back',
+                              label: 'Back',
+                              onTap: () => game.closeCity(by: 'back'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_warm)
+                      const WarmUp(
+                        children: [
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: SizedBox(
+                              height: Sizes.waveHeight,
+                              child: WaveReveal(play: false, at: 0.5),
+                            ),
+                          ),
+                          // The glyphs of the result page.
+                          Text('You won lost. Tied', style: Txt.result),
+                          Text('0123456789. to', style: Txt.numResult),
+                        ],
+                      ),
+                    // My cities, League and the pages above them, over the live
+                    // globe under its veil. The veil is no part of the fade: a blur
+                    // of what is behind cannot fade with its own layer.
+                    IgnorePointer(
+                      ignoring: week,
+                      child: GlobeVeil(shown: !week, time: quick),
+                    ),
+                    Shown(
+                      shown: !week,
+                      time: quick,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          // Both tab pages stay laid out, so a tab change never
+                          // pays for a first build.
+                          for (final (tab, base) in [
+                            (
+                              GameTab.cities,
+                              MyCitiesPage(game: game, padding: pagePadding),
+                            ),
+                            (
+                              GameTab.league,
+                              LeaguePage(game: game, padding: pagePadding),
+                            ),
+                          ])
+                            Offstage(
+                              offstage: game.tab != tab || game.page != null,
+                              child: base,
+                            ),
+                          AnimatedSwitcher(
+                            duration: quick,
+                            child: KeyedSubtree(
+                              key: ValueKey(game.page),
+                              child: page ?? const SizedBox.shrink(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    AnimatedBuilder(
+                      animation: sheet.position,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(0, tabHeight * sheet.progress),
+                        child: child,
+                      ),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: IgnorePointer(
+                          ignoring: !bar,
+                          child: AnimatedOpacity(
+                            opacity: bar ? 1 : 0,
+                            duration: quick,
+                            child: GameTabBar(
+                              height: tabHeight,
+                              current: game.tab,
+                              glass: week,
+                              onChanged: game.show,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (card != null) _sheet(league, card, sheetHeight),
+                    if (game.adding case final city?) _swap(city, bottom),
+                  ],
+                  if (_measured != null)
+                    Positioned(
+                      top: top + Sizes.readoutTop,
+                      left: Space.screen,
+                      right: Space.screen,
+                      child: Readout(
+                        _measured!,
+                        onTap: () => setState(() => _measured = null),
+                      ),
+                    ),
+                ],
               ),
-              if (card != null) _sheet(league, card, sheetHeight),
-              if (game.adding case final city?) _swap(city, bottom),
-            ],
-            if (_measured != null)
-              Positioned(
-                top: top + Sizes.readoutTop,
-                left: Space.screen,
-                right: Space.screen,
-                child: Readout(
-                  _measured!,
-                  onTap: () => setState(() => _measured = null),
-                ),
-              ),
+            ),
           ],
         ),
       ),
@@ -632,6 +655,8 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     ],
   );
 }
+
+Widget _plain(Widget page) => page;
 
 /// The measurement to run at launch. Dart on iOS cannot read the process
 /// environment, so the host puts the route's name in a file in the app's

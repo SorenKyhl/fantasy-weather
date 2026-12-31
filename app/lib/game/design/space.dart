@@ -49,6 +49,14 @@ abstract final class Sizes {
   static const mascotSmall = 132.0;
   static const toy = 64.0;
 
+  /// The mascot when it plays an authored take: small enough that the
+  /// take's reach (a stamp, a crown, a jump) stays on the screen. Smaller
+  /// on a narrow phone.
+  static double take(double screenWidth) => screenWidth < 360 ? 132 : 164;
+
+  /// One of eight toys in a line across the screen.
+  static const lineToy = 42.0;
+
   /// The tab bar above the phone's bottom inset: on an iPhone, and where
   /// the system's navigation bar is not clear (Android).
   static const tabs = 50.0;

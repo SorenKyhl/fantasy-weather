@@ -119,6 +119,10 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.ui.held` | A finger stayed on a control and lifted. | `control`, `ms`, `metric`, `days_seen` |
 | `client.ui.dragged` | A finger dragged a sheet or a caption and lifted. One at finger-up, none while it moves. | `control`, `dx`, `dy`, `ms`, `outcome` (a detent, `stayed`, `closed`, `next`, `previous`, `none`) |
 | `client.ui.scrolled` | A list came to rest at another place. One at the end of a scroll, none while it moves. | `control`, `from`, `to` (points), `percent` |
+| `client.ui.touched` | A finger came down while a moment had the screen: the moment ends at once, and the touch goes on to the control under it. | `control` |
+| `client.moment.started` | A moment of the cast started: an authored 3D take over the globe. `staged` is true when the page gave it the whole screen. | `moment` (`league_created`, `character_picked`, `your_turn`, `pick`, `lineup_changed`, or the cue of a take that plays in place), `cue`, `staged` |
+| `client.moment.hit` | A take made its contact, on the frame that shows it. The haptic plays here. | `cue`, `slot`, `index`, `ms`, `reduced`, `moment` |
+| `client.moment.finished` | A moment ended, or could not take the screen (`shown` false). | `moment`, `shown`, `how` (`ended`, `skipped`, `replaced`, `failed`), `ms`, `hits`, `why` (`no_cues`, `globe_not_ready`, `globe_recovering`, `reduce_motion`, `no_model`, `in_place`) |
 | `client.field.edited` | A text field was edited: when the cursor leaves it, when the keyboard's action sends it, and when its page goes on. The text itself only for a name that the league sees (name, team name, league name), never a code. | `field`, `length`, `changed`, `by` (`blur`, `submit`, `leave`), `value` |
 | `client.form.refused` | The app refused what was typed, before any call. | `field`, `reason` (`empty`, `too_long`), `length` |
 | `client.app.foregrounded` | The app is on the screen: at the start (`cold`) and each time it comes back. After 30 minutes away it starts a new `session_id`. | `away_ms`, `cold`, `reduce_motion` |
@@ -146,7 +150,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.league.lost` | The league went away under the person: back to the start. | `reason` (`deleted`, `unreadable`), `ref` |
 | `client.invite.copied` | Copy on the invite code. | |
 | `client.invite.share_opened` | Share on the invite code. | |
-| `client.invite.share_closed` | The share sheet closed (sent or not: the system does not say). | |
+| `client.invite.share_closed` | The share sheet closed. | `completed`, `activity` (`copy`, `save`, `print`, `messages`, `mail`, `airdrop`, `other`) |
 | `client.invite.share_failed` | The share sheet did not open. | `code` |
 | `client.draft.started` | | |
 | `client.draft.picked` | | `city_id`, `pick_number` |
@@ -172,7 +176,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.swap.made` | A swap succeeded. | `drop_city_id`, `add_city_id` |
 | `client.swap.undone` | Undo succeeded. | `drop_city_id`, `add_city_id` |
 | `client.result.share_opened` | Share on the result. | `result_week`, `result` |
-| `client.result.share_closed` | The share sheet closed (sent or not: the system does not say). | `ms` |
+| `client.result.share_closed` | The share sheet closed. | `ms`, `completed`, `activity` |
 | `client.result.share_failed` | The share sheet did not open. | `code` |
 | `client.globe.ready` | The globe drew its first frame. Once for each launch. | `ms_from_launch` |
 | `client.globe.failed` | The globe did not start, and its error text shows. | `message` |
@@ -248,6 +252,7 @@ The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged` and `
 | `settings.<row>` | A row of Settings, by its label: `settings.sign_out`, `settings.how_scoring_works`. |
 | `system.back` | The system's Back (Android). `closed` says what it closed: `city`, `duel`, `page`, `step`, or `app` when it left the app. |
 | `tools.back_to_game`, `tools.readout` | Review tools. |
+| `moment.skip` | A touch that ends a moment of the cast. |
 | `gallery.example` | Every control of the component gallery. |
 
 A failed API call leaves, under one ref: the server's `api.request.failed` line, the server's `server.request.failed` event with its line, and the app's `client.api.failed` event.

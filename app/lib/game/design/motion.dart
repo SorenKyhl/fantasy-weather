@@ -5,6 +5,10 @@ abstract final class Motion {
   /// A layer or a page that fades in or out.
   static const quick = Duration(milliseconds: 160);
 
+  /// A page that gives the screen to a moment of the cast, and takes it
+  /// back: short, so that neither edge costs a wait.
+  static const stage = Duration(milliseconds: 120);
+
   /// The city card with Reduce Motion: a fade, no slide.
   static const reducedFade = Duration(milliseconds: 180);
 
