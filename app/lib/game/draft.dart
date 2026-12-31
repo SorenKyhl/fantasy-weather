@@ -322,12 +322,19 @@ class DraftDonePage extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               for (final (i, city) in cities.indexed)
-                LiveToy(
-                  city,
-                  cast: cast,
-                  cue: Cues.lineUp,
-                  wait: Cues.stagger * i,
-                  size: Sizes.lineToy,
+                SizedBox(
+                  width: Cues.linePitch(MediaQuery.sizeOf(context).width),
+                  child: Center(
+                    child: LiveToy(
+                      city,
+                      cast: cast,
+                      cue: Cues.lineUp,
+                      wait: Cues.stagger * i,
+                      size:
+                          Cues.linePitch(MediaQuery.sizeOf(context).width) -
+                          Space.s4,
+                    ),
+                  ),
                 ),
             ],
           ),

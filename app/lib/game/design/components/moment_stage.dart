@@ -42,11 +42,14 @@ class MomentStage extends StatelessWidget {
             id: 'moment.skip',
             onTouch: onSkip,
             // Close over the actors, which stand in the lower half.
-            child: Align(
-              alignment: const Alignment(0, -0.42),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.s24),
-                child: IgnorePointer(child: Headline(lines, center: true)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.s24),
+              child: Column(
+                children: [
+                  const Spacer(flex: 27),
+                  IgnorePointer(child: Headline(lines, center: true)),
+                  const Spacer(flex: 73),
+                ],
               ),
             ),
           ),

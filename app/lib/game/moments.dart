@@ -24,7 +24,9 @@ class MomentActor {
   final String slot;
   final CastModel model;
   final String cue;
-  final Stand stand;
+
+  /// Where it stands, by the width of the screen.
+  final Stand Function(double width) stand;
 
   /// A second model that plays with the first: the stamp, the snow puff.
   final ({String prop, String cue})? prop;
@@ -127,7 +129,7 @@ class Moment {
         slot: 'hero',
         model: CastModel.mascot,
         cue: Cues.pick(strength),
-        stand: Cues.left,
+        stand: Cues.answer,
         wait: Cues.answerAfter(strength),
       ),
       if (CastModel.forCity(cityId(city)) case final toy?)
@@ -135,7 +137,7 @@ class Moment {
           slot: 'toy',
           model: toy,
           cue: Cues.drop,
-          stand: Cues.right,
+          stand: Cues.toy,
           prop: Cues.puff,
         ),
     ],
@@ -152,13 +154,8 @@ class Moment {
       'lineup_changed',
       const [],
       [
-        MomentActor(slot: 'toy', model: a, cue: Cues.sitOut, stand: Cues.left),
-        MomentActor(
-          slot: 'toy2',
-          model: b,
-          cue: Cues.backIn,
-          stand: Cues.right,
-        ),
+        MomentActor(slot: 'toy', model: a, cue: Cues.sitOut, stand: Cues.bench),
+        MomentActor(slot: 'toy2', model: b, cue: Cues.backIn, stand: Cues.toy),
       ],
       Cues.shortFor,
       about: {'city': out, 'other_city': back},
@@ -193,6 +190,9 @@ class MomentDirector extends ChangeNotifier {
   /// app turns the globe to its home view, so a toy lands over its own
   /// country.
   VoidCallback? onStage;
+
+  /// The width of the screen in points: the actors stand by it.
+  double width = 390;
 
   /// The phone asks for less motion.
   bool reduced = false;
@@ -254,6 +254,7 @@ class MomentDirector extends ChangeNotifier {
   void _place(MomentActor actor) {
     final cast = _cast;
     if (cast == null) return _finish('failed');
+    final at = actor.stand(width);
     unawaited(
       cast
           .place(
@@ -262,11 +263,7 @@ class MomentDirector extends ChangeNotifier {
             cue: actor.cue,
             prop: actor.prop?.prop,
             propCue: actor.prop?.cue,
-            anchor: CastAnchor.card(
-              x: actor.stand.x,
-              y: actor.stand.y,
-              height: actor.stand.height,
-            ),
+            anchor: CastAnchor.card(x: at.x, y: at.y, height: at.height),
           )
           // The model cannot show: the page comes back.
           .catchError((Object _) => _finish('failed')),

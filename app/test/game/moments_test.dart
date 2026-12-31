@@ -262,6 +262,49 @@ void main() {
     await tester.pump(Cues.turnFor);
   });
 
+  testWidgets('the actors fit a narrow phone, a common one and a wide one', (
+    tester,
+  ) async {
+    for (final width in [320.0, 390.0, 440.0]) {
+      sent.clear();
+      director
+        ..width = width
+        ..play(Moment.pick('Buffalo', 'great'));
+      await tester.pump(Cues.answerAfter('great'));
+      final toy = sent.firstWhere((call) => call['slot'] == 'toy');
+      final hero = sent.firstWhere((call) => call['slot'] == 'hero');
+      // The cast's own fit: the mascot at most 32% of the width, the toy
+      // at most 26%, and never more than on a common phone.
+      expect(
+        hero['height'],
+        width == 320
+            ? 102
+            : width == 390
+            ? 124
+            : 140,
+      );
+      expect(
+        toy['height'],
+        width == 320
+            ? 83
+            : width == 390
+            ? 101
+            : 114,
+      );
+      expect(hero['x'], 0.31);
+      expect(toy['x'], 0.76);
+      director.skip();
+      // The line of eight toys, and its quiet pictures, stay on the
+      // screen with room at both edges.
+      expect(Cues.linePitch(width) * 8, lessThanOrEqualTo(width - 16));
+      expect(Space.s36 * 8, lessThan(width));
+    }
+    expect(Cues.linePitch(320), 38);
+    expect(Cues.linePitch(390), Sizes.lineToy);
+    expect(Cues.centre(320).height, 132);
+    expect(Cues.centre(390).height, 164);
+  });
+
   testWidgets('a new moment takes the place of the one that plays', (
     tester,
   ) async {

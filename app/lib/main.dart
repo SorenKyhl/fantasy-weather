@@ -274,6 +274,18 @@ class _GameScreenState extends State<GameScreen> {
 
   String? _viewed;
 
+  Stage? _faced;
+
+  // On the way in the pages cover the globe. At each new page it turns to
+  // its home view behind them, so a moment that opens later finds it
+  // there, with no flight to see.
+  void _faceHome() {
+    final stage = widget.session?.stage;
+    if (stage == _faced || _game != null || !controller.ready) return;
+    _faced = stage;
+    unawaited(controller.pose('home'));
+  }
+
   // A page on the stage that a moment of the cast can take.
   // Only the stage hears the moments: the page under it is not built again
   // when one starts or ends, so neither edge costs a long frame.
@@ -345,6 +357,7 @@ class _GameScreenState extends State<GameScreen> {
     }
     widget.problems?.where = _where;
     widget.session?.onMoment = _moment;
+    widget.session?.addListener(_faceHome);
     // On the way in the globe is the stage's backdrop: it faces home when
     // a moment starts. In the game the camera is the game's own.
     moments.onStage = () {
@@ -386,6 +399,9 @@ class _GameScreenState extends State<GameScreen> {
       listenable: Listenable.merge([controller, widget.session]),
       builder: (context, earth) {
         final tooling = controller.ready && controller.mode.isNotEmpty;
+        moments
+          ..width = MediaQuery.sizeOf(context).width
+          ..reduced = MediaQuery.disableAnimationsOf(context);
         final session = widget.session;
         final game = this.game;
         // Each manager's picture, or character, for the game's tables.

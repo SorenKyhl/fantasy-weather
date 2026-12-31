@@ -1,4 +1,5 @@
 import 'haptics.dart';
+import 'space.dart';
 
 /// Where an actor of the cast stands on the stage: the centre of its feet
 /// as fractions of the screen, and its height in points.
@@ -49,12 +50,34 @@ abstract final class Cues {
     _ => Haptic.rest,
   };
 
-  /// Alone in the middle of the stage.
-  static const Stand centre = (x: 0.5, y: 0.62, height: 164);
+  // Where the actors stand, by the width of the screen in points, so that
+  // a take's reach (confetti, a puff, a jump) stays on a narrow phone. The
+  // numbers are the cast's own fit.
 
-  /// Two actors side by side: the mascot, and the toy or the second toy.
-  static const Stand left = (x: 0.3, y: 0.62, height: 150);
-  static const Stand right = (x: 0.7, y: 0.6, height: 120);
+  /// Alone in the middle of the stage.
+  static Stand centre(double width) =>
+      (x: 0.5, y: 0.62, height: Sizes.take(width));
+
+  /// The mascot beside a toy that drops.
+  static Stand answer(double width) =>
+      (x: 0.31, y: 0.62, height: _most(150, 0.32 * width));
+
+  /// The toy that drops, and the toy that comes back in.
+  static Stand toy(double width) =>
+      (x: 0.76, y: 0.6, height: _most(120, 0.26 * width));
+
+  /// The toy that sits out, on the left of the one that comes back.
+  static Stand bench(double width) =>
+      (x: 0.31, y: 0.62, height: _most(150, 0.38 * width));
+
+  static double _most(double most, double fit) =>
+      fit.floorToDouble() < most ? fit.floorToDouble() : most;
+
+  /// How wide each of the eight toys of a line may be.
+  static double linePitch(double width) =>
+      (width - Space.s16) / 8 < Sizes.lineToy
+      ? (width - Space.s16) / 8
+      : Sizes.lineToy;
 
   /// How long a stage holds the screen at most, by the kind of moment. A
   /// pick and a turn must never make a person wait: the long ones are the
