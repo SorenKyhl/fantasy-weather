@@ -156,7 +156,12 @@ class _GameScreenState extends State<GameScreen> {
       _game = league == null
           ? null
           : (GameController(repository: league, globe: globe)
-              ..addListener(_leagueCame));
+              ..addListener(_leagueCame)
+              ..onCityOpened = (city, from) => widget.session?.tracker.track(
+                'client.city.opened',
+                leagueId: widget.session?.leagueId,
+                properties: {'city_id': cityId(city), 'from': from},
+              ));
     }
     return _game;
   }

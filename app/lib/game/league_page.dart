@@ -50,9 +50,9 @@ class LeaguePage extends StatelessWidget {
           GameRow(sides.first, sides.last, started: league.day > 0),
         const Gap.h(Space.s14),
         LinkRow(
-          label: 'How to play',
-          onTap: () => game.open(GamePage.howTo),
-          child: const Text('How to play', style: Txt.body),
+          label: 'How scoring works',
+          onTap: () => game.open(GamePage.scoring),
+          child: const Text('How scoring works', style: Txt.body),
         ),
         LinkRow(
           label: 'Settings',
@@ -236,46 +236,6 @@ class _ResultPageState extends State<ResultPage> {
       ],
     ),
   );
-}
-
-class HowToPlayPage extends StatelessWidget {
-  const HowToPlayPage({super.key, required this.game, required this.padding});
-
-  final GameController game;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) {
-    final league = game.league!;
-    final cards = [
-      ('You have 8 cities', 'Each week 7 count and 1 sits out.'),
-      (
-        'Weather makes points',
-        [
-          explain(league, Slot.rain),
-          explain(league, Slot.snow),
-          explain(league, Slot.temperature),
-        ].join('\n'),
-      ),
-      (
-        'Each city has a place',
-        '2 rain, 2 snow, 2 temp and 1 any weather. '
-            'A city scores only the weather of its place.',
-      ),
-      (
-        'Beat one team a week',
-        'The higher total wins. The season is ${league.weeks} weeks.',
-      ),
-    ];
-    return SubPage(
-      title: 'How to play',
-      onBack: game.back,
-      padding: padding,
-      children: [
-        for (final (title, body) in cards) InfoCard(title: title, body: body),
-      ],
-    );
-  }
 }
 
 /// Nothing to set yet. Review builds list the sample league's moments and

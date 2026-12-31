@@ -88,7 +88,7 @@ class _LabelLayerState extends State<LabelLayer> {
                       null => null,
                     },
                     mine: game.isMine(city.name),
-                    onTap: () => game.openCity(city.name),
+                    onTap: () => game.openCity(city.name, from: 'label'),
                   ),
                 ),
             ],

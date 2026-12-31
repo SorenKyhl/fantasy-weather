@@ -9,6 +9,9 @@ enum Metric {
 
   const Metric(this.label);
   final String label;
+
+  /// The order in which a screen lists the three: snow first.
+  static const shown = [snow, rain, temperature];
 }
 
 enum Slot {
@@ -424,10 +427,10 @@ class LastWeek {
 
 /// The places of a lineup, in the order the screens list them.
 const lineupSlots = [
-  Slot.rain,
-  Slot.rain,
   Slot.snow,
   Slot.snow,
+  Slot.rain,
+  Slot.rain,
   Slot.temperature,
   Slot.temperature,
   Slot.flex,

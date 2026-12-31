@@ -18,7 +18,7 @@ enum GameTab {
 }
 
 /// A screen that opens above a tab.
-enum GamePage { free, all, howTo, settings, scoring, result, draft, gallery }
+enum GamePage { free, all, settings, scoring, result, draft, gallery }
 
 /// The state the screens share: the league, the tab, the open page and the
 /// open city. It listens to the globe for taps and sends it discrete commands.
@@ -38,6 +38,9 @@ class GameController extends ChangeNotifier {
 
   final LeagueRepository repository;
   final GlobeLink globe;
+
+  /// A city card opened: the city, and "bar", "label" or "list".
+  void Function(String city, String from)? onCityOpened;
   late final StreamSubscription<League> _watch;
 
   /// The league in the week in play: My cities and League read this.
@@ -239,7 +242,11 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // The page that How scoring works was opened from: Settings, or none.
+  GamePage? _under;
+
   void open(GamePage next) {
+    if (next == GamePage.scoring) _under = page;
     page = next;
     picked = null;
     notice = null;
@@ -252,8 +259,10 @@ class GameController extends ChangeNotifier {
       adding = null;
     } else if (page == GamePage.all) {
       page = GamePage.free;
-    } else if (page == GamePage.gallery || page == GamePage.scoring) {
+    } else if (page == GamePage.gallery) {
       page = GamePage.settings;
+    } else if (page == GamePage.scoring) {
+      page = _under;
     } else {
       page = null;
     }
@@ -302,7 +311,7 @@ class GameController extends ChangeNotifier {
       if (now == null) {
         if (city != null) closeCity();
       } else if (now != city && find(now) != null && tab == GameTab.week) {
-        openCity(now);
+        openCity(now, from: 'bar');
       }
     }
     notifyListeners();
@@ -310,9 +319,10 @@ class GameController extends ChangeNotifier {
 
   /// The tap that asks for it gives the haptic: a label or a name here, a
   /// bar on the globe.
-  void openCity(String name) {
+  void openCity(String name, {String from = 'list'}) {
     final entry = find(name);
     if (entry == null) return;
+    onCityOpened?.call(name, from);
     city = name;
     guessOpen = false;
     // Bars, callouts and the card must speak about the same weather.

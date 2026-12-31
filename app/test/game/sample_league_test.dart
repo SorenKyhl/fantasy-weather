@@ -14,7 +14,10 @@ void main() {
     };
     expect(names, hasLength(16));
     for (final team in [league.home, league.away]) {
-      expect([for (final c in team.cities) c.slot], lineupSlots);
+      // The file lists rain first. The screens list snow first.
+      expect([
+        for (final c in team.cities) c.slot,
+      ], unorderedEquals(lineupSlots));
     }
   });
 

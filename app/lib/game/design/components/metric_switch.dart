@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../model.dart';
 import '../design.dart';
 
-/// All / Rain / Snow / Temp: chooses what the globe's bars measure. "All"
+/// All / Snow / Rain / Temp: chooses what the globe's bars measure. "All"
 /// is no choice: each bar shows the weather of its city's own place.
 class MetricSwitch extends StatelessWidget {
   const MetricSwitch({
@@ -35,7 +35,7 @@ class MetricSwitch extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final item in <Metric?>[null, ...Metric.values])
+            for (final item in <Metric?>[null, ...Metric.shown])
               Semantics(
                 button: true,
                 selected: item == metric,

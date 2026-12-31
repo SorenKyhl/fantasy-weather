@@ -469,7 +469,6 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
   Widget? _page(EdgeInsets padding, double bottom) => switch (game.page) {
     GamePage.free => FreeCitiesPage(game: game, padding: padding),
     GamePage.all => AllCitiesPage(game: game, padding: padding),
-    GamePage.howTo => HowToPlayPage(game: game, padding: padding),
     GamePage.settings => SettingsPage(
       game: game,
       padding: padding,

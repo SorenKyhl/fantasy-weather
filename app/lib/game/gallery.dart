@@ -726,7 +726,7 @@ final galleryEntries = <GalleryEntry>[
   GalleryEntry(
     'BarLegend',
     'every weather type',
-    (_) => _row([for (final metric in Metric.values) BarLegend(metric)]),
+    (_) => _row([for (final metric in Metric.shown) BarLegend(metric)]),
   ),
   GalleryEntry(
     'CityLabel',

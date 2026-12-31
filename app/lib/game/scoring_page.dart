@@ -94,6 +94,13 @@ class ScoringPage extends StatelessWidget {
       padding: padding,
       children: [
         const InfoCard(
+          title: 'You have 8 cities',
+          body:
+              'Each week 7 count and 1 sits out. Each city that counts has '
+              'a place: 2 snow, 2 rain, 2 temp and 1 any weather. A city '
+              'scores only the weather of its place.',
+        ),
+        const InfoCard(
           title: 'Real weather, Monday to Sunday',
           body:
               'Each of your 7 cities scores one weather type for the week. '
@@ -118,11 +125,12 @@ class ScoringPage extends StatelessWidget {
               'This place takes the city’s best weather type of the week: '
               'rain, snow or temp.',
         ),
-        const InfoCard(
-          title: 'Your score',
+        InfoCard(
+          title: 'Beat one team a week',
           body:
-              'The sum of your 7 cities. The city that sits out scores '
-              'nothing. The higher total wins the week.',
+              'Your score is the sum of your 7 cities. The city that sits '
+              'out scores nothing. The higher total wins the week. The '
+              'season is ${league.weeks} weeks.',
         ),
         const InfoCard(
           title: 'No report, no points',

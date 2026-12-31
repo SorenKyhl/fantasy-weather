@@ -1290,10 +1290,12 @@ void main() {
     expect(find.text('Next week'), findsOneWidget);
 
     await tab(tester, 'League');
-    await tester.tap(find.text('How to play'));
+    // One page says how the game works: it opens from League too, and
+    // goes back there.
+    await tester.tap(find.text('How scoring works'));
     await tester.pumpAndSettle();
     expect(find.text('You have 8 cities'), findsOneWidget);
-    expect(find.textContaining('Rain: 1 point for each 0.1 in.'), findsOne);
+    expect(find.text('How to play'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Back').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('WON–LOST'), findsOneWidget);
