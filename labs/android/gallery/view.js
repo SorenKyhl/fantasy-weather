@@ -6,6 +6,7 @@ const labels = {
   models:'Characters and props','city-objects':'City toys',clips:'Clips',interact:'Interactions',
   placement:'Placement','cast-channel':'Cast controls',preview:'Preview',quality:'Quality modes',
   diagnostics:'Diagnostics',share:'Share sheets',menu:'Week picker',
+  ordering:'Cast and city labels',decode:'Texture compatibility',
 };
 const names = {
   day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
@@ -14,6 +15,12 @@ const names = {
   guard:'Protected inset', roof:'Bangor tap', 'week-tap':'Tap Seattle', 'week-pan':'Pan the map',
   'matched-week':'Week 4', 'matched-city':'Tap Seattle', 'matched-duel':'Open a duel', 'matched-return':'Pinch to return',
   'week-menu':'Choose a week', 'week-three':'Select Week 3',
+  'draft-front':'Draft · foreground', 'draft-overlap':'Draft · overlap',
+  'caption-front':'Duel text · foreground', 'caption-overlap':'Duel text · overlap',
+  'column-front':'Chicago · foreground', 'column-overlap':'Chicago · overlap',
+  'prop-front':'Gauge · foreground', 'prop-overlap':'Gauge · overlap',
+  reserve:'Restore city labels','bar-route':'Metric changes','play-all':'All clips','interact-all':'All gestures',
+  'rgba-day':'Earth · CPU decode','rgba-gauge':'Gauge · CPU decode','float-wind':'Wind · half float',
   week:'Week 4',viirs:'City lights',sentinel:'San Francisco', 'share-text':'Text only','share-card':'Score card',
 };
 function title(id) {
@@ -55,8 +62,10 @@ function open(id) {
   $('extra-label').textContent = row.detail ? 'Subject error' : 'RMSE';
   $('extra').textContent = (row.detail ? row.detail.mae : row.whole.rmse).toFixed(3);
   $('sheet').hidden = !row.sheet;
-  $('sheet').href = '/sheets/'+row.group+'.png';
-  const state = row.verified===false ? 'Needs review' : row.verified ? 'Checked' : 'Awaiting checks';
+  $('sheet').href = '/sheets/'+row.group+(row.page ? '-'+row.page : '')+'.png';
+  $('sheet').textContent = row.page ? 'Sheet '+row.page : 'Contact sheet';
+  const state = row.verified===false ? 'Needs review' : !row.current ? 'Earlier build' :
+    row.verified ? 'Checked' : 'Awaiting checks';
   $('note').textContent = (select.selectedIndex+1)+' of '+group.length+'  ·  '+state+
     (row.contextOnly?'  ·  Visual context only for '+row.contextOnly:
      row.anchorMaxPoints!=null?'  ·  Anchors within '+row.anchorMaxPoints.toFixed(3)+' pt':'');

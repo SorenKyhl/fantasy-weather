@@ -70,7 +70,7 @@ python3 labs/android/parity.py --read
 python3 labs/android/audit.py
 ```
 
-The atlas command seeds existing local bytes on both devices. On a first run only, add `--fetch` to retrieve missing public EOX and NASA tiles for the fixed test pose. The paired study makes no per-frame tile downloads. Use `--only earth clouds` or a fixture ID for a focused run. Rebuild and reinstall the study apps after native, asset or driver changes. The proof separates changes confined to the Flutter game from the standalone globe fixtures.
+The atlas command seeds existing local bytes on both devices. On a first run only, add `--fetch` to retrieve missing public EOX and NASA tiles for the fixed test pose. The paired study makes no per-frame tile downloads. Use `--only earth --only clouds` or a fixture ID for a focused run. Rebuild and reinstall the study apps after native, asset or driver changes. The proof separates changes confined to the Flutter game from the standalone globe fixtures.
 
 Each case saves its commands, raw PNGs, responses and validation logs in `$GLOBE_MEDIA/<group>/<case>/`. The script converts embedded profiles to sRGB before measuring full-frame, lit-pixel and selected subject errors. `android-pair.png` shows Metal on the left and Vulkan on the right. `android-error.png` magnifies absolute RGB error four times. Each complete group has an `android-sheet.png`. The audit writes `contract.md`, `pairs.csv` and `summary.json` after checking the source digests, raw evidence, command acknowledgements, errors, events and inventory.
 

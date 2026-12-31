@@ -23,28 +23,49 @@ for (const font of ['Inter','Nunito']) {
 }
 for (const hz of [60,120]) allow('/camera/'+hz+'.png',join(media,'camera',String(hz),'android-curves.png'));
 
-const cases = JSON.parse(execFileSync('python3',['-c',
-  'import json,parity; print(json.dumps([(t["group"],t["id"]) for t in parity.fixtures()]))'
+const { cases, builds } = JSON.parse(execFileSync('python3',['-c',
+  'import json,parity; print(json.dumps(dict(cases=[(t["group"], t["id"], "game" if t.get("game") else "renderer") for t in parity.fixtures()], builds=parity.sources())))'
 ], {cwd:join(root,'..'), encoding:'utf8'}));
+const sizes = new Map();
 for (const [group, id] of cases) {
   const base = join(media,group,id);
+  sizes.set(group,(sizes.get(group)||0)+1);
   allow('/sheets/'+group+'.png',join(media,group,'android-sheet.png'));
   for (const key of ['ios','android','android-error','android-pair']) {
     allow('/frames/'+id+'/'+key+'.png', join(base,key+'.png'));
   }
 }
+for (const [group,n] of sizes) {
+  if (n<=12) continue;
+  for (let page=1; page<=Math.ceil(n/12); page++) {
+    allow('/sheets/'+group+'-'+page+'.png',join(media,group,'android-sheet-'+page+'.png'));
+  }
+}
 function catalog() {
   const items = [];
-  for (const [group,id] of cases) {
+  const sheets = new Map();
+  for (const [group,id,kind] of cases) {
     const base = join(media,group,id);
-    if (!['ios.png','android.png','android-diff.json','android-pair.png','android-error.png']
-         .every(name => existsSync(join(base,name)))) continue;
     try {
+      const measured = statSync(join(base,'android-diff.json')).mtimeMs;
+      if (['spec.json','ios.png','android.png'].some(name => statSync(join(base,name)).mtimeMs>measured)
+          || ['android-pair.png','android-error.png'].some(name => statSync(join(base,name)).mtimeMs<measured)) continue;
       const data = JSON.parse(readFileSync(join(base,'android-diff.json'),'utf8'));
       if (id !== data.id || data.platform !== 'android') continue;
       const {whole,detail,anchorMaxPoints,contextOnly,verified} = data;
-      const sheet = existsSync(join(media,group,'android-sheet.png'));
-      items.push({id,group,whole,detail,anchorMaxPoints,contextOnly,verified,sheet});
+      const current = data.source===builds[kind];
+      if (!sheets.has(group)) {
+        let batch=[];
+        try { batch=JSON.parse(readFileSync(join(media,group,'android-metrics.json'),'utf8')); }
+        catch { /* A full sheet is only available after the last case. */ }
+        sheets.set(group,batch);
+      }
+      const batch = sheets.get(group);
+      const index = batch.findIndex(v=>v.id===id && v.capture===data.capture);
+      const sheet = index>=0 && batch.length===sizes.get(group) && existsSync(join(media,group,'android-sheet.png'));
+      const part = Math.floor(index/12)+1;
+      const page = sheet && batch.length>12 && existsSync(join(media,group,'android-sheet-'+part+'.png')) ? part : null;
+      items.push({id,group,whole,detail,anchorMaxPoints,contextOnly,verified,current,sheet,page});
     } catch { /* The next refresh will pick up any in-progress pair. */ }
   }
   return JSON.stringify(items);

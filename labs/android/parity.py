@@ -6,6 +6,7 @@ Android gate. All media stays local. The script never boots or erases devices.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from collections import Counter, deque
 import datetime as dt
 from hashlib import sha256
 import io
@@ -407,6 +408,8 @@ def until(read, reason, seconds=45):
 def verify(log, spec):
     if log.get('id') != spec['id'] or 'error' in log:
         raise RuntimeError(log)
+    if log.get('source')!=sources()['game' if spec.get('game') else 'renderer']:
+        raise ValueError('Study build changed. Rebuild and reinstall both study apps.')
     if spec.get('game'):
         return
     events = [e['type'] for e in log['events']]
@@ -469,7 +472,7 @@ def ios(sim, spec, folder):
         capture = folder/('ios-return.png' if spec['group']=='share' else 'ios.png')
         ctl('io','screenshot',capture,stderr=sp.DEVNULL)
         # Never delay only one of a live pair while the animation runs.
-        for _ in range(3):
+        for _ in range(6):
             if (spec.get('game') or spec.get('realTime') or spec['group'] in
                     ('preview','cast-channel','share','segments') or not indicator(capture)):
                 break
@@ -651,7 +654,42 @@ def main():
     if args.host and not args.read:
         (args.out/'host.json').write_text(json.dumps(dict(cities=catalog(),cases=cases),indent=2))
         sp.check_call([args.host,args.out/'host.json',args.out],cwd=ROOT)
+    # Fix the identity of the copy under test before any launch. An
+    # unrelated upstream rebase cannot change a measurement in progress.
+    sources()
+    expected=Counter(t['group'] for t in available)
     groups={}
+    failed=[]
+    queue=deque()
+
+    def accept():
+        group,job=queue.popleft()
+        row,image=job.result()
+        if 'failure' in row: failed.append((row['id'],row['failure']))
+        batch=groups.setdefault(group,[])
+        batch.append((row,image))
+        if len(batch)==expected[group]:
+            # Publish whole groups as they finish. A targeted rerun never
+            # truncates the full contact sheet.
+            contact(args.out/group,other,batch)
+            del groups[group]
+
+    # Run image conversion off the device loop. A bounded queue keeps at
+    # most three full resolutions in progress and preserves fixture order.
+    with ThreadPoolExecutor(max_workers=3 if args.read else 1) as workers:
+        for test,folder in captures(args,cases):
+            queue.append((test['group'],workers.submit(compare,folder,test,other)))
+            if len(queue)>=(3 if args.read else 2):
+                accept()
+        while queue:
+            accept()
+    if failed:
+        for key,reason in failed:
+            print(f'FAIL {key}: {reason}',flush=True)
+        raise SystemExit(f'{len(failed)} comparisons failed')
+
+
+def captures(args,cases):
     for test in cases:
         key=test['id']
         folder=args.out/test['group']/key
@@ -689,23 +727,24 @@ def main():
             im.convert('RGB').save(folder/'host.png')
             (args.out/(key+'.rgba')).unlink()
         if args.sim and not args.android and not args.host and not args.read: continue
-        groups.setdefault(test['group'],[]).append(compare(folder,test,other))
-    for group,results in groups.items():
-        path=args.out/group
-        if len(results)!=sum(t['group']==group for t in available):
-            continue  # A targeted rerun never truncates the full contact sheet.
-        pair=results[0][1]
-        columns=2 if len(results)==4 else min(3,len(results))
-        rows=(len(results)+columns-1)//columns
-        sheet=Image.new('RGB',(columns*pair.width,rows*pair.height),'#10151b')
-        for j,(_,im) in enumerate(results): sheet.paste(im,((j%columns)*im.width,(j//columns)*im.height))
-        sheet.save(path/(other+'-sheet.png'))
-        (path/(other+'-metrics.json')).write_text(json.dumps([r for r,_ in results],indent=2))
-    failed=[(m['id'],m['failure']) for group in groups.values() for m,_ in group if 'failure' in m]
-    if failed:
-        for key,reason in failed:
-            print(f'FAIL {key}: {reason}',flush=True)
-        raise SystemExit(f'{len(failed)} comparisons failed')
+        yield test,folder
+
+
+def contact(path,other,results):
+    pair=results[0][1]
+    columns=2 if len(results)==4 else min(3,len(results))
+    rows=(len(results)+columns-1)//columns
+    sheet=Image.new('RGB',(columns*pair.width,rows*pair.height),'#10151b')
+    for j,(_,im) in enumerate(results):
+        sheet.paste(im,((j%columns)*im.width,(j//columns)*im.height))
+    sheet.save(path/(other+'-sheet.png'))
+    # Keep the full sheet for the audit. Smaller groups of twelve can
+    # also be opened at full resolution on mobile browsers.
+    if len(results)>12:
+        for top in range(0,rows,4):
+            part=sheet.crop((0,top*pair.height,sheet.width,min(rows,top+4)*pair.height))
+            part.save(path/(other+'-sheet-'+str(1+top//4)+'.png'))
+    (path/(other+'-metrics.json')).write_text(json.dumps([r for r,_ in results],indent=2))
 
 
 if __name__=='__main__':
