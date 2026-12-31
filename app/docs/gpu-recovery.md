@@ -92,3 +92,80 @@ These times start at detection. A two-second watchdog plus up to one
 500 ms timer interval precedes that second measurement. A UIKit swipe
 then rotated the world and a bar tap opened Sioux Falls. These are
 simulator recovery timings, not iPhone frame times.
+
+## iPhone 15 Pro recovery checks
+
+The first clock rehearsal on `d5a1ab3` exposed a second issue. The test
+invalidated the live Metal clock and the recovery path invalidated the
+same object a second time. The symbolicated crash at 20:59:23 Eastern
+was in QuartzCore during the second invalidate. This happened in the
+rehearsal, long after the two original firmware reports. It was not a
+third GPU lockup.
+
+In [DisplayLoop.swift](../ios/Runner/DisplayLoop.swift) the clock slot now
+clears ownership before invalidating. Queued callbacks must match the
+installed clock. The rehearsal pauses the source while the independent
+timer keeps running. A new test retires the old clock twice, checks exactly
+one invalidation, then installs and retires a fresh clock. The 143 native
+tests and 324 Flutter tests passed.
+
+Both checks below ran on the development-signed release `02720a8` with
+the real week open. In each, Flutter first sent zero rows and then 16
+pinned metrics, all readings absent, with live weather at the bars off.
+The app rendered markers and zero columns. The phone reported nominal
+thermal state, 100% battery and Low Power Mode off.
+
+| Injected condition | Foreground | From detection to first successful GPU completion | Restored maps |
+| --- | --- | ---: | ---: |
+| Failed frame, code 2 | Landing, 220 pt | 284 ms | 4 of 4 |
+| Display clock stopped | This week | 270 ms | 4 of 4 |
+
+The second measurement excludes the 2–2.5 s detection window. Neither
+test submitted a malformed GPU command. Neither produced a
+new crash or GPU report. The visible result, roster and scores survived.
+The private capture pairs and filtered logs are in
+`media/globe/black/startup/04–09` and `media/globe/black/fix-*-device.log`.
+
+### Trigger investigation on the corrected release
+
+Two sets of six pairs alternated **12 launches with landing** and **12
+ordinary reopens**. These were process starts on the real signed-in week.
+The actor was placed with the same native landing animation and foreground
+pass used in the celebration. There was no new draft, pick or account
+change. The diagnostic value `GLOBE_RECOVERY_STUDY=observe` only logged
+scene state. It injected no failures.
+
+All 24 runs showed the expected sequence from empty to 16 all-null rows.
+Every scene reported zero visible columns and four observations. Five
+started at nominal temperature and 19 at fair. The main display region
+had visible lit terrain on every reopen. As a cross-check for this
+specific night view, the original corrupted screenshot had zero warm
+samples in the map crop. The same-binary restart had 507. The 24 later
+captures had at least 458 each. The check uses a 150 × 105 reduction of
+the region from 20.7% to 52.1% of screen height, counting pixels with
+red above 134, green above 70 and red exceeding blue by more than 30.
+This is an offline check for these pictures alone. No such readback runs
+in the game.
+
+The real My cities, League and This week tabs were opened through Xcode
+Device Hub. This week still showed a detailed Earth at 21:21 Eastern,
+after radar, regional cloud and global cloud updates during the same
+session. The app's own pointer route separately exercised the rows sheet.
+It ran three times, once on an ordinary open, once with the actor in
+front and again after a restart. Each run sent five sheet movements.
+In order, the native probes recorded 836, 1,919 and 833 presentations.
+The ordinary runs permit 30 Hz while the projection rests. The actor
+keeps the display active.
+
+The 24 starts and three sheet runs produced **no new GPU report, crash
+or renderer reset**. The first triggering pass is still unknown. The
+original reports do not distinguish a Flutter command from an Earth
+command. If another failure occurs, compare the device report to
+`client.globe.gpu_reset` and its recovery outcome. The installed build
+delivered the event to Flutter. The game tracker subscription arrived in
+a later commit and was not tested on this phone build.
+
+See `media/globe/black/stress/contact.jpg`, `summary.txt`, `direct-tabs.png`,
+`post-tabs.png`, `rows*.png` and `pull1.json` through `pull3.json`. The
+associated startup observations and console logs are in `startup-a/` and
+`startup-b/` alongside that directory.
