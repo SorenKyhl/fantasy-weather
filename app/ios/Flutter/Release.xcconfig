@@ -1,1 +1,5 @@
 #include "Generated.xcconfig"
+
+// Match Archive's symbol stripping in local Release builds and keep the dSYM.
+// Profile shares this file and needs its normal profiling settings.
+DEPLOYMENT_POSTPROCESSING[config=Release] = YES
