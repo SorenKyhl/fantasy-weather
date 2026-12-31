@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'city_sheet.dart';
@@ -300,7 +301,9 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
     return ScrollWatch(
       id: 'page.list',
       child: PopScope(
-        canPop: game.city == null && game.page == null && game.duel == null,
+        // With nothing open the system's Back leaves the app. The app
+        // takes it all the same, so that it leaves a record first.
+        canPop: false,
         onPopInvokedWithResult: (popped, _) {
           if (popped) return;
           // The system's Back has no control of ours: it gets its own record.
@@ -309,8 +312,13 @@ class GameShellState extends State<GameShell> with TickerProviderStateMixin {
                 ? 'city'
                 : game.duel != null
                 ? 'duel'
-                : 'page',
+                : game.page != null
+                ? 'page'
+                : 'app',
           });
+          if (game.city == null && game.duel == null && game.page == null) {
+            return unawaited(SystemNavigator.pop());
+          }
           if (game.city != null) {
             game.closeCity(by: 'system_back');
           } else if (game.duel != null) {

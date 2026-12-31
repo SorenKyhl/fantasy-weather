@@ -293,7 +293,7 @@ final galleryEntries = <GalleryEntry>[
     'a part that a finger drags, one under a system control, a list',
     (_) => _row([
       const Drag(id: _id, child: CapsPill('Drag')),
-      Finger(onChanged: (_) {}, child: const CapsPill('Finger')),
+      const Finger(under: CapsPill('Finger'), over: SizedBox.shrink()),
       const ScrollWatch(id: _id, child: CapsPill('ScrollWatch')),
     ]),
   ),

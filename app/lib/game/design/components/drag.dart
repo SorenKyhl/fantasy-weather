@@ -98,25 +98,67 @@ class _DragState extends State<Drag> {
           ? (drag) =>
                 _end(widget.onHorizontalEnd, drag.velocity.pixelsPerSecond.dx)
           : null,
+      onHorizontalDragCancel: horizontal
+          ? () => _end(widget.onHorizontalEnd, 0)
+          : null,
       child: widget.child,
     );
   }
 }
 
-/// Says when a finger is on a part that cannot hear its own tap: a system
-/// control lies over it and takes the touch.
-class Finger extends StatelessWidget {
-  const Finger({super.key, required this.onChanged, required this.child});
+/// A part that lies under a system control, which takes the touch: the
+/// part gets a little smaller while a finger is on it, and [over] stays as
+/// it is. It hears the finger and tells nobody: it cannot act, so it needs
+/// no record. [release] lets the part go when the system keeps the finger.
+class Finger extends StatefulWidget {
+  const Finger({
+    super.key,
+    required this.under,
+    required this.over,
+    this.release,
+  });
 
-  final ValueChanged<bool> onChanged;
-  final Widget child;
+  final Widget under, over;
+  final Listenable? release;
+
+  @override
+  State<Finger> createState() => _FingerState();
+}
+
+class _FingerState extends State<Finger> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (down != _down && mounted) setState(() => _down = down);
+  }
+
+  void _release() => _set(false);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.release?.addListener(_release);
+  }
+
+  @override
+  void dispose() {
+    widget.release?.removeListener(_release);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Listener(
-    onPointerDown: (_) => onChanged(true),
-    onPointerUp: (_) => onChanged(false),
-    onPointerCancel: (_) => onChanged(false),
-    child: child,
+    onPointerDown: (_) => _set(true),
+    onPointerUp: (_) => _set(false),
+    onPointerCancel: (_) => _set(false),
+    child: Stack(
+      children: [
+        ExcludeSemantics(
+          child: Pressed(down: _down, child: widget.under),
+        ),
+        Positioned.fill(child: widget.over),
+      ],
+    ),
   );
 }
 

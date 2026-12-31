@@ -32,6 +32,17 @@ import 'globe/share.dart';
 const _photoEdge = 192.0;
 const _photoQuality = 80;
 
+bool _reduced() => WidgetsBinding
+    .instance
+    .platformDispatcher
+    .accessibilityFeatures
+    .disableAnimations;
+
+/// The globe's look development controls and what sits behind them (the
+/// review lab) are tools, not part of the game: their own taps leave no
+/// record. A release build shows them only with `--dart-define=LOOKDEV=true`.
+const _lookDev = !kReleaseMode || bool.fromEnvironment('LOOKDEV');
+
 // The properties of an event that name a city. Each goes out as its id.
 const _cityKeys = {'city', 'other_city', 'add_city', 'drop_city'};
 
@@ -105,15 +116,9 @@ Future<void> main() async {
     );
     // The app on the screen and off it. What waits goes out, and to the
     // disk, when the app leaves the screen.
-    bool? reduced() => WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations;
-    tracker.shown(cold: true, reduceMotion: reduced());
     AppLifecycleListener(
       onHide: () => unawaited(tracker.hidden()),
-      onShow: () => tracker.shown(reduceMotion: reduced()),
+      onShow: () => tracker.shown(reduceMotion: _reduced()),
     );
     // What no screen caught: Flutter's own errors, and the rest.
     final shown = FlutterError.onError;
@@ -210,7 +215,7 @@ class _GameScreenState extends State<GameScreen> {
           : (GameController(repository: league, globe: globe)
               ..addListener(_leagueCame)
               ..onEvent = (event, properties) =>
-                  Telemetry.event('client.$event', properties));
+                  Telemetry.event(event, properties));
     }
     return _game;
   }
@@ -279,7 +284,11 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
     super.initState();
     if (widget.session?.tracker case final ApiTracker tracker) {
-      tracker.context = _where;
+      // The context first, so the first event of the launch has its
+      // screen too.
+      tracker
+        ..context = _where
+        ..shown(cold: true, reduceMotion: _reduced());
     }
     widget.problems?.where = _where;
     controller
@@ -400,10 +409,13 @@ class _GameScreenState extends State<GameScreen> {
                     if (session?.account?.anonymous == false)
                       ('Sign out', session!.signOut),
                   ],
-                  lookDevelopment: (context) => ListenableBuilder(
-                    listenable: controller,
-                    builder: (context, _) => GlobeChrome(globe: controller),
-                  ),
+                  lookDevelopment: _lookDev
+                      ? (context) => ListenableBuilder(
+                          listenable: controller,
+                          builder: (context, _) =>
+                              GlobeChrome(globe: controller),
+                        )
+                      : null,
                 ),
         );
       },

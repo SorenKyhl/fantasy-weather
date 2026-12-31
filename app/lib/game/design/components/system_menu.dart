@@ -16,6 +16,7 @@ class SystemMenu extends StatefulWidget {
     required this.onSelected,
     required this.child,
     this.onOpened,
+    this.onClosed,
     this.system = true,
   });
 
@@ -23,7 +24,7 @@ class SystemMenu extends StatefulWidget {
   final String label;
   final List<MenuEntry> entries;
   final ValueChanged<int> onSelected;
-  final VoidCallback? onOpened;
+  final VoidCallback? onOpened, onClosed;
   final bool system;
   final Widget child;
 
@@ -33,11 +34,9 @@ class SystemMenu extends StatefulWidget {
 
 class _SystemMenuState extends State<SystemMenu> {
   MethodChannel? _menu;
-  bool _down = false;
 
-  void _press(bool down) {
-    if (down != _down && mounted) setState(() => _down = down);
-  }
+  // Lets the part under the system button go when the menu opens.
+  final _release = ValueNotifier(0);
 
   Map<String, Object> get _content => {
     'label': widget.label,
@@ -62,6 +61,7 @@ class _SystemMenuState extends State<SystemMenu> {
   @override
   void dispose() {
     _menu?.setMethodCallHandler(null);
+    _release.dispose();
     super.dispose();
   }
 
@@ -74,35 +74,30 @@ class _SystemMenuState extends State<SystemMenu> {
     // a tap. The finger's own events still pass here: the control gets a
     // little smaller under the finger, and the system button stays as it is.
     return Finger(
-      onChanged: _press,
-      child: Stack(
-        children: [
-          ExcludeSemantics(
-            child: Pressed(down: _down, child: widget.child),
-          ),
-          Positioned.fill(
-            child: UiKitView(
-              viewType: 'pull-down-menu',
-              creationParamsCodec: const StandardMessageCodec(),
-              creationParams: _content,
-              onPlatformViewCreated: (id) {
-                _menu = MethodChannel('pull-down-menu/$id')
-                  ..setMethodCallHandler((call) async {
-                    // The system gives no haptic for its menu: these do.
-                    if (call.method == 'opened') {
-                      _press(false);
-                      Haptics.play(Haptic.select);
-                      widget.onOpened?.call();
-                    }
-                    if (call.method == 'selected') {
-                      Haptics.play(Haptic.select);
-                      widget.onSelected(int.parse(call.arguments as String));
-                    }
-                  });
-              },
-            ),
-          ),
-        ],
+      release: _release,
+      under: widget.child,
+      over: UiKitView(
+        viewType: 'pull-down-menu',
+        creationParamsCodec: const StandardMessageCodec(),
+        creationParams: _content,
+        onPlatformViewCreated: (id) {
+          _menu = MethodChannel('pull-down-menu/$id')
+            ..setMethodCallHandler((call) async {
+              // The system gives no haptic for its menu: these do.
+              if (call.method == 'opened') {
+                _release.value++;
+                Haptics.play(Haptic.select);
+                widget.onOpened?.call();
+              }
+              if (call.method == 'selected') {
+                Haptics.play(Haptic.select);
+                widget.onSelected(int.parse(call.arguments as String));
+              }
+              // The menu went away with no choice, where the native side
+              // says so.
+              if (call.method == 'closed') widget.onClosed?.call();
+            });
+        },
       ),
     );
   }

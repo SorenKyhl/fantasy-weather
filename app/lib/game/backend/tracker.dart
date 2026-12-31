@@ -117,7 +117,8 @@ class ApiTracker implements Tracker {
   }) : device = device ?? DeviceInfo.fallback(),
        _now = now ?? DateTime.now {
     _shown = _now();
-    if (store != null) unawaited(_load());
+    // What the last run kept is read before anything is written.
+    _writes = store == null ? Future.value() : _load();
   }
 
   final ApiClient api;
@@ -145,7 +146,6 @@ class ApiTracker implements Tracker {
 
   static const _everySeconds = 20, _restSeconds = 60, _awayMinutes = 30;
   static const _minute = Duration(minutes: _one);
-  static const _saveAfter = Duration(seconds: _one);
   static const _one = 1;
 
   /// The API's limits for a batch and for the properties of one event.
@@ -165,7 +165,7 @@ class ApiTracker implements Tracker {
   /// sent again each time.
   static const sameFailures = 10;
 
-  Timer? _timer, _saving;
+  Timer? _timer;
   String? _uid;
   String _session = uuidV7();
   int _seq = 0;
@@ -175,7 +175,12 @@ class ApiTracker implements Tracker {
   late DateTime _shown;
   DateTime? _hidden;
   Future<void>? _sending;
-  Future<void> _writes = Future.value();
+  late Future<void> _writes;
+  bool _saveQueued = false;
+
+  // After a batch that the server refused whole: how many events still
+  // go one at a time, so that only the bad one is dropped.
+  int _alone = 0;
   final _failures = <String, (DateTime, int)>{};
 
   /// How many events wait to be sent.
@@ -234,15 +239,17 @@ class ApiTracker implements Tracker {
     int? week,
     Map<String, Object> properties = const {},
   }) {
-    final Map<String, Object> where;
+    _add(event, leagueId, week, properties, _where());
+  }
+
+  Map<String, Object> _where() {
     try {
-      where = {...?context?.call()};
+      return context?.call() ?? const {};
     } on Object catch (error, stack) {
       // The record of a tap must never break the tap.
       onFailed?.call(error, stack);
-      return _add(event, leagueId, week, properties);
+      return const {};
     }
-    _add(event, leagueId, week, properties, where);
   }
 
   // The fields of the context that have a place of their own in an event,
@@ -264,26 +271,7 @@ class ApiTracker implements Tracker {
     Map<String, Object> properties, [
     Map<String, Object> where = const {},
   ]) {
-    _waiting.add(
-      _Waiting(_uid, {
-        'event_id': uuidV7(),
-        'event': event,
-        'session_id': _session,
-        'seq': ++_seq,
-        'client_ts': _now().millisecondsSinceEpoch,
-        for (final place in _places.entries)
-          if (where[place.key] case final value? when place.value(value))
-            place.key: value,
-        // What a caller names itself wins over the context.
-        'league_id': ?leagueId,
-        'week': ?week,
-        'properties': flat({
-          for (final entry in where.entries)
-            if (!_places.containsKey(entry.key)) entry.key: entry.value,
-          ...properties,
-        }),
-      }),
-    );
+    _waiting.add(_event(event, leagueId, week, properties, where));
     if (_waiting.length > most) {
       _waiting.removeAt(0);
       _lose(1, 'queue_full');
@@ -291,6 +279,33 @@ class ApiTracker implements Tracker {
     _changed();
     if (_waiting.length >= batch) unawaited(flush());
   }
+
+  static const _dropped = 'client.telemetry.dropped';
+
+  _Waiting _event(
+    String event,
+    String? leagueId,
+    int? week,
+    Map<String, Object> properties,
+    Map<String, Object> where,
+  ) => _Waiting(_uid, {
+    'event_id': uuidV7(),
+    'event': event,
+    'session_id': _session,
+    'seq': ++_seq,
+    'client_ts': _now().millisecondsSinceEpoch,
+    for (final place in _places.entries)
+      if (where[place.key] case final value? when place.value(value))
+        place.key: value,
+    // What a caller names itself wins over the context.
+    'league_id': ?leagueId,
+    'week': ?week,
+    'properties': flat({
+      for (final entry in where.entries)
+        if (!_places.containsKey(entry.key)) entry.key: entry.value,
+      ...properties,
+    }),
+  });
 
   /// One failed API call. A failure that repeats (a listener in a loop) is
   /// counted after the first [sameFailures] in a minute, and one event
@@ -367,9 +382,9 @@ class ApiTracker implements Tracker {
   // Something waits, or stopped waiting: the disk hears of it soon, and
   // the timer runs only while there is something to send.
   void _changed() {
-    if (store != null) {
-      _saving ??= Timer(_saveAfter, () => unawaited(save()));
-    }
+    // At once, not after a wait: a crash in the next moment must not
+    // take the last events with it.
+    if (store != null && !_saveQueued) unawaited(save());
     _arm();
   }
 
@@ -464,20 +479,16 @@ class ApiTracker implements Tracker {
       for (final reason in _lost.keys.toList()) {
         final count = _lost.remove(reason)!;
         _waiting.add(
-          _Waiting(uid, {
-            'event_id': uuidV7(),
-            'event': 'client.telemetry.dropped',
-            'session_id': _session,
-            'seq': ++_seq,
-            'client_ts': _now().millisecondsSinceEpoch,
-            'properties': <String, Object>{'count': count, 'reason': reason},
-          }),
+          _event(_dropped, null, null, {
+            'count': count,
+            'reason': reason,
+          }, _where()),
         );
       }
       final sent = [
         for (final entry in _waiting)
           if (entry.uid == uid) entry,
-      ].take(batch).toList();
+      ].take(_alone > 0 ? 1 : batch).toList();
       if (sent.isEmpty) return;
       for (final entry in sent) {
         final stamped = _stamped(entry.event);
@@ -502,30 +513,44 @@ class ApiTracker implements Tracker {
           // batch goes again with the stamp inside the properties.
           _old = true;
           continue;
+        } else if (failure.code == 'request/invalid' && sent.length > 1) {
+          // One bad event refuses the whole batch: its events go again
+          // one at a time, so that only the bad one is dropped.
+          _alone = sent.length;
+          continue;
         } else if (failure.code == 'request/invalid') {
-          // A batch that the server will never take: dropped, with no
-          // loop, counted, and one problem report.
-          _waiting.removeWhere(sent.contains);
-          _lose(sent.length, 'refused');
-          onFailed?.call(failure, StackTrace.current);
-          // The count goes out with the next event, not in a loop now.
-          return;
+          // An event that the server will never take: dropped, counted,
+          // and one problem report. The count of what was dropped is not
+          // counted itself, or it would never end.
+          _waiting.remove(sent.single);
+          if (sent.single.event['event'] != _dropped) {
+            _lose(1, 'refused');
+            onFailed?.call(failure, StackTrace.current);
+          }
+          // On with the others of its batch. The count goes out with the
+          // next send, not in a loop now.
+          if (_alone > 0 && --_alone > 0) continue;
         }
         return;
       }
       _restUntil = null;
       _waiting.removeWhere(sent.contains);
+      if (_alone > 0) _alone = math.max(0, _alone - sent.length);
     }
   }
 
   /// Writes what waits to [store], now. It never throws.
   Future<void> save() {
-    _saving?.cancel();
-    _saving = null;
     final file = store;
     if (file == null) return Future.value();
-    final text = jsonEncode([for (final entry in _waiting) entry.toJson()]);
+    _saveQueued = true;
     return _writes = _writes.then((_) async {
+      _saveQueued = false;
+      // What waits now, and the counts of what was dropped.
+      final text = jsonEncode({
+        'events': [for (final entry in _waiting) entry.toJson()],
+        'lost': _lost,
+      });
       try {
         await file.parent.create(recursive: true);
         await file.writeAsString(text, flush: true);
@@ -540,13 +565,20 @@ class ApiTracker implements Tracker {
     final file = store!;
     try {
       if (!await file.exists()) return;
+      final read = jsonDecode(await file.readAsString());
       final kept = [
-        for (final entry in jsonDecode(await file.readAsString()) as List)
+        for (final entry
+            in (read is Map ? read['events'] : read) as List<dynamic>)
           _Waiting(
             (entry as Map)['uid'] as String?,
             (entry['event'] as Map).cast<String, Object?>(),
           ),
       ];
+      if (read case {'lost': final Map<dynamic, dynamic> lost}) {
+        for (final entry in lost.entries) {
+          _lose(entry.value as int, entry.key as String);
+        }
+      }
       final uid = _uid;
       final mine = [
         for (final entry in kept)
@@ -559,7 +591,8 @@ class ApiTracker implements Tracker {
         _waiting.removeAt(0);
         _lose(1, 'queue_full');
       }
-      _changed();
+      // After this read is done, not inside it.
+      scheduleMicrotask(_changed);
     } on FileSystemException {
       // Nothing kept.
     } on FormatException {
@@ -571,6 +604,5 @@ class ApiTracker implements Tracker {
 
   void dispose() {
     _timer?.cancel();
-    _saving?.cancel();
   }
 }

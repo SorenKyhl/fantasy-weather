@@ -381,6 +381,7 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
               label: weekLabel,
               entries: weekEntries(game.league!, league.week),
               onSelected: game.selectWeek,
+              onClosed: game.weekMenuClosed,
               onOpened: () {
                 game.weekMenuOpened();
                 game.toggleGuess(false, 'week_menu');

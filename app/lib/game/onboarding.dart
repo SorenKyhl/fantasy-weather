@@ -46,14 +46,17 @@ class OnboardingPage extends StatelessWidget {
       Stage.start,
       Stage.join,
     }.contains(session.stage);
+    // On a page with no step back, the system's Back leaves the app. The
+    // app takes it all the same, so that it leaves a record first.
     return PopScope(
-      canPop: !step,
+      canPop: false,
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
-        Telemetry.tap('system.back', {'closed': 'step'});
-        session.back();
+        Telemetry.tap('system.back', {'closed': step ? 'step' : 'app'});
+        if (step) return session.back();
+        unawaited(SystemNavigator.pop());
       },
-      child: _pages(padding, context),
+      child: ScrollWatch(id: 'step.list', child: _pages(padding, context)),
     );
   }
 
@@ -437,6 +440,7 @@ class _YouPageState extends State<YouPage> {
         const Gap.h(Space.s20),
         InputField(
           id: 'you.name',
+          record: true,
           label: 'Name',
           controller: _name,
           error: _nameError,
@@ -445,6 +449,7 @@ class _YouPageState extends State<YouPage> {
         const Gap.h(Space.s16),
         InputField(
           id: 'you.team',
+          record: true,
           label: 'Team name',
           controller: _team,
           error:
@@ -512,6 +517,7 @@ class _StartLeaguePageState extends State<StartLeaguePage> {
         const Gap.h(Space.s20),
         InputField(
           id: 'start.league_name',
+          record: true,
           label: 'League name',
           controller: _name,
           autofocus: true,

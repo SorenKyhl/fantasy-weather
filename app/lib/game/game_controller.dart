@@ -44,7 +44,7 @@ class GameController extends ChangeNotifier {
   Map<String, Widget Function(double size)> pictures = const {};
 
   /// What a person did, for the record: an event of the backend's
-  /// docs/events.md without its "client." and its flat properties.
+  /// docs/events.md, by its whole name, and its flat properties.
   void Function(String event, Map<String, Object> properties)? onEvent;
   late final StreamSubscription<League> _watch;
 
@@ -134,7 +134,7 @@ class GameController extends ChangeNotifier {
 
   void setFilter(Metric? next) {
     if (next == filter) return;
-    _did('filter.changed', {
+    _did('client.filter.changed', {
       'metric': next?.name ?? 'all',
       'before': filter?.name ?? 'all',
     });
@@ -150,7 +150,7 @@ class GameController extends ChangeNotifier {
   /// less while any sheet moves. Edges only, never for each frame.
   /// The rows sheet came to rest at another height.
   void sheetRests(String detent, {required String from, required String by}) =>
-      onEvent?.call('sheet.resized', {
+      onEvent?.call('client.sheet.resized', {
         'detent': detent,
         'from': from,
         'by': by,
@@ -207,7 +207,7 @@ class GameController extends ChangeNotifier {
   /// that has no score has no duel.
   void openDuel(int row) {
     if (!_pairs.contains(row) || duel == row) return;
-    _did('duel.opened', {
+    _did('client.duel.opened', {
       ..._pairOf(row),
       'from': duel == null ? 'row' : 'pair',
     });
@@ -226,7 +226,7 @@ class GameController extends ChangeNotifier {
     if (at == null || pairs.length < 2) return;
     final next = pairs[(pairs.indexOf(at) + step) % pairs.length];
     duel = next;
-    _did('duel.stepped', {..._pairOf(next), 'step': step});
+    _did('client.duel.stepped', {..._pairOf(next), 'step': step});
     _sendPair();
     notifyListeners();
   }
@@ -234,7 +234,7 @@ class GameController extends ChangeNotifier {
   /// Back to the list of all rows.
   void closeDuel({String by = 'app'}) {
     if (duel == null) return;
-    _did('duel.closed', {'by': by});
+    _did('client.duel.closed', {'by': by});
     duel = null;
     globe.clearPair();
     notifyListeners();
@@ -242,7 +242,11 @@ class GameController extends ChangeNotifier {
 
   void setWeekMenu(bool open) {
     if (weekMenu == open) return;
-    _did(open ? 'week_menu.opened' : 'week_menu.closed', {'menu': 'app'});
+    if (open) {
+      _did('client.week_menu.opened', {'menu': 'app'});
+    } else {
+      _did('client.week_menu.closed', {'menu': 'app'});
+    }
     weekMenu = open;
     guessOpen = false;
     notifyListeners();
@@ -251,14 +255,17 @@ class GameController extends ChangeNotifier {
   /// Shows another week on This week: a week that ended, frozen, or the
   /// week in play. The camera stays where it is.
   /// The system's own week menu opened. It closes without a word.
-  void weekMenuOpened() => _did('week_menu.opened', {'menu': 'system'});
+  void weekMenuOpened() => _did('client.week_menu.opened', {'menu': 'system'});
+
+  /// The system's week menu went away with no choice.
+  void weekMenuClosed() => _did('client.week_menu.closed', {'menu': 'system'});
 
   Future<void> selectWeek(int week) async {
     weekMenu = false;
     final live = league;
     final before = shown?.week;
     if (live != null && before != null) {
-      _did('week.selected', {
+      _did('client.week.selected', {
         'chosen_week': week,
         'before': before,
         'chosen_past': week != live.week,
@@ -307,7 +314,7 @@ class GameController extends ChangeNotifier {
   /// One step back: the swap sheet, then the page.
   void back() {
     if (adding != null) {
-      _did('swap.cancelled', {'add_city': adding!});
+      _did('client.swap.cancelled', {'add_city': adding!});
       adding = null;
     } else if (page == GamePage.all) {
       page = GamePage.free;
@@ -330,14 +337,17 @@ class GameController extends ChangeNotifier {
     if (guessOpen && guessMine == mine) return toggleGuess(false);
     guessMine = mine;
     guessOpen = true;
-    _did('guess.toggled', {'open': true, 'side': mine ? 'mine' : 'theirs'});
+    _did('client.guess.toggled', {
+      'open': true,
+      'side': mine ? 'mine' : 'theirs',
+    });
     notifyListeners();
   }
 
   void toggleGuess([bool? open, String by = 'tap']) {
     final next = open ?? !guessOpen;
     if (next == guessOpen) return;
-    _did('guess.toggled', {'open': next, 'by': by});
+    _did('client.guess.toggled', {'open': next, 'by': by});
     guessOpen = next;
     notifyListeners();
   }
@@ -349,7 +359,7 @@ class GameController extends ChangeNotifier {
     if (globe.pairExits != _pairExits) {
       _pairExits = globe.pairExits;
       if (duel != null && city == null) {
-        _did('duel.closed', {'by': 'pinch'});
+        _did('client.duel.closed', {'by': 'pinch'});
         duel = null;
         notifyListeners();
       }
@@ -377,7 +387,7 @@ class GameController extends ChangeNotifier {
   void openCity(String name, {String from = 'list'}) {
     final entry = find(name);
     if (entry == null) return;
-    onEvent?.call('city.opened', {'city': name, 'from': from});
+    onEvent?.call('client.city.opened', {'city': name, 'from': from});
     _cityOpened.reset();
     _cityOpened.start();
     city = name;
@@ -395,7 +405,7 @@ class GameController extends ChangeNotifier {
   void closeCity({String by = 'app'}) {
     final open = city;
     if (open == null) return;
-    _did('city.closed', {
+    _did('client.city.closed', {
       'city': open,
       'by': by,
       'open_ms': _cityOpened.elapsedMilliseconds,
@@ -425,7 +435,7 @@ class GameController extends ChangeNotifier {
     // pick moves to the second one.
     if (first == null || first == name || next[first] == next[name]) {
       picked = first == name ? null : name;
-      _did('lineup.city_picked', {
+      _did('client.lineup.city_picked', {
         'city': name,
         'slot': ?next[name]?.name,
         'picked': picked != null,
@@ -445,7 +455,7 @@ class GameController extends ChangeNotifier {
       } else {
         saved = false;
         notice = _refusal(first, name);
-        _did('lineup.refused', {
+        _did('client.lineup.refused', {
           'city': first,
           'other_city': name,
           'reason': notice!,
@@ -465,7 +475,10 @@ class GameController extends ChangeNotifier {
     } on ApiFailure catch (failure) {
       saved = false;
       notice = '${failure.userMessage} ${failure.ref}'.trim();
-      _did('lineup.refused', {'reason': failure.code, 'ref': failure.ref});
+      _did('client.lineup.refused', {
+        'reason': failure.code,
+        'ref': failure.ref,
+      });
       Haptics.play(Haptic.warning);
     }
   }
@@ -499,7 +512,7 @@ class GameController extends ChangeNotifier {
       // The first city that the suggestion moved, and where it went.
       for (final entry in lineup.entries) {
         if (before[entry.key] != entry.value) {
-          onEvent?.call('lineup.suggestion_used', {
+          onEvent?.call('client.lineup.suggestion_used', {
             'city': entry.key,
             'slot': entry.value.name,
           });
@@ -511,7 +524,7 @@ class GameController extends ChangeNotifier {
   }
 
   void startSwap(String free) {
-    _did('swap.started', {
+    _did('client.swap.started', {
       'add_city': free,
       'from': page == GamePage.all ? 'all' : 'free',
     });

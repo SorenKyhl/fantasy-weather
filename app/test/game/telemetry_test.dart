@@ -12,6 +12,7 @@ import 'package:fantasy_weather/game/game_controller.dart';
 import 'package:fantasy_weather/game/model.dart';
 import 'package:fantasy_weather/game/onboarding.dart';
 import 'package:fantasy_weather/game/shell.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -408,7 +409,7 @@ void main() {
     }
 
     Map<String, Object> last(String name) =>
-        did.lastWhere((event) => event.$1 == name).$2;
+        did.lastWhere((event) => event.$1 == 'client.$name').$2;
 
     testWidgets('a pair: opened, stepped, closed, with who closed it', (
       tester,
@@ -455,7 +456,7 @@ void main() {
       await tester.dragFrom(const Offset(195, 440), const Offset(0, 60));
       await tester.pumpAndSettle();
       expect(of('client.ui.dragged').single['outcome'], 'stayed');
-      expect(names(), isNot(contains('city.closed')));
+      expect(did.where((event) => event.$1 == 'client.city.closed'), isEmpty);
       events.clear();
       await tester.flingFrom(
         const Offset(195, 440),
@@ -500,11 +501,11 @@ void main() {
     testWidgets('the rows sheet: only what a person did', (tester) async {
       await start(tester);
       expect(names(), isEmpty);
-      expect(did.where((event) => event.$1 == 'sheet.resized'), isEmpty);
+      expect(did.where((event) => event.$1 == 'client.sheet.resized'), isEmpty);
       // Another week has another count of rows: no finger, no event.
       await game.selectWeek(game.shown!.week - 1);
       await tester.pumpAndSettle();
-      expect(did.where((event) => event.$1 == 'sheet.resized'), isEmpty);
+      expect(did.where((event) => event.$1 == 'client.sheet.resized'), isEmpty);
       await tester.drag(
         find.byKey(const ValueKey('rows-sheet')),
         const Offset(0, 500),
@@ -591,33 +592,69 @@ void main() {
       expect(held['days_seen'], 2);
     });
 
-    testWidgets('a field says that it changed, never what was typed', (
+    testWidgets('a field says that it changed, and a code never its text', (
       tester,
     ) async {
-      final text = TextEditingController();
-      addTearDown(text.dispose);
-      await tester.pumpWidget(
-        inApp(
-          Column(
-            children: [
-              InputField(id: 'you.name', label: 'Name', controller: text),
-              const Focus(autofocus: true, child: SizedBox(height: 40)),
+      final code = TextEditingController();
+      final name = TextEditingController();
+      addTearDown(code.dispose);
+      addTearDown(name.dispose);
+      Widget page({required bool fields}) => inApp(
+        Column(
+          children: [
+            if (fields) ...[
+              InputField(id: 'join.code', label: 'Code', controller: code),
+              InputField(
+                id: 'you.name',
+                label: 'Name',
+                controller: name,
+                record: true,
+                onSubmitted: (_) {},
+              ),
             ],
-          ),
+            const Focus(autofocus: true, child: SizedBox(height: 40)),
+          ],
         ),
       );
-      await tester.tap(find.byType(InputField));
+      await tester.pumpWidget(page(fields: true));
+      await tester.tap(find.byType(InputField).first);
       await tester.pump();
-      await tester.enterText(find.byType(EditableText), 'Secret Sam');
+      await tester.enterText(find.byType(EditableText).first, 'K7M2QX');
       expect(of('client.field.edited'), isEmpty);
-      FocusManager.instance.primaryFocus?.unfocus();
+      // The cursor goes to the other field.
+      await tester.tap(find.byType(InputField).last);
+      await tester.pump();
+      expect(of('client.field.edited').single, {
+        'field': 'join.code',
+        'length': 6,
+        'changed': true,
+        'by': 'blur',
+      });
+      expect('$events', isNot(contains('K7M2QX')));
+      // The keyboard's action sends a name: its text may be in the record.
+      events.clear();
+      await tester.enterText(find.byType(EditableText).last, 'Sam');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       expect(of('client.field.edited').single, {
         'field': 'you.name',
-        'length': 10,
+        'length': 3,
         'changed': true,
+        'by': 'submit',
+        'value': 'Sam',
       });
-      expect('$events', isNot(contains('Secret')));
+      // The page goes on while the cursor is still in the field, as after
+      // a tap on its button: the text that no record has yet is recorded.
+      events.clear();
+      await tester.enterText(find.byType(EditableText).last, 'Sam B');
+      await tester.pumpWidget(page(fields: false));
+      expect(of('client.field.edited').single, {
+        'field': 'you.name',
+        'length': 5,
+        'changed': true,
+        'by': 'leave',
+        'value': 'Sam B',
+      });
     });
   });
 

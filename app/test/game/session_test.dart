@@ -1025,6 +1025,7 @@ void main() {
       expect([for (final e in events(sent.single)) e['event_id']], ids);
       expect(second.waiting, 0);
       // Another person on this phone gets none of them, and a count.
+      await second.save();
       await first.save();
       final third = tracker0(store: store);
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -1035,6 +1036,68 @@ void main() {
       expect(got['event'], 'client.telemetry.dropped');
       expect((got['properties'] as Map)['count'], 2);
       expect((got['properties'] as Map)['reason'], 'other_account');
+    });
+
+    test(
+      'each event is on the disk at once, and the drop counts too',
+      () async {
+        final folder = Directory.systemTemp.createTempSync('events');
+        addTearDown(() => folder.deleteSync(recursive: true));
+        final store = File('${folder.path}/events-waiting.json');
+        final first = tracker0(store: store)
+          ..identify('a')
+          ..identify('b')
+          ..track('client.ui.tapped', properties: {'control': 'tab.week'});
+        // No timer and no background: a crash now would find it on the disk.
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final kept =
+            jsonDecode(store.readAsStringSync()) as Map<String, dynamic>;
+        expect(kept['events'], hasLength(1));
+        first.dispose();
+        // A count of dropped events lives across the kill as well.
+        store.writeAsStringSync(
+          jsonEncode({
+            'events': kept['events'],
+            'lost': {'queue_full': 3},
+          }),
+        );
+        final second = tracker0(store: store);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        signedIn = 'b';
+        second.identify('b');
+        await second.flush();
+        final all = events(sent.single);
+        expect(all.first['event'], 'client.ui.tapped');
+        expect(all.last['event'], 'client.telemetry.dropped');
+        expect((all.last['properties'] as Map)['count'], 3);
+      },
+    );
+
+    test('one bad event in a batch: only that one is dropped', () async {
+      final tracker = tracker0()..identify('a');
+      for (var i = 0; i < 5; i++) {
+        tracker.track('client.ui.tapped', properties: {'control': 'a.b$i'});
+      }
+      // The server refuses any batch that has the third event in it.
+      final stored = <String>[];
+      reply = (request) {
+        final batch = events(request);
+        if (batch.any((e) => (e['properties'] as Map)['control'] == 'a.b2')) {
+          return http.Response(
+            '{"code":"request/invalid","userMessage":"x","ref":"R-2"}',
+            400,
+          );
+        }
+        stored.addAll([
+          for (final e in batch) '${(e['properties'] as Map)['control']}',
+        ]);
+        return http.Response('{"stored":1,"duplicates":0}', 202);
+      };
+      await tracker.flush();
+      await tracker.flush();
+      expect(stored.take(4), ['a.b0', 'a.b1', 'a.b3', 'a.b4']);
+      expect(tracker.waiting, 0);
     });
 
     test('the queue keeps 1,000, and counts what it drops', () async {

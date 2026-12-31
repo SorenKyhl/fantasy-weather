@@ -159,32 +159,103 @@ Set<String> copiedBlocks(List<(String, String)> files) {
 /// How a control id reads (the same as Telemetry.shape).
 final controlShape = RegExp(r'^[a-z0-9_]+(\.[a-z0-9_]+)+$');
 
-/// The control ids of each file of lib/game: every `id:` argument that is
-/// a text with a period in it. A part that the code fills in reads as
-/// `<tab>`: `tab.${tab.name}` is `tab.<tab>`.
-List<(String, List<String>)> controlIds() {
-  const filled = {
-    r"filter.${item?.name ?? 'all'}": 'filter.<metric>',
-    r'tab.${tab.name}': 'tab.<tab>',
-    r'settings.${Telemetry.word(text)}': 'settings.<row>',
-  };
+/// Every widget that takes a control id: the doors, and the components
+/// that pass an id on to a door.
+const pressables = [
+  'Tap',
+  'Hold',
+  'Drag',
+  'ScrollWatch',
+  'PillButton',
+  'TextLink',
+  'RoundButton',
+  'ChipButton',
+  'LinkRow',
+  'AvatarDot',
+  'Scrim',
+  'ActionBanner',
+  'InputField',
+  // WeekRow's own helper: it gives each of the row's targets its name.
+  'target',
+];
+
+/// The ids whose last part the code fills in, and how the catalog writes
+/// them.
+const filledIds = {
+  r"'filter.${item?.name ?? 'all'}'": 'filter.<metric>',
+  r"'tab.${tab.name}'": 'tab.<tab>',
+  r"'settings.${Telemetry.word(text)}'": 'settings.<row>',
+};
+
+/// The control ids of each file of lib/game, and each `id:` that is not a
+/// text written at its control. An id is a literal, so the catalog can
+/// name it: only a component may pass its own `id` on, and only the
+/// gallery may use its one example id.
+(List<(String, List<String>)> ids, List<String> faults) controlIds() {
   final out = <(String, List<String>)>[];
+  final faults = <String>[];
+  final call = RegExp('(?<![\\w.])(${pressables.join('|')})\\(');
+  final literal = RegExp(r"^'([^'$]*)'$");
+  final either = RegExp(r"^[\w.]+ \? '([^'$]*)' : '([^'$]*)'$");
   for (final entry in Directory('lib/game').listSync(recursive: true)) {
     if (!entry.path.endsWith('.dart')) continue;
     final text = File(entry.path).readAsStringSync();
+    final component = entry.path.contains('lib/game/design/components/');
+    final gallery = entry.path.endsWith('gallery.dart');
     final ids = <String>[];
-    for (final match in RegExp(r'\bid:\s*([^\n]*)').allMatches(text)) {
-      var rest = match[1]!;
-      for (final fill in filled.entries) {
-        rest = rest.replaceAll("'${fill.key}'", "'${fill.value}'");
+    void fault(int at, String why) => faults.add(
+      '${entry.path}:${'\n'.allMatches(text.substring(0, at)).length + 1}: '
+      '$why',
+    );
+    for (final match in call.allMatches(text)) {
+      final args = arguments(text, match.end - 1);
+      // The class's own constructor is not a control, and neither is the
+      // line that declares a helper.
+      if (text.substring(0, match.start).endsWith('Widget ') ||
+          args.isEmpty ||
+          args.first.startsWith('{') ||
+          args.any((arg) => arg.startsWith('this.'))) {
+        continue;
       }
-      for (final quoted in RegExp(r"'([^']*)'").allMatches(rest)) {
-        if (quoted[1]!.contains('.')) ids.add(quoted[1]!);
+      final given = args.where((arg) => arg.startsWith('id:')).toList();
+      if (given.isEmpty) {
+        // A dot that cannot be tapped has no name.
+        if (match[1] != 'AvatarDot' ||
+            args.any((arg) => arg.startsWith('onTap:'))) {
+          fault(match.start, '${match[1]} has no id');
+        }
+        continue;
+      }
+      final value = given.single.substring(3).trim();
+      if (filledIds[value] case final id?) {
+        ids.add(id);
+      } else if (literal.firstMatch(value) case final found?) {
+        ids.add(found[1]!);
+      } else if (either.firstMatch(value) case final found?) {
+        ids.addAll([found[1]!, found[2]!]);
+      } else if (component &&
+          const {'id', 'id!', 'widget.id'}.contains(value)) {
+        // Passed on from the screen that named it.
+      } else if (gallery && value == '_id') {
+        ids.add('gallery.example');
+      } else {
+        fault(match.start, 'the id "$value" is not a text written here');
+      }
+    }
+    // The door itself, called by name: the system's Back.
+    for (final match in RegExp(
+      r'Telemetry\.(tap|held|dragged)\(\s*([^,)]+)',
+    ).allMatches(text)) {
+      final value = match[2]!.trim();
+      if (literal.firstMatch(value) case final found?) {
+        ids.add(found[1]!);
+      } else if (!(component && value == 'widget.id')) {
+        fault(match.start, 'the id "$value" is not a text written here');
       }
     }
     if (ids.isNotEmpty) out.add((entry.path, ids));
   }
-  return out;
+  return (out, faults);
 }
 
 void main() {
@@ -343,63 +414,121 @@ void main() {
   });
 
   group('a tap cannot be silent', () {
-    // The two files that may hear a finger: Tap and Hold, Drag and Finger.
+    // The two files that may hear a finger: Tap and Hold, Drag, Finger and
+    // ScrollWatch. Nothing else in lib/game or main.dart may use an API
+    // that hears a touch, a key or a scroll, under any import prefix.
     bool door(Source source) =>
         source.path.endsWith('components/tap.dart') ||
         source.path.endsWith('components/drag.dart');
 
-    test('a gesture has one door', () {
-      final found = [
-        for (final source in sources)
-          if (!door(source))
-            for (final match in RegExp(
-              r'(?<![\w.])(GestureDetector|Listener|RawGestureDetector|'
-              r'CupertinoButton|InkWell)\(',
-            ).allMatches(source.code))
-              '${source.path}:${source.lineOf(match.start)}: ${match[1]}',
-      ];
-      expect(
-        found,
-        isEmpty,
-        reason:
-            'Use Tap, Hold, Drag or Finger from design/components: they '
-            'give the touch its haptic and its record. A drag is no '
-            'exception.',
-      );
-    });
+    // What each other file may use, and why.
+    const allowed = {
+      // The app itself, the native globe view, and the recognizer that
+      // gives the globe its touches.
+      'lib/main.dart': {
+        'CupertinoApp',
+        'CupertinoThemeData',
+        'UiKitView',
+        'AndroidView',
+        'EagerGestureRecognizer',
+        'OneSequenceGestureRecognizer',
+      },
+      // The one text field: it records `client.field.edited` itself.
+      'lib/game/design/components/input_field.dart': {'EditableText'},
+      // The system's own menu, over a part that cannot act (Finger).
+      'lib/game/design/components/system_menu.dart': {'UiKitView'},
+    };
 
-    test('a tap, a hold and a drag have a name', () {
+    test('a gesture has one door', () {
+      final api = RegExp(
+        r'\b(GestureDetector|RawGestureDetector|Listener|'
+        r'NotificationListener|MouseRegion|TapRegion|TapRegionSurface|'
+        r'Dismissible|Draggable|LongPressDraggable|DragTarget|'
+        r'InteractiveViewer|InkWell|InkResponse|PageView|TabBarView|'
+        r'KeyboardListener|RawKeyboardListener|CallbackShortcuts|'
+        r'ReorderableListView|RefreshIndicator|\w*GestureRecognizer|'
+        r'Cupertino\w+|TextButton|IconButton|ElevatedButton|OutlinedButton|'
+        r'FilledButton|FloatingActionButton|Switch|Checkbox|Radio|Slider|'
+        r'TextField|TextFormField|EditableText|UiKitView|AndroidView|'
+        r'PlatformViewLink|HtmlElementView)\b',
+      );
+      // A handler that no component of ours has, on any widget.
+      final handler = RegExp(
+        r'\b(recognizer|onKey|onKeyEvent|onDismissed|onPageChanged|'
+        r'onPointer\w+|onPan\w+|onScale\w+|onHover|onEnter|onExit|'
+        r'on\w*Drag\w*|onLongPress\w*|onDoubleTap\w*|onSecondaryTap\w*|'
+        r'onTapDown|onTapUp|onTapCancel|onTapOutside|onNotification)\s*:',
+      );
       final found = <String>[];
       for (final source in sources) {
-        for (final match in RegExp(
-          r'(?<![\w.])(Tap|Hold|Drag)\(',
-        ).allMatches(source.code)) {
-          // The classes' own constructors.
-          if (door(source) &&
-              source.code
-                  .substring(0, match.start)
-                  .trimRight()
-                  .endsWith('const')) {
-            continue;
-          }
-          final args = arguments(source.code, match.end - 1);
-          if (!args.any((arg) => arg.startsWith('id:'))) {
-            found.add('${source.path}:${source.lineOf(match.start)}');
+        if (door(source)) continue;
+        final may = allowed[source.path] ?? const <String>{};
+        for (final match in api.allMatches(source.code)) {
+          if (may.contains(match[1])) continue;
+          found.add(
+            '${source.path}:${source.lineOf(match.start)}: ${match[1]}',
+          );
+        }
+        for (final match in handler.allMatches(source.code)) {
+          found.add(
+            '${source.path}:${source.lineOf(match.start)}: ${match[1]}',
+          );
+        }
+        // A Semantics that acts is a control with no door.
+        for (final match in RegExp(r'\bSemantics\(').allMatches(source.code)) {
+          for (final arg in arguments(source.code, match.end - 1)) {
+            if (RegExp(r'^on[A-Z]\w*:').hasMatch(arg)) {
+              found.add(
+                '${source.path}:${source.lineOf(match.start)}: Semantics '
+                'with ${arg.split(':').first}',
+              );
+            }
           }
         }
       }
       expect(
         found,
         isEmpty,
-        reason: 'Give the control an id: its name in client.ui.tapped.',
+        reason:
+            'Use Tap, Hold, Drag or ScrollWatch from design/components: '
+            'they give the touch its haptic and its record. A drag is no '
+            'exception, and neither is another import prefix.',
       );
     });
 
-    test('a control id has one shape, and one owner in a file', () {
-      final found = <String>[];
-      for (final (path, ids) in controlIds()) {
+    test('the globe’s own controls are not in a player’s build', () {
+      // lib/globe is lane globe's and outside these rules: its look
+      // development controls have handlers with no record. So the one
+      // way to them is closed in a release build.
+      final main = File('lib/main.dart').readAsStringSync();
+      expect(
+        main,
+        contains(
+          'const _lookDev = !kReleaseMode || '
+          "bool.fromEnvironment('LOOKDEV');",
+        ),
+      );
+      expect(main, contains('lookDevelopment: _lookDev\n'));
+      // The other place that builds them is the globe's capture and
+      // benchmark modes, which only a launch argument starts.
+      expect(RegExp(r'\bGlobeChrome\(').allMatches(main), hasLength(2));
+      expect(main, contains('controller.mode.isNotEmpty'));
+      for (final source in sources) {
+        if (source.path.endsWith('lib/main.dart')) continue;
+        expect(
+          File(source.path).readAsStringSync(),
+          isNot(contains("globe/chrome.dart'")),
+          reason: source.path,
+        );
+      }
+    });
+
+    test('a control id is a text written at the control', () {
+      final (ids, faults) = controlIds();
+      final found = [...faults];
+      for (final (path, list) in ids) {
         final seen = <String>{};
-        for (final id in ids) {
+        for (final id in list) {
           if (!controlShape.hasMatch(id.replaceAll(RegExp('<[a-z]+>'), 'x'))) {
             found.add('$path: "$id" is not page.control in lower case');
           }
@@ -408,7 +537,13 @@ void main() {
           }
         }
       }
-      expect(found, isEmpty);
+      expect(
+        found,
+        isEmpty,
+        reason:
+            'Write the id as a text at the control ("page.control"), so '
+            'that the catalog can name it.',
+      );
     });
 
     test('the tracker has one door', () {
@@ -436,6 +571,43 @@ void main() {
       );
     });
 
+    test('an event name is a text written where the event is made', () {
+      final found = <String>[];
+      for (final source in sources) {
+        final text = File(source.path).readAsStringSync();
+        int line(int at) => '\n'.allMatches(text.substring(0, at)).length + 1;
+        // No name that is put together.
+        for (final match in RegExp(r"'client\.[^'\n]*\$").allMatches(text)) {
+          found.add('${source.path}:${line(match.start)}: a built name');
+        }
+        final tracker = source.path.endsWith('backend/tracker.dart');
+        final telemetry = source.path.endsWith('design/telemetry.dart');
+        for (final match in RegExp(
+          r'(\.track|Telemetry\.event|_did|onEvent\?\.call)\(\s*([^\s,)]+)',
+        ).allMatches(text)) {
+          final value = match[2]!;
+          if (value.startsWith("'client.")) continue;
+          // The doors pass on the name that they were given.
+          final passes =
+              value == 'event' &&
+              (tracker ||
+                  source.path.endsWith('lib/main.dart') ||
+                  source.path.endsWith('game_controller.dart'));
+          final declares =
+              value == 'String' || (tracker && value.startsWith('_'));
+          if (passes || declares || (telemetry && value == 'name')) continue;
+          found.add('${source.path}:${line(match.start)}: ${match[1]}($value');
+        }
+      }
+      expect(
+        found,
+        isEmpty,
+        reason:
+            'Write the whole name, "client.feature.action", at the call: '
+            'the catalog test reads names from the source.',
+      );
+    });
+
     test('every event name and control id is in the catalog', () {
       final page = File('../backend/docs/events.md').readAsStringSync();
       final client = page.substring(page.indexOf('## Client events'));
@@ -454,21 +626,15 @@ void main() {
         client.substring(0, client.indexOf('### From the native globe')),
         event,
       );
-      final fromGlobe = named(native, event);
-      final short = RegExp(r'^[a-z_]+\.[a-z_]+$');
       final made = {
         for (final source in sources)
-          for (final (_, text) in source.strings)
-            if (event.matchAsPrefix(text)?.end == text.length)
-              text
-            // The game controller names its events without the surface.
-            else if (source.path.endsWith('game_controller.dart') &&
-                short.hasMatch(text) &&
-                !text.endsWith('.dart'))
-              'client.$text',
+          // An example is not a use.
+          if (!source.path.endsWith('gallery.dart'))
+            for (final (_, text) in source.strings)
+              if (event.matchAsPrefix(text)?.end == text.length) text,
       };
       expect(
-        made.difference(listed).difference(fromGlobe),
+        made.difference(listed),
         isEmpty,
         reason: 'Add the event to backend/docs/events.md, Client events.',
       );
@@ -477,13 +643,28 @@ void main() {
         isEmpty,
         reason: 'The catalog names a client event that no code makes.',
       );
-      final ids = {
-        for (final (_, found) in controlIds()) ...found,
-        // Not an `id:` argument: the system's Back has no control.
-        'system.back',
-        // The one name of every example in the gallery.
-        'gallery.example',
-      };
+      // The native globe's names: each one is in the native code, as the
+      // last part that it gives to its `telemetry` call.
+      final nativeCode = [
+        for (final folder in ['ios/Runner', 'android/app/src'])
+          for (final entry in Directory(folder).listSync(recursive: true))
+            if (entry is File &&
+                RegExp(r'\.(swift|kt|cpp|hpp|mm|h)$').hasMatch(entry.path))
+              entry.readAsStringSync(),
+      ].join('\n');
+      final fromGlobe = named(native, event);
+      expect(fromGlobe, isNotEmpty);
+      expect(
+        [
+          for (final name in fromGlobe)
+            if (!nativeCode.contains('"${name.split('.').last}"')) name,
+        ],
+        isEmpty,
+        reason:
+            'The catalog names a globe event that no native code makes. '
+            'Take the row out, or add the native code.',
+      );
+      final ids = {for (final (_, found) in controlIds().$1) ...found};
       final table = named(
         controls,
         RegExp(r'[a-z0-9_]+(\.(<[a-z]+>|[a-z0-9_]+))+'),

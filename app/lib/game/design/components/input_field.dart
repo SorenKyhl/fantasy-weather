@@ -16,6 +16,7 @@ class InputField extends StatefulWidget {
     this.onSubmitted,
     this.capitals = TextCapitalization.words,
     this.autofocus = false,
+    this.record = false,
   });
 
   final String label;
@@ -29,28 +30,51 @@ class InputField extends StatefulWidget {
   final TextCapitalization capitals;
   final bool autofocus;
 
+  /// True where the record may hold the text itself: a name that the
+  /// person shows to the league. Never a code and never a password.
+  final bool record;
+
   @override
   State<InputField> createState() => _InputFieldState();
 }
 
 class _InputFieldState extends State<InputField> {
   final _focus = FocusNode();
-  String _before = '';
+
+  // The text at the last record, and at the start.
+  String _said = '';
+
+  // The cursor came into the field, and no record of this visit exists.
+  bool _fresh = false;
+
+  // One record when the cursor leaves the field, when the keyboard's
+  // action sends it, and when the page goes on with a text that no record
+  // has yet: a tap on the page's button does not move the cursor.
+  void _say(String by) {
+    final text = widget.controller.text;
+    // Nothing new since the last record of this visit: the keyboard's
+    // action spoke already when the cursor leaves after it.
+    if (text == _said && (by == 'leave' || !_fresh)) return;
+    _fresh = false;
+    Telemetry.event('client.field.edited', {
+      'field': widget.id,
+      'length': text.length,
+      'changed': text != _said,
+      'by': by,
+      if (widget.record) 'value': text,
+    });
+    _said = text;
+  }
 
   @override
   void initState() {
     super.initState();
+    _said = widget.controller.text;
     _focus.addListener(() {
-      // One record for each visit to the field, when the cursor leaves.
       if (_focus.hasFocus) {
-        _before = widget.controller.text;
+        _fresh = true;
       } else {
-        final text = widget.controller.text;
-        Telemetry.event('client.field.edited', {
-          'field': widget.id,
-          'length': text.length,
-          'changed': text != _before,
-        });
+        _say('blur');
       }
       setState(() {});
     });
@@ -58,6 +82,7 @@ class _InputFieldState extends State<InputField> {
 
   @override
   void dispose() {
+    _say('leave');
     _focus.dispose();
     super.dispose();
   }
@@ -105,7 +130,10 @@ class _InputFieldState extends State<InputField> {
                 textCapitalization: widget.capitals,
                 autocorrect: false,
                 onChanged: widget.onChanged,
-                onSubmitted: widget.onSubmitted,
+                onSubmitted: (text) {
+                  _say('submit');
+                  widget.onSubmitted?.call(text);
+                },
               ),
             ),
           ),

@@ -119,7 +119,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.ui.held` | A finger stayed on a control and lifted. | `control`, `ms`, `metric`, `days_seen` |
 | `client.ui.dragged` | A finger dragged a sheet or a caption and lifted. One at finger-up, none while it moves. | `control`, `dx`, `dy`, `ms`, `outcome` (a detent, `stayed`, `closed`, `next`, `previous`, `none`) |
 | `client.ui.scrolled` | A list came to rest at another place. One at the end of a scroll, none while it moves. | `control`, `from`, `to` (points), `percent` |
-| `client.field.edited` | The cursor left a text field. Never the text. | `field`, `length`, `changed` |
+| `client.field.edited` | A text field was edited: when the cursor leaves it, when the keyboard's action sends it, and when its page goes on. The text itself only for a name that the league sees (name, team name, league name), never a code. | `field`, `length`, `changed`, `by` (`blur`, `submit`, `leave`), `value` |
 | `client.form.refused` | The app refused what was typed, before any call. | `field`, `reason` (`empty`, `too_long`), `length` |
 | `client.app.foregrounded` | The app is on the screen: at the start (`cold`) and each time it comes back. After 30 minutes away it starts a new `session_id`. | `away_ms`, `cold`, `reduce_motion` |
 | `client.app.backgrounded` | The app left the screen. | `foreground_ms` |
@@ -160,7 +160,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.filter.changed` | The weather filter changed. | `metric`, `before` |
 | `client.guess.toggled` | The app's guess opened, moved or closed. | `open`, `side` (`mine`, `theirs`), `by` (`tap`, `scrim`, `week_menu`) |
 | `client.week_menu.opened` | The week menu opened. | `menu` (`system`, `app`) |
-| `client.week_menu.closed` | The app's own week menu closed. The system menu does not say when it closes. | `menu` |
+| `client.week_menu.closed` | The week menu closed with no choice. The system menu says so only where its native code reports it. | `menu` |
 | `client.week.selected` | A week was chosen in the menu. | `chosen_week`, `before`, `chosen_past`, `changed` |
 | `client.sheet.resized` | A person moved the rows sheet to another height. | `detent`, `from`, `by` (`drag`, `handle`) |
 | `client.lineup.city_picked` | First tap on one of my cities, or the tap that drops the pick. | `city_id`, `slot`, `picked` |
@@ -195,11 +195,10 @@ One place in the app stamps each event (`ApiTracker.track`), at the top level of
 
 ### From the native globe
 
-The native globe view makes these and the app passes them on unchanged (`GlobeController.onTelemetry`, see `app/docs/globe-channel.md`).
+The native globe view makes these and the app passes them on unchanged (`GlobeController.onTelemetry`, see `app/docs/globe-channel.md`). A test in the app fails when a name here is not in the native code. A gesture on the globe has no event yet: its row comes with the native code that makes it.
 
 | Event | When |
 | --- | --- |
-| `client.globe.gesture` | Once at finger-up for each gesture on the globe. |
 | `client.globe.gpu_reset` | The GPU was reset under the globe. |
 | `client.globe.renderer_recovered` | The globe draws again after a reset. |
 | `client.globe.renderer_failed` | The globe could not draw again. |
@@ -231,11 +230,11 @@ The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged` and `
 | `city.back`, `city.sheet`, `city.slot_tag`, `city.day_bars` | The city card: Back, a drag of the card, the place tag, a hold on the day bars. |
 | `cities.city`, `cities.use_best`, `cities.undo`, `cities.free` | My cities. |
 | `free.add`, `swap.out`, `swap.confirm`, `swap.cancel`, `swap.scrim` | Free cities and the swap sheet. |
-| `page.back`, `page.link`, `page.list` | Back on a page, the link in its title row, and a scroll of a list of the game. `screen` says which page. |
+| `page.back`, `page.link`, `page.list`, `step.list` | Back on a page, the link in its title row, a scroll of a list of the game, and a scroll of a list on the way in (the draft). `screen` says which page. |
 | `league.result`, `league.scoring`, `league.settings` | League. |
 | `result.back`, `result.share`, `result.choose_cities` | The result page. |
 | `settings.<row>` | A row of Settings, by its label: `settings.sign_out`, `settings.how_scoring_works`. |
-| `system.back` | The system's Back (Android). `closed` says what it closed. |
+| `system.back` | The system's Back (Android). `closed` says what it closed: `city`, `duel`, `page`, `step`, or `app` when it left the app. |
 | `tools.back_to_game`, `tools.readout` | Review tools. |
 | `gallery.example` | Every control of the component gallery. |
 
