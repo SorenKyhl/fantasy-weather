@@ -83,6 +83,12 @@ The stamp has side pads at ±0.902 units. Its reach solver uses supporting verti
 
 For this subset, run `python3 tool/cast/studio/review.py $(cd tool/cast/studio && python3 -c 'from signatures import SIGNATURES; print(*SIGNATURES)')` after baking. Then run `signature_reel.py`, `verify.py --complete` and `gallery.py` as above. The reel at `#signatures` starts both scores at the same moment, 2 s into each group. Only the right contact lights the timer. Each separate film includes a second comparison at half speed. The two samples from the wider pool follow Cheyenne in the table.
 
+## Local store drafts
+
+After the studio build, run `python3 tool/cast/studio/store_reel.py`, then `verify.py --complete` and `gallery.py`. For private iteration use `--review-only` and inspect `.cache/cast/studio-tools/store-drafts/`. The normal run copies the 12 posters, film, comparisons and indexes to `~/orchestrate/fantasy-weather/media/store/` and the local gallery’s `studio/store/`. Override `CAST_STORE` to change the first directory. With an isolated `CAST_MEDIA` it defaults to `store/` inside that tree. No images, movie or poster records go into the bundle.
+
+`store_scenes.py` selects exact camera pivots on the Metal alpha plates and samples the two actor clocks together. `store_art.py` draws the sets and the Nunito display type. `store_reel.py` stages six moving shots and overlaps them by twelve frames per transition. The two poster sizes use the identical clock as the film. It checks the final stream for a single video track, then decodes the six selected frames at 540 × 1170 to compare with both original print renders. Keep the source hashes and the shot list in `review.json`. The contact sheet, comparison and 36-frame strip let a reviewer see the encoded result beside the key art. Use `--index-only` to remake review pages from the last local output.
+
 ## Title beat
 
 Use `tool/cast/build.sh titleGauge` and bake the motions. Run `models.py titleGauge`, `review.py titleBeat titleSet`, then `title_reel.py` from the studio tools. The meter uses the existing icon model. The partner has the enamel wordmark. `title_type.py` uses the local fontTools 4.63.0 to read the bundled Nunito at weight 1000 (SIL Open Font License 1.1, `assets/fonts/Nunito-OFL.txt`). Blender triangulates those outlines in `title_piece.py`. No font files are copied.

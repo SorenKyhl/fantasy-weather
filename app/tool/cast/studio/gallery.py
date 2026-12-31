@@ -137,6 +137,8 @@ def index():
     stages = "stage-fit/film.mp4" in reels
     specials = []
     for key,title,cover,style,description in [
+        ("store","Store drafts","cover","portrait",
+         "Silent local pitch with six staged shots. Every poster uses a frame of this cut. The app ships none of the store artwork."),
         ("title","Title beat","lockup","lab",
          "The icon gauge lands at 380 ms. Its snow cap follows at 640 ms. Only the landing sends a hit. The sky, trees and falling snow are for this pitch."),
         ("rivalry","Rivalry","Shake","lab",

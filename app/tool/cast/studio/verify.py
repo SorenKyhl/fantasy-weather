@@ -88,7 +88,7 @@ def overview(report):
                "cities/all.mp4":"cities/all.json","pickClock/film.mp4":"pickClock/review.json",
                "framing/film.mp4":"framing/review.json","reward-fit/film.mp4":"reward-fit/review.json"}
     paths = [MEDIA,MEDIA/"cities",MEDIA/"pickClock",MEDIA/"framing",MEDIA/"reward-fit"]
-    for group in ("title","rivalry","weather","signatures","stage-fit","flow","lab","lab-rewards"):
+    for group in ("store","title","rivalry","weather","signatures","stage-fit","flow","lab","lab-rewards"):
         if (MEDIA/group/"review.json").exists():
             sources[group+"/film.mp4"] = group+"/review.json"
             paths.append(MEDIA/group)
@@ -129,7 +129,27 @@ def overview(report):
             chapters = info["chapters"]
             assert chapters[0]["start"]==0 and chapters[-1]["end"]==n
             assert all(a["end"] == b["start"] for a,b in zip(chapters,chapters[1:]))
-        if path=="title/film.mp4":
+        if path=="store/film.mp4":
+            from store_reel import MOVIE, SCENES, SIZES, file_info, record
+            directory = MEDIA/"store"
+            assert n==1200 and len(chapters)==len(SCENES)==6
+            assert info["bundleBytes"]==info["addedTriangles"]==0
+            assert info["preview"]==file_info(MEDIA/path)
+            assert (info["film"]["width"],info["film"]["height"])==MOVIE
+            for source in info["inputs"]:
+                assert file_info(OUT/source["file"])==source
+            for scene,row in zip(SCENES,chapters,strict=True):
+                for k,v in record(scene).items(): assert row[k]==v,(k,row[k],v)
+                assert row["end"]-row["start"]==scene.length
+                for still,size in zip(row["renders"],SIZES,strict=True):
+                    png = directory/still["file"]
+                    for k,v in file_info(png).items(): assert still[k]==v
+                    assert still["meanVideoError"]<8
+                    with Image.open(png) as art:
+                        assert art.size==size and art.mode=="RGB"
+            for name in ("index.html","index.md","contact-sheet.png","comparison.png","motion.png","cover.png"):
+                assert (directory/name).is_file()
+        elif path=="title/film.mp4":
             cues = catalog()
             assert info["costs"]==addition(["titleGauge"],["titleBeat","titleSet"])
             assert info["cue"]=="titleBeat" and info["propCue"]=="titleSet"

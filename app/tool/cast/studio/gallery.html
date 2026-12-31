@@ -24,6 +24,8 @@ video{display:block;width:100%;max-height:68svh;background:#101a2b;border-radius
 #feature{aspect-ratio:1170/1068}
 #feature.tall{aspect-ratio:1170/2304}
 #feature.lab{aspect-ratio:1170/1512}
+#feature.portrait:not(:fullscreen){width:min(100%,31svh);max-height:none;aspect-ratio:1080/2600;
+  object-position:center top;margin-inline:auto}
 #caption{margin:12px 0}
 .reels{display:grid;gap:8px;margin-top:12px}
 .reels button,.jump button{display:flex;align-items:center;text-align:left;gap:13px;font-weight:600}
@@ -36,6 +38,7 @@ details{margin:5px 0}summary{cursor:pointer;color:var(--ice);font-weight:650;pad
 .jump{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
 .jump button{font-size:.89rem;padding:6px 10px;background:transparent;gap:5px}
 .menu{display:flex;flex-wrap:wrap;gap:8px}
+#caption .menu{margin-top:11px}
 .link{display:inline-flex;align-items:center;color:var(--white);font-size:.9rem;justify-content:center}
 #library{margin-top:19px;padding:24px 0 8px;border-top:1px solid var(--line)}
 #filters{display:grid;grid-template-columns:44% 1fr;gap:8px;margin:14px 0}
@@ -162,6 +165,11 @@ function play(index,time=0,start=true){
   feature.poster=reels[index][3]
   feature.className=reels[index][5]||""
   by("caption").textContent=reels[index][4]
+  if(reels[index][2]==="store/film.mp4"){
+    const nav=put(by("caption"),"span","","menu")
+    link(nav,"Six posters","store/index.html")
+    link(nav,"Film vs art","store/comparison.png")
+  }
   document.querySelectorAll(".reels button").forEach((e,i)=>{
     e.classList.toggle("on",i===index)
     e.setAttribute("aria-pressed",i===index)
@@ -191,7 +199,7 @@ const sheets={"12 poses":"contact-sheet","Avatars":"portraits","Cities":"cities/
 for(const [title,,path] of data.specials){
   const key=path.split("/")[0]
   sheets[title]=key+"/contact-sheet"
-  link(document.querySelector("footer"),title,key+"/index.md")
+  link(document.querySelector("footer"),title,key+(key==="store"?"/index.html":"/index.md"))
 }
 if(data.flow) {
   sheets["In the game"]="flow/contact-sheet"

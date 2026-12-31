@@ -60,6 +60,10 @@ The optional launch take uses `snowGauge` with `titleBeat`, `prop: titleGauge` a
 
 The title adds 201,697 bytes including its catalog rows and 12,402 triangles for the lettering. The pair draws 35,486 triangles. Try a centred anchor at 71.5% of screen height with a height of floor(0.53 × screen width). All nine measured layouts from 320 × 568 through 440 × 956 retained 28.9 pt or more on either side. The `studio/title/` film shows the pitch with camera movement and background art. See the neutral paired proof at `studio/titleBeat/` and the lettering in `studio/titleGauge/`. Lane feel owns the decision to use it.
 
+### Local store art
+
+`media/store/index.html` has six draft posters, each at 1290 × 2796 and 1320 × 2868, and a 20 s silent preview at 1080 × 2340 (60 fps). `studio/store/comparison.png` places the stills beside the matching decoded frames. The local shot list records the model names, existing catalog cues, triangle counts and file sizes. The sets and typography belong to these renders. No new model or cue, zero added app bytes and zero added triangles. See the [local build](../tool/cast/studio/README.md#local-store-drafts).
+
 ### Rivalry
 
 The two avatars share one anchor at the centre of the stage. The left actor owns the cue. Keep the anchor between beats so both players return to the same opening pose. For Bear on the left and Bolt on the right use the four requests below on `bearAvatar`. Each has one hit. The catalog supplies the partner. Each quiet pose shows both characters.
