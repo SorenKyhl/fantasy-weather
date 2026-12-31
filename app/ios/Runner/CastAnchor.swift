@@ -51,6 +51,8 @@ struct CastAnchor {
 enum CastModel: String, CaseIterable {
     case mascot
     case snowGauge, rainGauge, heatGauge, coldGauge, lightning
+    case stamp, crown, snowPuff
+    case weekTrophy, seasonTrophy, snowBadge, upsetBadge, lineupBadge, inviteTicket
     case bearAvatar, boltAvatar, cactusAvatar, dropAvatar
     case penguinAvatar, snowmanAvatar, sunAvatar, yetiAvatar
     // City models
@@ -75,6 +77,20 @@ enum CastModel: String, CaseIterable {
     // End city models
 
     var isCity: Bool { rawValue.hasPrefix("city") }
+
+    /// Previewing a reward in the Camera shelf plays its own reveal.
+    /// The game always chooses its own cue and feedback destination.
+    var reveal: String? {
+        switch self {
+        case .weekTrophy: return "revealWeek"
+        case .seasonTrophy: return "revealSeason"
+        case .snowBadge: return "revealSnow"
+        case .upsetBadge: return "revealUpset"
+        case .lineupBadge: return "revealLineup"
+        case .inviteTicket: return "showInvite"
+        default: return nil
+        }
+    }
 
     // Calibrated from the square Paper plates. Keep this small table
     // independent of the optional geometry, even if it fails to load.
@@ -111,6 +127,11 @@ enum CastModel: String, CaseIterable {
         case .snowmanAvatar:    return Fit(0.5,1,0.46924,0,0.483)
         case .sunAvatar:        return Fit(0.5,1,0.48730,0,0.423)
         case .yetiAvatar:       return Fit(0.5,1,0.48828,0,0.491)
+        // Standalone fits from motion-catalog.json. Paired takes share
+        // the primary transform and never use these fits.
+        case .inviteTicket: return Fit(0.5,0.756,0.437,0,0.388)
+        case .stamp, .crown, .snowPuff, .weekTrophy, .seasonTrophy, .snowBadge, .upsetBadge, .lineupBadge:
+            return Fit(0.5,0.934,0.423,5,0.405)
         // The city camera and three list sizes share one square in
         // build_cities.py. Use the 96 pt plate for degraded rendering.
         default: return Fit(0.5,0.934,0.433,5,0.431)

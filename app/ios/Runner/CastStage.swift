@@ -209,7 +209,9 @@ final class CastStage {
 
     func committed() {
         for (playback,now,reduced) in contacts {
-            playback.committed(at: now,reduced: reduced) { reportHit?($0) }
+            playback.committed(at: now,reduced: reduced) { hit in
+                if !playback.slot.isEmpty { reportHit?(hit) }
+            }
         }
         contacts.removeAll(keepingCapacity: true)
     }
@@ -385,6 +387,9 @@ final class CastStage {
                 actors.append(a)
                 request(name)
                 if name == .mascot { request(.snowGauge) }
+                if let key = name.reveal, let request = CastCueRequest(["cue":key]) {
+                    cue(request,on:a,restart:true)
+                }
             } else {
                 actors.removeAll { $0.preview != nil }
                 if actors.isEmpty { releaseModels() }

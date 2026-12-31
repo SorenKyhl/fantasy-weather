@@ -142,6 +142,8 @@ The native asset worker validates curves and joint names before playback. Both s
 
 Use `cue: 'drop', prop: 'snowPuff', propCue: 'puffBurst'` for a city with a puff. Omit the pair where Flutter already draws dust. City motion overlays the toy's own moving parts. The interface schedules the 60 ms stagger between separate `lineUp` slots. The four `fillPulse` tracks animate a sample fill inside the model without writing game readings.
 
+Standalone \`CastModel\` values include \`stamp\`, \`crown\`, \`snowPuff\`, \`weekTrophy\`, \`seasonTrophy\`, \`snowBadge\`, \`upsetBadge\`, \`lineupBadge\` and \`inviteTicket\`. In Layers → Camera → Preview a reward or prop, the six rewards play their matching reveal once. This private preview slot never sends game feedback. For gameplay choose \`revealWeek\`, \`revealSeason\`, \`revealSnow\`, \`revealUpset\`, \`revealLineup\` or \`showInvite\` explicitly. The ticket contains no personal text.
+
 For repeatable iOS simulator stills use `GLOBE_CAST_DEMO=on`, `GLOBE_CAST_MODEL`, `GLOBE_CAST_CUE` and `GLOBE_CAST_TIME` in seconds. Optional `GLOBE_CAST_PROP` and `GLOBE_CAST_PROP_CUE` select the pair. Set `GLOBE_CAST_REDUCED=1` for the still. Prefix each variable with `SIMCTL_CHILD_` for `tool/capture-simulator.sh`.
 
 ## System week menu

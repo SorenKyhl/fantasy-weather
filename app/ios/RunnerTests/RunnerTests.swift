@@ -2664,7 +2664,11 @@ struct GaugeTests {
             let fallback = try Assets.bundled.load("cast/\(model.rawValue).webp")
             #expect(fallback.count > 1000)
             let rect = model.fit.rect(at: V2(80,145),height: 128)
-            #expect(abs(rect.midX-80) < 8 && abs(rect.maxY-145) < 23)
+            #expect(abs(rect.midX-80) < 8)
+            // The wide ticket uses extra transparent padding below its foot.
+            let foot = rect.minY+rect.height*CGFloat(model.fit.foot)
+            #expect(abs(foot-145) < 0.001)
+            if model != .inviteTicket { #expect(abs(rect.maxY-145) < 23) }
             #expect(abs(rect.height*CGFloat(model.fit.extent)-128) < 0.001)
             let asset = try CastAsset(device: gpu,package: data)
             let mesh = asset.mesh
@@ -3443,6 +3447,16 @@ struct CastCueTests {
         let raw = try Assets.bundled.load("cast/motion-catalog.json")
         let book = try #require(try JSONSerialization.jsonObject(with: raw) as? [String:Any])
         let cues = try #require(book["cues"] as? [String:[String:Any]])
+        let pieces = try #require(book["pieces"] as? [String:[String:NSNumber]])
+        for (name,fit) in pieces {
+            let model = try #require(CastModel(rawValue:name))
+            let placement = model.fit
+            #expect(placement.center == fit["center"]?.floatValue)
+            #expect(placement.foot == fit["foot"]?.floatValue)
+            #expect(placement.extent*0.5 == fit["scale"]?.floatValue)
+            #expect(placement.pitch == fit["pitch"].map { $0.floatValue*radians })
+            if let reveal = model.reveal { #expect(cues[reveal]?["rig"] as? String == name) }
+        }
         var joints = [String:[CastMesh.Joint]]()
         func bones(_ rig: String) throws -> [CastMesh.Joint] {
             if let cached = joints[rig] { return cached }

@@ -49,7 +49,8 @@ List<CastExample> gaugeExamples(BarSample? sample) {
 enum CastShelf {
   gauges('Preview a gauge', 'Weather gauges', CupertinoIcons.thermometer),
   avatars('Preview an avatar', 'Avatars', CupertinoIcons.person_2),
-  cities('Preview a city', 'City objects', CupertinoIcons.building_2_fill);
+  cities('Preview a city', 'City objects', CupertinoIcons.building_2_fill),
+  pieces('Preview a reward or prop', 'Rewards and props', CupertinoIcons.gift);
 
   const CastShelf(this.button, this.title, this.icon);
   final String button, title;
@@ -66,6 +67,17 @@ enum CastShelf {
       CastModel.snowmanAvatar: 'Snowman',
       CastModel.sunAvatar: 'Sun',
       CastModel.yetiAvatar: 'Yeti',
+    }),
+    pieces => _entries(const {
+      CastModel.weekTrophy: 'Weekly trophy',
+      CastModel.seasonTrophy: 'Season trophy',
+      CastModel.snowBadge: 'Snow badge',
+      CastModel.upsetBadge: 'Upset badge',
+      CastModel.lineupBadge: 'Lineup badge',
+      CastModel.inviteTicket: 'Invite ticket',
+      CastModel.stamp: 'Stamp',
+      CastModel.crown: 'Crown',
+      CastModel.snowPuff: 'Snow puff',
     }),
     cities => _entries({
       for (final city in globeCities) ?CastModel.forCity(city.id): city.name,
