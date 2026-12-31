@@ -47,10 +47,12 @@ class LeaguePage extends StatelessWidget {
             picture: game.pictures[row.id]?.call(Sizes.tablePicture),
           ),
         const Gap.h(Space.s12),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(Space.s2, Space.s6, Space.s2, 0),
-          child: GroupTitle('This week’s other games', null),
-        ),
+        // A league of two has no other game.
+        if (league.games.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(Space.s2, Space.s6, Space.s2, 0),
+            child: GroupTitle('This week’s other games', null),
+          ),
         for (final sides in league.games)
           GameRow(sides.first, sides.last, started: league.day > 0),
         const Gap.h(Space.s14),

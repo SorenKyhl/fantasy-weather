@@ -415,6 +415,22 @@ League leagueFrom(LeagueDocs docs) {
     away: away,
     results: [for (final past in docs.earlier) result(past)],
     table: [
+      // Before the first week ends there is no table yet: every team
+      // stands at 0–0, in the order of its seat.
+      if (rows.isEmpty)
+        for (final team
+            in [...docs.teams]..sort(
+              (a, b) => (a.data['seat'] as int? ?? 0).compareTo(
+                b.data['seat'] as int? ?? 0,
+              ),
+            ))
+          Standing(
+            id: team.id,
+            name: team.data['name'] as String? ?? '',
+            won: 0,
+            lost: 0,
+            points: 0,
+          ),
       for (final row in rows)
         Standing(
           id: row['team_id'] as String,

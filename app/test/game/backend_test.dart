@@ -179,6 +179,29 @@ void main() {
     expect(league.guess('Miami'), isNull);
   });
 
+  test('before the first week ends every team stands at 0–0', () {
+    final docs = fisherHall();
+    final league = leagueFrom(
+      LeagueDocs(
+        id: docs.id,
+        league: docs.league,
+        teams: docs.teams,
+        myTeam: docs.myTeam,
+        week: docs.week,
+        weekStart: docs.weekStart,
+        matchups: docs.matchups,
+        lineups: docs.lineups,
+        rosters: docs.rosters,
+        cities: docs.cities,
+        readings: docs.readings,
+        standings: const {'rows': <Object>[]},
+      ),
+    );
+    expect(league.table, hasLength(8));
+    expect(league.table.first.name, 'Lake Effect Mob');
+    expect(league.table.every((row) => row.record == '0–0'), isTrue);
+  });
+
   test('a week that ended shows as past', () {
     final league = leagueFrom(fisherHall(week: 3));
     expect(league.past, isTrue);
