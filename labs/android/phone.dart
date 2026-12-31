@@ -22,11 +22,12 @@ GameShellState? findGame() {
   return found;
 }
 
-// Keep each logcat entry shorter than its payload limit. The host checks the
-// count and order and rejects partial results. Never print app logs or tokens.
+// Flutter's release logger truncates even ASCII at 1,023 bytes on Android.
+// Compress after the last measurement, then leave room for the chunk header.
+// The host verifies order, gzip checksum and JSON. No app logs or tokens.
 void publish(Map<String, dynamic> data) {
-  final encoded = base64.encode(utf8.encode(jsonEncode(data)));
-  const size = 2400;
+  final encoded = base64.encode(gzip.encode(utf8.encode(jsonEncode(data))));
+  const size = 896;
   final total = (encoded.length / size).ceil();
   for (var part = 0; part < total; part++) {
     final stop = part + 1 == total ? encoded.length : (part + 1) * size;

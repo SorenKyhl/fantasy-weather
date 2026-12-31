@@ -1,5 +1,6 @@
 """Synthetic traces only. These checks do not use adb or claim a device rate."""
 import base64
+import gzip
 import json
 from pathlib import Path
 import tempfile
@@ -39,11 +40,11 @@ class ReaderTest(unittest.TestCase):
 
     def test_chunk_protocol(self):
         data={'route':'drag','samples':[0,1,2,3]}
-        b64=base64.b64encode(json.dumps(data).encode()).decode()
+        b64=base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
         a,b='SNOW_DATA 0/2 '+b64[:12], 'SNOW_DATA 1/2 '+b64[12:]
         self.assertIsNone(phone.payload(a))
         self.assertEqual(phone.payload(a+'\n'+b),data)
-        for invalid in [b+'\n'+a,a+'\n'+a,'SNOW_FAILED route']:
+        for invalid in [b+'\n'+a,a+'\n'+a,'SNOW_FAILED route',a+'\n'+b[:-8]]:
             with self.assertRaises(ValueError):
                 phone.payload(invalid)
 

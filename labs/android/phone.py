@@ -4,6 +4,7 @@ import argparse
 import base64
 import csv
 import datetime
+import gzip
 import hashlib
 import json
 import os
@@ -68,7 +69,11 @@ def payload(log):
         return None
     if [(int(i),int(n)) for i,n,_ in chunks]!=[(i,total) for i in range(total)]:
         raise ValueError('Truncated or unordered game report')
-    return json.loads(base64.b64decode(''.join(data for _,_,data in chunks),validate=True))
+    packet=base64.b64decode(''.join(data for _,_,data in chunks),validate=True)
+    try:
+        return json.loads(gzip.decompress(packet))
+    except (OSError, EOFError) as error:
+        raise ValueError('Truncated or damaged game report') from error
 
 
 def merge_presentations(records,last,recent):
