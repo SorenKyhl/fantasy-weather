@@ -280,10 +280,13 @@ def fixtures():
     yield still('placement','paired-stills',move='measure',flat=True)
 
     hero=place(slot='hero')
+    # Keep asynchronous decompression and upload out of the animation
+    # clock. Both renderers start a resident toy on the preview command.
+    prepare=cast('prepare',model='cityCincinnati')
     toy=cast('preview',model='cityCincinnati',value=True)
     for name,after in [('toy-home',[]),('toy-close',[['focus',0]]),
                        ('toy-back',[['focus',0],['wait',1560],['back']])]:
-        yield case('preview',name,commands=[*base,toy,['wait',650],*after],
+        yield case('preview',name,commands=[prepare,*base,toy,['wait',650],*after],
                    skinned=1,roi=[0,390,1206,1220],**{**defaults,'settleMs':2100})
     gauge=place(model='rainGauge',slot='rain',x=.25,y=.47,height=138,fill=.16)
     demo=dict(roi=[30,420,1176,1550])
@@ -393,8 +396,10 @@ def ios(sim, spec, folder):
         time.sleep(.30)
         capture = folder/('ios-return.png' if spec['group']=='share' else 'ios.png')
         ctl('io','screenshot',capture,stderr=sp.DEVNULL)
+        # Never delay only one of a live pair while the animation runs.
         for _ in range(3):
-            if spec.get('game') or not indicator(capture):
+            if (spec.get('game') or spec.get('realTime') or spec['group'] in
+                    ('preview','cast-channel','share','segments') or not indicator(capture)):
                 break
             time.sleep(.95)
             ctl('io','screenshot',capture,stderr=sp.DEVNULL)
@@ -423,10 +428,14 @@ def android(serial, spec, folder):
         raise RuntimeError('An existing app process is running on this emulator')
     local('mkdir','-p','cache','code_cache')
     local('rm','-f','code_cache/earth-result.json','code_cache/earth-events.jsonl',
+          'code_cache/earth-pinch.txt','code_cache/earth-pinch-result.txt',
           'code_cache/earth-input.txt','code_cache/earth-finished.txt')
     adb('shell','-T','run-as',APP,'sh','-c',"'cat > cache/earth-spec.json'",input=json.dumps(spec).encode())
     local('cp','cache/earth-spec.json','code_cache/earth-spec.json')
-    adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')
+    if any(c[0]=='touch' and c[1] in ('spring','pinch','exit') for c in spec['commands']):
+        adb('shell','am','instrument',APP+'/.Pinch')
+    else:
+        adb('shell','am','start','-W','-n',APP+'/.MainActivity','--ez','earth.study','true')
     pid = int(until(lambda:adb('shell','pidof',APP).strip(),'No Android app PID'))
     (folder/'android.pid').write_text(str(pid))
     try:

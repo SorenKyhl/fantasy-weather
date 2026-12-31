@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation
+        android:name="com.mcmackmedia.fantasysnowfall.Pinch"
+        android:targetPackage="com.mcmackmedia.fantasysnowfall" />
+</manifest>

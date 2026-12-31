@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess as sp
 import time
 
 from PIL import Image
@@ -80,20 +81,30 @@ def ios_actions(spec, folder, sim, pid, data, ctl, run, until):
             (data/'earth-input.txt').write_text(tag)
         if command[0] == 'shareResult':
             event('chooser',command[1])
-            time.sleep(1.4)
-            ctl('io','screenshot',folder/'ios.png',stderr=-3)
-            ax = elements()
-            close = [r for r in ax if r.get('AXLabel') == 'Close' and r.get('type') == 'Button']
-            labels = [r.get('AXLabel') or '' for r in ax]
-            if (len(close) != 1 or
-                    not any('Fantasy Snowfall' in label or label == 'Copy' for label in labels)):
-                raise RuntimeError('Verify the iOS share sheet. No input sent.')
-            frame = close[0]['frame']
-            x = round(frame['x']+frame['width']/2)
-            y = round(frame['y']+frame['height']/2)
-            if not 320 <= x <= 396 or not 35 <= y <= 810:
-                raise RuntimeError('Unexpected share sheet button bounds. No input sent.')
-            ui('tap',x,y)
+            def ready():
+                ax=elements()
+                # In compact mode only the backdrop can appear in the
+                # accessibility tree. Stay with this process and never tap
+                # any activity, suggestion, or permission control.
+                if not ax or ax[0].get('pid') != pid or ax[0].get('type') != 'Application':
+                    return None
+                if any(r.get('type') == 'Group' and r.get('AXLabel') == 'dismiss popup'
+                       and r['frame']['y'] == 0 for r in ax):
+                    return ax
+                labels=[r.get('AXLabel') or '' for r in ax]
+                if not any('106.9' in label and '104.6' in label for label in labels):
+                    return None
+                if not any(r.get('AXLabel')=='Copy' and r['frame']['y']>300 for r in ax):
+                    return None
+                return ax
+            try:
+                until(ready,'No iOS share sheet for the sample',14)
+                time.sleep(1.25)
+            finally:
+                ctl('io','screenshot',folder/'ios.png',stderr=sp.DEVNULL)
+            if not ready():
+                raise RuntimeError('Share sheet is no longer visible. No input sent.')
+            ui('tap',201,125)
 
 
 def android_actions(spec, folder, app, adb, local, until):
@@ -116,8 +127,11 @@ def android_actions(spec, folder, app, adb, local, until):
                 raise RuntimeError('Study not in foreground. No input sent.')
             if kind == 'pinch':
                 x,y,r,scale = points
-                adb('shell','CLASSPATH=/data/local/tmp/snowfall-tests/gesture.jar',
-                    'app_process','/system/bin','Pinch',3*x,3*y,3*r,scale,650)
+                args = f'{3*x} {3*y} {3*r} {scale} 650'.encode()
+                adb('shell','-T','run-as',app,'sh','-c',"'cat > code_cache/earth-pinch.txt'",
+                    input=args)
+                until(lambda:local('cat','code_cache/earth-pinch-result.txt')==args,
+                      'Two-pointer input did not complete',6)
             else:
                 duration = (600,) if kind == 'swipe' else ()
                 adb('shell','input',kind,*(3*v for v in points),*duration)
@@ -131,6 +145,6 @@ def android_actions(spec, folder, app, adb, local, until):
             (folder/'android.png').write_bytes(png)
             current = focused()
             if (current.split('/')[0] not in ('android','com.android.intentresolver') or
-                    not current.endswith('ChooserActivity')):
+                    not current.endswith(('.ChooserActivity','.ChooserActivityLauncher'))):
                 raise RuntimeError('Verify Android share sheet. No input sent.')
             adb('shell','input','keyevent','BACK')

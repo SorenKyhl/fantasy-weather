@@ -17,6 +17,14 @@ done
 cp app/pubspec.yaml app/pubspec.lock app/.metadata "$copy/"
 cp app/tool/prepare-bars.sh "$copy/tool/"
 cp labs/android/drive.dart "$copy/tool/android_evidence.dart"
+if [[ "$platform" == android ]]; then
+    # Test-only instrumentation for two-pointer gestures. It cannot ship
+    # in the Android target, even in a regular debug build.
+    target="$copy/android/app/src/debug"
+    mkdir -p "$target/java/com/mcmackmedia/fantasysnowfall"
+    cp labs/android/Pinch.java "$target/java/com/mcmackmedia/fantasysnowfall/"
+    cp labs/android/study-manifest.xml "$target/AndroidManifest.xml"
+fi
 cd "$copy"
 flutter pub get --offline
 if [[ "$platform" == ios ]]; then

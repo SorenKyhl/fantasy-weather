@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/shell.dart';
+import 'package:fantasy_weather/game/week_layer.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/city.dart';
 import 'package:fantasy_weather/globe/share.dart';
@@ -119,8 +120,12 @@ Future<void> main() async {
         Duration(milliseconds: spec['settleMs'] ?? 6000),
       );
       GameShell? shell;
+      WeekLayerState? week;
       void visit(Element node) {
         if (node.widget case final GameShell app) shell = app;
+        if (node case StatefulElement(state: final WeekLayerState layer)) {
+          week = layer;
+        }
         node.visitChildren(visit);
       }
 
@@ -148,6 +153,7 @@ Future<void> main() async {
         record('gameCity', state.city);
       }
 
+      record('weekHeight', week?.rows.target);
       snapshot();
       if (controller.anchors.isEmpty) throw StateError('Missing sample bars');
       for (final item in spec['commands']) {

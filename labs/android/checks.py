@@ -66,6 +66,7 @@ def compare_events(left, right, spec):
             need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
                  'Share arguments and busy checks did not complete')
         if spec['group']=='target':
+            need(values(records,'weekHeight')==[320], 'Sample did not start with five rows')
             poses=values(records,'anchors')
             need(poses and poses[0] and all(p['visible'] for p in poses[0]), 'Missing sample roofs')
             if spec['id']=='week-tap':
