@@ -8,7 +8,7 @@ from review import (MEDIA, OUT, FPS, SHOTS, SIZES, TABLE, catalog, point_sizes)
 from models import TITLES
 from roster import ACTIONS
 from signatures import CITIES, SIGNATURES
-from inventory import city_costs
+from inventory import city_costs, weather_costs
 
 
 def check_movie(file, measured):
@@ -87,7 +87,7 @@ def overview(report):
                "cities/all.mp4":"cities/all.json","pickClock/film.mp4":"pickClock/review.json",
                "framing/film.mp4":"framing/review.json","reward-fit/film.mp4":"reward-fit/review.json"}
     paths = [MEDIA,MEDIA/"cities",MEDIA/"pickClock",MEDIA/"framing",MEDIA/"reward-fit"]
-    for group in ("signatures","stage-fit","flow","lab","lab-rewards"):
+    for group in ("weather","signatures","stage-fit","flow","lab","lab-rewards"):
         if (MEDIA/group/"review.json").exists():
             sources[group+"/film.mp4"] = group+"/review.json"
             paths.append(MEDIA/group)
@@ -128,7 +128,25 @@ def overview(report):
             chapters = info["chapters"]
             assert chapters[0]["start"]==0 and chapters[-1]["end"]==n
             assert all(a["end"] == b["start"] for a,b in zip(chapters,chapters[1:]))
-        if path=="signatures/film.mp4":
+        if path=="weather/film.mp4":
+            assert info["costs"]==weather_costs()
+            assert list(info["toys"])==["Snow","Rain","Heat","Cold"] and len(info["weather"])==4
+            clock, cues = 0, catalog()
+            for row in info["weather"]:
+                kind = row["kind"]
+                assert list(info["toys"][kind])==list(TABLE)
+                assert (MEDIA/"weather"/(kind+"-toys.png")).is_file()
+                assert (MEDIA/"weather"/(kind+".png")).is_file()
+                assert row["first"]==clock and row["frames"]==len(row["ticks"])
+                for who in ["City","Hero"]:
+                    cue = cues["big"+kind+who]
+                    assert cue["impacts"]==[row["hit"]]
+                    assert row["ticks"][-1]==cue["duration"]
+                assert row["ticks"].index(row["hit"])==row["stop"]
+                assert row["ticks"].count(row["hit"])==24
+                clock+=row["frames"]
+            assert clock==n
+        elif path=="signatures/film.mp4":
             assert info["costs"]==city_costs()
             names, clock, cues = [], 0, catalog()
             for scene in info["scenes"]:

@@ -7,7 +7,7 @@ mkdir -p "$dir"
 rig=(ios/Runner/{GlobeMath,CastAnimation,CastMotion,CastGrip,CastInteraction,CastChoreography,CastPose,CastMesh}.swift)
 case "${1:-all}" in
   all|bake)
-    xcrun swiftc "${OPT:--O}" -whole-module-optimization tool/cast/studio/{Take,Bake,ToyFloor,Signature,SignatureScores,Cloud,Gestures,Toys,Paired,Portraits,Picks,Idles,Seasons,CloseGauge,Prizes}.swift "${rig[@]}" -o "$dir/bake"
+    xcrun swiftc "${OPT:--O}" -whole-module-optimization tool/cast/studio/{Take,Bake,ToyFloor,Signature,SignatureScores,WeatherActors,WeatherProps,Cloud,Gestures,Toys,Paired,Portraits,Picks,Idles,Seasons,CloseGauge,Prizes}.swift "${rig[@]}" -o "$dir/bake"
     ;;
 esac
 case "${1:-all}" in
@@ -18,7 +18,7 @@ case "${1:-all}" in
 esac
 case "${1:-all}" in
   all|audit)
-    xcrun swiftc -D CAST_TAKES "${OPT:--O}" -whole-module-optimization tool/cast/Contacts.swift tool/cast/studio/{Take,Audit,ToyFloor,SignatureCheck,PairCheck,GaugeCheck}.swift \
+    xcrun swiftc -D CAST_TAKES "${OPT:--O}" -whole-module-optimization tool/cast/Contacts.swift tool/cast/studio/{Take,Audit,ToyFloor,SignatureCheck,WeatherCheck,PairCheck,GaugeCheck}.swift \
       "${rig[@]}" ios/Runner/CastAsset.swift -o "$dir/audit"
     ;;
 esac

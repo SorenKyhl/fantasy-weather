@@ -11,6 +11,7 @@ TITLES = {
     "stamp": "League stamp", "crown": "Winner’s crown", "snowPuff": "Fresh powder",
     **{name.lower()+"Avatar":name for name in PORTRAITS},
     "coldGauge":"Cold gauge",
+    "snowDump":"Snow dump", "rainBurst":"Rain burst", "heatShimmer":"Heat shimmer", "coldSnap":"Cold snap",
     "weekTrophy":"Week won", "seasonTrophy":"Season champion",
     "snowBadge":"Biggest snow", "upsetBadge":"Biggest upset",
     "lineupBadge":"Perfect lineup", "inviteTicket":"Invite ticket",

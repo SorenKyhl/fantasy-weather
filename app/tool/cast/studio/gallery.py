@@ -7,13 +7,14 @@ from review import MEDIA, OUT, FPS, SHOTS, TABLE
 from models import TITLES
 from inventory import MODELS, NOTES, budget
 from boards import MOMENTS
-from catalogue import PRIZES
+from catalogue import PRIZES, WEATHER, WEATHER_PAIRS
 from roster import ACTIONS
 
-SECTIONS = ["Game feel","Mascot","Avatars","City rig","Signatures","Cities","Gauges","Props","Rewards"]
+SECTIONS = ["Game feel","Mascot","Avatars","City rig","Signatures","Weather","Cities","Gauges","Props","Rewards"]
 
 
 def group(rig):
+    if rig in WEATHER: return "Weather"
     if rig=="mascot": return "Mascot"
     if rig=="city": return "City rig"
     if rig in TABLE: return "Signatures"
@@ -46,6 +47,10 @@ def proof(folder):
     elif "rig" in rec:
         family = group(rec["rig"])
         title = SHOTS[rec["name"]].title
+        if rec["name"] in WEATHER_PAIRS or rec["rig"] in WEATHER:
+            family = "Weather"
+            title += " · " + ("Mascot" if rec["name"].endswith("Hero") else "Toy")
+            if rec["rig"] in WEATHER: title += " partner"
         if family == "Avatars": title = TITLES[model]+" · "+title
         note = NOTES[rec["name"]]
         label = f'{rec["seconds"]:g} s'
@@ -122,6 +127,8 @@ def index():
     stages = "stage-fit/film.mp4" in reels
     specials = []
     for key,title,cover,style,description in [
+        ("weather","Weather rewards","Snow","lab",
+         "One actor on each side. Both react to the same storm. The clock lights up once, on the primary cue."),
         ("signatures","City signatures","Buffalo","lab",
          "Shared movement on the left and the signature on the right. Both score takes start together. The clock lights on the signature hit."),
     ]:

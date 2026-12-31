@@ -134,6 +134,7 @@ struct TakeSource {
             sources += Portraits(actor,mesh.joints).takes
         }
         sources += try Signature.takes()
+        sources += BigWeather.takes
         let all = Set(sources.map(\.name))
         precondition(all.count == sources.count && all.isSuperset(of: chosen))
         var index = [[String:Any]]()

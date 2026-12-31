@@ -297,6 +297,14 @@ function route(){
     link(links,"Code fit","inviteTicket/code-fit.png")
     link(links,"Wide letters","reward-fit/type.png")
   }
+  if(row.group==="Weather"){
+    const kind=["Snow","Rain","Heat","Cold"].find(name=>d.toLowerCase().includes(name.toLowerCase()))
+    const model=all.get("big"+kind+"City").partner.slice(0,-4)
+    if(d!=="big"+kind+"City")link(links,"Toy","#big"+kind+"City")
+    if(d!=="big"+kind+"Hero")link(links,"Mascot","#big"+kind+"Hero")
+    if(d!==model)link(links,"Turntable","#"+model)
+    link(links,"All 72 at impact","weather/"+kind+"-toys.png")
+  }
   if(row.group==="Rewards")link(links,"Screen fit","#reward-fit")
   if(["pickSmall","pickGood","pickGreat"].includes(d))link(links,"All strengths","#pickClock")
   if(data.stages&&["pickSmall","pickGood","pickGreat","sitOut","backIn","lineUp","drop"].includes(d))link(links,"Draft widths","#stage-fit")

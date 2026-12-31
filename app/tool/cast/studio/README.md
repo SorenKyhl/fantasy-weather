@@ -76,9 +76,15 @@ The stamp has side pads at ±0.902 units. Its reach solver uses supporting verti
 
 ## City signatures
 
-`Signature.swift` and `SignatureScores.swift` operate on the shipped model names. Only the seven generic city tracks inherit the procedural city details. Each exact-stem cue specifies its own. `ToyFloor` computes the lowest transformed vertex relative to the original contact plane for every 600 Hz sample. `SignatureCheck` replays the packed curves to test the splice, the support and the lobster’s claw separation. The bison uses a mandatory silent `snowPuff` take. The previous `drop` powder is still optional.
+`Signature.swift` and `SignatureScores.swift` operate on the shipped model names. The seven roster tracks and the four city weather reactions inherit the procedural city details. Each exact-stem cue specifies its own. `ToyFloor` computes the lowest transformed vertex relative to the original contact plane for every 600 Hz sample. `SignatureCheck` replays the packed curves to test the splice, the support and the lobster’s claw separation. The bison uses a mandatory silent `snowPuff` take. The previous `drop` powder is still optional.
 
 For this subset, run `python3 tool/cast/studio/review.py $(cd tool/cast/studio && python3 -c 'from signatures import SIGNATURES; print(*SIGNATURES)')` after baking. Then run `signature_reel.py`, `verify.py --complete` and `gallery.py` as above. The reel at `#signatures` starts both scores at the same moment, 2 s into each group. Only the right contact lights the timer. Each separate film includes a second comparison at half speed. The two samples from the wider pool follow Cheyenne in the table.
+
+## Weather rewards
+
+Run `tool/cast/build.sh weather` before baking. Then use `models.py snowDump rainBurst heatShimmer coldSnap` and the eight primaries and eight partners in `catalogue.WEATHER_PAIRS` with `review.py`. Run `weather_reel.py` for the overview and the four contact sheets with all 72 toys. The overview holds each exact hit for 24 frames. The separate films preserve the original clocks.
+
+The primary sets the timing in `WeatherActors.swift`. Its partner follows in `WeatherProps.swift`. The companion has no hits. `WeatherCheck.swift` checks the entrance and exit of every joint with vertices, a visible Reduce Motion pose, the vertical overlap of the leading snow and rain with each actor at impact and the projected eye clearance throughout heat. `placement.sh` exercises each partner through the primary with both inferred and explicit prop arguments. A registered standalone model also gets its independent calls. The log lists any companion-only tracks by name.
 
 ## Collectibles
 

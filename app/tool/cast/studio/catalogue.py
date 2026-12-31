@@ -13,7 +13,12 @@ PAIRS = {"scoredBuffalo": ("snowPuff","bisonFlurry"),
          "drop": ("snowPuff","puffBurst"),
          "leanClose": ("snowGauge","gaugeLean"), "spinFront": ("snowGauge","gaugeSpin")}
 PRIZES = ["weekTrophy","seasonTrophy","snowBadge","upsetBadge","lineupBadge","inviteTicket"]
-PIECES = ["stamp","crown","snowPuff",*PRIZES]
+WEATHER = ["snowDump","rainBurst","heatShimmer","coldSnap"]
+WEATHER_PAIRS = {"big"+kind+who:(piece,piece+who)
+                 for kind,piece in zip(("Snow","Rain","Heat","Cold"),WEATHER,strict=True)
+                 for who in ("City","Hero")}
+PAIRS.update(WEATHER_PAIRS)
+PIECES = ["stamp","crown","snowPuff",*PRIZES,*WEATHER]
 
 
 def camera(name):

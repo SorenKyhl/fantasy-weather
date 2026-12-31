@@ -9,7 +9,7 @@ import subprocess as sp
 from PIL import Image
 
 from pieces import BUILD
-from studio.catalogue import camera
+from studio.catalogue import PRIZES, WEATHER, camera
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT/".cache/cast/studio-tools"
@@ -27,7 +27,9 @@ def names(key):
     if key == "props":
         return PROPS
     if key == "rewards":
-        return [p for p in BUILD if p not in PROPS]
+        return PRIZES
+    if key == "weather":
+        return WEATHER
     if key not in BUILD:
         raise ValueError(f"Unknown piece {key!r}")
     return [key]

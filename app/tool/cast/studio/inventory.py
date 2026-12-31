@@ -2,7 +2,7 @@
 import json
 import os
 import subprocess as sp
-from catalogue import APP, OUT, PAIRS, WORK, entries
+from catalogue import APP, OUT, PAIRS, WORK, WEATHER, WEATHER_PAIRS, entries
 from signatures import CITIES
 
 NOTES = {
@@ -58,7 +58,21 @@ for key, (_,idle,score,_) in CITIES.items():
 NOTES["bisonFlurry"] = "Silent snowPuff companion. Two jets at the muzzle and four arcs off the hump."
 
 
+for key,(piece,partner) in WEATHER_PAIRS.items():
+    hero = key.endswith("Hero")
+    NOTES[key] = {
+        "snowDump":"Carry the extra hat, then fling it away in a burst of powder.",
+        "rainBurst":"Catch the shower in both mitts and shake dry." if hero else "Buckle under the first drop, then spring clear.",
+        "heatShimmer":"Fan away the hot air and grin." if hero else "Wilt and pant in the heat, then stand tall.",
+        "coldSnap":"Hug tight, shiver and break out." if hero else "Shudder in the ice, then jump clear.",
+    }[piece]
+    NOTES[partner] = "Silent partner for "+key+"."
+
 MODELS = {
+    "snowDump":"Soft white lobes, blue lip and six little flourishes of powder.",
+    "rainBurst":"Two twisting sleeves and seven independently bouncing drops.",
+    "heatShimmer":"A sunglass sun, pinwheel rays and three curling ribbons of heat.",
+    "coldSnap":"Chattering ice cube, four crystal spires and five puffs of rime.",
     "weekTrophy": "Two handles, snow-filled bowl and an enamel star.",
     "seasonTrophy": "Crowned globe on a winged gold and navy plinth.",
     "snowBadge": "Biggest snow. Six-point snow medal with ribbon tails.",
@@ -164,7 +178,8 @@ def draws(meshes, measured, index):
         count = f"{low+extra:,}" if low==high else f"{low+extra:,}–{high+extra:,}"
         rows.append(f'| `{key}` | `{stem}` · `{partner}` | {size+measured[partner][0]:,} | {count} |')
     cities = sorted(n for n in meshes if n.startswith("city"))
-    shared = sum(measured[t["name"]][0] for t in index if t["rig"]=="city")
+    from roster import ACTIONS as shared_actions
+    shared = sum(measured[k][0] for k in shared_actions)
     rows += ["", "<details>", f"<summary>All {len(cities)} toys with the shared rig</summary>", "",
              f"The seven actions cost {shared:,} bytes once for the roster. Each city adds zero motion files, "
              "zero mesh bytes and zero triangles to use them. The last column includes the optional powder. "
@@ -175,6 +190,24 @@ def draws(meshes, measured, index):
         triangles = meshes[stem][0]
         rows.append(f'| `{stem}` | {triangles:,} | {triangles+meshes["snowPuff"][0]:,} |')
     return rows+["","</details>",""]
+
+
+def addition(stems,keys):
+    """A catalog entry replaces the closing brace with a comma and another entry."""
+    table = json.loads((OUT/"motion-catalog.json").read_text())
+    def size(group,names):
+        return sum(len(json.dumps({k:table[group][k]},sort_keys=True,separators=(",",":")).encode())-1
+                   for k in names)
+    result = dict(skins=sum((OUT/(name+".cast")).stat().st_size for name in stems),
+                  stills=sum((OUT/(name+".webp")).stat().st_size for name in stems),
+                  cues=sum((OUT/f"motion-{k}.cue").stat().st_size for k in keys),
+                  index=size("pieces",stems)+size("cues",keys))
+    return dict(**result,total=sum(result.values()))
+
+
+def weather_costs():
+    return {name:addition([name],[k for key,(piece,mate) in WEATHER_PAIRS.items()
+                                  if piece==name for k in (key,mate)]) for name in WEATHER}
 
 
 def city_costs():

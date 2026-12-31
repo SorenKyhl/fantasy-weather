@@ -264,17 +264,36 @@ private struct Record: Encodable {
                 let prop, propCue: String?
                 let optionalProp: Bool?
             }
+            struct Piece: Decodable {}
+            let pieces: [String:Piece]
             let cues: [String:Key]
         }
         let book = try JSONDecoder().decode(Catalog.self,from:assets.load("cast/motion-catalog.json"))
         let props = Set(book.cues.values.compactMap { $0.propCue })
+        // The v1 reader accepts a catalog piece as a companion even
+        // before the native owners make it a standalone anchor model.
+        // Exercise the real primary place/play route and require coverage
+        // of every companion via that route in a full pass.
+        var viaPair = Set<String>()
+        var companionsOnly = Set<String>()
+        for name in props.sorted() {
+            let rig = book.cues[name]!.rig
+            if CastModel(rawValue:rig) != nil { continue }
+            precondition(book.pieces[rig] != nil && CastCueRequest.valid(rig))
+            if skins[rig] == nil {
+                let data = try assets.load("cast/"+rig+".cast")
+                skins[rig] = Skin(try CastAsset(device:device,package:data).mesh)
+            }
+            companionsOnly.insert(name)
+        }
         var records = [Record]()
         var plays = 0
         for (name,entry) in book.cues.sorted(by: { $0.key < $1.key }) {
             if stages && !stageCues.contains(name) &&
                 !name.hasPrefix("picked") && !name.hasPrefix("arrive") { continue }
             let actors = CastModel.allCases.filter { entry.rig == "city" ? $0.isCity : entry.rig == $0.rawValue }
-            precondition(!actors.isEmpty)
+            if actors.isEmpty && companionsOnly.contains(name) { continue }
+            precondition(!actors.isEmpty,name)
             for model in actors {
                 let hero = skins[model.rawValue]!
                 for explicit in entry.prop == nil ? [false] : [false,true] {
@@ -287,6 +306,10 @@ private struct Record: Encodable {
                     precondition(tracks.companion?.name == (paired ? entry.propCue : nil))
                     place["action"] = "play"
                     guard case .play(_,_,let replay?) = CastCommand.read(place), replay == req else { preconditionFailure(name) }
+                    if let c = tracks.companion {
+                        try c.check(model:c.rig,bones:skins[c.rig]!.joints)
+                        viaPair.insert(c.name)
+                    }
                     contacts(tracks,quiet:false)
                     contacts(tracks,quiet:true)
                     plays += 1
@@ -301,6 +324,10 @@ private struct Record: Encodable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         try encoder.encode(records).write(to:URL(fileURLWithPath:args[2]),options:.atomic)
+        if !stages {
+            precondition(viaPair == props)
+            print("Companion tracks without a separate anchor",companionsOnly.sorted())
+        }
         print("PASS",skins.count,"stems",book.cues.count,"tracks",plays,"place / play pairs")
     }
 }

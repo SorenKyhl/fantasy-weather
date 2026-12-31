@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_cities import ROOT, font
 from city_catalog import TABLE
-from catalogue import PAIRS
+from catalogue import PAIRS, WEATHER_PAIRS
 from signatures import CITIES, STOPS
 
 WORK = ROOT / ".cache/cast/studio-tools"
@@ -137,6 +137,19 @@ for actor in PORTRAITS:
 for key, (label, _, _, size) in CITIES.items():
     SHOTS["idle"+key] = Shot(label+" · Idle","idleWobble",min(.349,size+.037),pitch=5)
     SHOTS["scored"+key] = Shot(label+" · Score","scored",size,STOPS[key],pitch=5)
+WEATHER_STOPS = {
+    "Snow": ("Snow dump", .185, (0,.188,.359,.475,.815,1.08,1.223,1.65)),
+    "Rain": ("Rain burst", .213, (0,.203,.341,.49,.619,.742,1.054,1.55)),
+    "Heat": ("Heat shimmer", .235, (0,.19,.316,.46,.707,1.012,1.291,1.8)),
+    "Cold": ("Cold snap", .274, (0,.197,.334,.475,.718,.956,1.271,1.75)),
+}
+for weather_key in WEATHER_PAIRS:
+    kind = weather_key[3:-4]
+    label, size, stops = WEATHER_STOPS[kind]
+    old = "weather"+kind if weather_key.endswith("Hero") else "scored"
+    SHOTS[weather_key] = Shot(label,old,size,stops,pitch=0 if weather_key.endswith("Hero") else 5,
+                              center=.466 if kind=="Heat" else .5,
+                              foot=.873 if weather_key.endswith("City") else .91)
 COMPANIONS = {mate: k for k,(_,mate) in PAIRS.items()}
 for mate, parent in COMPANIONS.items():
     linked = SHOTS[parent]
@@ -186,7 +199,7 @@ def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summar
                 model = "cityBuffalo" if hero == "city" else hero
             elif cue["name"] in PAIRS and cue["name"] != "drop":
                 cfg["PROP_TAKE"] = OUT/("motion-"+PAIRS[cue["name"]][1]+".cue")
-    elif shot.baseline in ("scored","idleWobble"):
+    elif shot.baseline in ("scored","idleWobble") or shot.baseline.startswith("weather"):
         cfg["TAKE"] = OUT/("motion-"+shot.baseline+".cue")
     elif shot.baseline in ("lean","spin"):
         cfg.update(ACTION=shot.baseline,FILL=.73,TEST_BOUNDS=1)

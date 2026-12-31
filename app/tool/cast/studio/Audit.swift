@@ -54,7 +54,8 @@ import simd
             }
         }
         let prizes = Set(["weekTrophy","seasonTrophy","snowBadge","upsetBadge","lineupBadge","inviteTicket"])
-        precondition(Set(catalog.pieces.keys) == prizes.union(["stamp","crown","snowPuff"]))
+        let weather = Set(["snowDump","rainBurst","heatShimmer","coldSnap"])
+        precondition(Set(catalog.pieces.keys) == prizes.union(["stamp","crown","snowPuff"]).union(weather))
         for (name,camera) in catalog.pieces {
             precondition(rigs[name]?.first?.pivot == .zero && rigs[name]?.first?.name == "base")
             precondition(camera.center == 0.5 && (0.5...1).contains(camera.foot) &&
@@ -183,6 +184,11 @@ import simd
         }
         let cloud = try CastAsset(device: device,package: data("mascot.cast")).mesh
         verifySettle(sources,cloud)
+        let participants = weather.union(cities.map { String($0.dropLast(5)) }).union(["mascot"])
+        let pool = try participants.map { name in
+            (name,try CastAsset(device:device,package:data(name+".cast")).mesh)
+        }
+        WeatherCheck.verify(sources,models:Dictionary(uniqueKeysWithValues:pool))
         PairCheck.verify(sources,mesh: cloud)
         let snow = try CastAsset(device: device,package: data("snowGauge.cast")).mesh
         GaugeCheck.verify(sources,cloud: cloud,gauge: snow)
@@ -194,7 +200,8 @@ import simd
         let list = takes.values.filter { $0.rig == "mascot" && $0.loop }
         precondition(list.count >= 4)
         let oneShots = ["enter","cheerBig","thumbsUp","yourTurn","pointAtYou","beckon","lineupNudge",
-                        "pickSmall","pickGood","pickGreat","loss","weatherRain","weatherHeat","weatherCold","weatherSnow"]
+                        "pickSmall","pickGood","pickGreat","loss","weatherRain","weatherHeat","weatherCold","weatherSnow",
+                        "bigSnowHero","bigRainHero","bigHeatHero","bigColdHero"]
         var worst: Float = 0
         for key in list.map(\.name) + oneShots {
             let take = takes[key]!

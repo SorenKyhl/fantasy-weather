@@ -54,6 +54,19 @@ Use the full model stem in the catalog to choose the pair of actions. For exampl
 
 In `studio/signatures/film.mp4` the shared and specific scores start together after two seconds of idle. Each illuminated time is the right-hand impact. See the individual tracks in `studio/idleBuffalo/`, `studio/scoredBuffalo/` and the equivalent folders for each toy. The offline check verified 730 native place/play pairs and 719 camera studies on this 156-track catalog. It replayed the signature skins every tick. Maximum measured penetration below the resting plane was 0.0021 model units, under 0.14 pt at a nominal 126 pt height. Boston’s two claws close to 0.0011 units apart.
 
+### Big weather rewards
+
+For a big score, request the matching primary on any of the 72 cities or the mascot. The catalog attaches the prop and its take. The two actors have one origin and clock. Only the primary fires a contact. Use that event for the impact. Reduce Motion holds both actors with the prop in view. The old solo weather gestures and the shared city score remain available.
+
+| City primary | Mascot primary | Prop | Length | Hit tick and seconds | Still tick | Added bytes | Added triangles |
+|---|---|---|---:|---|---:|---:|---:|
+| `bigSnowCity` | `bigSnowHero` | `snowDump` | 1.65 s | 285 · 0.475 s | 490 | 196,013 | 6,260 |
+| `bigRainCity` | `bigRainHero` | `rainBurst` | 1.55 s | 294 · 0.490 s | 431 | 186,029 | 4,140 |
+| `bigHeatCity` | `bigHeatHero` | `heatShimmer` | 1.80 s | 276 · 0.460 s | 424 | 189,442 | 6,470 |
+| `bigColdCity` | `bigColdHero` | `coldSnap` | 1.75 s | 285 · 0.475 s | 431 | 216,634 | 7,480 |
+
+These four sets add 788,118 bytes including models, fallback stills, 16 tracks and the v1 catalog delta. Each prop has `City` and `Hero` tracks, e.g. `snowDumpCity` and `snowDumpHero`. The offline native check exercised 1,314 place/play requests and 1,011 camera studies on the 172-track catalog, including all eight partners via their primaries. Standalone weather anchors require native registration. At centered anchors on the 320 and 390 pt reference views reserve 0.90 anchor heights left, 0.94 right and 0.15 below. Reserve 2.51 above for snow, 2.04 for rain, 1.60 for heat and 1.30 for cold, plus a screen margin. Verify other placements independently. `studio/weather/index.md` links to the clock, four all-roster sheets and each film.
+
 ### Collections and invites
 
 The game selects the earned reward. For a week or season win, use `revealWeek` on `weekTrophy` or `revealSeason` on `seasonTrophy`. The badges use `revealSnow`, `revealUpset` and `revealLineup` on `snowBadge`, `upsetBadge` and `lineupBadge`. A model at rest and the last and reduced frames of its cue share the same front pose. Use the model’s WebP in a static collection. Each model stem has a turntable and each cue has a separate comparison film.
@@ -73,6 +86,10 @@ Compare off/on at the same camera and brightness. Measure cold load, touch-to-fi
 <!-- Studio index -->
 | Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |
 |---|---:|---:|---:|---:|---:|---|
+| `snowDump` | 77,042 | 46,066 | +123,108 | 6,260 | 10 | Soft white lobes, blue lip and six little flourishes of powder. |
+| `rainBurst` | 54,739 | 35,722 | +90,461 | 4,140 | 13 | Two twisting sleeves and seven independently bouncing drops. |
+| `heatShimmer` | 82,297 | 34,340 | +116,637 | 6,470 | 6 | A sunglass sun, pinwheel rays and three curling ribbons of heat. |
+| `coldSnap` | 99,972 | 43,586 | +143,558 | 7,480 | 13 | Chattering ice cube, four crystal spires and five puffs of rime. |
 | `weekTrophy` | 112,678 | 40,104 | +152,782 | 9,244 | 5 | Two handles, snow-filled bowl and an enamel star. |
 | `seasonTrophy` | 122,516 | 44,186 | +166,702 | 9,560 | 5 | Crowned globe on a winged gold and navy plinth. |
 | `snowBadge` | 67,745 | 36,106 | +103,851 | 5,256 | 4 | Biggest snow. Six-point snow medal with ribbon tails. |
@@ -92,15 +109,15 @@ Compare off/on at the same camera and brightness. Measure cold load, touch-to-fi
 | `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
 | `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+1,421,461 bytes** against `3dbbcb5`. Studio adds **3,020,048 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
-The full cast directory grew from 12,027,808 to **15,145,072 bytes** (**+3,117,264 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
+Models and fallbacks change the bundle by **+1,895,225 bytes** against `3dbbcb5`. Studio adds **3,808,166 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
+The full cast directory grew from 12,027,808 to **15,933,190 bytes** (**+3,905,382 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
 
 The studio has passed 3 MB. First consider the density and encoding trials below. Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog and both readers before removing files.
 
 Portraits already exceed 3 MB in meshes and stills (3,482,482 bytes). To trim that set, replace the 512 px fallbacks with 384 px after a visual check. A trial with the same encoder settings saved 69,796 bytes.
 Cities already exceed 3 MB in meshes and stills (5,977,278 bytes). To trim that set, drop the separate 28 and 44 pt WebPs (723,508 bytes) only after both readers can downsample the 96 pt plates and pass row scrolling checks.
 
-The 156 motion files use **1,580,037 bytes**. The catalog adds **18,550 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. The rig named `city` covers all 72 toys. A full city stem selects one specific toy.
+The 172 motion files use **1,891,975 bytes**. The catalog adds **20,966 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. The rig named `city` covers all 72 toys. A full city stem selects one specific toy.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -260,6 +277,22 @@ The 156 motion files use **1,580,037 bytes**. The catalog adds **18,550 bytes**.
 | `scoredBoston` | `cityBoston` | 0.9 | 0.31 | 3,278 | 4,200 | Snap the pincers in together. |
 | `idleHouston` | `cityHouston` | 2.1 | — | 2,224 | 3,860 | Feather the three engines. Loop. |
 | `scoredHouston` | `cityHouston` | 1.1 | 0.39 | 3,858 | 3,860 | Ignite and lift off, then ease back onto the pad. |
+| `bigSnowCity` | `city` | 1.65 | 0.475 | 3,830 | 1,372–8,432 | Carry the extra hat, then fling it away in a burst of powder. |
+| `snowDumpCity` | `snowDump` | 1.65 | — | 18,224 | 6,260 | Silent partner for bigSnowCity. |
+| `bigSnowHero` | `mascot` | 1.65 | 0.475 | 32,280 | 27,970 | Carry the extra hat, then fling it away in a burst of powder. |
+| `snowDumpHero` | `snowDump` | 1.65 | — | 17,976 | 6,260 | Silent partner for bigSnowHero. |
+| `bigRainCity` | `city` | 1.55 | 0.49 | 4,017 | 1,372–8,432 | Buckle under the first drop, then spring clear. |
+| `rainBurstCity` | `rainBurst` | 1.55 | — | 23,377 | 4,140 | Silent partner for bigRainCity. |
+| `bigRainHero` | `mascot` | 1.55 | 0.49 | 44,514 | 27,970 | Catch the shower in both mitts and shake dry. |
+| `rainBurstHero` | `rainBurst` | 1.55 | — | 23,058 | 4,140 | Silent partner for bigRainHero. |
+| `bigHeatCity` | `city` | 1.8 | 0.46 | 3,135 | 1,372–8,432 | Wilt and pant in the heat, then stand tall. |
+| `heatShimmerCity` | `heatShimmer` | 1.8 | — | 15,260 | 6,470 | Silent partner for bigHeatCity. |
+| `bigHeatHero` | `mascot` | 1.8 | 0.46 | 38,446 | 27,970 | Fan away the hot air and grin. |
+| `heatShimmerHero` | `heatShimmer` | 1.8 | — | 15,344 | 6,470 | Silent partner for bigHeatHero. |
+| `bigColdCity` | `city` | 1.75 | 0.475 | 4,731 | 1,372–8,432 | Shudder in the ice, then jump clear. |
+| `coldSnapCity` | `coldSnap` | 1.75 | — | 12,345 | 7,480 | Silent partner for bigColdCity. |
+| `bigColdHero` | `mascot` | 1.75 | 0.475 | 43,231 | 27,970 | Hug tight, shiver and break out. |
+| `coldSnapHero` | `coldSnap` | 1.75 | — | 12,170 | 7,480 | Silent partner for bigColdHero. |
 
 #### Paired performances
 
@@ -273,6 +306,14 @@ Each pair shares a clock. These totals sum both cue files and both skinned model
 | `drop` | `snowPuff` · `puffBurst` | 10,011 | 2,992–10,052 |
 | `leanClose` | `snowGauge` · `gaugeLean` | 43,167 | 51,054 |
 | `spinFront` | `snowGauge` · `gaugeSpin` | 75,358 | 51,054 |
+| `bigSnowCity` | `snowDump` · `snowDumpCity` | 22,054 | 7,632–14,692 |
+| `bigSnowHero` | `snowDump` · `snowDumpHero` | 50,256 | 34,230 |
+| `bigRainCity` | `rainBurst` · `rainBurstCity` | 27,394 | 5,512–12,572 |
+| `bigRainHero` | `rainBurst` · `rainBurstHero` | 67,572 | 32,110 |
+| `bigHeatCity` | `heatShimmer` · `heatShimmerCity` | 18,395 | 7,842–14,902 |
+| `bigHeatHero` | `heatShimmer` · `heatShimmerHero` | 53,790 | 34,440 |
+| `bigColdCity` | `coldSnap` · `coldSnapCity` | 17,076 | 8,852–15,912 |
+| `bigColdHero` | `coldSnap` · `coldSnapHero` | 55,401 | 35,450 |
 
 <details>
 <summary>All 72 toys with the shared rig</summary>

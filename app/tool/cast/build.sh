@@ -10,7 +10,7 @@ out=${CAST_OUTPUT:-assets/cast}
 python=${CAST_PYTHON:-python3}
 blender=${BLENDER:-blender}
 case "${1:-mascot}" in
-  pieces|props|rewards|stamp|crown|snowPuff|*Trophy|*Badge|inviteTicket) exec "$python" tool/cast/build_pieces.py "$@" ;;
+  pieces|props|rewards|weather|snowDump|rainBurst|heatShimmer|coldSnap|stamp|crown|snowPuff|*Trophy|*Badge|inviteTicket) exec "$python" tool/cast/build_pieces.py "$@" ;;
   motions) shift; exec tool/cast/studio/build.sh "$@" ;;
   cities|league|city*) exec "$python" tool/cast/build_cities.py "$@" ;;
 esac
@@ -47,6 +47,7 @@ if [[ ${1:-mascot} == all ]]; then
     "$python" tool/cast/studio/tour.py
     "$python" tool/cast/studio/parade.py
     "$python" tool/cast/studio/signature_reel.py
+    "$python" tool/cast/studio/weather_reel.py
     "$python" tool/cast/studio/boards.py
     "$python" tool/cast/studio/verify.py --complete
     "$python" tool/cast/studio/gallery.py
