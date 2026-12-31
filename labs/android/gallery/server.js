@@ -21,7 +21,9 @@ allow('/icon.png', join(app,'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher
 for (const font of ['Inter','Nunito']) {
   allow('/'+font+'.ttf', join(app,'assets/fonts',font+'.ttf'), 'font/ttf');
 }
-for (const hz of [60,120]) allow('/camera/'+hz+'.png',join(media,'camera',String(hz),'android-curves.png'));
+for (const group of ['camera','duel-motion']) {
+  for (const hz of [60,120]) allow('/'+group+'/'+hz+'.png',join(media,group,String(hz),'android-curves.png'));
+}
 
 const { cases, builds } = JSON.parse(execFileSync('python3',['-c',
   'import json,parity; print(json.dumps(dict(cases=[(t["group"], t["id"], "game" if t.get("game") else "renderer") for t in parity.fixtures()], builds=parity.sources())))'

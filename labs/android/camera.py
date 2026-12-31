@@ -88,7 +88,8 @@ def swift(out, sim):
     return [exe]
 
 
-def curves(path,other,a,b,metrics):
+def draw_curves(path,other,a,b,*,heading,axes,ticks,highlight,highlight_note,
+                dots,dot_note,exponential=None):
     # The wider Swift line remains visible under the C++ trace even at a perfect match.
     im=Image.new('RGB',(1120,1770),'#070e17')
     draw=ImageDraw.Draw(im)
@@ -99,67 +100,91 @@ def curves(path,other,a,b,metrics):
         font.set_variation_by_axes([900 if bold else 550])
         draw.text((x,y),text,font=font,fill=fill,anchor=anchor)
     def horizontal(t):
-        return 145+921*t/23
-    hz=round((len(a)-1)/23)
-    label(43,59,'Camera motion',58,bold=True)
+        return 145+921*t/ticks[-1]
+    hz=round((len(a)-1)/ticks[-1])
+    label(43,59,heading,58,bold=True)
     label(1072,57,f'{hz} Hz input  ·  {len(b):,} samples',29,muted,'rm')
     for x,name,color,width in [(48,'iOS Swift',white,10),
                                 (318,'Android C++' if other=='android' else 'Host C++',teal,5)]:
         draw.line((x,135,x+52,135),fill=color,width=width)
         label(x+70,134,name,30)
     label(1072,134,'Peak absolute difference',27,muted,'rm')
-    for i,(col,name,scale,suffix) in enumerate([
-            (1,'Yaw',180/math.pi,'°'),(2,'Latitude',180/math.pi,'°'),
-            (3,'Zoom  ·  log scale',1,'×'),(4,'Tilt',1,'°'),
-            (5,'Horizontal offset',100,'%'),(6,'Vertical offset',100,'%')]):
+    for i,(col,name,scale,suffix) in enumerate(axes):
         y=202+i*227
         low,high=a[:,col].min(),a[:,col].max()
-        error=metrics[COLS[col]]*scale if col!=3 else np.abs(np.exp(a[:,3])-np.exp(b[:,3])).max()
+        def units(v):
+            return np.exp(v) if col==exponential else v*scale
+        error=np.abs(units(a[:,col])-units(b[:,col])).max()
         label(44,y,name,38,bold=True)
         label(1070,y,f'{error:.3g}{suffix}',29,muted,'rm')
         top,bottom=y+47,y+173
-        for time in (0,5,10,15,20,23):
+        for time in ticks:
             x=horizontal(time)
             draw.line((x,top,x,bottom),fill='#233242',width=2)
         for v,height in ((low,bottom),(high,top)):
-            val=math.exp(v) if col==3 else v*scale
+            val=units(v)
             label(126,height,f'{val:.2f}{suffix}' if 0<abs(val)<1 else f'{val:.1f}{suffix}',
                   25,muted,'rm')
             draw.line((145,height,1066,height),fill='#253241',width=2)
-        draw.rectangle((horizontal(15),top,horizontal(15.2),bottom),fill='#76553b')
+        draw.rectangle((horizontal(highlight[0]),top,horizontal(highlight[1]),bottom),fill='#76553b')
         for data,stroke,width in [(a,white,10),(b,teal,5)]:
             points=[(horizontal(t),bottom-(bottom-top)*(v-low)/max(high-low,1e-6))
                     for t,v in data[:,[0,col]]]
             draw.line(points,fill=stroke,width=width,joint='curve')
-        if col==3:
-            for t,v in b[b[:,13]>0][:,[0,3]]:
+        if col==dots[0]:
+            for t,v in b[dots[1]][:,[0,col]]:
                 x=horizontal(t)
                 z=bottom-(bottom-top)*(v-low)/(high-low)
                 draw.ellipse((x-10,z-10,x+10,z+10),fill=gold)
-    for t in (0,5,10,15,20,23):
+    for t in ticks:
         label(horizontal(t),1558,f'{t} s',26,muted,'mm')
     draw.ellipse((44,1610,64,1630),fill=gold)
-    label(85,1620,'Both zoom limits request haptics on the same ticks.',30)
+    label(85,1620,dot_note,30)
     draw.rectangle((48,1660,60,1691),fill='#b38660')
-    label(85,1676,'Reduce Motion is on for the flight at 15.1 seconds.',30)
+    label(85,1676,highlight_note,30)
     label(44,1730,'Scripted input tests camera behavior. Frame rate needs a phone.',26,muted)
     im.save(path/(other+'-curves.png'))
 
 
+def read_traces(path,other,columns,times):
+    """Require both implementations to cover the input clock tick for tick."""
+    times=np.asarray(times)
+    if len(times)<2 or not np.isfinite(times).all() or np.any(np.diff(times)<=0):
+        raise ValueError('Invalid scripted display clock')
+    traces=[]
+    for key in ('swift',other):
+        samples=np.loadtxt(path/(key+'.csv'),delimiter=',')
+        if samples.shape!=(len(times),len(columns)) or not np.isfinite(samples).all():
+            raise ValueError(f'Missing or invalid {key} samples')
+        if np.max(np.abs(samples[:,0]-times))>1e-9:
+            raise ValueError(f'{key} samples differ from the scripted display clock')
+        traces.append(samples)
+    return traces
+
+
 def compare(path, other):
-    a,b=[np.loadtxt(path/(key+'.csv'),delimiter=',') for key in ('swift',other)]
-    if a.shape!=b.shape or not np.isfinite(a+b).all(): raise ValueError('Trace length or value mismatch')
+    times=np.loadtxt(path/'gestures.txt',usecols=0,ndmin=1)
+    a,b=read_traces(path,other,COLS,times)
     delta=np.abs(a-b)
     metrics=dict(zip(COLS,delta.max(axis=0).tolist()))
+    taps=np.flatnonzero(b[:,13])
     metrics.update(samples=len(a),min_zoom=float(np.exp(b[:,3].min())),max_zoom=float(np.exp(b[:,3].max())),
-                   taps=int(b[:,13].sum()))
-    print(other,metrics,flush=True)
-    (path/(other+'-errors.json')).write_text(json.dumps(metrics,indent=2))
-    if not (.5<metrics['min_zoom']<.87 and 100<metrics['max_zoom']<155 and metrics['taps']==2):
-        raise ValueError('Elastic extremes or haptic count missing')
+                   taps=len(taps),haptic_ticks=taps.tolist())
+    if not (.5<metrics['min_zoom']<.87 and 100<metrics['max_zoom']<155 and
+            len(taps)==2 and np.all(b[taps,13]==1) and b[taps[0],3]>math.log(100)
+            and b[taps[1],3]<math.log(.87)):
+        raise ValueError('Elastic extremes or limit haptics missing')
     if np.max(delta[:,[1,2,3,5,6,7,8,9]])>2e-4 or metrics['tilt']>.01 or metrics['tap']!=0 or delta[:,10:13].max()>.01:
         raise ValueError('Camera curves diverge')
-    curves(path,other,a,b,metrics)
+    print(other,metrics,flush=True)
+    (path/(other+'-errors.json')).write_text(json.dumps(metrics,indent=2)+'\n')
+    draw_curves(path,other,a,b,heading='Globe camera',ticks=(0,5,10,15,20,23),
+                axes=[(1,'Yaw',180/math.pi,'°'),(2,'Latitude',180/math.pi,'°'),
+                      (3,'Zoom  ·  log scale',1,'×'),(4,'Tilt',1,'°'),
+                      (5,'Horizontal offset',100,'%'),(6,'Vertical offset',100,'%')],
+                dots=(3,b[:,13]>0),dot_note='Both zoom limits request haptics on the same ticks.',
+                exponential=3,highlight=(15,15.2),
+                highlight_note='Reduce Motion is on for the flight at 15.1 seconds.')
 
 
 def native_trace(out, android, name, *sources):

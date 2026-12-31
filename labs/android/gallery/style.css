@@ -60,7 +60,8 @@ a{display:inline-flex;align-items:center;justify-content:center;font-size:14px;f
 [hidden]{display:none}
 .camera{margin:10px 0 16px;padding:16px 0 0;border-top:1px solid var(--edge)}
 .camera p,footer{font-size:14px;color:var(--muted);font-weight:650;line-height:1.55}
-.camera nav{justify-content:start;gap:22px}
+.camera nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin-top:4px}
+.camera nav a{justify-content:start;min-height:44px}
 footer{font-size:13px}
 @media(max-width:370px){
  body{padding-inline:10px} h1{font-size:18px}
