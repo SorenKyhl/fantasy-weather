@@ -23,6 +23,7 @@ The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` i
 
 | Method | Argument | Result |
 | --- | --- | --- |
+| `map` | `{layer, bytes, observed?, encoding?}` | Replace a weather texture after decoding. `observed` is UTC epoch seconds, omitted for samples. On iOS, only prepared radar sends `encoding: "r8_png"` for an 8-bit grayscale 2048 × 1024 PNG. The native replay after GPU recovery retains this field. Other inputs remain unchanged, including the original NOAA color radar PNG when `encoding` is absent. |
 | `attach` | `{sample, extraCities}` from `controller.attach` | Appends the other 56 stations once and returns the initial configuration and `rosters`. The view creation parameters still hold the original 16. |
 | `setBarValues` | One full weekly snapshot, below | Applies atomically. Acknowledges acceptance before the animation settles. |
 | `focusPair` | Two IDs with scores, metrics, optional rings and destination insets | Enter or retarget the [duel](#two-city-duel). |

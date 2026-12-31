@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
+import 'manifest.dart';
 import 'source.dart';
 import 'wind.dart';
 
@@ -106,19 +108,33 @@ class WeatherRepository {
     required this.directory,
     this.onFailure,
     required this.upload,
-    this.get = publicWeatherRequest,
+    this.manifests,
+    this.uploadReady,
+    this.directFallback = true,
+    GetBytes? get,
     DateTime Function()? clock,
-  }) : clock = clock ?? DateTime.now;
+  }) : assert(manifests == null || uploadReady != null),
+       _request = get,
+       clock = clock ?? DateTime.now;
 
   final Directory directory;
   final WeatherFailure? onFailure;
   final Upload upload;
-  final GetBytes get;
+  final Upload? uploadReady;
+  final WeatherManifests? manifests;
+  final bool directFallback;
+  final GetBytes? _request;
+  Future<Uint8List> _get(Uri url, {int cap = WeatherPicture.limit}) =>
+      _request?.call(url) ?? publicWeatherRequest(url, cap: cap);
   final DateTime Function() clock;
   final _active = <WeatherLayer>{};
+  final _pending = <WeatherLayer>{};
+  final _retry = <WeatherLayer, (Uri?, DateTime)>{};
   final _schedule = <WeatherLayer, DateTime>{};
   final _observations = <WeatherLayer, Observation>{};
   bool _closed = false;
+  bool _paused = false;
+  bool get _stopped => _closed || _paused;
   final _metadata = <Uri, (DateTime, Future<Uint8List>)>{};
 
   // Both IR layers share one nowCOAST capabilities document. Cache its
@@ -130,56 +146,195 @@ class WeatherRepository {
         now.difference(last.$1) < const Duration(seconds: 45)) {
       return last.$2;
     }
-    final future = get(uri);
+    final future = _get(uri);
     _metadata[uri] = (now, future);
     return future;
   }
 
-  void close() => _closed = true;
+  void watch(void Function() changed) {
+    if (_closed) return;
+    _paused = false;
+    manifests?.start(changed);
+  }
+
+  void pause() {
+    _paused = true;
+    manifests?.stop();
+  }
+
+  void close() {
+    _closed = true;
+    pause();
+  }
 
   File _file(WeatherLayer layer, String suffix) =>
       File('${directory.path}/${layer.name}.$suffix');
 
+  // Raw NOAA and ready pictures are different formats. Keep a single
+  // atomically replaced file per encoding. Its mtime is observation UTC,
+  // never time of receipt. The 64-byte prefix is the manifest's hex digest.
+  File _picture(WeatherLayer layer) => _file(layer, '${layer.encoding}.map');
+
   Future<void> _loadSaved(WeatherLayer layer) async {
-    final map = _file(layer, 'map');
-    if (!await map.exists()) return;
-    final timestamp = (await map.lastModified()).toUtc();
-    if (timestamp.isAfter(clock().toUtc().add(const Duration(minutes: 5)))) {
-      return;
+    final candidates = <({File file, bool ready, DateTime time})>[];
+    for (final ready in [if (manifests != null) true, false]) {
+      final file = ready ? _picture(layer) : _file(layer, 'map');
+      final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file ||
+          stat.size > WeatherPicture.limit + (ready ? 64 : 0) ||
+          stat.modified.isAfter(clock().add(const Duration(minutes: 5)))) {
+        continue;
+      }
+      candidates.add((file: file, ready: ready, time: stat.modified.toUtc()));
     }
-    final bytes = await map.readAsBytes();
-    if (_closed) return;
-    await upload(layer, bytes, timestamp);
-    final fresh = layer.isFresh(timestamp, clock().toUtc());
-    _observations[layer] = Observation(
-      layer,
-      timestamp,
-      fresh ? SourceState.current : SourceState.saved,
+    candidates.sort((a, b) => b.time.compareTo(a.time));
+    for (final item in candidates) {
+      try {
+        var bytes = await item.file.readAsBytes();
+        if (item.ready) {
+          if (bytes.length <= 64) throw const FormatException('Short map');
+          final hash = ascii.decode(Uint8List.sublistView(bytes, 0, 64));
+          bytes = Uint8List.sublistView(bytes, 64);
+          await WeatherPicture.verify(bytes, hash);
+        }
+        if (_stopped) return;
+        await (item.ready ? uploadReady! : upload)(layer, bytes, item.time);
+        final fresh = layer.isFresh(item.time, clock().toUtc());
+        _observations[layer] = Observation(
+          layer,
+          item.time,
+          fresh ? SourceState.current : SourceState.saved,
+        );
+        return;
+      } catch (error) {
+        if (!_stopped && weatherFailureReason(error) != null) {
+          onFailure?.call(layer.name, 'cache');
+        }
+      }
+    }
+  }
+
+  Future<void> _save(
+    WeatherLayer layer,
+    DateTime time,
+    Uint8List bytes, {
+    String? digest,
+  }) async {
+    final temp = _file(layer, 'part');
+    final file = await temp.open(mode: FileMode.write);
+    try {
+      if (digest != null) await file.writeFrom(ascii.encode(digest));
+      await file.writeFrom(bytes);
+      await file.flush();
+    } finally {
+      await file.close();
+    }
+    await temp.setLastModified(time);
+    await temp.rename(
+      (digest == null ? _file(layer, 'map') : _picture(layer)).path,
     );
   }
 
-  Future<void> _save(WeatherLayer layer, DateTime time, Uint8List bytes) async {
-    final temp = _file(layer, 'part');
-    await temp.writeAsBytes(bytes, flush: true);
-    await temp.setLastModified(time);
-    await temp.rename(_file(layer, 'map').path);
+  /// Returns false only when direct recovery is appropriate. A healthy
+  /// listener never races a NOAA poll at launch or between snapshots.
+  Future<bool> _published(
+    WeatherLayer layer,
+    void Function(Observation) report,
+  ) async {
+    final feed = manifests!;
+    final doc = feed[layer];
+    if (doc == null) return feed.waiting;
+    if (doc['version'] != 1) return true;
+    final now = clock().toUtc();
+    final prior = _observations[layer]!;
+    final failed = _retry[layer];
+    Uri? attempted;
+    try {
+      final picture = WeatherPicture.parse(layer, doc, emulator: feed.emulator);
+      final fixture =
+          feed.emulator && picture.time == DateTime.parse(layer.sampleTime);
+      if (!fixture && !layer.isFresh(picture.time, now)) return feed.waiting;
+      if (prior.source != SourceState.sample &&
+          !picture.time.isAfter(prior.time)) {
+        return true;
+      }
+      attempted = picture.url;
+      if (failed != null && failed.$1 == attempted && failed.$2.isAfter(now)) {
+        return feed.waiting;
+      }
+      final bytes = await _get(picture.url, cap: picture.size);
+      if (_stopped) return true;
+      if (bytes.length != picture.size) {
+        throw const FormatException('Weather picture length');
+      }
+      await WeatherPicture.verify(bytes, picture.digest);
+      // An intervening snapshot may supersede the in-flight object. The
+      // queued refresh will pick up the latest one, even during a burst.
+      final current = feed[layer];
+      if (_stopped ||
+          current == null ||
+          current['version'] != 1 ||
+          current['url'] != doc['url'] ||
+          current['sha256'] != picture.digest) {
+        return true;
+      }
+      await uploadReady!(layer, bytes, picture.time);
+      _retry.remove(layer);
+      final fresh = !fixture && layer.isFresh(picture.time, clock().toUtc());
+      report(
+        Observation(
+          layer,
+          picture.time,
+          fresh ? SourceState.current : SourceState.saved,
+        ),
+      );
+      try {
+        await _save(layer, picture.time, bytes, digest: picture.digest);
+      } on FileSystemException {
+        // A full disk need not displace a verified texture.
+      }
+      return true;
+    } catch (_) {
+      if (_stopped || feed[layer]?['url'] != doc['url']) return true;
+      if (failed != null && failed.$1 == attempted && failed.$2.isAfter(now)) {
+        return feed.waiting;
+      }
+      _retry[layer] = (attempted, now.add(layer.refresh));
+      rethrow;
+    }
   }
 
   Future<void> refresh(
     WeatherLayer layer,
     void Function(Observation) publish,
   ) async {
-    if (_closed || !_active.add(layer)) return;
+    if (_stopped) return;
+    if (!_active.add(layer)) {
+      if (manifests != null) _pending.add(layer);
+      return;
+    }
+    try {
+      do {
+        await _refresh(layer, publish);
+      } while (_pending.remove(layer) && !_stopped);
+    } finally {
+      _active.remove(layer);
+    }
+  }
+
+  Future<void> _refresh(
+    WeatherLayer layer,
+    void Function(Observation) publish,
+  ) async {
     final now = clock().toUtc();
     void report(Observation value) {
       _observations[layer] = value;
-      if (!_closed) publish(value);
+      if (!_stopped) publish(value);
     }
 
     try {
       final check = _file(layer, 'check');
       if (!_observations.containsKey(layer)) {
-        _observations[layer] = Observation.sample(layer);
         try {
           await directory.create(recursive: true);
           await _loadSaved(layer);
@@ -189,18 +344,30 @@ class WeatherRepository {
           }
         } catch (error) {
           // Invalid caches and unavailable disk space do not disable networking.
-          if (!_closed && weatherFailureReason(error) != null) {
+          if (!_stopped && weatherFailureReason(error) != null) {
             onFailure?.call(layer.name, 'cache');
           }
         }
-        report(_observations[layer]!);
+        if (_stopped) return;
+        report(_observations[layer] ?? Observation.sample(layer));
       }
+      if (_stopped) return;
       final prior = _observations[layer]!;
       if (prior.source == SourceState.current &&
           !layer.isFresh(prior.time, now)) {
         report(Observation(layer, prior.time, SourceState.saved));
       }
-      if (_closed || (_schedule[layer]?.isAfter(now) ?? false)) return;
+      if (manifests != null && layer == WeatherLayer.radar) {
+        try {
+          if (await _published(layer, report)) return;
+        } catch (error) {
+          final reason = weatherFailureReason(error);
+          if (!_stopped && reason != null) onFailure?.call(layer.name, reason);
+        }
+        if (manifests!.emulator || manifests!.waiting || _stopped) return;
+      }
+      if (!directFallback) return;
+      if (_schedule[layer]?.isAfter(now) ?? false) return;
       _schedule[layer] = now.add(layer.refresh);
       try {
         await check.writeAsString('');
@@ -222,9 +389,9 @@ class WeatherRepository {
         }
         return;
       }
-      if (_closed) return;
-      final bytes = await get(layer.map(time));
-      if (_closed) return;
+      if (_stopped) return;
+      final bytes = await _get(layer.map(time));
+      if (_stopped) return;
       await upload(layer, bytes, time);
       report(Observation(layer, time, SourceState.current));
       try {
@@ -234,13 +401,11 @@ class WeatherRepository {
       }
     } catch (error) {
       final reason = weatherFailureReason(error);
-      if (!_closed && reason != null) onFailure?.call(layer.name, reason);
+      if (!_stopped && reason != null) onFailure?.call(layer.name, reason);
       final previous = _observations[layer];
       if (previous != null && previous.source == SourceState.current) {
         report(Observation(layer, previous.time, SourceState.saved));
       }
-    } finally {
-      _active.remove(layer);
     }
   }
 

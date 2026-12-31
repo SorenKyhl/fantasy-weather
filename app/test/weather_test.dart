@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
+import 'package:crypto/crypto.dart';
 import 'package:fantasy_weather/globe/city.dart';
+import 'package:fantasy_weather/weather/manifest.dart';
 import 'package:fantasy_weather/weather/repository.dart';
 import 'package:fantasy_weather/weather/station.dart';
 import 'package:fantasy_weather/weather/source.dart';
@@ -19,6 +22,8 @@ Uint8List metadata(WeatherLayer layer, String stamp) => utf8.encode('''
 </WMS_Capabilities>''');
 
 void main() {
+  group('weather_maps', manifestTests);
+
   test('load failures use bounded categories and omit native duplicates', () {
     expect(weatherFailureReason(TimeoutException('private')), 'timeout');
     expect(weatherFailureReason(const HttpException('private')), 'http');
@@ -430,5 +435,432 @@ void main() {
       expect(uploads, isEmpty);
       expect(failures, ['radar/stale', 'radar/stale', 'radar/decode']);
     });
+  });
+}
+
+// An independent copy of the wire fields in backend/docs/weather-maps.md.
+Map<String, dynamic> manifest(
+  WeatherLayer layer,
+  DateTime time,
+  Uint8List body, {
+  bool local = false,
+}) {
+  const world = [-180, -90, 180, 90];
+  final (encoding, ext, w, h, bounds, refresh, age) = switch (layer) {
+    WeatherLayer.radar => (
+      'r8_png',
+      'png',
+      2048,
+      1024,
+      [-130, 20, -60, 55],
+      300,
+      1500,
+    ),
+    WeatherLayer.clouds => ('wms_jpeg', 'jpg', 4096, 2048, world, 3600, 21600),
+    WeatherLayer.goes => (
+      'wms_jpeg',
+      'jpg',
+      4096,
+      2048,
+      [-135, 11, -57, 50],
+      600,
+      2700,
+    ),
+    WeatherLayer.lightning => ('wms_png', 'png', 2048, 1024, world, 900, 3600),
+    WeatherLayer.wind => ('grib2', 'grib2', 360, 181, world, 10800, 21600),
+  };
+  final digest = sha256.convert(body).toString();
+  final prefix = local
+      ? 'http://127.0.0.1:8090/weather-maps/files'
+      : 'https://storage.googleapis.com/fantasy-snowfall-dev-weather-maps';
+  final stamp = time
+      .toIso8601String()
+      .replaceAll(RegExp(r'[:-]|\.000'), '')
+      .toLowerCase();
+  return {
+    'version': 1,
+    'layer': layer.name,
+    'encoding': encoding,
+    'width': w,
+    'height': h,
+    'bbox': bounds,
+    'refresh_s': refresh,
+    'max_age_s': age,
+    'content_type': switch (ext) {
+      'jpg' => 'image/jpeg',
+      'png' => 'image/png',
+      _ => 'application/octet-stream',
+    },
+    'observed_at': Timestamp.fromDate(time),
+    'url': '$prefix/${layer.name}/$stamp-${digest.substring(0, 8)}.$ext',
+    'sha256': digest,
+    'bytes': body.length,
+  };
+}
+
+void manifestTests() {
+  const radar = WeatherLayer.radar;
+  final initial = DateTime.utc(2026, 12, 31, 15, 5, 58);
+  final data = Uint8List.fromList([1, 2, 3]);
+  final first = manifest(radar, initial, data);
+  late StreamController<MapSnapshot> stream;
+  late Directory dir;
+  late DateTime now;
+  final downloads = <Uri>[], ready = <DateTime>[], raw = <DateTime>[];
+  final failures = <String>[];
+  final reports = <Observation>[];
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('weather-manifest-');
+    stream = StreamController.broadcast(sync: true);
+    now = initial;
+    downloads.clear();
+    ready.clear();
+    raw.clear();
+    reports.clear();
+    failures.clear();
+  });
+  tearDown(() async {
+    await stream.close();
+    await dir.delete(recursive: true);
+  });
+  WeatherRepository client({
+    bool fallback = true,
+    bool local = false,
+    GetBytes? download,
+    Upload? accept,
+    void Function()? onChange,
+  }) {
+    final store = WeatherRepository(
+      directory: dir,
+      clock: () => now,
+      manifests: WeatherManifests(() => stream.stream, emulator: local),
+      directFallback: fallback,
+      get: (url) async {
+        downloads.add(url);
+        if (download != null) return download(url);
+        if (url == radar.capabilities) {
+          return metadata(radar, now.toIso8601String());
+        }
+        return data;
+      },
+      upload: (_, _, time) async => raw.add(time),
+      uploadReady: accept ?? (_, _, time) async => ready.add(time),
+      onFailure: (layer, reason) => failures.add('$layer/$reason'),
+    )..watch(onChange ?? () {});
+    addTearDown(store.close);
+    return store;
+  }
+
+  void send(Map<String, dynamic>? doc, {bool cache = false}) =>
+      stream.add((documents: {'radar': ?doc}, fromCache: cache));
+  Future<void> read(WeatherRepository store) =>
+      store.refresh(radar, reports.add);
+
+  testWidgets('an initial cache miss has a bounded wait for the server', (
+    tester,
+  ) async {
+    var notices = 0;
+    final feed = WeatherManifests(() => stream.stream)..start(() => notices++);
+    send(null, cache: true);
+    await tester.pump(const Duration(seconds: 9));
+    expect(feed.waiting, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    expect(feed.waiting, isFalse);
+    expect(notices, 2);
+    send(first);
+    expect(feed[radar], first);
+    feed.stop();
+    expect(stream.hasListener, isFalse);
+  });
+
+  test('validates the grid, encoding, content address and exact bucket', () {
+    for (final layer in WeatherLayer.values) {
+      for (final local in [false, true]) {
+        final doc = manifest(layer, initial, data, local: local);
+        final accepted = WeatherPicture.parse(layer, doc, emulator: local);
+        expect(accepted.time, initial);
+        expect(accepted.url.toString(), doc['url']);
+        expect(
+          () => WeatherPicture.parse(layer, doc, emulator: !local),
+          throwsFormatException,
+        );
+      }
+    }
+    final url = first['url'] as String;
+    for (final (key, value) in <(String, Object?)>[
+      ('encoding', 'wms_png'),
+      ('version', 2),
+      ('layer', 'goes'),
+      ('height', 2048),
+      ('content_type', 'image/jpeg'),
+      ('bbox', [20, -130, 55, -60]),
+      ('width', 0),
+      ('bytes', -1),
+      ('bytes', 4194305),
+      ('bytes', 2.5),
+      ('sha256', 'a' * 64),
+      ('sha256', null),
+      ('observed_at', initial.toString()),
+      (
+        'observed_at',
+        Timestamp.fromDate(initial.add(const Duration(microseconds: 1))),
+      ),
+      ('max_age_s', 3600),
+      ('refresh_s', 1),
+      ('url', '$url?token=test'),
+      ('url', url.replaceFirst('dev-', 'other-')),
+      ('url', url.replaceFirst('/radar/', '/radar/../radar/')),
+      ('url', url.replaceFirst('t150558', 't150559')),
+    ]) {
+      expect(
+        () => WeatherPicture.parse(radar, {
+          ...first,
+          key: value,
+        }, emulator: false),
+        throwsFormatException,
+        reason: key,
+      );
+    }
+  });
+
+  test(
+    'waits on the initial cache miss and transfers once per observation',
+    () async {
+      var changes = 0;
+      final store = client(onChange: () => changes++);
+      store.watch(() => fail('double subscription'));
+      send(null, cache: true);
+      await read(store);
+      expect(downloads, isEmpty);
+      for (final cache in [true, false]) {
+        send(first, cache: cache);
+        await read(store);
+      }
+      now = now.add(radar.refresh);
+      send({
+        ...first,
+        'last_error': 'upstream',
+        'written_at': Timestamp.fromDate(now),
+      });
+      await read(store);
+      send(manifest(radar, initial.subtract(const Duration(minutes: 1)), data));
+      await read(store);
+      expect(downloads.map((u) => u.toString()), [first['url']]);
+      expect(ready, [initial]);
+      expect(raw, isEmpty);
+      expect(changes, 5);
+      send(manifest(radar, now, data));
+      await read(store);
+      expect(ready, [initial, now]);
+      expect(reports.last.source, SourceState.current);
+      expect(failures, isEmpty);
+      store.pause();
+      expect(stream.hasListener, isFalse);
+      store.watch(() {});
+      expect(stream.hasListener, isTrue);
+      store.close();
+      expect(stream.hasListener, isFalse);
+    },
+  );
+
+  test(
+    'ignores an obsolete download and consumes the newest burst update',
+    () async {
+      final started = Completer<void>();
+      final pending = Completer<Uint8List>();
+      final latest = initial.add(const Duration(minutes: 4));
+      now = latest;
+      final store = client(
+        download: (url) async {
+          if (!started.isCompleted) {
+            started.complete();
+            return pending.future;
+          }
+          return data;
+        },
+      );
+      send(first);
+      final active = read(store);
+      await started.future;
+      for (var i = 1; i <= 4; i++) {
+        send(manifest(radar, initial.add(Duration(minutes: i)), data));
+        await read(store);
+      }
+      pending.complete(data);
+      await active;
+      expect(reports.last.time, latest);
+      expect(downloads.length, 2);
+      expect(ready, [latest]);
+      expect(raw, isEmpty);
+      expect(failures, isEmpty);
+    },
+  );
+
+  test(
+    'separate verified cache survives relaunch and detects corruption',
+    () async {
+      final legacy = File('${dir.path}/radar.map');
+      final old = initial.subtract(const Duration(minutes: 5));
+      await legacy.writeAsBytes(data);
+      await legacy.setLastModified(old);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final store = client();
+        send(first);
+        await read(store);
+        store.close();
+      }
+      expect(downloads.length, 1);
+      expect(ready, [initial, initial]);
+      expect(raw, [old]);
+      final cache = File('${dir.path}/radar.r8_png.map');
+      expect(await cache.length(), 64 + data.length);
+      expect((await cache.lastModified()).toUtc(), initial);
+      final damaged = await cache.readAsBytes();
+      damaged.last ^= 1;
+      await cache.writeAsBytes(damaged);
+      await cache.setLastModified(initial);
+      final store = client();
+      send(first);
+      await read(store);
+      expect(raw, [old, old]);
+      expect(ready.last, initial);
+      expect(failures, ['radar/cache']);
+      expect(downloads.length, 2);
+      now = now.add(const Duration(hours: 1));
+      send({...first, 'version': 2});
+      await read(store);
+      expect(reports.last.source, SourceState.saved);
+      expect(downloads.length, 2);
+    },
+  );
+
+  test(
+    'a bad length, SHA, or native decode keeps the last good frame',
+    () async {
+      final store = client(
+        fallback: false,
+        download: (url) async => switch (downloads.length) {
+          2 => Uint8List(0),
+          3 => Uint8List(data.length),
+          _ => data,
+        },
+        accept: (_, _, time) async {
+          if (time != initial) {
+            throw PlatformException(code: 'map', details: 'reported');
+          }
+          ready.add(time);
+        },
+      );
+      for (var i = 0; i < 4; i++) {
+        now = initial.add(Duration(minutes: i));
+        send(manifest(radar, now, data));
+        await read(store);
+        await read(store);
+      }
+      expect(ready, [initial]);
+      expect(reports.last.time, initial);
+      expect(downloads.length, 4);
+      expect(failures, ['radar/decode', 'radar/decode']);
+      expect(raw, isEmpty);
+      expect(
+        (await File('${dir.path}/radar.r8_png.map').lastModified()).toUtc(),
+        initial,
+      );
+    },
+  );
+
+  test(
+    'missing, stale or failed publication recovers only on the direct cadence',
+    () async {
+      final store = client();
+      send(null);
+      await read(store);
+      expect(downloads, [radar.capabilities, radar.map(initial)]);
+      send(manifest(radar, initial.subtract(const Duration(days: 2)), data));
+      await read(store);
+      expect(downloads.length, 2);
+      now = now.add(radar.refresh);
+      stream.addError(const SocketException('offline'));
+      await read(store);
+      expect(raw, [initial, now]);
+      expect(stream.hasListener, isFalse);
+      store.watch(() {});
+      now = now.add(const Duration(minutes: 1));
+      send(manifest(radar, now, data));
+      await read(store);
+      expect(ready, [now]);
+      expect(downloads.length, 5);
+    },
+  );
+
+  test(
+    'fallback off never polls NOAA and old fixtures are marked saved',
+    () async {
+      final store = client(fallback: false);
+      send(null);
+      await read(store);
+      send(manifest(radar, initial.add(const Duration(minutes: 6)), data));
+      await read(store);
+      stream.addError(const SocketException('stopped'));
+      await read(store);
+      expect(downloads, isEmpty);
+      store.close();
+      final local = client(local: true);
+      final time = DateTime.parse(radar.sampleTime);
+      send(manifest(radar, time, data, local: true));
+      await read(local);
+      expect(downloads.single.host, '127.0.0.1');
+      expect(reports.last.source, SourceState.saved);
+    },
+  );
+
+  test(
+    'a failed picture falls back once, then a new publication takes over',
+    () async {
+      final store = client(
+        download: (url) async {
+          if (downloads.length == 1) throw const SocketException('offline');
+          if (url == radar.capabilities) {
+            return metadata(radar, initial.toIso8601String());
+          }
+          return data;
+        },
+      );
+      send(first);
+      await read(store);
+      await read(store);
+      expect(failures, ['radar/network']);
+      expect(raw, [initial]);
+      expect(ready, isEmpty);
+      expect(downloads.length, 3);
+      now = now.add(const Duration(minutes: 1));
+      send(manifest(radar, now, data));
+      await read(store);
+      expect(downloads.length, 4);
+      expect(ready, [now]);
+    },
+  );
+
+  test('a paused or disposed listener cannot install a late picture', () async {
+    final request = Completer<Uint8List>();
+    final started = Completer<void>();
+    final store = client(
+      download: (_) async {
+        started.complete();
+        return request.future;
+      },
+    );
+    send(first);
+    final task = read(store);
+    await started.future;
+    store.pause();
+    request.complete(data);
+    await task;
+    store.close();
+    await read(store);
+    expect(ready, isEmpty);
+    expect(raw, isEmpty);
+    expect(failures, isEmpty);
   });
 }

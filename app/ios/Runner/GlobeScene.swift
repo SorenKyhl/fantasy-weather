@@ -113,6 +113,7 @@ final class GlobeScene {
         let revision: Int
         let data: Data
         let stamp: Double?
+        let readyRadar: Bool
     }
     private var observations: [String:Observation] = [:]
     private var lastUpload: [String:Int] = [:]
@@ -1112,10 +1113,12 @@ final class GlobeScene {
             guard let args = call.arguments as? [String: Any],
                   let name = args["layer"] as? String,
                   ["clouds","goes","radar","wind","lightning"].contains(name),
+                  args["encoding"] == nil || (name == "radar" && args["encoding"] as? String == "r8_png"),
                   let data = (args["bytes"] as? FlutterStandardTypedData)?.data
             else { reply(FlutterError(code: "map",message: "Missing map",details: nil)); return }
             lastUpload[name,default: 0] += 1
-            let observation = Observation(revision: lastUpload[name]!,data: data,stamp: (args["observed"] as? NSNumber)?.doubleValue)
+            let observation = Observation(revision: lastUpload[name]!,data: data,
+                stamp: (args["observed"] as? NSNumber)?.doubleValue,readyRadar: args["encoding"] != nil)
             accept(observation,name: name,reply: reply)
         default: reply(FlutterMethodNotImplemented)
         }
@@ -1157,7 +1160,7 @@ final class GlobeScene {
                     let detail = try maps.clouds(data,regional: true)
                     return { $0.regional = detail }
                 case "radar":
-                    let radar = try maps.radar(data)
+                    let radar = try maps.radar(data,ready: observation.readyRadar)
                     return { $0.radar = radar }
                 case "wind":
                     let grid = try maps.wind(data)

@@ -1,4 +1,5 @@
 import AVFAudio
+import CryptoKit
 import Foundation
 import Flutter
 import UIKit
@@ -3303,8 +3304,68 @@ struct CastInteractionTests {
 }
 
 struct WeatherTransportTests {
+    @Test func preparedRadarIsTheSameIntensityPlaneAsTheNOAAImage() throws {
+        let raw = try Assets.bundled.load("weather/radar.png")
+        let original = try WeatherMaps.radarPixels(raw)
+        let digest = SHA256.hash(data: Data(original.bytes)).map { String(format: "%02x",$0) }.joined()
+        #expect(digest == "48cf39de6ceec1f4d1bb3b2b468820d4fecc421047e4246e95146473b0b8b760")
+        #expect(original.bytes.filter { $0 != 0 }.count == 95452)
+        let provider = try #require(CGDataProvider(data: Data(original.bytes) as CFData))
+        let gray = try #require(CGImage(width: original.width, height: original.height,
+            bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: original.width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        let png = NSMutableData()
+        let encoder = try #require(CGImageDestinationCreateWithData(png,"public.png" as CFString,1,nil))
+        CGImageDestinationAddImage(encoder,gray,nil)
+        try #require(CGImageDestinationFinalize(encoder))
+        let prepared = try WeatherMaps.readyRadar(png as Data)
+        #expect(prepared.format == .r8Unorm)
+        #expect(prepared.rowBytes == 2048 && prepared.height == 1024)
+        let identical = prepared.bytes == original.bytes
+        #expect(identical)
+        // Never silently reinterpret the original colour PNG as scalar data.
+        #expect(throws: EarthError.self) { try WeatherMaps.readyRadar(raw) }
+        #expect(throws: EarthError.self) { try WeatherMaps.readyRadar(Data([0,1])) }
+        #expect(throws: EarthError.self) { try WeatherMaps.readyRadar(Data((png as Data).prefix(64))) }
+    }
+
     private func request(_ url: String, limit: Int = 4194304, empty: Bool = false) -> WeatherRequest? {
         WeatherRequest(["url":url,"cap":limit,"allowEmpty":empty] as [String:Any])
+    }
+
+    @Test func onlyThePublicWeatherBucketAndFixedObjectNamesAreAllowed() throws {
+        let bucket = "https://storage.googleapis.com/fantasy-snowfall-dev-weather-maps/"
+        let file = "20261227t200957z-abcde123.png"
+        let key = "radar/"+file
+        let address = bucket+key
+        let image = try #require(request(address,limit: 12345))
+        #expect(image.url.absoluteString == address)
+        #expect(image.get.allHTTPHeaderFields?.count == 1)
+        #expect(image.get.value(forHTTPHeaderField: "User-Agent") == "ImageClient/1.0")
+        #expect(!image.accepts(status: 204,length: 0))
+        #expect(!image.accepts(status: 200,length: 12346))
+        #expect(request(address,limit: 4194305) == nil)
+        #expect(request(address,empty: true) == nil)
+        for (layer, ext) in [("lightning","png"),("goes","jpg"),("clouds","jpg"),("wind","grib2")] {
+            let name = bucket+layer+"/20261227t200957z-abcde123."+ext
+            #expect(request(name)?.url.absoluteString == name)
+        }
+        for bad in [address+"?token=a",address+"#x",address+"/",bucket+"other/"+file,
+                    bucket+"radar/../"+key,bucket+"radar/%2E%2E/"+key,bucket+"radar/foo.png",
+                    bucket+"radar/20261227T200957Z-abcde123.png",bucket+"radar/20261227t200957z-abcde1234.png",
+                    bucket+"clouds/"+file,bucket+"radar//"+file,bucket+"radar/"+file+".png",
+                    "https://storage.googleapis.com/other/"+key,
+                    "http://storage.googleapis.com/fantasy-snowfall-dev-weather-maps/"+key,
+                    "http://127.0.0.1:8091/weather-maps/files/"+key] {
+            #expect(request(bad) == nil)
+        }
+        let local = "http://127.0.0.1:8090/weather-maps/files/"+key
+        #if targetEnvironment(simulator)
+        #expect(request(local) != nil)
+        #else
+        #expect(request(local) == nil)
+        #endif
     }
 
     @Test func onlyFixedHTTPSWeatherServicesCanBeReached() throws {

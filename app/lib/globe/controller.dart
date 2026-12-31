@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../weather/manifest.dart';
 import '../weather/repository.dart';
 import '../weather/source.dart';
 import '../weather/station.dart';
@@ -576,6 +577,12 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       _repository = WeatherRepository(
         directory: cache,
         upload: _upload,
+        manifests: WeatherManifests.forIOS(),
+        directFallback:
+            !Platform.isIOS ||
+            const bool.fromEnvironment('NOAA_FALLBACK', defaultValue: true),
+        uploadReady: (layer, bytes, time) =>
+            _upload(layer, bytes, time, ready: true),
         onFailure: _loadFailed,
       );
       if (mode.isEmpty && configuration?['weatherFixture'] != true) {
@@ -602,8 +609,9 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _upload(
     WeatherLayer layer,
     Uint8List bytes,
-    DateTime time,
-  ) async {
+    DateTime time, {
+    bool ready = false,
+  }) async {
     final pixels = layer == WeatherLayer.wind
         ? await Isolate.run(() => WindGrid.decode(bytes, time))
         : bytes;
@@ -611,6 +619,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     await _channel?.invokeMethod<void>('map', {
       'layer': layer.name,
       'bytes': pixels,
+      if (ready && layer == WeatherLayer.radar) 'encoding': layer.encoding,
       if (time != DateTime.parse(layer.sampleTime))
         'observed': time.millisecondsSinceEpoch ~/ 1000,
     });
@@ -648,6 +657,12 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _refresh() {
     _refreshStations();
+    _repository?.watch(_refreshLayers);
+    _refreshLayers();
+  }
+
+  void _refreshLayers() {
+    if (_disposed) return;
     for (final layer in WeatherLayer.values) {
       if (layer == WeatherLayer.wind) {
         if (effects.contains(Effect.wind)) unawaited(_wind());
@@ -680,6 +695,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       _activate();
     } else {
       _timer?.cancel();
+      _repository?.pause();
     }
   }
 

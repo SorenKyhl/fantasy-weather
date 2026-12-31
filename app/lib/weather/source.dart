@@ -69,27 +69,44 @@ enum WeatherLayer {
   final Duration refresh, maxAge;
   static const service = {'service': 'WMS', 'version': '1.3.0'};
 
+  // Both routes must cover exactly the same north-first grid. Only the
+  // server radar has already been converted to the shader's scalar values.
+  bool get infrared => this == clouds || this == goes;
+  int get width => this == wind ? 360 : (infrared ? 4096 : 2048);
+  int get height => this == wind ? 181 : width ~/ 2;
+  List<int> get bounds => switch (this) {
+    goes => const [-135, 11, -57, 50],
+    radar => const [-130, 20, -60, 55],
+    _ => const [-180, -90, 180, 90],
+  };
+  String get contentType => switch (this) {
+    wind => 'application/octet-stream',
+    clouds || goes => 'image/jpeg',
+    radar || lightning => 'image/png',
+  };
+  String get encoding => switch (this) {
+    radar => 'r8_png',
+    clouds || goes => 'wms_jpeg',
+    lightning => 'wms_png',
+    wind => 'grib2',
+  };
+
   Uri get capabilities =>
       Uri.https(host, path, {...service, 'request': 'GetCapabilities'});
 
   Uri map(DateTime time) {
     if (this == wind) return Uri.https(host, path, WindGrid.query(time));
-    final ir = this == clouds || this == goes;
     return Uri.https(host, path, {
       ...service,
       'request': 'GetMap',
       'CRS': 'CRS:84',
       'STYLES': '',
       'LAYERS': layer,
-      'FORMAT': ir ? 'image/jpeg' : 'image/png',
-      if (!ir) 'TRANSPARENT': 'TRUE',
-      'WIDTH': ir ? '4096' : '2048',
-      'HEIGHT': ir ? '2048' : '1024',
-      'BBOX': switch (this) {
-        goes => '-135,11,-57,50',
-        radar => '-130,20,-60,55',
-        _ => '-180,-90,180,90',
-      },
+      'FORMAT': contentType,
+      if (!infrared) 'TRANSPARENT': 'TRUE',
+      'WIDTH': '$width',
+      'HEIGHT': '$height',
+      'BBOX': bounds.join(','),
       'TIME': time.toUtc().toIso8601String().replaceFirst('.000Z', 'Z'),
     });
   }

@@ -12,11 +12,19 @@ struct WeatherRequest {
     init?(_ arguments: Any?) {
         guard let values = arguments as? [String:Any],
               let address = values["url"] as? String,
-              let url = URL(string: address), url.scheme == "https",
+              let url = URL(string: address),
               let host = url.host, url.user == nil, url.password == nil,
-              url.port == nil, url.fragment == nil,
+              url.fragment == nil,
               let cap = values["cap"] as? Int, cap > 0,
               let empty = values["allowEmpty"] as? Bool else { return nil }
+        if Self.mapObject(address) {
+            guard cap <= 4*1024*1024, !empty else { return nil }
+            self.url = url
+            self.limit = cap
+            self.allowEmpty = false
+            return
+        }
+        guard url.scheme == "https", url.port == nil else { return nil }
         switch (host,url.path) {
         case ("nowcoast.noaa.gov","/geoserver/observations/satellite/ows"),
              ("nowcoast.noaa.gov","/geoserver/observations/lightning_detection/ows"),
@@ -30,6 +38,28 @@ struct WeatherRequest {
         self.url = url
         self.limit = cap
         self.allowEmpty = empty
+    }
+
+    // A document can name exactly one immutable image under a public prefix.
+    // Match the original address, before any URL path normalization.
+    private static func mapObject(_ address: String) -> Bool {
+        let storage = "https://storage.googleapis.com/fantasy-snowfall-dev-weather-maps/"
+        let prefix: String
+        #if targetEnvironment(simulator)
+        let local = "http://127.0.0.1:8090/weather-maps/files/"
+        prefix = address.hasPrefix(local) ? local : storage
+        #else
+        prefix = storage
+        #endif
+        guard address.hasPrefix(prefix), address.utf8.count < 256 else { return false }
+        let path = address.dropFirst(prefix.count)
+        let parts = path.split(separator: "/",omittingEmptySubsequences: false)
+        guard parts.count == 2,
+              let ext = ["radar":"png","goes":"jpg","clouds":"jpg","lightning":"png","wind":"grib2"][String(parts[0])],
+              parts[1].hasSuffix("."+ext) else { return false }
+        let name = String(parts[1].dropLast(ext.count+1))
+        return name.range(of: #"^[0-9]{8}t[0-9]{6}z-[a-f0-9]{8}\z"#,
+                          options: .regularExpression) != nil
     }
 
     var get: URLRequest {

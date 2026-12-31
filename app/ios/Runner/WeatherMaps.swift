@@ -1,3 +1,4 @@
+import ImageIO
 import Metal
 
 // Independently replaceable observations. Worker methods complete their uploads
@@ -118,7 +119,30 @@ extension WeatherMaps {
         return UInt8(clamp((Float(index)*5-27) / 47)*255)
     }
 
-    func radar(_ data: Data) throws -> MTLTexture {
+    // Server R8 is already the intensity used by the shader. A CGContext
+    // colour conversion or another palette pass would change the data.
+    static func readyRadar(_ data: Data) throws -> Pixels {
+        let width = 2048, height = 1024
+        guard data.starts(with: [137,80,78,71,13,10,26,10]),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              let info = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
+              info[kCGImagePropertyPixelWidth] as? Int == width,
+              info[kCGImagePropertyPixelHeight] as? Int == height,
+              let image = CGImageSourceCreateImageAtIndex(source,0,nil),
+              image.colorSpace?.model == .monochrome, image.alphaInfo == .none,
+              image.bitsPerComponent == 8, image.bitsPerPixel == 8,
+              image.bytesPerRow == width, let raw = image.dataProvider?.data,
+              CFDataGetLength(raw) == width*height, let bytes = CFDataGetBytePtr(raw)
+        else { throw EarthError.invalidImage }
+        var gray = Pixels(grayWidth: width, height: height)
+        gray.bytes.withUnsafeMutableBufferPointer { buffer in
+            buffer.baseAddress!.update(from: bytes,count: buffer.count)
+        }
+        return gray
+    }
+
+    static func radarPixels(_ data: Data) throws -> Pixels {
         let image = try Pixels(data: data, format: .rgba8Unorm, expected: (2048,1024))
         var gray = Pixels(grayWidth: image.width, height: image.height)
         var palette = [Int: UInt8]()
@@ -129,7 +153,12 @@ extension WeatherMaps {
                 gray.bytes[i] = palette[key] ?? 0
             }
         }
-        return try store.upload(gray, label: "MRMS reflectivity")
+        return gray
+    }
+
+    func radar(_ data: Data, ready: Bool = false) throws -> MTLTexture {
+        let pixels = try ready ? Self.readyRadar(data) : Self.radarPixels(data)
+        return try store.upload(pixels, label: "MRMS reflectivity")
     }
 
     func wind(_ data: Data) throws -> MTLTexture {
