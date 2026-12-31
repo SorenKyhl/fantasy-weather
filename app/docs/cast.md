@@ -54,6 +54,21 @@ Use the full model stem in the catalog to choose the pair of actions. For exampl
 
 In `studio/signatures/film.mp4` the shared and specific scores start together after two seconds of idle. Each illuminated time is the right-hand impact. See the individual tracks in `studio/idleBuffalo/`, `studio/scoredBuffalo/` and the equivalent folders for each toy. The offline check verified 730 native place/play pairs and 719 camera studies on this 156-track catalog. It replayed the signature skins every tick. Maximum measured penetration below the resting plane was 0.0021 model units, under 0.14 pt at a nominal 126 pt height. Boston’s two claws close to 0.0011 units apart.
 
+### Rivalry
+
+The two avatars share one anchor at the centre of the stage. The left actor owns the cue. Keep the anchor between beats so both players return to the same opening pose. For Bear on the left and Bolt on the right use the four requests below on `bearAvatar`. Each has one hit. The catalog supplies the partner. Each quiet pose shows both characters.
+
+| Primary | Right track | Read | Seconds | Hit tick | Still tick |
+|---|---|---|---:|---:|---:|
+| `duelStareBear` | `rivalStareBolt` | Both lean in, then Bolt blinks | 1.20 | 246 | 321 |
+| `duelFlexBear` | `rivalFlexBolt` | Bear flexes, Bolt slumps | 1.65 | 330 | 369 |
+| `duelSlumpBear` | `rivalSlumpBolt` | Bolt flexes, Bear slumps | 1.65 | 330 | 369 |
+| `duelShakeBear` | `rivalShakeBolt` | Meet, shake twice and release | 1.50 | 288 | 429 |
+
+Substitute the left avatar’s capitalized name in the primary. Both directions are available for Bear and Bolt (48,590 triangles), Cactus and Penguin (45,264), Sun and Snowman (40,542), and Yeti and Drop (56,149). The two v1 readers bind one opponent per primary. Use only a catalog match in the game. The other pairings in `studio/rivalry/grips.png` are independent studio tests. The 64 tracks and their catalog entries add 961,406 bytes. They reuse all eight meshes and add zero triangles.
+
+In nine offline native layouts from 320 to 440 pt wide, a centred anchor of height floor(0.27 × screen width) left at least 21.7 pt free on each side. Reserve 1.62 anchor heights to the left and right, 1.38 above and 0.14 below the foot. Extra tests at widths 320 and 390 pt used anchor heights 44, 96 and 132. Check placement on the actual stage before use. The maximum separation of the supporting mitten vertices was 0.000132 model units for all 332 grip ticks and 64 combinations. `studio/rivalry/index.md` lists every v1 pairing, clock and cost.
+
 ### Big weather rewards
 
 For a big score, request the matching primary on any of the 72 cities or the mascot. The catalog attaches the prop and its take. The two actors have one origin and clock. Only the primary fires a contact. Use that event for the impact. Reduce Motion holds both actors with the prop in view. The old solo weather gestures and the shared city score remain available.
@@ -109,15 +124,15 @@ Compare off/on at the same camera and brightness. Measure cold load, touch-to-fi
 | `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
 | `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+1,895,225 bytes** against `3dbbcb5`. Studio adds **3,808,166 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
-The full cast directory grew from 12,027,808 to **15,933,190 bytes** (**+3,905,382 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
+Models and fallbacks change the bundle by **+1,895,225 bytes** against `3dbbcb5`. Studio adds **4,769,572 bytes** including cues and catalog. The separate city roster change in `5370fa9` contributes **+97,216 bytes**.
+The full cast directory grew from 12,027,808 to **16,894,596 bytes** (**+4,866,788 bytes**) before store compression. Films, PNGs and Blender files stay outside the app.
 
 The studio has passed 3 MB. First consider the density and encoding trials below. Keep the snow puff while Buffalo and the live draft use it. Coordinate the catalog and both readers before removing files.
 
 Portraits already exceed 3 MB in meshes and stills (3,482,482 bytes). To trim that set, replace the 512 px fallbacks with 384 px after a visual check. A trial with the same encoder settings saved 69,796 bytes.
 Cities already exceed 3 MB in meshes and stills (5,977,278 bytes). To trim that set, drop the separate 28 and 44 pt WebPs (723,508 bytes) only after both readers can downsample the 96 pt plates and pass row scrolling checks.
 
-The 172 motion files use **1,891,975 bytes**. The catalog adds **20,966 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. The rig named `city` covers all 72 toys. A full city stem selects one specific toy.
+The 236 motion files use **2,844,309 bytes**. The catalog adds **30,038 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. The rig named `city` covers all 72 toys. A full city stem selects one specific toy.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -293,6 +308,70 @@ The 172 motion files use **1,891,975 bytes**. The catalog adds **20,966 bytes**.
 | `coldSnapCity` | `coldSnap` | 1.75 | — | 12,345 | 7,480 | Silent partner for bigColdCity. |
 | `bigColdHero` | `mascot` | 1.75 | 0.475 | 43,231 | 27,970 | Hug tight, shiver and break out. |
 | `coldSnapHero` | `coldSnap` | 1.75 | — | 12,170 | 7,480 | Silent partner for bigColdHero. |
+| `duelStareBear` | `bearAvatar` | 1.2 | 0.41 | 11,775 | 27,034 | Bear vs Bolt. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexBear` | `bearAvatar` | 1.65 | 0.55 | 19,334 | 27,034 | Bear vs Bolt. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpBear` | `bearAvatar` | 1.65 | 0.55 | 14,805 | 27,034 | Bear vs Bolt. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakeBear` | `bearAvatar` | 1.5 | 0.48 | 14,246 | 27,034 | Bear vs Bolt. Meet at the centre, shake twice, nod and release. |
+| `rivalStareBear` | `bearAvatar` | 1.2 | — | 11,688 | 27,034 | Bear on the right. Silent partner for duelStareBolt. |
+| `rivalFlexBear` | `bearAvatar` | 1.65 | — | 14,724 | 27,034 | Bear on the right. Silent partner for duelFlexBolt. |
+| `rivalSlumpBear` | `bearAvatar` | 1.65 | — | 19,292 | 27,034 | Bear on the right. Silent partner for duelSlumpBolt. |
+| `rivalShakeBear` | `bearAvatar` | 1.5 | — | 14,258 | 27,034 | Bear on the right. Silent partner for duelShakeBolt. |
+| `duelStareBolt` | `boltAvatar` | 1.2 | 0.41 | 12,213 | 21,556 | Bolt vs Bear. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexBolt` | `boltAvatar` | 1.65 | 0.55 | 19,972 | 21,556 | Bolt vs Bear. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpBolt` | `boltAvatar` | 1.65 | 0.55 | 15,690 | 21,556 | Bolt vs Bear. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakeBolt` | `boltAvatar` | 1.5 | 0.48 | 13,477 | 21,556 | Bolt vs Bear. Meet at the centre, shake twice, nod and release. |
+| `rivalStareBolt` | `boltAvatar` | 1.2 | — | 12,145 | 21,556 | Bolt on the right. Silent partner for duelStareBear. |
+| `rivalFlexBolt` | `boltAvatar` | 1.65 | — | 15,569 | 21,556 | Bolt on the right. Silent partner for duelFlexBear. |
+| `rivalSlumpBolt` | `boltAvatar` | 1.65 | — | 19,915 | 21,556 | Bolt on the right. Silent partner for duelSlumpBear. |
+| `rivalShakeBolt` | `boltAvatar` | 1.5 | — | 13,462 | 21,556 | Bolt on the right. Silent partner for duelShakeBear. |
+| `duelStareCactus` | `cactusAvatar` | 1.2 | 0.41 | 13,444 | 21,942 | Cactus vs Penguin. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexCactus` | `cactusAvatar` | 1.65 | 0.55 | 20,877 | 21,942 | Cactus vs Penguin. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpCactus` | `cactusAvatar` | 1.65 | 0.55 | 16,538 | 21,942 | Cactus vs Penguin. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakeCactus` | `cactusAvatar` | 1.5 | 0.48 | 14,933 | 21,942 | Cactus vs Penguin. Meet at the centre, shake twice, nod and release. |
+| `rivalStareCactus` | `cactusAvatar` | 1.2 | — | 13,416 | 21,942 | Cactus on the right. Silent partner for duelStarePenguin. |
+| `rivalFlexCactus` | `cactusAvatar` | 1.65 | — | 16,415 | 21,942 | Cactus on the right. Silent partner for duelFlexPenguin. |
+| `rivalSlumpCactus` | `cactusAvatar` | 1.65 | — | 20,773 | 21,942 | Cactus on the right. Silent partner for duelSlumpPenguin. |
+| `rivalShakeCactus` | `cactusAvatar` | 1.5 | — | 14,961 | 21,942 | Cactus on the right. Silent partner for duelShakePenguin. |
+| `duelStareDrop` | `dropAvatar` | 1.2 | 0.41 | 10,030 | 26,909 | Drop vs Yeti. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexDrop` | `dropAvatar` | 1.65 | 0.55 | 14,510 | 26,909 | Drop vs Yeti. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpDrop` | `dropAvatar` | 1.65 | 0.55 | 14,236 | 26,909 | Drop vs Yeti. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakeDrop` | `dropAvatar` | 1.5 | 0.48 | 8,881 | 26,909 | Drop vs Yeti. Meet at the centre, shake twice, nod and release. |
+| `rivalStareDrop` | `dropAvatar` | 1.2 | — | 9,976 | 26,909 | Drop on the right. Silent partner for duelStareYeti. |
+| `rivalFlexDrop` | `dropAvatar` | 1.65 | — | 14,265 | 26,909 | Drop on the right. Silent partner for duelFlexYeti. |
+| `rivalSlumpDrop` | `dropAvatar` | 1.65 | — | 14,484 | 26,909 | Drop on the right. Silent partner for duelSlumpYeti. |
+| `rivalShakeDrop` | `dropAvatar` | 1.5 | — | 8,950 | 26,909 | Drop on the right. Silent partner for duelShakeYeti. |
+| `duelStarePenguin` | `penguinAvatar` | 1.2 | 0.41 | 13,461 | 23,322 | Penguin vs Cactus. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexPenguin` | `penguinAvatar` | 1.65 | 0.55 | 20,732 | 23,322 | Penguin vs Cactus. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpPenguin` | `penguinAvatar` | 1.65 | 0.55 | 17,126 | 23,322 | Penguin vs Cactus. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakePenguin` | `penguinAvatar` | 1.5 | 0.48 | 13,195 | 23,322 | Penguin vs Cactus. Meet at the centre, shake twice, nod and release. |
+| `rivalStarePenguin` | `penguinAvatar` | 1.2 | — | 13,397 | 23,322 | Penguin on the right. Silent partner for duelStareCactus. |
+| `rivalFlexPenguin` | `penguinAvatar` | 1.65 | — | 17,000 | 23,322 | Penguin on the right. Silent partner for duelFlexCactus. |
+| `rivalSlumpPenguin` | `penguinAvatar` | 1.65 | — | 20,638 | 23,322 | Penguin on the right. Silent partner for duelSlumpCactus. |
+| `rivalShakePenguin` | `penguinAvatar` | 1.5 | — | 13,221 | 23,322 | Penguin on the right. Silent partner for duelShakeCactus. |
+| `duelStareSnowman` | `snowmanAvatar` | 1.2 | 0.41 | 12,780 | 17,300 | Snowman vs Sun. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexSnowman` | `snowmanAvatar` | 1.65 | 0.55 | 20,263 | 17,300 | Snowman vs Sun. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpSnowman` | `snowmanAvatar` | 1.65 | 0.55 | 15,724 | 17,300 | Snowman vs Sun. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakeSnowman` | `snowmanAvatar` | 1.5 | 0.48 | 12,529 | 17,300 | Snowman vs Sun. Meet at the centre, shake twice, nod and release. |
+| `rivalStareSnowman` | `snowmanAvatar` | 1.2 | — | 12,685 | 17,300 | Snowman on the right. Silent partner for duelStareSun. |
+| `rivalFlexSnowman` | `snowmanAvatar` | 1.65 | — | 15,633 | 17,300 | Snowman on the right. Silent partner for duelFlexSun. |
+| `rivalSlumpSnowman` | `snowmanAvatar` | 1.65 | — | 20,135 | 17,300 | Snowman on the right. Silent partner for duelSlumpSun. |
+| `rivalShakeSnowman` | `snowmanAvatar` | 1.5 | — | 12,515 | 17,300 | Snowman on the right. Silent partner for duelShakeSun. |
+| `duelStareSun` | `sunAvatar` | 1.2 | 0.41 | 11,237 | 23,242 | Sun vs Snowman. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexSun` | `sunAvatar` | 1.65 | 0.55 | 17,047 | 23,242 | Sun vs Snowman. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpSun` | `sunAvatar` | 1.65 | 0.55 | 13,912 | 23,242 | Sun vs Snowman. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakeSun` | `sunAvatar` | 1.5 | 0.48 | 13,728 | 23,242 | Sun vs Snowman. Meet at the centre, shake twice, nod and release. |
+| `rivalStareSun` | `sunAvatar` | 1.2 | — | 10,555 | 23,242 | Sun on the right. Silent partner for duelStareSnowman. |
+| `rivalFlexSun` | `sunAvatar` | 1.65 | — | 13,803 | 23,242 | Sun on the right. Silent partner for duelFlexSnowman. |
+| `rivalSlumpSun` | `sunAvatar` | 1.65 | — | 16,983 | 23,242 | Sun on the right. Silent partner for duelSlumpSnowman. |
+| `rivalShakeSun` | `sunAvatar` | 1.5 | — | 13,734 | 23,242 | Sun on the right. Silent partner for duelShakeSnowman. |
+| `duelStareYeti` | `yetiAvatar` | 1.2 | 0.41 | 12,381 | 29,240 | Yeti vs Drop. Lean in and narrow both eyes. The second player cracks first. |
+| `duelFlexYeti` | `yetiAvatar` | 1.65 | 0.55 | 19,752 | 29,240 | Yeti vs Drop. The winner springs up, flexes and winks. The other player slumps and nods. |
+| `duelSlumpYeti` | `yetiAvatar` | 1.65 | 0.55 | 15,465 | 29,240 | Yeti vs Drop. The right player flexes, the left player slumps. Same clock and contact. |
+| `duelShakeYeti` | `yetiAvatar` | 1.5 | 0.48 | 13,046 | 29,240 | Yeti vs Drop. Meet at the centre, shake twice, nod and release. |
+| `rivalStareYeti` | `yetiAvatar` | 1.2 | — | 12,352 | 29,240 | Yeti on the right. Silent partner for duelStareDrop. |
+| `rivalFlexYeti` | `yetiAvatar` | 1.65 | — | 15,312 | 29,240 | Yeti on the right. Silent partner for duelFlexDrop. |
+| `rivalSlumpYeti` | `yetiAvatar` | 1.65 | — | 19,652 | 29,240 | Yeti on the right. Silent partner for duelSlumpDrop. |
+| `rivalShakeYeti` | `yetiAvatar` | 1.5 | — | 13,087 | 29,240 | Yeti on the right. Silent partner for duelShakeDrop. |
 
 #### Paired performances
 
@@ -314,6 +393,38 @@ Each pair shares a clock. These totals sum both cue files and both skinned model
 | `bigHeatHero` | `heatShimmer` · `heatShimmerHero` | 53,790 | 34,440 |
 | `bigColdCity` | `coldSnap` · `coldSnapCity` | 17,076 | 8,852–15,912 |
 | `bigColdHero` | `coldSnap` · `coldSnapHero` | 55,401 | 35,450 |
+| `duelStareBear` | `boltAvatar` · `rivalStareBolt` | 23,920 | 48,590 |
+| `duelStareBolt` | `bearAvatar` · `rivalStareBear` | 23,901 | 48,590 |
+| `duelStareSun` | `snowmanAvatar` · `rivalStareSnowman` | 23,922 | 40,542 |
+| `duelStareSnowman` | `sunAvatar` · `rivalStareSun` | 23,335 | 40,542 |
+| `duelStareYeti` | `dropAvatar` · `rivalStareDrop` | 22,357 | 56,149 |
+| `duelStareDrop` | `yetiAvatar` · `rivalStareYeti` | 22,382 | 56,149 |
+| `duelStareCactus` | `penguinAvatar` · `rivalStarePenguin` | 26,841 | 45,264 |
+| `duelStarePenguin` | `cactusAvatar` · `rivalStareCactus` | 26,877 | 45,264 |
+| `duelFlexBear` | `boltAvatar` · `rivalFlexBolt` | 34,903 | 48,590 |
+| `duelFlexBolt` | `bearAvatar` · `rivalFlexBear` | 34,696 | 48,590 |
+| `duelFlexSun` | `snowmanAvatar` · `rivalFlexSnowman` | 32,680 | 40,542 |
+| `duelFlexSnowman` | `sunAvatar` · `rivalFlexSun` | 34,066 | 40,542 |
+| `duelFlexYeti` | `dropAvatar` · `rivalFlexDrop` | 34,017 | 56,149 |
+| `duelFlexDrop` | `yetiAvatar` · `rivalFlexYeti` | 29,822 | 56,149 |
+| `duelFlexCactus` | `penguinAvatar` · `rivalFlexPenguin` | 37,877 | 45,264 |
+| `duelFlexPenguin` | `cactusAvatar` · `rivalFlexCactus` | 37,147 | 45,264 |
+| `duelSlumpBear` | `boltAvatar` · `rivalSlumpBolt` | 34,720 | 48,590 |
+| `duelSlumpBolt` | `bearAvatar` · `rivalSlumpBear` | 34,982 | 48,590 |
+| `duelSlumpSun` | `snowmanAvatar` · `rivalSlumpSnowman` | 34,047 | 40,542 |
+| `duelSlumpSnowman` | `sunAvatar` · `rivalSlumpSun` | 32,707 | 40,542 |
+| `duelSlumpYeti` | `dropAvatar` · `rivalSlumpDrop` | 29,949 | 56,149 |
+| `duelSlumpDrop` | `yetiAvatar` · `rivalSlumpYeti` | 33,888 | 56,149 |
+| `duelSlumpCactus` | `penguinAvatar` · `rivalSlumpPenguin` | 37,176 | 45,264 |
+| `duelSlumpPenguin` | `cactusAvatar` · `rivalSlumpCactus` | 37,899 | 45,264 |
+| `duelShakeBear` | `boltAvatar` · `rivalShakeBolt` | 27,708 | 48,590 |
+| `duelShakeBolt` | `bearAvatar` · `rivalShakeBear` | 27,735 | 48,590 |
+| `duelShakeSun` | `snowmanAvatar` · `rivalShakeSnowman` | 26,243 | 40,542 |
+| `duelShakeSnowman` | `sunAvatar` · `rivalShakeSun` | 26,263 | 40,542 |
+| `duelShakeYeti` | `dropAvatar` · `rivalShakeDrop` | 21,996 | 56,149 |
+| `duelShakeDrop` | `yetiAvatar` · `rivalShakeYeti` | 21,968 | 56,149 |
+| `duelShakeCactus` | `penguinAvatar` · `rivalShakePenguin` | 28,154 | 45,264 |
+| `duelShakePenguin` | `cactusAvatar` · `rivalShakeCactus` | 28,156 | 45,264 |
 
 <details>
 <summary>All 72 toys with the shared rig</summary>

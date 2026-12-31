@@ -4,6 +4,7 @@ import os
 import subprocess as sp
 from catalogue import APP, OUT, PAIRS, WORK, WEATHER, WEATHER_PAIRS, entries
 from signatures import CITIES
+from rivalry import BEATS, DUELS, ROLES
 
 NOTES = {
     "revealWeek": "Lift the cup, land and let the snow and handles bounce.",
@@ -57,6 +58,11 @@ for key, (_,idle,score,_) in CITIES.items():
     NOTES["scored"+key] = score
 NOTES["bisonFlurry"] = "Silent snowPuff companion. Two jets at the muzzle and four arcs off the hump."
 
+
+for key,(_,partner) in DUELS.items():
+    beat,left,right = ROLES[key]
+    NOTES[key] = f'{left} vs {right}. '+BEATS[beat][1]
+    NOTES[partner] = f'{right} on the right. Silent partner for {key}.'
 
 for key,(piece,partner) in WEATHER_PAIRS.items():
     hero = key.endswith("Hero")
@@ -203,6 +209,10 @@ def addition(stems,keys):
                   cues=sum((OUT/f"motion-{k}.cue").stat().st_size for k in keys),
                   index=size("pieces",stems)+size("cues",keys))
     return dict(**result,total=sum(result.values()))
+
+
+def duel_costs():
+    return {key:addition([], [key,mate]) for key,(_,mate) in DUELS.items()}
 
 
 def weather_costs():

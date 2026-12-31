@@ -8,7 +8,8 @@ from review import (MEDIA, OUT, FPS, SHOTS, SIZES, TABLE, catalog, point_sizes)
 from models import TITLES
 from roster import ACTIONS
 from signatures import CITIES, SIGNATURES
-from inventory import city_costs, weather_costs
+from inventory import city_costs, weather_costs, duel_costs
+from rivalry import DUELS, OPPONENT, BEATS
 
 
 def check_movie(file, measured):
@@ -87,7 +88,7 @@ def overview(report):
                "cities/all.mp4":"cities/all.json","pickClock/film.mp4":"pickClock/review.json",
                "framing/film.mp4":"framing/review.json","reward-fit/film.mp4":"reward-fit/review.json"}
     paths = [MEDIA,MEDIA/"cities",MEDIA/"pickClock",MEDIA/"framing",MEDIA/"reward-fit"]
-    for group in ("weather","signatures","stage-fit","flow","lab","lab-rewards"):
+    for group in ("rivalry","weather","signatures","stage-fit","flow","lab","lab-rewards"):
         if (MEDIA/group/"review.json").exists():
             sources[group+"/film.mp4"] = group+"/review.json"
             paths.append(MEDIA/group)
@@ -128,7 +129,22 @@ def overview(report):
             chapters = info["chapters"]
             assert chapters[0]["start"]==0 and chapters[-1]["end"]==n
             assert all(a["end"] == b["start"] for a,b in zip(chapters,chapters[1:]))
-        if path=="weather/film.mp4":
+        if path=="rivalry/film.mp4":
+            assert info["costs"]==duel_costs() and info["opponents"]==OPPONENT
+            assert (MEDIA/"rivalry/grips.png").is_file() and (MEDIA/"rivalry/contact-sheet.png").is_file()
+            assert all((MEDIA/"rivalry"/(beat+".png")).is_file() for beat in BEATS)
+            names, clock, cues = [], 0, catalog()
+            for row in info["matches"]:
+                assert row["start"]==clock and row["contactFrame"]==(row["hit"]+9)//10
+                assert len(row["names"])==2
+                for name in row["names"]:
+                    assert name in DUELS and cues[name]["impacts"]==[row["hit"]]
+                    assert row["count"]*10==cues[name]["duration"]
+                    assert not cues[DUELS[name][1]]["impacts"]
+                    names.append(name)
+                clock += row["count"]
+            assert sorted(names)==sorted(DUELS) and clock==n
+        elif path=="weather/film.mp4":
             assert info["costs"]==weather_costs()
             assert list(info["toys"])==["Snow","Rain","Heat","Cold"] and len(info["weather"])==4
             clock, cues = 0, catalog()

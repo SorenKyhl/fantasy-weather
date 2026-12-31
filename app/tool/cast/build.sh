@@ -48,6 +48,7 @@ if [[ ${1:-mascot} == all ]]; then
     "$python" tool/cast/studio/parade.py
     "$python" tool/cast/studio/signature_reel.py
     "$python" tool/cast/studio/weather_reel.py
+    "$python" tool/cast/studio/rival_reel.py
     "$python" tool/cast/studio/boards.py
     "$python" tool/cast/studio/verify.py --complete
     "$python" tool/cast/studio/gallery.py

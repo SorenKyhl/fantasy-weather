@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_cities import ROOT, font
 from city_catalog import TABLE
 from catalogue import PAIRS, WEATHER_PAIRS
+from rivalry import BEATS, DUELS, ROLES
 from signatures import CITIES, STOPS
 
 WORK = ROOT / ".cache/cast/studio-tools"
@@ -150,10 +151,14 @@ for weather_key in WEATHER_PAIRS:
     SHOTS[weather_key] = Shot(label,old,size,stops,pitch=0 if weather_key.endswith("Hero") else 5,
                               center=.466 if kind=="Heat" else .5,
                               foot=.873 if weather_key.endswith("City") else .91)
+for name in DUELS:
+    beat,left,right = ROLES[name]
+    title,_,stops = BEATS[beat]
+    SHOTS[name] = Shot(title,"Starting pose",.145,stops,foot=.683,pitch=0)
 COMPANIONS = {mate: k for k,(_,mate) in PAIRS.items()}
 for mate, parent in COMPANIONS.items():
     linked = SHOTS[parent]
-    SHOTS[mate] = Shot(linked.title,"Solo prop",linked.scale,linked.beats,
+    SHOTS[mate] = Shot(linked.title,"Right alone" if parent in DUELS else "Solo prop",linked.scale,linked.beats,
                        linked.foot,linked.pitch,linked.center)
 
 
@@ -346,6 +351,9 @@ def film(path,model,shot,cue):
             frame = backdrop(shot,cue,model,"Front   /   1×" if pace==1 else "24°   /   ½×")
             if cue["name"] in COMPANIONS:
                 old = render(model,shot,times,640,cue,angle=angle,standalone=True)
+            elif cue["name"] in DUELS:
+                base, = render(model,shot,[0],640,cue,angle=angle)
+                old = (base for _ in times)
             else:
                 old = render(model,shot,times,640,angle=angle,folder=baseline(model))
             new = render(model,shot,times,640,cue,angle=angle)

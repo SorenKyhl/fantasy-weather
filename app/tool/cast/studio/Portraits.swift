@@ -122,11 +122,11 @@ struct Portraits {
     }
 
     func arm(_ p: inout CastPose, side: Int, weight: Float, to palm: V3, roll: Float,
-             twist: Float = 0, size: Float = 1) {
+             twist: Float = 0, size: Float = 1, shoulderSide: Float? = nil) {
         let s = String(side)
         let name = "mitt"+s
         guard let home = pivot[name] else { return }
-        let d: Float = side == 0 ? -1 : 1
+        let d: Float = shoulderSide ?? (side == 0 ? -1 : 1)
         let root = V3(d*shoulder,0.201,actor == "sun" ? -0.15 : 0.082)
         // Both ends stay buried in the shoulder and cuff. The sleeve
         // stretches only along its own axis as the arm comes up.

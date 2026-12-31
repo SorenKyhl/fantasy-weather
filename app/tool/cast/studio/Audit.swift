@@ -162,7 +162,8 @@ import simd
         for actor in portraits {
             let name = String(actor.dropLast(6)).capitalized
             let set = sources.values.filter { $0.rig == actor }
-            precondition(set.count == 9 && set.allSatisfy { $0.name.hasSuffix(name) })
+            let rivals = set.filter { $0.name.hasPrefix("duel") || $0.name.hasPrefix("rival") }
+            precondition(set.count == 17 && rivals.count == 8 && set.allSatisfy { $0.name.hasSuffix(name) })
             let rig = rigs[actor]!
             let lids = rig.filter { $0.name.hasPrefix("blink") }
             precondition(lids.count == (["Sun","Snowman"].contains(name) ? 0 : 2))
@@ -189,6 +190,10 @@ import simd
             (name,try CastAsset(device:device,package:data(name+".cast")).mesh)
         }
         WeatherCheck.verify(sources,models:Dictionary(uniqueKeysWithValues:pool))
+        let players = try portraits.map { name in
+            (name,try CastAsset(device:device,package:data(name+".cast")).mesh)
+        }
+        RivalCheck.verify(sources,players:Dictionary(uniqueKeysWithValues:players))
         PairCheck.verify(sources,mesh: cloud)
         let snow = try CastAsset(device: device,package: data("snowGauge.cast")).mesh
         GaugeCheck.verify(sources,cloud: cloud,gauge: snow)

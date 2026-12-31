@@ -10,10 +10,13 @@ struct TakeSource {
     let still: Int
     let impacts: [Int]
     let loop: Bool
+    let fitSegments: Bool
+    let pins: [Int]
     let sample: (Float) -> CastPose
 
     init(_ name: String, _ rig: String, _ seconds: Float, _ still: Float,
-         _ hits: [Float], loop: Bool = false, sample: @escaping (Float) -> CastPose) {
+         _ hits: [Float], loop: Bool = false, fitSegments: Bool = false,
+         pins: [Int] = [], sample: @escaping (Float) -> CastPose) {
         func ticks(_ t: Float) -> Int { Int((t*600).rounded()) }
         self.name = name
         self.rig = rig
@@ -21,6 +24,9 @@ struct TakeSource {
         self.still = ticks(still)
         impacts = hits.map(ticks)
         self.loop = loop
+        self.fitSegments = fitSegments
+        self.pins = pins
+        precondition(pins.allSatisfy { (0...ticks(seconds)).contains($0) })
         self.sample = sample
     }
 
@@ -50,13 +56,37 @@ struct TakeSource {
                     split(middle, end)
                 }
             }
+            // Keep the original cuts in published takes. New takes with
+            // two full skeletons can spend a little more bake time finding
+            // the longest acceptable span before inserting another key.
+            // Use the same component tolerances and the same hit/still keys.
+            func advance(_ start: Int, _ end: Int) {
+                var a = start
+                let bound = tolerance*tolerance
+                while a+1 < end {
+                    var last = a+1
+                    while last < end && values[last] == values[a] { last += 1 }
+                    if last > a+1 && values[last] != values[a] { last -= 1 }
+                    search: while last < end {
+                        let step = (values[last+1]-values[a])/Float(last+1-a)
+                        for i in (a+1)...last {
+                            if length_squared(values[a]+Float(i-a)*step-values[i]) > bound {
+                                break search
+                            }
+                        }
+                        last += 1
+                    }
+                    if last < end { add(last) }
+                    a = last
+                }
+            }
             add(0)
             if !values.allSatisfy({ $0 == values[0] }) {
                 // A haptic must coincide with the authored geometry. Keep
                 // all contacts and the reduced-motion sample as exact keys.
                 var start = 0
-                for stop in Set(impacts + [still,duration]).sorted() where stop > start {
-                    split(start,stop)
+                for stop in Set(impacts + pins + [still,duration]).sorted() where stop > start {
+                    if fitSegments { advance(start,stop) } else { split(start,stop) }
                     add(stop)
                     start = stop
                 }
@@ -135,6 +165,12 @@ struct TakeSource {
         }
         sources += try Signature.takes()
         sources += BigWeather.takes
+        for actor in Portraits.models {
+            let skin = try mesh(actor+"Avatar")
+            for left in [true,false] {
+                sources += Rivals(actor,skin,left:left).takes
+            }
+        }
         let all = Set(sources.map(\.name))
         precondition(all.count == sources.count && all.isSuperset(of: chosen))
         var index = [[String:Any]]()

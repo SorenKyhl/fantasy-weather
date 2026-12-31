@@ -3,6 +3,11 @@ import json
 import os
 from pathlib import Path
 
+if __package__:
+    from .rivalry import DUELS
+else:
+    from rivalry import DUELS
+
 APP = Path(__file__).resolve().parents[3]
 WORK = APP/".cache/cast/studio-tools"
 OUT = Path(os.environ.get("CAST_OUTPUT", APP/"assets/cast"))
@@ -18,6 +23,7 @@ WEATHER_PAIRS = {"big"+kind+who:(piece,piece+who)
                  for kind,piece in zip(("Snow","Rain","Heat","Cold"),WEATHER,strict=True)
                  for who in ("City","Hero")}
 PAIRS.update(WEATHER_PAIRS)
+PAIRS.update(DUELS)
 PIECES = ["stamp","crown","snowPuff",*PRIZES,*WEATHER]
 
 

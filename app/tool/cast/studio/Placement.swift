@@ -205,6 +205,12 @@ private struct Record: Encodable {
         else if model.rawValue.hasSuffix("Avatar") { heights = [44,96,132] }
         else { heights = [44,96,152] }
         var cameras = [V2(320,700),V2(390,844)].flatMap { size in heights.map { Camera(size,$0,model) } }
+        if c.name.hasPrefix("duel") {
+            for w in [V2(320,568),V2(320,700),V2(360,800),V2(375,667),V2(390,844),V2(393,852),
+                      V2(402,874),V2(430,932),V2(440,956)] {
+                cameras.append(Camera(w,floor(w.x*0.27),model))
+            }
+        }
         if ["pickSmall","pickGood","pickGreat"].contains(c.name) {
             // Play table, 150 × 170. Leave 12 pt below the foot and model
             // a 34 pt bottom safe inset on the 390 pt layout only.
@@ -237,6 +243,12 @@ private struct Record: Encodable {
                     box = simd_max(box,prop.bounds(mate,through:cam.matrix))
                 }
                 output[i].add(box,tick:tick,impact:c.impacts.contains(tick))
+            }
+        }
+        if !stages && c.name.hasPrefix("duel") {
+            for box in output.suffix(9) {
+                precondition(max(box.limits.x,box.limits.z) < 0.44*Float(box.width),
+                             "Opponent too close to the edge in "+c.name)
             }
         }
         return Record(model:model.rawValue,cue:c.name,propCue:tracks.companion?.name,views:output)

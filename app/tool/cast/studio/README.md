@@ -80,6 +80,12 @@ The stamp has side pads at ±0.902 units. Its reach solver uses supporting verti
 
 For this subset, run `python3 tool/cast/studio/review.py $(cd tool/cast/studio && python3 -c 'from signatures import SIGNATURES; print(*SIGNATURES)')` after baking. Then run `signature_reel.py`, `verify.py --complete` and `gallery.py` as above. The reel at `#signatures` starts both scores at the same moment, 2 s into each group. Only the right contact lights the timer. Each separate film includes a second comparison at half speed. The two samples from the wider pool follow Cheyenne in the table.
 
+## Rivalry
+
+`Rivals.swift` solves the grip from the supporting vertex of each actual mitten at the shared orientation. The umbrella changes hands when Drop leads. Each member of `rivalry.DUELS` names a primary, its opposite model and that model's track. To film only these, run `python3 tool/cast/studio/review.py $(cd tool/cast/studio && python3 -c 'from rivalry import ROLES; print(*ROLES)')`, then `python3 tool/cast/studio/rival_reel.py`. The comparison on the primary holds the opening pose of the pair at left. The right track shows its isolated actor beside the pair.
+
+New rivalry curves use a forward fit at the existing tolerances. Preserve both grip edges (ticks 288 and 619) even for the silent partner. `Bake.swift` decodes all integer keys and compares the pose on every tick. `RivalCheck.swift` checks the seam and support of both sides. The 8 × 8 test in `rivalry/grips.png` intentionally runs in the authoring tool. Teal marks exactly the combinations addressable by the v1 catalog.
+
 ## Weather rewards
 
 Run `tool/cast/build.sh weather` before baking. Then use `models.py snowDump rainBurst heatShimmer coldSnap` and the eight primaries and eight partners in `catalogue.WEATHER_PAIRS` with `review.py`. Run `weather_reel.py` for the overview and the four contact sheets with all 72 toys. The overview holds each exact hit for 24 frames. The separate films preserve the original clocks.

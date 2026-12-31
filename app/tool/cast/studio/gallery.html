@@ -297,6 +297,17 @@ function route(){
     link(links,"Code fit","inviteTicket/code-fit.png")
     link(links,"Wide letters","reward-fit/type.png")
   }
+  if(row.group==="Rivalry"){
+    const left=d.startsWith("duel")?d:row.partner
+    const who=left.replace(/^duel(Stare|Flex|Slump|Shake)/,"")
+    const right=all.get(left).partner.replace(/^rival(Stare|Flex|Slump|Shake)/,"")
+    const beat=left.slice(4,-who.length)
+    for(const [key,label] of [["Stare","Stare-down"],["Flex",who+" wins"],["Slump",right+" wins"],["Shake","Handshake"]]){
+      if(beat!==key)link(links,label,"#duel"+key+who)
+    }
+    link(links,"Switch sides","#duel"+beat+right)
+    link(links,"Grip study","rivalry/grips.png")
+  }
   if(row.group==="Weather"){
     const kind=["Snow","Rain","Heat","Cold"].find(name=>d.toLowerCase().includes(name.toLowerCase()))
     const model=all.get("big"+kind+"City").partner.slice(0,-4)

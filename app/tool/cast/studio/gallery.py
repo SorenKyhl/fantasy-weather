@@ -9,8 +9,9 @@ from inventory import MODELS, NOTES, budget
 from boards import MOMENTS
 from catalogue import PRIZES, WEATHER, WEATHER_PAIRS
 from roster import ACTIONS
+from rivalry import ROLES, DUELS
 
-SECTIONS = ["Game feel","Mascot","Avatars","City rig","Signatures","Weather","Cities","Gauges","Props","Rewards"]
+SECTIONS = ["Game feel","Mascot","Avatars","Rivalry","City rig","Signatures","Weather","Cities","Gauges","Props","Rewards"]
 
 
 def group(rig):
@@ -51,6 +52,11 @@ def proof(folder):
             family = "Weather"
             title += " · " + ("Mascot" if rec["name"].endswith("Hero") else "Toy")
             if rec["rig"] in WEATHER: title += " partner"
+        if rec["name"] in ROLES:
+            beat,left,right = ROLES[rec["name"]]
+            family = "Rivalry"
+            title = f"{left} vs {right} · {title}"
+            if rec["name"] not in DUELS: title += " · Right"
         if family == "Avatars": title = TITLES[model]+" · "+title
         note = NOTES[rec["name"]]
         label = f'{rec["seconds"]:g} s'
@@ -127,6 +133,8 @@ def index():
     stages = "stage-fit/film.mp4" in reels
     specials = []
     for key,title,cover,style,description in [
+        ("rivalry","Rivalry","Shake","lab",
+         "Both players share one clock. Each row follows one matchup through the stare, both outcomes and a close finish."),
         ("weather","Weather rewards","Snow","lab",
          "One actor on each side. Both react to the same storm. The clock lights up once, on the primary cue."),
         ("signatures","City signatures","Buffalo","lab",
