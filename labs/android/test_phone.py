@@ -38,6 +38,39 @@ class ReaderTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 phone.presentation_records(bad)
 
+    def test_vulkan_info_and_surface_resize(self):
+        shape='Vulkan Example GPU, 1206x2622, ASTC 1, SNORM wind 0\n'
+        new=shape.replace('1206x2622','804x1748')
+        self.assertEqual(phone.renderer_info('other\n'+shape*2+new),
+                         dict(gpu='Example GPU',surfaceSizes=[[1206,2622],[804,1748]],
+                              astc=True,signedWind=False))
+        for text in ['',shape+new.replace('Example GPU','Different GPU')]:
+            with self.assertRaises(ValueError):
+                phone.renderer_info(text)
+
+    def test_screen_must_observe_each_scripted_action(self):
+        tabs=['week','cities','league','week']
+        cases=dict(idle=dict(tabs=['week'],cities=0,pairs=[],sheetMotions=0),
+                   drag=dict(cities=1,sheetMotions=4),fly=dict(cities=3,sheetMotions=6),
+                   rows=dict(detents=['short','tall','short','tall','full']),
+                   duel=dict(pairs=['settled','cleared']),tabs=dict(tabs=tabs),
+                   lists=dict(tabs=tabs,scrolled=['cities','league']),win=dict(results=2))
+        self.assertEqual(set(cases),set(phone.ROUTES))
+        for route,events in cases.items():
+            phone.check_route(route,events)
+            for field in events:
+                with self.subTest(route=route,field=field),self.assertRaises(ValueError):
+                    phone.check_route(route,{k:v for k,v in events.items() if k!=field})
+        for route,missing in [
+            ('drag',dict(cities=1,sheetMotions=3)),
+            ('fly',dict(cities=3,sheetMotions=5)),
+            ('duel',dict(pairs=['settled'])),
+            ('rows',dict(detents=['short','tall','short','tall'])),
+            ('lists',dict(tabs=tabs,scrolled=['cities'])),
+        ]:
+            with self.subTest(route=route),self.assertRaises(ValueError):
+                phone.check_route(route,missing)
+
     def test_chunk_protocol(self):
         data={'route':'drag','samples':[0,1,2,3]}
         b64=base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
@@ -53,6 +86,7 @@ class ReaderTest(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.root=Path(self.folder.name)
         self.run_data=dict(clockStartUs=1_000_000,clockEndUs=19_000_000,
+            observed=dict(cities=1,sheetMotions=4),
             report=dict(route='drag',scripted=True,flutter=dict(frames=10),
                 globe=dict(durationSeconds=16,warmupSeconds=1.5,manual=True,
                            totals=dict(submitted=50),environment='Android emulator')))

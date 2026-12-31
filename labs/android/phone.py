@@ -13,6 +13,7 @@ import re
 import shlex
 import subprocess as sp
 import time
+import zlib
 
 from proof import phone_source
 
@@ -72,7 +73,7 @@ def payload(log):
     packet=base64.b64decode(''.join(data for _,_,data in chunks),validate=True)
     try:
         return json.loads(gzip.decompress(packet))
-    except (OSError, EOFError) as error:
+    except (OSError, EOFError, zlib.error) as error:
         raise ValueError('Truncated or damaged game report') from error
 
 
@@ -95,6 +96,40 @@ def stats(values):
     return dict(count=len(data),p50=pick(.50),p95=pick(.95),p99=pick(.99),worst=pick(1))
 
 
+def renderer_info(log):
+    # Only metadata emitted by the native renderer in this process. The
+    # system's display list can include names of unrelated devices.
+    items=re.findall(r'^Vulkan (.+), (\d+)x(\d+), ASTC ([01]), SNORM wind ([01])$',log,re.M)
+    sizes=[]
+    for _,width,height,_,_ in items:
+        pair=[int(width),int(height)]
+        if not sizes or sizes[-1]!=pair:
+            sizes.append(pair)
+    if not items or len({(gpu,astc,wind) for gpu,_,_,astc,wind in items})!=1:
+        raise ValueError('Missing or conflicting Vulkan device information')
+    gpu,_,_,astc,wind=items[0]
+    return dict(gpu=gpu,surfaceSizes=sizes,astc=astc=='1',signedWind=wind=='1')
+
+
+def check_route(route,seen):
+    # A dropped tap can still produce a perfectly complete timing report.
+    # Check what the actual screen and platform view observed.
+    tabs=['week','cities','league','week']
+    passed={
+        'idle':seen.get('tabs')==['week'] and seen.get('cities')==0 and
+               seen.get('pairs')==[] and seen.get('sheetMotions')==0,
+        'drag':seen.get('cities')==1 and seen.get('sheetMotions',0)>=4,
+        'fly':seen.get('cities')==3 and seen.get('sheetMotions',0)>=6,
+        'rows':seen.get('detents')==['short','tall','short','tall','full'],
+        'duel':seen.get('pairs')==['settled','cleared'],
+        'tabs':seen.get('tabs')==tabs,
+        'lists':seen.get('tabs')==tabs and seen.get('scrolled')==['cities','league'],
+        'win':seen.get('results')==2,
+    }
+    if not passed.get(route):
+        raise ValueError(f'Scripted {route} did not reach its targets. Check frames.json observed events.')
+
+
 def finish(root,run,route,records,emulator):
     report=run['report']
     native=report.get('globe')
@@ -105,6 +140,7 @@ def finish(root,run,route,records,emulator):
         raise ValueError('Missing route or native measurement')
     if ('emulator' in native['environment'].lower())!=emulator:
         raise ValueError('App and adb disagree about device class')
+    check_route(route,run.get('observed',{}))
     # Dart starts the native probe at the start of measure(). Use the same
     # monotonic time base, and bound analysis to the requested 16 s window.
     start=run['clockStartUs']*1000+1_500_000_000
@@ -120,7 +156,7 @@ def finish(root,run,route,records,emulator):
         out=csv.writer(f)
         out.writerow(['desiredNs','actualNs','readyNs','observedRefreshPeriodNs'])
         out.writerows(records[n] for n in times)
-    summary={'route':route,'emulator':emulator,'source':phone_source()}
+    summary={'route':route,'emulator':emulator,'source':phone_source(),'targetsVerified':True}
     if emulator:
         summary['scope']='Route and collection checks only. Frame rate requires a phone.'
     else:
@@ -147,7 +183,9 @@ class Device:
         if 'arm64-v8a' not in self.prop('ro.product.cpu.abilist'):
             raise RuntimeError('The lab release is built for arm64')
         self.info={'model':self.prop('ro.product.model'), 'api':self.prop('ro.build.version.sdk'),
-                   'emulator':emulator}
+                   'androidVersion':self.prop('ro.build.version.release'), 'emulator':emulator,
+                   'screen':re.findall(r'(\d+x\d+)',self.call('shell','wm','size')),
+                   'density':re.findall(r'density: (\d+)',self.call('shell','wm','density'))}
 
     def call(self,*args):
         return sp.check_output([*self.tools,*map(str,args)],text=True,timeout=30,errors='replace')
@@ -167,6 +205,8 @@ class Device:
         thermal=self.call('shell','dumpsys','thermalservice')
         return dict(battery=dict(re.findall(r'^\s*(level|temperature|status): (\d+)\s*$',battery,re.M)),
                     thermal=re.findall(r'Thermal Status: (\d+)',thermal),
+                    brightness=self.call('shell','settings','get','system','screen_brightness').strip(),
+                    brightnessMode=self.call('shell','settings','get','system','screen_brightness_mode').strip(),
                     powerSave=self.call('shell','settings','get','global','low_power').strip())
 
     def install(self,apk):
@@ -199,7 +239,7 @@ class Device:
         while time.monotonic()<deadline:
             tick=time.monotonic()
             # Only read this PID. Never clear logcat or a surface history.
-            log=self.call('logcat','-d','--pid='+str(pid),'-v','raw','-s','flutter:I','Snowfall:E')
+            log=self.call('logcat','-d','--pid='+str(pid),'-v','raw','-s','flutter:I','Snowfall:I','AndroidRuntime:E')
             if 'FATAL EXCEPTION' in log or 'Unhandled Exception' in log or 'VUID-' in log:
                 raise RuntimeError('Application or renderer error in route')
             ready=ready or f'SNOW_READY {route} {pid}' in log
@@ -218,7 +258,7 @@ class Device:
         if not ready or not data:
             raise RuntimeError('Timed out awaiting the local release measurement')
         (root/'frames.json').write_text(json.dumps(data,indent=2))
-        (root/'device.json').write_text(json.dumps(dict(**self.info,**info,
+        (root/'device.json').write_text(json.dumps(dict(**self.info,**info,renderer=renderer_info(log),
               before=before,after=self.condition(),surface=layer),indent=2))
         until=time.monotonic()+10
         while self.process()==pid and time.monotonic()<until:

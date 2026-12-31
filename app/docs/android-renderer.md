@@ -102,6 +102,19 @@ done
 
 Each run waits six seconds for the sample, verifies the controller, allows two seconds to identify the Flutter surface, then requests the shared 1.5 second warmup and 16 second native measurement. Collect Flutter timings, Vulkan submission and available GPU intervals, and the actual presentation timestamps for this app's composed Flutter layer. The [SurfaceFlinger frame tracker](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/services/surfaceflinger/FrameTracker.cpp) records desired, actual and ready times. Ignore unused and pending values, deduplicate overlapping history and reject incomplete coverage. The native probe's submit count cannot establish presentation rate. An absent display timestamp is unavailable data.
 
+The collector validates what the app did during each route before accepting a measurement. Check the `observed` section of `frames.json` if an action missed. The events contain counts and states only. The collector also records the render device, surface sizes, texture support and display settings in `device.json`.
+
+| Route | Required observations |
+| --- | --- |
+| idle | Week remains selected with no city, pair or city sheet movement |
+| drag | One city and at least four city sheet movements including the opening |
+| fly | Three distinct cities and at least six sheet movements |
+| rows | Short, tall, short, tall, full |
+| duel | Pair settled, then cleared |
+| tabs | Week, cities, league, week |
+| lists | The tab sequence above plus scroll activity in both lists |
+| win | Two separate visits to the result |
+
 - Keep `device.json`, `frames.json`, `surface.csv` and `summary.json` for each repetition under `$GLOBE_MEDIA/phone/<route>/`. Report presented frames per second, p50, p95, p99 and worst presentation gaps by route and repeat. Keep the Flutter build/raster distributions and native GPU times separate. Inspect the route with the largest gap before attributing it to the renderer. Report idle separately, since the globe intentionally slows at rest.
 - For a sustained run use `--route duel --repetitions 10` with the duel build, then repeat drag and fly while warm. Compare early and late runs against thermal status and power saving. Confirm that high-refresh motion requests reach the physical screen, including when the platform view has a virtual display. Verify the window hint clears after the gesture, on background and on disposal.
 - Check actual touch and haptic feel on the ordinary app. Pan and pinch through both elastic limits, reverse a fly-to, pick an edge roof, tilt a duel and pinch back, drag the sheet over local weather, and move between tabs. Check three-button and gesture navigation clearance, interrupted surface recreation, low-memory recovery, Reduce Motion and cancellation of both share sheets. Confirm both enabled and disabled haptic behavior with the owner. Do not send a share or change permissions.
