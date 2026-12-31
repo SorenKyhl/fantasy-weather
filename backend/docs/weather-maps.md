@@ -21,7 +21,7 @@ A document changes only when a new picture is stored, or when the feed starts or
 | `content_type` | string | `image/png`, `image/jpeg` or `application/octet-stream`. |
 | `width`, `height` | number | Of the picture or grid. |
 | `bbox` | array of 4 numbers | West, south, east, north, degrees (CRS:84). North is at the top. |
-| `observed_at` | timestamp | The time of the weather in the picture (for wind: the forecast's valid time). Not the download time. |
+| `observed_at` | timestamp | The time of the weather in the picture. Not the download time. For wind: the forecast's valid time, read from the GRIB file itself (reference time + lead), so it always agrees with the file. |
 | `written_at` | timestamp | When the server stored it. |
 | `refresh_s` | number | How often the server looks for a newer one. |
 | `max_age_s` | number | Past `observed_at` + this, the app shows the picture as saved, not current (the same limits as before). |

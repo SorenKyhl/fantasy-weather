@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {decodeRgba, encodeGray} from '../../src/png.ts'
-import {latestTime, radarIntensity} from '../../src/weather_maps.ts'
+import {gribValidTime, latestTime, radarIntensity} from '../../src/weather_maps.ts'
 
 const sample = (name: string) => readFileSync(new URL(`../../../app/assets/weather/${name}`, import.meta.url))
 
@@ -43,4 +43,11 @@ test('the observation time is the one the service names for that layer, not for 
   // No time is a failure of the run for that layer: a guess would be a wrong sky.
   assert.throws(() => latestTime(list, 'conus_bref_qcd'), /No observation time/)
   assert.throws(() => latestTime('<Layer><Name>conus_bref_qcd</Name><Dimension name="time" default="soon"/></Layer>', 'conus_bref_qcd'), /No observation time/)
+})
+
+test('the wind file itself says which time it is for', () => {
+  // The app's sample: the 12 UTC run of December 27 with a 6 hour lead. The emulator serves this
+  // file, and its manifest must say 18:00 of that day, or the app rejects the pair.
+  assert.equal(gribValidTime(sample('wind.grib2')).toISOString(), '2026-12-27T18:00:00.000Z')
+  assert.throws(() => gribValidTime(Buffer.from('GRIB, cut short')), /which time/)
 })

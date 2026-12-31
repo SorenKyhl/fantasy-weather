@@ -158,6 +158,23 @@ function windRequest(now: Date): {observed: Date; url: URL} {
   return {observed: new Date(valid), url}
 }
 
+// The time a GRIB2 forecast is for, from the file itself: its reference time (section 1)
+// plus its lead in hours (section 4, template 4.0). The manifest says this and nothing we
+// worked out from the clock, so it can never name a time the file is not for.
+export function gribValidTime(bytes: Uint8Array): Date {
+  const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let reference: number | null = null
+  for (let at = 16; at + 5 <= data.length && data.toString('latin1', at, at + 4) !== '7777';) {
+    const length = data.readUInt32BE(at), section = data[at + 4]
+    if (length < 5 || at + length > data.length) break
+    if (section === 1 && length >= 21) reference = Date.UTC(data.readUInt16BE(at + 12), data[at + 14]! - 1, data[at + 15], data[at + 16], data[at + 17], data[at + 18])
+    // Template 0 (a forecast at a point in time), lead counted in hours.
+    if (section === 4 && length >= 22 && reference !== null && data.readUInt16BE(at + 7) === 0 && data[at + 17] === 1) return new Date(reference + data.readUInt32BE(at + 18) * HOUR)
+    at += length
+  }
+  throw Error('The wind file does not say which time it is for')
+}
+
 const wmsUrl = (layer: Layer, params: Record<string, string>) => {
   const url = new URL(`https://${layer.host}${layer.path}`)
   url.search = new URLSearchParams({...WMS, ...params}).toString()
@@ -231,14 +248,15 @@ async function weatherMaps(deps: Deps, request_id: string) {
     const started = Date.now()
     try {
       const wind = layer.name === null ? windRequest(now) : null
-      const observed = wind ? wind.observed : latestTime(await list(layer), layer.name!)
       const had = before && (before.observed_at as Timestamp).toDate()
-      if (had && observed <= had) {
-        if (before.last_error) await ref.update({last_error: null, failing_since: null})
+      // What should be newest now. For wind the file itself has the last word, below.
+      let observed = wind ? wind.observed : latestTime(await list(layer), layer.name!)
+      const unchanged = async () => {
+        if (before?.last_error) await ref.update({last_error: null, failing_since: null})
         summary.layers_unchanged++
         deps.log.info('weather_maps.layer.read', {request_id, layer: id, outcome: 'unchanged', observed_at: stampOf(observed), duration_ms: Date.now() - started})
-        continue
       }
+      if (had && observed <= had) { await unchanged(); continue }
       const [w, s, e, n] = layer.bbox
       const fetched = await deps.mapSource.get(wind ? wind.url : wmsUrl(layer, {
         request: 'GetMap', CRS: 'CRS:84', STYLES: '', LAYERS: layer.name!, FORMAT: CONTENT_TYPE[layer.format], ...(layer.format === 'png' && {TRANSPARENT: 'TRUE'}),
@@ -246,6 +264,10 @@ async function weatherMaps(deps: Deps, request_id: string) {
       }))
       if (fetched.length === 0 || fetched.length > MAX_BYTES || !MAGIC[layer.format].every((b, i) => fetched[i] === b))
         throw Error(`The answer for ${id} is not a ${layer.format} file of a usable size (${fetched.length} bytes)`)
+      if (wind) {
+        observed = gribValidTime(fetched)
+        if (had && observed <= had) { await unchanged(); continue }
+      }
       const bytes = layer.encoding === 'r8_png' ? encodeGray(layer.width, layer.height, radarIntensity(fetched, layer.width, layer.height)) : fetched
       const sha256 = createHash('sha256').update(bytes).digest('hex')
       // Lower case letters, digits, dot and hyphen only: the app accepts no other name.

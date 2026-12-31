@@ -18,10 +18,21 @@ const observed: Record<string, string> = {}
 const broken = new Set<string>()
 let errorPage = false
 let requests: string[] = []
+// When set, the wind source sends this file whatever is asked for.
+let staleWind: Buffer | null = null
 
 const IDS = Object.keys(LAYERS) as LayerId[]
 // A valid radar picture of the right size; the conversion itself has its own test (spec/unit).
 const noaaRadar = Buffer.from(encodeGray(2048, 1024, new Uint8Array(2048 * 1024)))
+// A GRIB2 file with only what says which time it is for: the run's date and hour, and the lead.
+function grib(dir: string, file: string): Buffer {
+  const [, date, hour] = /gfs\.(\d{8})\/(\d\d)\//.exec(dir)!, lead = Number(/\.f(\d{3})$/.exec(file)![1])
+  const one = Buffer.alloc(21), four = Buffer.alloc(34)
+  one.writeUInt32BE(21, 0); one[4] = 1
+  one.writeUInt16BE(Number(date!.slice(0, 4)), 12); one[14] = Number(date!.slice(4, 6)); one[15] = Number(date!.slice(6)); one[16] = Number(hour)
+  four.writeUInt32BE(34, 0); four[4] = 4; four[17] = 1; four.writeUInt32BE(lead, 18)
+  return Buffer.concat([Buffer.from('GRIB\0\0\0\x02\0\0\0\0\0\0\0\0', 'latin1'), one, four, Buffer.from('7777')])
+}
 const body = (id: LayerId, time: string) => id === 'radar' ? noaaRadar : Buffer.concat([
   Buffer.from(LAYERS[id].format === 'png' ? [0x89, 0x50, 0x4e, 0x47] : LAYERS[id].format === 'jpeg' ? [0xff, 0xd8, 0xff] : [0x47, 0x52, 0x49, 0x42]), Buffer.from(`${id} ${time}`)])
 
@@ -39,7 +50,8 @@ before(async () => {
       }
       if (broken.has(id!)) throw Error(`${url.host} answered HTTP 503`)
       if (errorPage) return Buffer.from('<?xml version="1.0"?><ServiceExceptionReport/>')
-      return body(id!, id === 'wind' ? url.searchParams.get('file')! : url.searchParams.get('TIME')!)
+      if (id === 'wind') return staleWind ?? grib(url.searchParams.get('dir')!, url.searchParams.get('file')!)
+      return body(id!, url.searchParams.get('TIME')!)
     },
   }
 })
@@ -162,10 +174,37 @@ test('when a feed fails the last good picture stays, the manifest says so, and t
   }
 })
 
+test('the wind manifest names the time that the file itself is for, never the time we asked for', async () => {
+  // The app checks the file's own time and rejects a file that the manifest dates wrongly.
+  const had = await manifest('wind')
+  staleWind = grib('/gfs.20261210/06/atmos', 'gfs.t06z.pgrb2.1p00.f009') // valid 15:00, what is stored
+  try {
+    // 18:00: a newer forecast is due, but the source still sends the 15:00 one: nothing changes.
+    let res = await run('2026-12-10T18:00:00Z')
+    assert.equal((await manifest('wind')).path, had.path)
+    assert.equal(iso((await manifest('wind')).observed_at), '2026-12-10T15:00:00.000Z')
+    assert.equal(res.body.layers_failed, 0)
+    // A file for another time than asked is stored under its own time.
+    staleWind = grib('/gfs.20261210/12/atmos', 'gfs.t12z.pgrb2.1p00.f006') // valid 18:00
+    res = await run('2026-12-10T21:00:00Z')
+    assert.equal(iso((await manifest('wind')).observed_at), '2026-12-10T18:00:00.000Z')
+    // A file that does not say its time is a failure, and the last good one stays.
+    staleWind = Buffer.from('GRIB but nothing else')
+    res = await run('2026-12-11T00:00:00Z')
+    const doc = await manifest('wind')
+    assert.match(doc.last_error!, /which time/)
+    assert.equal(iso(doc.observed_at), '2026-12-10T18:00:00.000Z')
+  } finally {
+    staleWind = null
+  }
+  await run('2026-12-11T00:01:00Z') // the failing layer is tried again and recovers
+  assert.equal((await manifest('wind')).last_error, null)
+})
+
 test('when no source answers, the run fails loud so that Cloud Scheduler shows it', async () => {
   for (const id of IDS) broken.add(id)
   try {
-    const res = await run('2026-12-10T18:00:00Z')
+    const res = await run('2026-12-11T03:00:00Z')
     assert.deepEqual([res.status, res.body.code], [502, 'weather_maps/source_unavailable'])
     const line = api.logs.find(l => labelsOf(l).error_ref === res.body.ref)!
     assert.deepEqual([line.message, line.layers_due, line.layers_failed], ['api.request.failed', 5, 5])
