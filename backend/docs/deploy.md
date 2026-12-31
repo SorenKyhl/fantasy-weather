@@ -37,6 +37,8 @@ Other work on this Mac depends on the active gcloud account and on the applicati
 | 2 | A Mixpanel project token, in a file outside the repo (`MIXPANEL_TOKEN_FILE=/path`) | Not yet. Until it is given, no secret is made and `fs-api` runs with Mixpanel off: events go to Firestore and the log, and the start line `api.mixpanel.off` says so (ruling of December 30). Run `make setup-dev` again with the file to turn it on. |
 | 3 | The support email for the Google sign-in screen | Open: the console step after setup. |
 
+The iOS app is registered (`make ios-app-dev`, December 30). Its plist is fetched to a file outside the repository.
+
 ## What setup creates
 
 | # | Resource | Name | Can it be undone? |
@@ -81,9 +83,9 @@ What would raise it: a traffic spike on the public service (capped at 2 instance
 
 1. **Google sign-in, in the Firebase console** (the one step with no API here, because the console creates the OAuth client): Authentication → Sign-in method → Google → enable, with the support email.
 2. Look for the first ingest in Logs Explorer: `jsonPayload.message="server.ingest.completed"`. `stations_read` should be 71 (every city but Jackson).
-3. The Flutter app needs the project's `GoogleService-Info.plist` (Firebase console → Project settings → add an iOS app) and the service URL. That is lane screens' work, in `app/`.
+3. Run `make ios-app-dev PLIST_OUT=<file>` again: the plist then holds the Google client id. The Flutter app needs that file and the service URL. That is lane screens' work, in `app/`.
 
-Fisher Hall is not seeded in the cloud yet. It comes as a read-only sample league (ruling of December 30).
+Fisher Hall is in the project since December 30 (`make sample-dev`): `leagues/fisher-hall`, `is_sample: true`, readable by every signed-in account, also an anonymous one. It has no managers in the cloud, so nobody can change it. The hourly runs score it and move it on; its season ends on January 18, 2027, and then it stays as a finished league.
 
 ## The schedule
 
