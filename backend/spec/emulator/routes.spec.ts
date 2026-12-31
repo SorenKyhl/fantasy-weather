@@ -657,3 +657,39 @@ test('after the draft starts nobody can leave: the team is part of the schedule'
   assert.equal(line.league_status, 'active')
   assert.equal((await api.deps.db.doc(`leagues/${l.id}/members/${friend.uid}`).get()).exists, true)
 })
+
+test('the app sends its events to the API, which stores each one once and keeps them small', async () => {
+  // Client events used to be direct Firestore writes, where nothing can limit how many an
+  // account writes. Through the API they get a schema, a cap, a log line and the analytics sink.
+  const anon = await anonymousUser()
+  const event = (n: number, over: object = {}) => ({event_id: `019b0000-0000-7000-8000-0000000002${String(n).padStart(2, '0')}`, event: 'client.page.viewed', session_id: 's1', properties: {screen: 'league', count: n, ok: true}, ...over})
+  const send = (events: object[], who = anon) => api.call('POST', '/events', who.token, {events})
+
+  const first = await send([event(1), event(2, {league_id: 'l1', week: 3, platform: 'ios', app_version: '1.0.0+1'})])
+  assert.deepEqual([first.status, first.body], [202, {stored: 2, duplicates: 0}])
+  const stored = (await api.events()).find(e => e.event_id === event(2).event_id)!
+  // The server decides who sent it and when: the app cannot write another person's event.
+  assert.deepEqual([stored.source, stored.user_id, stored.session_id, stored.league_id, stored.week, stored.platform, stored.properties], ['client', anon.uid, 's1', 'l1', 3, 'ios', {screen: 'league', count: 2, ok: true}])
+  assert.ok(api.logs.some(l => l.message === 'client.page.viewed' && l.event_id === event(1).event_id && labelsOf(l).user_id === anon.uid))
+  assert.ok(api.sinkEvents().some(e => e.event_id === event(1).event_id && e.source === 'client'))
+
+  // A batch sent again after a lost answer stores nothing twice.
+  const sinkBefore = api.sinkEvents().length
+  assert.deepEqual((await send([event(2), event(3)])).body, {stored: 1, duplicates: 1})
+  assert.equal(api.sinkEvents().length, sinkBefore + 1)
+
+  // Not an event of the app, too large, nested, or with a field the app may not set.
+  for (const bad of [event(4, {event: 'server.score.completed'}), event(5, {properties: {note: 'x'.repeat(1001)}}), event(6, {properties: {deep: {a: 1}}}), event(7, {user_id: 'someone-else'}), event(8, {event_id: 'not-a-uuid'})])
+    await assertRefused(await send([event(9), bad]), 400, 'request/invalid', false)
+  assert.equal((await api.events()).some(e => e.event_id === event(9).event_id), false) // one bad event refuses the batch
+  await assertRefused(await send(Array.from({length: 21}, (_, i) => event(30 + i))), 400, 'request/invalid', false)
+  await assertRefused(await api.call('POST', '/events', null, {events: [event(10)]}), 401, 'auth/missing_token', false)
+
+  // The cap: 120 batches in ten minutes for one account.
+  const loud = await anonymousUser()
+  let last = await send([event(60)], loud)
+  for (let i = 1; i < 120; i++) last = await send([event(60)], loud)
+  assert.equal(last.status, 202)
+  await assertRefused(await send([event(61)], loud), 429, 'events/too_many', false)
+  assert.equal((await send([event(11)])).status, 202) // another account is not affected
+})

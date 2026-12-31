@@ -92,7 +92,7 @@ For a player action, the properties are what the route answers (without `league_
 
 ## Client events
 
-The app writes these itself, to Mixpanel and to Firestore `/events`. The tracker interface is in [flutter-contract.md](flutter-contract.md). Every client event carries `user_id`, `session_id`, `platform`, `app_version` and, inside a league, `league_id` and `week`.
+The app sends these to `POST /events`. The server stores each in Firestore `/events` (`source: client`), sends it to Mixpanel and writes a log line with the event's name and its `event_id`. (Until the cut-over the app may still write them to Firestore itself; those have no log line.) The tracker interface is in [flutter-contract.md](flutter-contract.md). Every client event carries `user_id`, `session_id`, `platform`, `app_version` and, inside a league, `league_id` and `week`.
 
 | Event | When | Properties |
 | --- | --- | --- |

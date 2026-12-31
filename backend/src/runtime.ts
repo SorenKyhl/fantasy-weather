@@ -10,7 +10,7 @@ import type {Config} from './config.ts'
 import type {Deps} from './deps.ts'
 import {fixtureSource, liveSource} from './ingest.ts'
 import {createLogger, stdoutWriter} from './log.ts'
-import {createTracker, fileSink, mixpanelSink} from './track.ts'
+import {createClientEventRecorder, createTracker, fileSink, mixpanelSink} from './track.ts'
 import type {EventSink} from './track.ts'
 
 export const FIXTURES_DIR = new URL('../fixtures/cli/', import.meta.url)
@@ -33,6 +33,7 @@ export function createDeps(overrides: {config?: Config; now?: () => Date; write?
   return {
     config, db, auth: getAuth(firebase), log, now,
     track: createTracker(db, sink, log, now),
+    recordClientEvents: createClientEventRecorder(db, sink, log, now),
     climateSource: config.ingestSource === 'live' ? liveSource : fixtureSource(FIXTURES_DIR),
     verifySchedulerToken: schedulerVerifier(config, log),
   }

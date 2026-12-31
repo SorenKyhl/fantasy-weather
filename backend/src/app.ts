@@ -7,6 +7,7 @@ import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify'
 import {DEBUG_ACCOUNT_CLAIM, assertMayPlay, bearerToken} from './auth.ts'
 import type {Actor, Deps} from './deps.ts'
 import {limiter} from './limit.ts'
+import type {ClientEvent} from './track.ts'
 import {AppError} from './errors.ts'
 import type {ErrorBody} from './errors.ts'
 import {SLOT_KEYS} from './game.ts'
@@ -111,6 +112,8 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   // For each account, in ten minutes.
   const problemAllowed = limiter(20, 600_000, deps.now), photoAllowed = limiter(10, 600_000, deps.now)
+  // 120 batches of at most 20 events: far above an app in use, far below a loop.
+  const eventsAllowed = limiter(120, 600_000, deps.now)
 
   async function player(request: FastifyRequest): Promise<void> {
     await signedIn(request)
@@ -170,6 +173,24 @@ export function buildApp(deps: Deps): FastifyInstance {
     // make such an account, and each event is a Firestore write and a Mixpanel call.
     if (request.state.sign_in_provider !== 'anonymous') await deps.track('server.client_problem.received', context, {ref, ...rest, problem_message: message})
     return reply.status(202).send({ref})
+  })
+
+  // The app's own events (client.<feature>.<action>), in small batches. An anonymous
+  // account may send them too, so the schema keeps each one small and each account has a cap.
+  const clientEvents = body({events: {type: 'array', minItems: 1, maxItems: 20, items: {
+    type: 'object', additionalProperties: false, required: ['event_id', 'event', 'session_id', 'properties'],
+    properties: {
+      event_id: {type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'},
+      event: {type: 'string', maxLength: 100, pattern: '^client\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$'},
+      session_id: str(64), league_id: str(64), week: {type: 'integer'}, platform: str(32), app_version: str(32),
+      properties: {type: 'object', maxProperties: 30, propertyNames: {maxLength: 64},
+        additionalProperties: {anyOf: [{type: 'string', maxLength: 1000}, {type: 'number'}, {type: 'boolean'}]}},
+    },
+  }}})
+  app.post('/events', {preValidation: signedIn, schema: clientEvents}, async (request, reply) => {
+    const actor = request.state.actor!
+    if (!eventsAllowed(actor.uid)) throw new AppError(429, 'events/too_many', 'Too many events. Try again later.')
+    return reply.status(202).send(await deps.recordClientEvents(actor.uid, request.id, (request.body as {events: ClientEvent[]}).events))
   })
 
   // Cloud Scheduler only.

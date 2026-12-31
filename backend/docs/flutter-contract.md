@@ -69,7 +69,7 @@ How this maps to `LeagueRepository`:
 - Seats taken is the number of team documents.
 - A city is free when it is in `leagues/{id}.city_ids` and in no lineup of week `current_week + 1`.
 
-The app writes nothing to Firestore except its own `client.*` events. Renames go through the API.
+The app writes nothing to Firestore (until the cut-over to `POST /events`: only its own `client.*` events). Renames go through the API.
 
 ## Calling fs-api
 
@@ -153,6 +153,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `photo/too_large` | 413 | More than 40 KB. Shrink it and send again. |
 | `league/too_many_leagues` | 409 | The person is in 5 leagues already (made or joined). Leaving one makes room. |
 | `photo/too_many` | 429 | More than 10 picture changes in ten minutes. |
+| `events/too_many` | 429 | More than 120 event batches in ten minutes from one account. Drop the batch. |
 | `problem/too_many` | 429 | More than 20 problem reports in ten minutes from one account. Drop the report; do not retry in a loop. |
 | `league/leave_after_draft` | 409 | The draft has started; a team is part of the schedule. |
 | `request/busy` | 409 | Several people changed the same league at the same instant and Firestore gave up, also after the server's own three tries. Nothing was written. Send the same request again. |
@@ -171,7 +172,7 @@ Every failure answers with a 4xx or 5xx and this body:
 
 ## The tracker
 
-One interface. Every `track()` writes to **both** Mixpanel and Firestore `/events`. The screens call only this.
+One interface. The screens call only this. The tracker sends every event to `POST /events`; the server stores it in Firestore `/events`, sends it to Mixpanel and writes the log line. The app needs no Mixpanel key.
 
 ```dart
 abstract class Tracker {
@@ -186,31 +187,34 @@ abstract class Tracker {
   void reset();
 }
 
-/// Writes to Mixpanel and to Firestore /events.
-class DualTracker implements Tracker { … }
+/// Sends batches to POST /events.
+class ApiTracker implements Tracker { … }
 
 /// For tests and for running without Firebase: keeps events in memory.
 class DebugTracker implements Tracker { final List<TrackedEvent> events = []; … }
 ```
 
-The Firestore half writes one document. The rules refuse anything else:
+`POST /events`, signed in (an anonymous account too), answers 202 `{stored, duplicates}`:
 
-```dart
-FirebaseFirestore.instance.collection('events').doc(uuidV7()).set({
-  'event': event,                       // must match ^client\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$
-  'source': 'client',
-  'user_id': uid,                       // must be the signed-in uid
-  'session_id': sessionId,              // one UUID per app launch, new after reset()
-  'league_id': leagueId,                // optional
-  'week': week,                         // optional
-  'platform': 'ios',                    // optional
-  'app_version': '1.0.0+12',            // optional
-  'properties': properties,             // a map
-  'created_at': FieldValue.serverTimestamp(),   // must be the server timestamp
-});
+```json
+{"events": [{
+  "event_id": "019b3a5e-…",          // a UUIDv7 that the app makes; the same id sent again is stored once
+  "event": "client.lineup.saved",     // ^client\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$, at most 100 characters
+  "session_id": "…",                  // one id per app launch, new after reset(); at most 64
+  "league_id": "…",                   // optional, at most 64
+  "week": 5,                          // optional, an integer
+  "platform": "ios",                  // optional, at most 32
+  "app_version": "1.0.0+12",          // optional, at most 32
+  "properties": {"slot": "flex"}      // at most 30 keys of at most 64 characters; text (at most 1,000), numbers, true/false
+}]}
 ```
 
-No other field is allowed. The document id must be a UUIDv7. `properties` holds at most 30 keys, `session_id` and `league_id` at most 64 characters, `platform` and `app_version` at most 32, and `week` is an integer. The app cannot read events back.
+- 1 to 20 events in a batch. Leave an optional field out; do not send null. Any other field is refused (`400 request/invalid`), and one bad event refuses the whole batch.
+- Collect events and send a batch every few seconds, when 20 wait, and when the app goes to the background. Keep a batch until the 202 arrives, and send it again with the same ids after a failure: nothing is stored twice.
+- The cap is 120 batches in ten minutes for one account, then `429 events/too_many`: drop the batch, do not retry in a loop.
+- The server sets the time (`created_at`) and the `user_id`. The app cannot read events back.
+
+**Until the cut-over** the old way still works: a direct write of one document to Firestore `/events` under the rules (small and flat, see "Client events" above). Lane backend removes that rule only after lane screens says that every build in use sends to `POST /events`.
 
 Rules for the screens:
 

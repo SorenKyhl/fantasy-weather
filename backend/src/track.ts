@@ -1,7 +1,7 @@
 // track(): every event goes to the log, to the analytics sink (Mixpanel, or a local file on
 // the emulator) and to Firestore /events/{uuidv7}. So nothing is an event without also being
-// a log line of the same name. Server events are named server.<feature>.<action>; the app
-// writes client.<feature>.<action> itself (docs/flutter-contract.md).
+// a log line of the same name. Server events are named server.<feature>.<action>. The app
+// sends its client.<feature>.<action> events to POST /events, and they go the same way.
 
 import {appendFileSync, mkdirSync} from 'node:fs'
 import {dirname} from 'node:path'
@@ -24,14 +24,17 @@ export interface EventContext {
 export interface EventRecord {
   event_id: string
   event: string
-  source: 'server'
+  source: 'server' | 'client'
   user_id: string | null
-  session_id: null
+  session_id: string | null
   league_id: string | null
   week: number | null
   request_id: string | null
   properties: EventProperties
   created_at: Date
+  // Client events only.
+  platform?: string
+  app_version?: string
 }
 
 export interface EventSink {
@@ -84,5 +87,49 @@ export function createTracker(db: Firestore, sink: EventSink, log: Logger, now: 
       if (result.status === 'rejected')
         log.error('track.failed', {...context, error_ref: newErrorRef(), event, event_id, target: i === 0 ? 'firestore' : 'sink', error: result.reason})
     })
+  }
+}
+
+// One event as the app sends it. The app makes the id (a UUIDv7), so a batch that is sent
+// again after a lost answer stores nothing twice.
+export interface ClientEvent {
+  event_id: string
+  event: string
+  session_id: string
+  league_id?: string
+  week?: number
+  platform?: string
+  app_version?: string
+  properties: Record<string, string | number | boolean>
+}
+
+export type RecordClientEvents = (user_id: string, request_id: string, events: ClientEvent[]) => Promise<{stored: number; duplicates: number}>
+
+const ALREADY_EXISTS = 6
+
+// A failed Firestore write fails the request, so the app keeps the batch and sends it again.
+// A failed sink does not: the event is stored, and the failure is an ERROR line.
+export function createClientEventRecorder(db: Firestore, sink: EventSink, log: Logger, now: () => Date): RecordClientEvents {
+  return async (user_id, request_id, events) => {
+    const created_at = now()
+    const stored = await Promise.all(events.map(async ({event_id, event, session_id, league_id, week, platform, app_version, properties}) => {
+      const record: EventRecord = {
+        event_id, event, source: 'client', user_id, session_id, league_id: league_id ?? null, week: week ?? null, request_id, properties, created_at,
+        ...(platform && {platform}), ...(app_version && {app_version}),
+      }
+      const {event_id: _, ...doc} = record
+      try {
+        await refs(db).events.doc(event_id).create(doc)
+      } catch (error) {
+        if ((error as {code?: unknown}).code === ALREADY_EXISTS) return false
+        throw error
+      }
+      log.info(event, {...properties, user_id, league_id: record.league_id, week: record.week, request_id, session_id, event_id})
+      await sink.send(record).catch(error =>
+        log.error('track.failed', {user_id, request_id, error_ref: newErrorRef(), event, event_id, target: 'sink', error}))
+      return true
+    }))
+    const count = stored.filter(Boolean).length
+    return {stored: count, duplicates: events.length - count}
   }
 }
