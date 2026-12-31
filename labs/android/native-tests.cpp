@@ -394,6 +394,15 @@ void lightingAndClock() {
 }
 void probes() {
     auto scene = makeScene();
+    Probe study(false, Cities::orbit, 0, true);
+    Camera test(Cities::orbit, 0);
+    std::string sequence;
+    for (int i = 0; i < 1050; ++i) {
+        if (auto cue = study.stepBars(test, i / 60.)) {
+            sequence += std::string(metrics[cue->first]) + "/" + cue->second + " ";
+        }
+    }
+    EXPECT(sequence == "rain/week rain/week snow/week snow/season temperature/season rain/season rain/week ");
     scene.command("measure", "route", 0, 0);
     EXPECT(scene.probe && !scene.probe->manual);
     for (int i = 0; i < 1050; ++i) {

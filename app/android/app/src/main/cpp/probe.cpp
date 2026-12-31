@@ -1,6 +1,36 @@
 #include "probe.hpp"
 
 namespace earth {
+// The bars route is the only source of the renderer-to-Flutter bars event.
+// A controller-requested metric change must never echo one back.
+std::optional<std::pair<Metric, const char*>> Probe::stepBars(Camera& camera, double now) {
+    if (now < start) return {};
+    struct Cue {
+        double time;
+        Pose pose;
+        float duration;
+        Metric metric;
+        const char* period;
+    };
+    static const Cue cues[] = {
+        {0, Pose(6, -100, 1), 2, rain, "week"},
+        {2.5, Cities::skyline, 2.75f, rain, "week"},
+        {5.5, Pose(37, -82, 6), 1.8f, snow, "week"},
+        {7.6, Pose(35, -92, 5.4f), 1.95f, snow, "season"},
+        {9.8, Pose(32, -99, 4.9f), 2.2f, temperature, "season"},
+        {12.4, Pose(20, -104, 1.9f), 1.95f, rain, "season"},
+        {14.5, Cities::orbit, 1.35f, rain, "week"},
+    };
+    int i = int(std::size(cues)) - 1;
+    while (i && now - start < cues[i].time)
+        --i;
+    if (i == phase) return {};
+    phase = i;
+    const auto& cue = cues[i];
+    camera.fly(cue.pose, now, cue.duration);
+    return std::pair{cue.metric, cue.period};
+}
+
 // FrameProbe.swift route. A scripted pan does not count as touch latency.
 void Probe::step(Camera& camera, double now) {
     float t = float(now - start);

@@ -20,6 +20,7 @@ Scene::Scene(const Json& draft, const Json& spec, double now) : start(now) {
             if (allowed(key)) flags.insert(key);
         for (auto& key : spec.value("disable", Flags{}))
             flags.erase(key);
+        if (mode == "bars") flags.insert("cityBars");
     }
     camera = Camera(initial, now);
     scenery = Scenery(quality == "efficient", initial.zoom);
@@ -82,6 +83,10 @@ Json Scene::attach(const Json& args, double now) {
     cities.sample = args.contains("sample") ? args.at("sample") : args;
     attached = true;
     setBars(rain, "week", now);
+    if (mode == "bars") {
+        camera.fly(initial, now, .72f);
+        probe.emplace(false, initial, now, true);
+    }
     return {{"mode", mode},
             {"nearRadar", nearRadar},
             {"weatherFixture", false},
@@ -350,7 +355,16 @@ SceneFrame Scene::step(double now, double utc) {
         emit("_report", probe->result());
         probe.reset();
     }
-    if (probe) probe->step(camera, now);
+    if (probe && probe->barRoute) {
+        if (auto cue = probe->stepBars(camera, now)) {
+            const auto [metric, period] = *cue;
+            if (cities.metric != metric || cities.period != period) {
+                setBars(metric, period, now);
+                emit("bars", {{"metric", metrics[metric]}, {"period", period}});
+            }
+        }
+    } else if (probe)
+        probe->step(camera, now);
     camera.step(now);
     if (camera.takeFeedback()) feedback(.5f);
     auto p = camera.pose();

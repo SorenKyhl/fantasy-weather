@@ -8,10 +8,12 @@ namespace earth {
 class Probe {
   public:
     static constexpr double warmup = 1.5, duration = 16;
-    bool manual;
+    bool manual, barRoute;
     double start;
-    Probe(bool touch, Pose home, double time) : manual(touch), start(time + warmup), initial(home) {}
+    Probe(bool touch, Pose home, double time, bool bars = false)
+        : manual(touch), barRoute(bars), start(time + warmup), initial(home) {}
     void step(Camera& camera, double now);
+    std::optional<std::pair<Metric, const char*>> stepBars(Camera& camera, double now);
     void move(double time);
     void submit(double frame, double commit, double gpuMS, int requested);
     Json result() const;

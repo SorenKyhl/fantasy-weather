@@ -99,6 +99,10 @@ def compare_events(left, right, spec):
                 stages = (['settled'] if opened else [])+(['cleared'] if returned else [])
                 need(values(records,'gamePair')==[[stage,'buffalo','cleveland'] for stage in stages],
                      'Native pair and row disagree')
+        if spec['id']=='bar-route':
+            events = [(e['metric'],e['period']) for e in values(records,'bars')]
+            need(events==[('snow','week'),('snow','season'),('temperature','season'),
+                          ('rain','season'),('rain','week')], 'Missing or duplicated native metric event')
         if spec['id']=='route':
             result, = values(records,'ack:measure')
             need(result and result['durationSeconds']==16 and result['warmupSeconds']==1.5 and

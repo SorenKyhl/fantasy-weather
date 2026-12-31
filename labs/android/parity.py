@@ -222,6 +222,8 @@ def fixtures():
                commands=[*base,['focus',0]],settleMs=1700,expect=['city'],haptics=[])
     yield case('diagnostics','cancel',commands=[['cancelMeasure']],**defaults)
     yield case('diagnostics','route',commands=[['measure','route']],**defaults)
+    yield case('diagnostics','bar-route',pose=(6,-86.5,1),mode='bars',disable=scoring,
+               expect=['anchors','bars','moving'],settleMs=19000)
     for kind in ['card','text']:
         yield case('share','share-'+kind,mode='offline',disable=scoring,
                    commands=[*base,['shareResult',kind]],settleMs=1150)
