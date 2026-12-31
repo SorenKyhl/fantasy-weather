@@ -31,11 +31,15 @@ const lostRace = (error: unknown) => {
 // One transaction, tried again when it lost a race with another one.
 async function transact<T>(deps: Deps, actor: Actor, event: string, context: {league_id?: string}, fn: (tx: Transaction) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
+    // The SDK runs the function again by itself after some errors, and says nothing.
+    let runs = 0
     try {
-      return await deps.db.runTransaction(fn)
+      return await deps.db.runTransaction(tx => (runs++, fn(tx)))
     } catch (error) {
       // A refusal names its league on the log line, also where the route does not (join).
-      if (error instanceof AppError) Object.assign(error.details, context)
+      // A refusal from a second run can be the answer to this action's own first run, if
+      // that run was written and its answer was lost: the count is the only sign of it.
+      if (error instanceof AppError) Object.assign(error.details, context, runs > 1 ? {transaction_runs: runs} : {})
       if (!lostRace(error)) throw error
       // Nothing was written. A new transaction, after a short random wait, usually goes
       // through; if not, the person is told to try again.

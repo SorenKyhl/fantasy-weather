@@ -94,8 +94,13 @@ export const emailUser = (email: string) => signUp({email, password: 'emulator-o
 export const signIn = (email: string) => signUp({email, password: 'emulator-only'}, 'signInWithPassword')
 export const anonymousUser = () => signUp({})
 
-// Every test file starts from empty emulators.
+// Every test file starts from empty emulators. Only the emulators of firebase.test.json,
+// which the test run started itself: on any other port is somebody's `make dev`, and a
+// clear there deletes the leagues that person works with.
 export async function clearEmulators(): Promise<void> {
+  const {auth, firestore} = JSON.parse(readFileSync(new URL('../../firebase.test.json', import.meta.url), 'utf8')).emulators
+  for (const [url, own] of [[AUTH, auth], [FIRESTORE, firestore]])
+    if (url !== `http://${own.host}:${own.port}`) throw Error(`${url} is not an emulator of this test run (firebase.test.json). Run the tests with make.`)
   for (const url of [`${FIRESTORE}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, `${AUTH}/emulator/v1/projects/${PROJECT}/accounts`]) {
     const res = await fetch(url, {method: 'DELETE'})
     if (!res.ok) throw Error(`Could not clear ${url}: ${res.status}`)

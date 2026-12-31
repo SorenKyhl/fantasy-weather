@@ -144,7 +144,7 @@ A refusal is there too, for every caller: event `server.request.failed` with `co
 
 ## People acting at the same instant
 
-Two people cannot take the same seat, pick or free city: each action is one Firestore transaction, and a team's document id is its seat. When several act on one league at once, Firestore makes them take turns, and a transaction that loses can be closed. The server tries it again (`api.transaction.retried`), then answers `409 request/busy`. `make stress-join` proves the end state: 50 rounds of 24 people racing for 12 seats, about 10 minutes. On the emulator such a race is slow (a lost transaction waits about 11 s for a lock).
+Two people cannot take the same seat, pick or free city: each action is one Firestore transaction, and a team's document id is its seat. When several act on one league at once, Firestore makes them take turns, and a transaction that loses can be closed. The server tries it again (`api.transaction.retried`), then answers `409 request/busy`. `make stress-join` proves the end state: 50 rounds of 24 people racing for 12 seats, about 10 minutes. On the emulator such a race is slow (a lost transaction waits about 11 s for a lock). A refusal whose log line carries `transaction_runs` came from a later run of the same transaction: the SDK ran it again without a word. If the refusal makes no sense (a league that the same request should have found), the first run was probably written and only its answer was lost; check the data, not the answer.
 
 ## Known gaps
 
