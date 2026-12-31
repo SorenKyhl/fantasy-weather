@@ -102,6 +102,75 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     });
 
+    Future<void> sendTelemetry(String name, Object properties) =>
+        messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(
+            MethodCall('telemetry', {'event': name, 'properties': properties}),
+          ),
+          (_) {},
+        );
+
+    test(
+      'a full gesture survives the platform codec once per release',
+      () async {
+        // A city tap has 27 properties. Keep both camera snapshots, the
+        // optional ID and false flags all the way to the tracker callback.
+        const tap = <String, Object>{
+          'kind': 'tap',
+          'target': 'bar',
+          'city_id': 'sioux-falls',
+          'duration_ms': 108,
+          'fingers': 1,
+          'start_lat': 36.0,
+          'start_lon': -97.45,
+          'start_zoom': 1.92,
+          'start_tilt': 40.2133,
+          'start_bearing': 0.0,
+          'end_lat': 36.0,
+          'end_lon': -97.45,
+          'end_zoom': 1.92,
+          'end_tilt': 40.2133,
+          'end_bearing': 0.0,
+          'rubber_band': false,
+          'cancelled': false,
+          'duel': false,
+          'pinch_exit': false,
+          'coast': false,
+          'panned': false,
+          'pinched': false,
+          'tilted': false,
+          'rotated': false,
+          'explored': false,
+          'limit_feedback': false,
+          'radar_changed': false,
+        };
+        final empty = {...tap, 'target': 'empty'}..remove('city_id');
+        final releases = [
+          {...empty, 'kind': 'pan', 'panned': true, 'end_lon': -103.5043},
+          {
+            ...empty,
+            'kind': 'pinch',
+            'fingers': 2,
+            'pinched': true,
+            'rubber_band': true,
+            'end_zoom': 0.6808,
+          },
+          tap,
+        ];
+        final received = <Map<String, Object>>[];
+        globe.onTelemetry = (name, properties) {
+          expect(name, 'client.globe.gesture');
+          received.add(properties);
+        };
+        for (final release in releases) {
+          await sendTelemetry('client.globe.gesture', release);
+        }
+        expect(received, releases);
+        expect(calls, isEmpty);
+      },
+    );
+
     test(
       'native GPU incidents reach the tracker once without a rebuild',
       () async {
@@ -112,30 +181,21 @@ void main() {
           events.add(event);
           expect(properties['attempt'], 1);
         };
-        Future<void> send(String name, Object properties) =>
-            messenger.handlePlatformMessage(
-              channel.name,
-              channel.codec.encodeMethodCall(
-                MethodCall('telemetry', {
-                  'event': name,
-                  'properties': properties,
-                }),
-              ),
-              (_) {},
-            );
-        await send('client.globe.gpu_reset', {
+        await sendTelemetry('client.globe.gpu_reset', {
           'attempt': 1,
           'simulated': true,
           'pass': 'scenery',
           'gpu_code': -4,
         });
-        await send('client.globe.renderer_recovered', {
+        await sendTelemetry('client.globe.renderer_recovered', {
           'attempt': 1,
           'duration_ms': 400,
         });
-        await send('client.globe.gpu_reset', {'nested': <Object>[]});
-        await send('client.globe.gpu_reset', {'duration_ms': double.nan});
-        await send('client.user.updated', {'attempt': 2});
+        await sendTelemetry('client.globe.gpu_reset', {'nested': <Object>[]});
+        await sendTelemetry('client.globe.gpu_reset', {
+          'duration_ms': double.nan,
+        });
+        await sendTelemetry('client.user.updated', {'attempt': 2});
         expect(events, [
           'client.globe.gpu_reset',
           'client.globe.renderer_recovered',
@@ -172,16 +232,7 @@ void main() {
             },
         ];
         for (final row in expected) {
-          await messenger.handlePlatformMessage(
-            channel.name,
-            channel.codec.encodeMethodCall(
-              MethodCall('telemetry', {
-                'event': 'client.globe.rate_changed',
-                'properties': row,
-              }),
-            ),
-            (_) {},
-          );
+          await sendTelemetry('client.globe.rate_changed', row);
         }
         expect(events, expected);
         expect(notifications, 0);
