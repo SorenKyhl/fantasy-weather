@@ -15,6 +15,10 @@ echo -n " --dart-define=FIREBASE_APP_ID=$(read GOOGLE_APP_ID)"
 echo -n " --dart-define=FIREBASE_SENDER_ID=$(read GCM_SENDER_ID)"
 echo -n " --dart-define=FIREBASE_PROJECT_ID=$(read PROJECT_ID)"
 echo -n " --dart-define=FIREBASE_BUNDLE_ID=$(read BUNDLE_ID)"
+# Google sign-in is on when the plist has a client id.
+if client=$(read CLIENT_ID 2>/dev/null); then
+  echo -n " --dart-define=GOOGLE_CLIENT_ID=$client"
+fi
 if [[ -n ${2:-} ]]; then
   echo -n " --dart-define=BACKEND_EMAIL=$(awk '/^email:/ {print $2}' "$2")"
   echo -n " --dart-define=BACKEND_PASSWORD=$(awk '/^password:/ {print $2}' "$2")"

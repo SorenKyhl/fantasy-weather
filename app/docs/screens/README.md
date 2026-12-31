@@ -292,6 +292,10 @@ flutter build ios --release $(test/game/tool/dev-defines.sh <path to GoogleServi
 - Without any of these flags the app is the bundled sample, with no network.
 - For the emulators: `--dart-define=BACKEND_EMULATOR=127.0.0.1` alone.
 
-Google sign-in on a phone needs two more things in `ios/Runner/Info.plist`, from the second plist (the one with `CLIENT_ID`): `GIDClientID`, and the reversed client id as a URL scheme. They are not in yet.
+Google sign-in (on since December 30, 20:15 ET):
+- The client id is a build flag too: the script adds `GOOGLE_CLIENT_ID` when the plist has a `CLIENT_ID`. The app gives it to Google's SDK at the first sign-in, so `Info.plist` needs no `GIDClientID`.
+- The reversed client id is the URL scheme that Google's sheet returns to. It is `GOOGLE_URL_SCHEME` in `ios/Flutter/Identity.xcconfig`, and `Info.plist` has one `CFBundleURLTypes` entry that reads it. It is an identifier, not a secret. Another project (production) changes that one line.
+- The look-around account is linked to the Google account at sign-in: the same person, no second account. If that Google account has an account already, the app signs in to it. Sign-out also signs out of Google's SDK, so the next sign-in offers the choice of an account.
+- Proved on the simulator up to Google's own sheet ("Sign in to continue to Fantasy Snowfall"), and that closing the sheet leaves the page clean. A full Google login needs a person's own account: not proved by me.
 
 A dry run on dev on December 30 (simulator, two test accounts, league "TEST dry run screens") passed: sign in with the test account, choose a photo, create a league of two, the short code, the second person joins, sixteen picks, the celebration, Choose my 7 with projections, a saved exchange, and a restart that opens the league.

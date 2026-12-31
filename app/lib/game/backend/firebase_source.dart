@@ -49,6 +49,11 @@ class BackendConfig {
             projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
             iosBundleId: String.fromEnvironment('FIREBASE_BUNDLE_ID'),
           ),
+    // The client id of the project's iOS app. Without it the project has
+    // no Google sign-in yet.
+    googleClientId: const String.fromEnvironment('GOOGLE_CLIENT_ID').isEmpty
+        ? null
+        : const String.fromEnvironment('GOOGLE_CLIENT_ID'),
   );
 
   /// Set at build time: `--dart-define=BACKEND_EMULATOR=127.0.0.1` for the
@@ -99,8 +104,19 @@ class FirebaseSource implements BackendSource {
         : Account(
             uid: user.uid,
             anonymous: user.isAnonymous,
-            name: user.displayName,
-            photo: user.photoURL,
+            // A linked account keeps its name with its provider.
+            name:
+                user.displayName ??
+                user.providerData
+                    .map((provider) => provider.displayName)
+                    .whereType<String>()
+                    .firstOrNull,
+            photo:
+                user.photoURL ??
+                user.providerData
+                    .map((provider) => provider.photoURL)
+                    .whereType<String>()
+                    .firstOrNull,
           ),
   );
 
@@ -185,7 +201,18 @@ class FirebaseSource implements BackendSource {
       _auth.signInWithEmailAndPassword(email: email, password: password);
 
   @override
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    // Google's own sign-out too, so the next sign-in offers the choice of
+    // an account and does not take the last one.
+    if (_google) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } on Exception {
+        // The app's own sign-out is what counts.
+      }
+    }
+    await _auth.signOut();
+  }
 
   /// A Timestamp is a [DateTime] for the game.
   static Object? _plain(Object? value) => switch (value) {

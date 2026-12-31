@@ -3,3 +3,6 @@ APP_DISPLAY_NAME = Fantasy Snow
 APP_BUNDLE_ID = com.mcmackmedia.fantasysnowfall
 DEVELOPMENT_TEAM = 7JTEG44RSW
 CODE_SIGN_STYLE = Automatic
+// The reversed client id of the dev project's iOS app: the URL scheme that
+// Google's sign-in sheet returns to. An identifier, not a secret.
+GOOGLE_URL_SCHEME = com.googleusercontent.apps.524891898291-ic80dvnb4l99oitgr9nvk768scisoj84
