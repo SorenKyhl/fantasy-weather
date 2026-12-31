@@ -293,6 +293,7 @@ class _GameScreenState extends State<GameScreen> {
     listenable: moments,
     builder: (context, page) => MomentStage(
       lines: moments.now?.lines,
+      top: moments.now?.top ?? Cues.centreTop,
       onSkip: moments.skip,
       child: page!,
     ),

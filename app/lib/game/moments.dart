@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Size;
 
 import '../globe/cast.dart';
 import '../globe/city.dart';
@@ -41,7 +42,12 @@ class Moment {
     this.actors,
     this.most, {
     this.about = const {},
+    this.top = Cues.centreTop,
   });
+
+  /// The highest point that its actors reach on a screen: the headline
+  /// ends over it.
+  final double Function(Size screen) top;
 
   /// What the game asked for and why, for the record: the city and the
   /// strength of a pick. What the cast played is the globe's own record.
@@ -67,6 +73,7 @@ class Moment {
       ),
     ],
     Cues.stampFor,
+    top: Cues.stampTop,
   );
 
   /// The person chose a character.
@@ -143,6 +150,7 @@ class Moment {
     ],
     Cues.pickFor(strength),
     about: {'city': city, 'strength': strength},
+    top: Cues.dropTop,
   );
 
   /// A change of the seven that count: one city sits out, one comes in.

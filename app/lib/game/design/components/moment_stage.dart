@@ -11,12 +11,18 @@ class MomentStage extends StatelessWidget {
   const MomentStage({
     super.key,
     required this.lines,
+    required this.top,
     required this.onSkip,
     required this.child,
   });
 
   /// The headline of the moment that plays. Null: no moment, the page.
   final List<String>? lines;
+
+  /// The highest point that the actors reach, in points from the top of a
+  /// screen of that size. The headline ends over it, whatever its length:
+  /// a long one gets smaller, and none goes under the status bar.
+  final double Function(Size screen) top;
   final VoidCallback onSkip;
   final Widget child;
 
@@ -41,16 +47,30 @@ class MomentStage extends StatelessWidget {
           TouchWatch(
             id: 'moment.skip',
             onTouch: onSkip,
-            // Close over the actors, which stand in the lower half.
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.s24),
-              child: Column(
-                children: [
-                  const Spacer(flex: 27),
-                  IgnorePointer(child: Headline(lines, center: true)),
-                  const Spacer(flex: 73),
-                ],
-              ),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final safe = MediaQuery.paddingOf(context).top + Space.s8;
+                final foot = top(box.biggest) - Cues.headGap;
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    Space.s24,
+                    safe,
+                    Space.s24,
+                    // Never less room than one small line.
+                    box.maxHeight -
+                        (foot < safe + Space.s36 ? safe + Space.s36 : foot),
+                  ),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: IgnorePointer(
+                        child: Headline(lines, center: true),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
       ],

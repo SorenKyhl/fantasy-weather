@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'haptics.dart';
 import 'space.dart';
 
@@ -69,6 +71,25 @@ abstract final class Cues {
   /// The toy that sits out, on the left of the one that comes back.
   static Stand bench(double width) =>
       (x: 0.31, y: 0.62, height: _most(150, 0.38 * width));
+
+  // How far over its foot an actor reaches in its take, as a multiple of
+  // its height: the stamp at the top of its lift, a toy at the start of
+  // its fall, a character that arrives. The cast's own numbers.
+  static const _stampReach = 1.72, _dropReach = 2.68, _centreReach = 1.34;
+
+  /// The highest point that the actors of a moment reach, in points from
+  /// the top of a screen of [size]: a headline must end over it.
+  static double stampTop(Size size) =>
+      centre(size.width).y * size.height -
+      _stampReach * centre(size.width).height;
+  static double dropTop(Size size) =>
+      toy(size.width).y * size.height - _dropReach * toy(size.width).height;
+  static double centreTop(Size size) =>
+      centre(size.width).y * size.height -
+      _centreReach * centre(size.width).height;
+
+  /// The room between a headline and the actors under it.
+  static const headGap = 8.0;
 
   static double _most(double most, double fit) =>
       fit.floorToDouble() < most ? fit.floorToDouble() : most;

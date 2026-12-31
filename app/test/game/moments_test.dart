@@ -166,6 +166,7 @@ void main() {
         listenable: director,
         builder: (context, _) => MomentStage(
           lines: director.now?.lines,
+          top: director.now?.top ?? Cues.centreTop,
           onSkip: director.skip,
           child: ListView(
             controller: scroll,
@@ -303,6 +304,52 @@ void main() {
     expect(Cues.linePitch(390), Sizes.lineToy);
     expect(Cues.centre(320).height, 132);
     expect(Cues.centre(390).height, 164);
+  });
+
+  testWidgets('the headline ends over the stamp at the top of its lift', (
+    tester,
+  ) async {
+    for (final size in const [Size(390, 844), Size(375, 667), Size(320, 568)]) {
+      tester.view.physicalSize = size * 2;
+      tester.view.devicePixelRatio = 2;
+      tester.view.padding = const FakeViewPadding(top: 94, bottom: 68);
+      addTearDown(tester.view.reset);
+      for (final moment in [
+        Moment.leagueCreated('Peaks'),
+        Moment.leagueCreated('The Very Long League Name'),
+        Moment.pick('Salt Lake City', 'great'),
+        Moment.friend('Squall Line', 'bearAvatar')!,
+      ]) {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData.fromView(tester.view),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: MomentStage(
+                lines: moment.lines,
+                top: moment.top,
+                onSkip: () {},
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        );
+        final title = tester.getRect(find.byType(Headline));
+        final why = '${moment.name} at $size';
+        // Clear of the actors' reach, with its gap, and of the status bar.
+        expect(
+          title.bottom,
+          lessThanOrEqualTo(moment.top(size) - Cues.headGap + 0.01),
+          reason: why,
+        );
+        expect(title.top, greaterThanOrEqualTo(47), reason: why);
+        expect(title.left, greaterThanOrEqualTo(0), reason: why);
+        expect(title.right, lessThanOrEqualTo(size.width), reason: why);
+        expect(tester.takeException(), isNull, reason: why);
+      }
+    }
+    // The stamp's own numbers at 390 x 844: its top is at 241.
+    expect(Cues.stampTop(const Size(390, 844)), closeTo(241.2, 0.1));
   });
 
   testWidgets('a new moment takes the place of the one that plays', (

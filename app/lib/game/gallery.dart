@@ -305,6 +305,7 @@ final galleryEntries = <GalleryEntry>[
       height: Sizes.mascot,
       child: MomentStage(
         lines: ['Your turn'],
+        top: Cues.centreTop,
         onSkip: _none,
         child: CapsPill('The page'),
       ),
