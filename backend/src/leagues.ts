@@ -274,3 +274,30 @@ export function renameUser(deps: Deps, actor: Actor, input: {display_name: strin
     return {}
   })
 }
+
+// A profile picture is an avatar: the app shrinks it to 192 x 192, which is a few KB.
+// The first bytes decide the type, not a name or a header the sender chose.
+export const PHOTO_MAX_BYTES = 40 * 1024
+const PHOTO_TYPES = [
+  {content_type: 'image/jpeg', starts: [0xff, 0xd8, 0xff]},
+  {content_type: 'image/png', starts: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]},
+]
+
+export function setPhoto(deps: Deps, actor: Actor, input: {image_base64: string}) {
+  const photo = Buffer.from(input.image_base64, 'base64')
+  const content_type = PHOTO_TYPES.find(t => t.starts.every((byte, i) => photo[i] === byte))?.content_type
+  if (!content_type) throw new AppError(400, 'photo/invalid_type', 'Choose a JPEG or PNG picture.')
+  if (photo.length > PHOTO_MAX_BYTES) throw new AppError(413, 'photo/too_large', 'That picture is too large.', {bytes: photo.length, max_bytes: PHOTO_MAX_BYTES})
+  // The event says that a picture was set, never the picture.
+  return act(deps, actor, 'server.user.photo_set', {}, async (tx, now) => {
+    tx.set(refs(deps.db).profile(actor.uid), {photo, content_type, updated_at: now})
+    return {content_type, bytes: photo.length}
+  })
+}
+
+export function removePhoto(deps: Deps, actor: Actor) {
+  return act(deps, actor, 'server.user.photo_removed', {}, async tx => {
+    tx.delete(refs(deps.db).profile(actor.uid))
+    return {}
+  })
+}

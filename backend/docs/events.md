@@ -77,6 +77,8 @@ For a player action, the properties are what the route answers (without `league_
 | `server.swap.undone` | A swap the app sent as an undo: the earlier swap in reverse. | user, league, week | `team_id`, `drop_city_id`, `add_city_id` |
 | `server.team.renamed` | A person renamed their team. | user, league | `team_id`. Not the name. |
 | `server.user.renamed` | A person set their display name. | user | None. Not the name. |
+| `server.user.photo_set` | A person set their profile picture. | user | `content_type`, `bytes`. Never the picture. |
+| `server.user.photo_removed` | A person removed their profile picture. | user | None. |
 | `server.request.failed` | A request failed, and the caller was signed in with Google or a password, or the fault was ours (5xx). A 4xx for a caller with no valid sign-in, or with an anonymous account, leaves its `api.request.failed` line only: anyone can send those, at any rate. So does a body that is not JSON or is too large, which fails before sign-in is checked. | what the request knew, and the week the error names | `ref`, `code`, `status`, `method`, `route` |
 | `server.client_problem.received` | The app reported a problem. | user, league if sent | `ref` (the `C-` ref), `kind`, `problem_message`, `screen`, `app_version`, `platform`, `api_error_ref` |
 | `server.ingest.completed` | An ingest run ended. | | `source`, `from_date`, `to_date`, `days_requested`, `days_failed`, `stations_expected`, `stations_read`, `stations_missing`, `readings_written`, `readings_unchanged`, `duration_ms` |

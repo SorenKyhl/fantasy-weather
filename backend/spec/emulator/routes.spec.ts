@@ -443,3 +443,25 @@ test('an invite code is short, forgiving to type, and cannot be guessed at speed
   assert.equal((await join(guesser, created.invite_code)).status, 200)
   api.setNow('2026-12-01T15:00:00Z')
 })
+
+test('a profile picture goes through the API, which keeps it small and a real image', async () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)])
+  const put = (image: Buffer | string) => api.call('PUT', '/me/photo', friend.token, {image_base64: typeof image === 'string' ? image : image.toString('base64')})
+  const profile = async () => (await api.deps.db.doc(`profiles/${friend.uid}`).get()).data()
+
+  const set = await put(jpeg)
+  assert.deepEqual([set.status, set.body], [200, {content_type: 'image/jpeg', bytes: 2004}])
+  const stored = await profile()
+  assert.deepEqual([stored!.content_type, Buffer.compare(stored!.photo, jpeg)], ['image/jpeg', 0])
+  // The event records that it happened, not the picture.
+  const event = (await api.events()).find(e => e.event === 'server.user.photo_set')!
+  assert.deepEqual([event.user_id, event.properties], [friend.uid, {content_type: 'image/jpeg', bytes: 2004}])
+
+  // A file that only claims to be an image, and one that is too large for an avatar.
+  await assertRefused(await put(Buffer.from('<html>not a picture</html>')), 400, 'photo/invalid_type')
+  await assertRefused(await put(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(41 * 1024)])), 413, 'photo/too_large')
+  assert.equal(Buffer.compare((await profile())!.photo, jpeg), 0) // the refused ones changed nothing
+
+  assert.equal((await api.call('DELETE', '/me/photo', friend.token)).status, 200)
+  assert.equal(await profile(), undefined)
+})

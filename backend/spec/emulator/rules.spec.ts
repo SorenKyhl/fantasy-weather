@@ -29,6 +29,7 @@ before(async () => {
       await setDoc(doc(db, `leagues/${id}/weeks/1/matchups/m1`), {home_points: 1})
       await setDoc(doc(db, `leagues/${id}/standings/current`), {rows: []})
     }
+    await setDoc(doc(db, 'profiles/ann'), {content_type: 'image/jpeg'})
     await setDoc(doc(db, 'users/ann'), {display_name: 'Ann', leagues: {private: {role: 'owner', team_id: 'team-1'}}})
     await setDoc(doc(db, 'users/bob'), {display_name: 'Bob', leagues: {}})
     await setDoc(doc(db, 'cities/buffalo'), {name: 'Buffalo'})
@@ -137,4 +138,13 @@ test('an event cannot be forged, read back, changed or removed from a client', a
   await assertFails(getDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000001')))
   await assertFails(updateDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000001'), {event: 'client.other.thing'}))
   await assertFails(deleteDoc(doc(ann(), 'events/019b0000-0000-7000-8000-000000000000')))
+})
+
+test('a profile picture is for people with an account: read only, and not for the anonymous look-around', async () => {
+  // Michael's ruling of December 30. The picture is set through the API, which checks its size and type.
+  await assertSucceeds(getDoc(doc(ann(), 'profiles/ann')))
+  await assertSucceeds(getDoc(doc(env.authenticatedContext('bob').firestore(), 'profiles/ann')))
+  await assertFails(getDoc(doc(anonymous(), 'profiles/ann')))
+  await assertFails(getDoc(doc(nobody(), 'profiles/ann')))
+  await assertFails(setDoc(doc(ann(), 'profiles/ann'), {content_type: 'image/png'}))
 })

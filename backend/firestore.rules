@@ -40,6 +40,11 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == uid;
     }
 
+    // A profile picture, set through fs-api. League mates see it; the anonymous look-around does not.
+    match /profiles/{uid} {
+      allow read: if signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
     match /leagues/{leagueId} {
       allow get: if canReadLeague(leagueId);
       // A list query must be limited to sample leagues; a person's own leagues come from users/{uid}.leagues.

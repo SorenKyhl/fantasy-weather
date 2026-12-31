@@ -13,6 +13,7 @@ app_config/mobile
 cities/{city_id}
   readings/{YYYY-MM-DD}
 users/{uid}
+profiles/{uid}
 leagues/{league_id}
   members/{uid}
   teams/{team_id}
@@ -20,6 +21,8 @@ leagues/{league_id}
     lineups/{team_id}
     matchups/{matchup_id}
   standings/current
+invite_codes/{code}
+join_attempts/{uid}
 events/{event_id}
 ```
 
@@ -73,6 +76,16 @@ A missing document means no report for that day. Scoring never reads that as zer
 | `created_at`, `updated_at` | Timestamp | api |
 
 The document is created by the API when the person first creates or joins a league, or sets a display name. A person reads only their own.
+
+## profiles/{uid}
+
+A person's profile picture. Written by api (`PUT /me/photo`, `DELETE /me/photo`). Read by every signed-in account that is not anonymous. It is its own document so that `users/{uid}` stays private. No Cloud Storage: an avatar is a few KB.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `photo` | bytes | A JPEG or PNG, at most 40 KB. The app sends 192 × 192. |
+| `content_type` | string | `image/jpeg` or `image/png`, from the first bytes. |
+| `updated_at` | Timestamp | |
 
 ## leagues/{league_id}
 
@@ -229,5 +242,7 @@ Every other query is a single-field equality (`leagues.status`) and uses the aut
 - `app_config`: anyone reads. Nobody writes.
 - `cities`, `readings`: signed-in accounts read.
 - `users/{uid}`: the person reads their own. No client write.
+- `profiles/{uid}`: signed-in accounts that are not anonymous read. No client write.
+- `invite_codes`, `join_attempts`: no client access.
 - `leagues` and below: members read. Any signed-in account reads a sample league, except its `members`. A list query must filter on `is_sample == true`. No client write.
 - `events`: a signed-in account creates `client.*` events for itself with an allowed set of fields. No read, update or delete.

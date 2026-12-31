@@ -13,7 +13,7 @@ import type {Slots} from './game.ts'
 import {CLIENT_REF_PATTERN, ERROR_REF_PATTERN, newErrorRef, uuidv7} from './ids.ts'
 import {runIngest} from './ingest.ts'
 import type {CreateLeagueInput} from './leagues.ts'
-import {createLeague, draftPick, joinLeague, renameTeam, renameUser, saveLineup, startDraft, swapCity} from './leagues.ts'
+import {createLeague, draftPick, joinLeague, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setPhoto, startDraft, swapCity} from './leagues.ts'
 import {runScore} from './score.ts'
 import {runWeekClose} from './week_close.ts'
 
@@ -113,7 +113,7 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   // A player's action: the service does the work and records it (src/leagues.ts). Its
   // answer goes to the app, and the league and week in it go on the request line.
-  function action<B>(method: 'POST' | 'PUT', url: string, status: number, schema: object, call: (actor: Actor, input: B, leagueId: string) => Promise<{league_id?: string; week?: number}>) {
+  function action<B>(method: 'POST' | 'PUT' | 'DELETE', url: string, status: number, schema: object, call: (actor: Actor, input: B, leagueId: string) => Promise<{league_id?: string; week?: number; [more: string]: unknown}>) {
     app.route({method, url, preValidation: player, schema, handler: async (request: FastifyRequest, reply: FastifyReply) => {
       const answer = await call(request.state.actor!, request.body as B, request.state.league_id!)
       request.state.league_id = answer.league_id ?? null
@@ -137,6 +137,9 @@ export function buildApp(deps: Deps): FastifyInstance {
     (actor, input: {drop_city_id: string; add_city_id: string; undo?: boolean}, id) => swapCity(deps, actor, id, input))
   action('PUT', `${league}/team`, 200, body({name: str(64)}), (actor, input: {name: string}, id) => renameTeam(deps, actor, id, input))
   action('PUT', '/me', 200, body({display_name: str(64)}), (actor, input: {display_name: string}) => renameUser(deps, actor, input))
+  // The schema allows more than the limit, so that a large picture gets its own answer.
+  action('PUT', '/me/photo', 200, body({image_base64: str(4 * PHOTO_MAX_BYTES)}), (actor, input: {image_base64: string}) => setPhoto(deps, actor, input))
+  action('DELETE', '/me/photo', 200, {}, actor => removePhoto(deps, actor))
 
   // A problem the app met (a crash, a failed call, a screen that would not load). The app
   // mints the C- ref and shows it to the person; the same ref is on this log line and event.
