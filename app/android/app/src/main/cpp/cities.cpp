@@ -283,7 +283,8 @@ Json Cities::selection() const {
     if (selected < 0) return Json{{"index", -1}, {"roster", nullptr}};
     return Json{{"id", catalog[selected].id}, {"index", selected}, {"roster", teams[team(selected)]}};
 }
-Json Cities::anchors(const Projection& p, const Bars& visible, bool markers) const {
+Json Cities::anchors(const Projection& p, const Bars& visible, bool markers,
+                     const std::vector<V2>& reservedRows) const {
     Json points = Json::array();
     for (int i : lineup) {
         auto axis = catalog[i].target.normal();
@@ -293,6 +294,9 @@ Json Cities::anchors(const Projection& p, const Bars& visible, bool markers) con
         if ((solid || markers) && p.project(axis)) point = p.project(solid ? it->model.tip() : axis);
         V2 pos = point.value_or(V2{});
         bool on = point && pos.x >= 0 && pos.y >= 0 && pos.x < p.size.x && pos.y < p.size.y;
+        // Flutter can place the pill on either side. Keep the real roof and suppress only visibility.
+        for (V2 row : reservedRows)
+            if (row.x <= pos.y + 44 && row.y >= pos.y - 44) on = false;
         points.push_back(
             {{"id", catalog[i].id}, {"index", i}, {"x", float(pos.x)}, {"y", float(pos.y)}, {"visible", on}});
     }

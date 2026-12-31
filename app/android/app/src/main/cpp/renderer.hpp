@@ -72,7 +72,7 @@ class Renderer {
         Texture image;
     };
     std::deque<Stamp> stamps;
-    void drawLabels(const Labels& labels, V2 pixels);
+    void drawLabels(const Labels& labels, V2 pixels, Bindings ink, bool masked);
     void drawWeather(const SceneFrame& scene, Bindings b);
     void resize(uint32_t w, uint32_t h, VkFormat format);
 };

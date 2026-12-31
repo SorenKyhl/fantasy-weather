@@ -175,6 +175,11 @@ void Stage::apply(const Json& args, double now, bool reduced) {
         else
             validate((plane == "card" || plane == "globe") && x >= 0 && y >= 0 && x <= 1 && y <= 1);
         Anchor anchor{plane, {x, y}, h};
+        if (args.contains("allowCityOverlap")) {
+            const auto& value = args.at("allowCityOverlap");
+            validate(value.is_boolean());
+            anchor.allowCityOverlap = value.get<bool>();
+        }
         if (it != actors.end() && it->model == name) {
             it->anchor = anchor;
             if (name == "mascot" && it->motion.clip != anim) {

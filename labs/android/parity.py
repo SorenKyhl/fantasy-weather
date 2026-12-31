@@ -290,6 +290,42 @@ def fixtures():
     yield still('placement','quiet-pair',move='snow',reduced=True)
     yield still('placement','paired-stills',move='measure',flat=True)
 
+    # Same draft, duel and Chicago stress positions as the Metal compositing
+    # study. Freeze the reel on each side, varying only the placement policy.
+    roster = ('buffalo seattle portland salt-lake-city atlanta boston minneapolis denver '
+              'san-antonio new-orleans miami phoenix orlando chicago cleveland kansas-city').split()
+    def draft(scores):
+        return week(*(dict(id=key,ring='mine' if i<8 else 'opponent',metric='rain',
+                           readings={'rain':dict(actual=1.38,normal=1,days=7)} if scores else {})
+                      for i,key in enumerate(roster)),animate=False,liveWeather=False)
+    caption=duel(side('buffalo',16,'rain'),side('chicago',11,'rain'),insets=[20,260,20,320])
+    chicago=next(i for i,c in enumerate(cities) if c['id']=='chicago')
+    for key,plane,x,y,h,clip,move,at in [
+        ('draft','globe',.5,.625,220,'landing',None,1.5),
+        ('caption','card',.3,.5,205,'wave',None,1.14),
+        ('column','globe',.5,.56,189,'landing',None,1.5),
+        ('prop','globe',.46,.515,170,'wave','hug',1.63),
+    ]:
+        fill = 1. if move else .73
+        env=dict(CAST_DEMO='on',CAST_MODEL='mascot',CAST_CLIP=clip,CAST_TIME=at,CAST_FILL=fill,
+                 CAST_AT=f'{x},{y},{h}',CAST_PLANE=plane)
+        if move: env['CAST_ACTION']=move
+        actions=[draft(key!='draft'),home,['wait',1250]]
+        if key=='caption': actions.append(['focusPair',caption])
+        if key in ('column','prop'): actions.append(['focus',chicago])
+        actor=place(clip=clip,fill=fill,plane=plane,x=x,y=y,height=h)
+        behind=cast(**actor[1],allowCityOverlap=True)
+        for variant,sequence in [('front',[actor]),('overlap',[behind])]:
+            yield case('ordering',key+'-'+variant,env=env,mode='offline',disable=scoring,
+                       commands=[*actions,*sequence],settleMs=1950,roi=[0,510,1206,1730],
+                       expect=['pair','moving'] if key=='caption' else ['anchors'],skinned=2 if move else 1)
+    # Check that repeated placements on one slot restore the default and
+    # release reserved rows on clear, without relying on continuous events.
+    center=place(slot='hero',plane='globe',x=.5,y=.625,height=220,clip='landing')
+    yield case('ordering','reserve',commands=[*base,center,['wait',620],
+               cast(**center[1],allowCityOverlap=True),['wait',620],center,['wait',620],
+               cast('clear',slot='hero')],skinned=0,**defaults)
+
     hero=place(slot='hero')
     # Keep asynchronous decompression and upload out of the animation
     # clock. Both renderers start a resident toy on the preview command.
@@ -315,7 +351,9 @@ def fixtures():
         cast('play',slot='rain',clip='wave')+['cast'],cast('fill',slot='rain',value=-1)+['cast'],
         cast('play',slot='absent',clip='dance')+['cast'],place('absent')+['cast'],
         place(slot='')+['cast'],place(plane='location',x=92)+['cast'],
-        place(height=1)+['cast'],cast('preview',value=1)+['cast']],settleMs=1300,skinned=1,**demo)
+        place(height=1)+['cast'],cast('preview',value=1)+['cast'],
+        *[cast(**gauge[1],allowCityOverlap=v)+['cast'] for v in (1,'true',None)]],
+        settleMs=1300,skinned=1,**demo)
     yield case('cast-channel','location',commands=[
         place('cityChicago','chi',plane='location',x=41.98,y=-87.9,height=125),
         place('cityDenver','den',plane='location',x=-42,y=109,height=125),

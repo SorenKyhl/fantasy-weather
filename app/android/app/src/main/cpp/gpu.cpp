@@ -253,7 +253,7 @@ Texture Gpu::image(uint32_t width, uint32_t height, VkFormat fmt, uint32_t level
     ii.arrayLayers = layers;
     ii.samples = VK_SAMPLE_COUNT_1_BIT;
     ii.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ii.usage = z ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+    ii.usage = z ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                  : (VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                     VK_IMAGE_USAGE_SAMPLED_BIT | extra);
     VK_CHECK(createHandle(image->handle, vkCreateImage, device, &ii, nullptr));
@@ -474,8 +474,8 @@ void Gpu::copy(const Texture& source, const Texture& destination) {
     layout(destination, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
-VkRenderPass Gpu::renderPass(VkFormat fmt, bool z, uint32_t colors) {
-    uint64_t key = (uint64_t(fmt) << 8) | (colors << 1) | z;
+VkRenderPass Gpu::renderPass(VkFormat fmt, bool z, uint32_t colors, bool keepDepth) {
+    uint64_t key = (uint64_t(fmt) << 8) | (uint64_t(keepDepth) << 7) | (colors << 1) | z;
     auto& rp = passes[key];
     if (rp) return rp;
     VkAttachmentDescription desc[5]{};
@@ -488,7 +488,7 @@ VkRenderPass Gpu::renderPass(VkFormat fmt, bool z, uint32_t colors) {
                          : (i == 2 || (i == 1 && colors == 2) ? VK_FORMAT_R8G8B8A8_UNORM : fmt);
         d.samples = VK_SAMPLE_COUNT_1_BIT;
         d.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        d.storeOp = depth ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+        d.storeOp = depth && !keepDepth ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
         d.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         d.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         d.initialLayout = d.finalLayout = depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
@@ -523,7 +523,7 @@ void Gpu::pass(const Targets& targets, VkExtent2D size, uint32_t firstRow, uint3
         views[colorCount] = targets.depth->attachment;
     }
     format = targets.color->format;
-    active = renderPass(format, !!targets.depth, colorCount);
+    active = renderPass(format, !!targets.depth, colorCount, targets.keepDepth);
     attachments = targets;
     VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
     fb.renderPass = active;
@@ -550,9 +550,20 @@ void Gpu::pass(const Targets& targets, VkExtent2D size, uint32_t firstRow, uint3
     vkCmdSetScissor(cmd, 0, 1, &begin.renderArea);
 }
 
+void Gpu::clearDepth(VkExtent2D extent) {
+    require(active && attachments.depth, "Depth reset outside a geometry pass");
+    // Vulkan's depth-only equivalent of the clearCastDepth fullscreen triangle.
+    VkClearAttachment attachment{};
+    attachment.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+    attachment.clearValue.depthStencil.depth = 1.f;
+    VkClearRect rect{{{0, 0}, extent}, 0, 1};
+    vkCmdClearAttachments(cmd, 1, &attachment, 1, &rect);
+}
+
 void Gpu::endPass() {
     vkCmdEndRenderPass(cmd);
     active = VK_NULL_HANDLE;
+    if (attachments.keepDepth) layout(attachments.depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     for (auto& t : {attachments.color, attachments.second, attachments.third, attachments.fourth}) {
         if (t) layout(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
@@ -773,7 +784,7 @@ void Gpu::bakeCloud(const Texture& texture) {
     b.textures[27] = texture;
     layout(texture, VK_IMAGE_LAYOUT_GENERAL);
     bind(pipeline({"buildCloud"}, VK_FORMAT_UNDEFINED, 0), b, VK_PIPELINE_BIND_POINT_COMPUTE);
-    vkCmdDispatch(cmd, 16, 12, 12);
+    vkCmdDispatch(cmd, 16, 12, 24); // 8 x 8 x 2 threads cover the 128 x 96 x 48 voxel field.
     layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 } // namespace earth

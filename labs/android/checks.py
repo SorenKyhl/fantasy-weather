@@ -17,6 +17,7 @@ LIMITS = {
     'touch': (.65, 8, None), 'haptics': (.65, 8, None), 'diagnostics': (1., 14, None),
     'preview': (.85, 10, 2.6),
     'matched': (1.5, 24, None),
+    'ordering': (.4, 6, .85),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
 # or two independent HID sampling clocks. Their raw differences are retained.
@@ -66,6 +67,15 @@ def compare_events(left, right, spec):
         if spec['id']=='redirect':
             need(values(records,'pair')==[dict(state='settled',left='chicago',right='kansas-city')],
                  'Stale pair event after redirect')
+        if spec['id']=='reserve':
+            rows = values(records,'anchors')[-5:]
+            need(len(rows)==5 and all(len(row)==16 for row in rows),
+                 'Expected a fresh projection for each placement and clear')
+            visible = [sum(c['visible'] for c in row) for row in rows]
+            need(visible==[16,0,16,0,16], f'Reserved row sequence {visible}')
+            need(all([(a['id'],a['x'],a['y']) for a in row] ==
+                     [(a['id'],a['x'],a['y']) for a in rows[0]] for row in rows),
+                 'Reserving a row moved its roof')
         if spec['group']=='share':
             need(values(records,'shareError')==['share_arguments']*3+['share_busy'],
                  'Share arguments and busy checks did not complete')

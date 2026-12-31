@@ -9,6 +9,7 @@ from pathlib import Path
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import re
+import shutil
 import struct
 import subprocess
 
@@ -98,7 +99,7 @@ def image_calls(text):
         text = text[:match.start()] + call + text[end+1:]
     text = re.sub(r'auto (\w+) = gradient2d\(', r'float4 \1 = float4(', text)
     text = re.sub(r'float2\((\w+)\.get_width\(\),\s*\1.get_height\(\)\)', r'dims(\1)', text)
-    text = re.sub(r'(\w+)\.read\((uint2\([^.]+\.xy\)|tid)\)', r'\1.Load(int3(\2,0))', text)
+    text = re.sub(r'(\w+)\.read\((uint2\([^()]+\)|\w+)\)', r'\1.Load(int3(\2,0))', text)
     return text
 
 
@@ -126,6 +127,7 @@ def port(text, result=None):
     text = re.sub(r'constant (\w+)\s*&', r'\1 ', text)
     text = re.sub(r'array<texture2d<float>,6>|texture2d_array<float>', 'Texture2DArray<float4>', text)
     text = re.sub('texture2d<(float|half)>', 'Texture2D<float4>', text)
+    text = re.sub(r'depth2d<float(?:,\s*access::read)?>', 'Texture2D<float>', text)
     text = re.sub('texture3d<half>', 'Texture3D<float4>', text)
     text = re.sub(r'\b(?:device const|constant) (\w+) \*', r'StructuredBuffer<\1> ', text)
     text = text.replace('sampler earth', 'SamplerState earth')
@@ -261,7 +263,8 @@ def stage_code(name, stage, result, params, body):
     if name == 'buildCloud':
         inputs.append('uint3 gid : SV_DispatchThreadID')
         resources.append('[[vk::binding(27)]] RWTexture3D<float> volume;')
-        prefix = '[numthreads(8,8,4)]\n'
+        # Vulkan guarantees only 128 total invocations per workgroup.
+        prefix = '[numthreads(8,8,2)]\n'
         body = body.replace('float3(volume.get_width(),volume.get_height(),volume.get_depth())', 'float3(128,96,48)')
         body = body.replace('volume.write(half4(half(density)),gid);', 'volume[gid] = round(density*255.0)/255.0;')
     if result in ('float4', 'half4'):
@@ -293,6 +296,10 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('only', nargs='*')
     args = parser.parse_args()
+    tools = Path(shutil.which(args.glslc) or args.glslc).parent
+    validator = shutil.which('spirv-val', path=str(tools)) or shutil.which('spirv-val')
+    if 'shader-tools' in tools.parts and not validator:
+        parser.error('NDK spirv-val is required alongside glslc')
     args.out.mkdir(parents=True, exist_ok=True)
     common, entries = library()
     # glslc specializes the same Metal function constants at build time.
@@ -301,6 +308,9 @@ def main():
         'skyOnly': ('skyPass', {'distantGround': False}),
         'skyTransition': ('skyPass', {'separateDeck': True}),
         'prepare': ('planet', {'prepareScenery': True, 'withGeometry': False}),
+        'maskedCity': ('cityFragment', {'behindCast': True}),
+        'maskedText': ('duelTextFragment', {'behindCast': True}),
+        'maskedPrevious': ('previousView', {'behindCast': True}),
     }
 
     def build(name):
@@ -341,6 +351,8 @@ def main():
         proc = subprocess.run(command, capture_output=True, text=True)
         if proc.returncode:
             raise ValueError(proc.stderr)
+        if validator:
+            subprocess.run([validator, '--target-env', 'vulkan1.1', str(spv)], check=True)
         data = spv.read_bytes()
         return name, bindings(data), data
 

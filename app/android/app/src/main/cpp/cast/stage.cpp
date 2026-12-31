@@ -160,25 +160,47 @@ void Stage::sample(Gpu& gpu, double now, const Projection& view, bool reduced, b
             V2 foot = *p + V2{prop.floor.x, -prop.floor.y} * h * .5f;
             float radius = models.at("snowGauge").shadow * prop.size * h;
             draws.push_back({shadow(foot, radius, prop.size), V4{prop.shadow, plane, 0, 0}, gauge, tool,
-                             paired.matrices(*gauge->rig)});
+                             paired.matrices(*gauge->rig), !anchor.allowCityOverlap});
             triangles += gauge->indices / 3;
         }
         V2 center = *p + V2{pose["base"].shift.x * h * .5f, 0};
         V4 options = {pose.shadow, plane, float(a.model == "mascot"), 0};
         draws.push_back({shadow(center, fit.shadow * h * pose.shadowWidth, 1), options, item, frame,
-                         pose.matrices(*item->rig)});
+                         pose.matrices(*item->rig), !anchor.allowCityOverlap});
         triangles += item->indices / 3;
         moving = !reduced;
     }
 }
 
-void Stage::draw(Gpu& gpu, Bindings b) const {
-    for (auto& draw : draws) {
-        b.buffers[45] = gpu.uniform(draw.options);
-        b.buffers[46] = gpu.uniform(draw.bounds);
-        gpu.draw({"contactFragment", "contactVertex", Blend::preserveEmission, Depth::test, true}, b, 4);
+vector<V2> Stage::reservedLabelRows(const Projection& view) const {
+    // Reserve the same vertical span while the actor loads, moves or falls back to a still.
+    vector<V2> rows;
+    for (const auto& actor : actors) {
+        auto anchor = actor.preview ? Preview::anchor(view, actor.model) : actor.anchor;
+        if (anchor.allowCityOverlap) continue;
+        auto foot = anchor.resolve(view);
+        float h = anchor.height;
+        if (!foot || foot->x < -1.5f * h || foot->x > view.size.x + 1.5f * h) continue;
+        float rise = actor.model == "mascot" ? max(1.25f * h + 40, 1.6f * h) : 1.25f * h;
+        rows.push_back(V2{foot->y - rise, foot->y + .25f * h});
     }
+    return rows;
+}
+
+bool Stage::hasForeground() const {
+    return std::any_of(draws.begin(), draws.end(), [](const auto& draw) { return draw.foreground; });
+}
+
+void Stage::draw(Gpu& gpu, Bindings b, bool foreground) const {
+    // Both groups cast contact shadows on the ground before the columns.
+    if (!foreground)
+        for (auto& draw : draws) {
+            b.buffers[45] = gpu.uniform(draw.options);
+            b.buffers[46] = gpu.uniform(draw.bounds);
+            gpu.draw({"contactFragment", "contactVertex", Blend::preserveEmission, Depth::test, true}, b, 4);
+        }
     for (auto& draw : draws) {
+        if (draw.foreground != foreground) continue;
         auto& model = *draw.figure;
         auto frame = draw.parameters;
         frame.mesh.x = model.vertices;

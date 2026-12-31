@@ -74,6 +74,7 @@ struct Anchor {
     string plane = "globe";
     V2 coordinate{.493f, .295f};
     float height = 164;
+    bool allowCityOverlap = false;
     optional<V2> resolve(const Projection& view) const;
     Mat model(const Projection& view, V2 foot, float rise, float angle, float pitch) const;
 };

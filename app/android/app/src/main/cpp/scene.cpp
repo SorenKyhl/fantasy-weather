@@ -109,6 +109,9 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
         } else if (name == "cast") {
             validate(engine && attached);
             engine->stage.apply(args, now, reduced);
+            const auto& action = args.at("action");
+            if (action == "place" || action == "clear" || action == "preview" || action == "previewGauge")
+                dirty = true;
         } else if (name == "quality") {
             if (args == "automatic" || args == "full" || args == "efficient") quality = args;
         } else if (name == "effects" && args.is_array()) {
@@ -421,7 +424,8 @@ SceneFrame Scene::step(double now, double utc) {
             if (!anchorMotion) emit("moving");
             dirty = anchorMotion = true;
         } else if (dirty && settled) {
-            emit("anchors", cities.anchors(out.view, visible, markers));
+            auto rows = engine ? engine->stage.reservedLabelRows(out.view) : std::vector<V2>{};
+            emit("anchors", cities.anchors(out.view, visible, markers, rows));
             dirty = anchorMotion = false;
         }
     }

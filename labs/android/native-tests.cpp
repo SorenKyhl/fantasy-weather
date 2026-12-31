@@ -72,6 +72,52 @@ void cityPreview() {
     }
     std::cout << "City preview clears the header and skyline on six layouts\n";
 }
+void placedActors() {
+    // Queue placements without reading assets. The reserve must already hold while a model is loading.
+    cast::Stage cast({});
+    Projection view(Pose(0, 0, 1), phone);
+    Json hero = {{"action", "place"}, {"slot", "hero"},  {"model", "mascot"},
+                 {"clip", "landing"}, {"plane", "card"}, {"x", .5},
+                 {"y", .5},           {"height", 100},   {"fill", 0}};
+    cast.apply(hero, 0, false);
+    auto rows = cast.reservedLabelRows(view);
+    EXPECT(rows.size() == 1);
+    EXPECT(rows.front().x == phone.y / 2 - 165 && rows.front().y == phone.y / 2 + 25);
+    for (auto invalid : Json::array({"true", 0, 1, 1.0, nullptr, Json::array()})) {
+        auto bad = hero;
+        bad["allowCityOverlap"] = invalid;
+        bool rejected = false;
+        try {
+            cast.apply(bad, 0, false);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        EXPECT(rejected && cast.reservedLabelRows(view).size() == 1);
+    }
+    auto behind = hero;
+    behind["allowCityOverlap"] = true;
+    cast.apply(behind, 0, false);
+    cast.apply({{"action", "play"}, {"slot", "hero"}, {"clip", "dance"}}, 0, false);
+    EXPECT(cast.reservedLabelRows(view).empty());
+    cast.apply(hero, 0, false);
+    auto prop = hero;
+    prop.update({{"slot", "meter"}, {"model", "snowGauge"}, {"allowCityOverlap", false}});
+    cast.apply(prop, 0, false);
+    rows = cast.reservedLabelRows(view);
+    EXPECT(rows.size() == 2 && rows.back().x == phone.y / 2 - 125);
+    cast.pressure();
+    EXPECT(cast.reservedLabelRows(view).size() == 2);
+    cast.apply({{"action", "clear"}, {"slot", "meter"}}, 0, false);
+    hero.update({{"plane", "location"}, {"x", 0}, {"y", 180}});
+    cast.apply(hero, 0, false);
+    EXPECT(cast.reservedLabelRows(view).empty());
+    hero["y"] = 0;
+    cast.apply(hero, 0, false);
+    EXPECT(cast.reservedLabelRows(view).size() == 1);
+    cast.apply({{"action", "clear"}}, 0, false);
+    EXPECT(cast.reservedLabelRows(view).empty());
+}
+
 void bars() {
     for (auto size : sizes) {
         Camera camera(Cities::orbit, 0);
@@ -92,6 +138,13 @@ void bars() {
                 EXPECT(points.size() == 16);
                 for (auto& entry : points)
                     EXPECT(entry["visible"] == true);
+                const auto roof = points.at(0).at("y").get<float>();
+                auto hidden = cities.anchors(view, list, true, {{roof + 44, roof + 45}});
+                auto expected = points.at(0);
+                expected["visible"] = false;
+                EXPECT(hidden.at(0) == expected);
+                auto clear = cities.anchors(view, list, true, {{roof - 45, roof - 44.25f}});
+                EXPECT(clear.at(0) == points.at(0));
                 for (auto [id, bar] : list) {
                     auto a = view.project(bar.axis()), b = view.project(bar.tip()),
                          c = view.project(bar.axis() * (1 + bar.tick()));
@@ -380,6 +433,7 @@ int main(int argc, char** argv) {
         catalog = append({}, input.at("cities"));
         failedAllocation();
         cityPreview();
+        placedActors();
         bars();
         geometry();
         duelMotion();

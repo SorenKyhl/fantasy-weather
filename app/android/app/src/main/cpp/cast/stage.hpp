@@ -23,6 +23,7 @@ struct Instance {
     const Figure* figure;
     Parameters parameters;
     vector<Mat> bones;
+    bool foreground;
 };
 struct Preview {
     vector<Move> sequence;
@@ -57,7 +58,9 @@ class Stage {
     explicit Stage(Reader assets) : read(std::move(assets)) {}
     void apply(const Json& args, double now, bool reduced);
     void sample(Gpu& gpu, double now, const Projection& view, bool reduced, bool hot);
-    void draw(Gpu& gpu, Bindings bindings) const;
+    vector<V2> reservedLabelRows(const Projection& view) const;
+    bool hasForeground() const;
+    void draw(Gpu& gpu, Bindings bindings, bool foreground) const;
     void drawStills(Gpu& gpu) const;
     void pressure();
     void poster(Gpu& gpu, const string& name, int width, int height, Data bytes);

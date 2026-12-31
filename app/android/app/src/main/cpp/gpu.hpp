@@ -72,6 +72,7 @@ struct Targets {
     Texture color;
     Texture depth;
     Texture second, third, fourth;
+    bool keepDepth = false;
 };
 
 /// All commands on one queue. A frame slot retains every resource referenced
@@ -115,6 +116,7 @@ class Gpu {
     Storage read(const Texture& source);
     void copy(const Texture& source, const Texture& destination);
     void pass(const Targets& targets, VkExtent2D viewport = {}, uint32_t firstRow = 0, uint32_t rows = 0);
+    void clearDepth(VkExtent2D extent);
     void endPass();
     void draw(Draw draw, const Bindings& bindings, uint32_t count = 3, uint32_t instances = 1,
               uint32_t first = 0, uint32_t base = 0, const Storage& indices = {});
@@ -162,7 +164,7 @@ class Gpu {
     uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags flags) const;
     void init();
     void shutdown();
-    VkRenderPass renderPass(VkFormat format, bool depth, uint32_t colors);
+    VkRenderPass renderPass(VkFormat format, bool depth, uint32_t colors, bool keepDepth = false);
     Pipeline& pipeline(Draw draw, VkFormat format, uint32_t colors);
     void bind(const Pipeline& pipeline, const Bindings& bindings, VkPipelineBindPoint point);
 };

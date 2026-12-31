@@ -123,7 +123,7 @@ void Renderer::ink(int key, V4 widths, Data pixels) {
     if (stamps.size() > 2) stamps.pop_back();
 }
 
-void Renderer::drawLabels(const Labels& labels, V2 pixels) {
+void Renderer::drawLabels(const Labels& labels, V2 pixels, Bindings ink, bool masked) {
     auto stamp = std::find_if(stamps.begin(), stamps.end(), [&](auto& s) { return s.key == labels.key; });
     if (stamp == stamps.end() || labels.alpha <= 0) return;
     auto boxes = labels.boxes(stamp->widths);
@@ -136,11 +136,12 @@ void Renderer::drawLabels(const Labels& labels, V2 pixels) {
                           box.z * scale.x / pixels.x, box.w * scale.y / pixels.y};
         quads[2 * i + 1] = V4{0, i * .25f, stamp->widths[i] / 192, .25f};
     }
-    Bindings ink;
     ink.buffers[42] = gpu.uniform(quads);
     ink.buffers[43] = gpu.uniform(labels.alpha);
     ink.textures[0] = stamp->image;
-    gpu.draw({"duelTextFragment", "duelTextVertex", Blend::preserveEmission, Depth::none, true}, ink, 4, 4);
+    gpu.draw({masked ? "maskedText" : "duelTextFragment", "duelTextVertex", Blend::preserveEmission,
+              Depth::none, true},
+             ink, 4, 4);
 }
 
 void Renderer::resize(uint32_t w, uint32_t h, VkFormat fmt) {
@@ -272,7 +273,9 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
             gpu.endPass();
         }
     }
-    gpu.pass({hdr, depth}, raster);
+    const bool foreground = stage.hasForeground();
+    const bool masked = foreground && (!scene.markers.empty() || scene.labels || prior);
+    gpu.pass({.color = hdr, .depth = depth, .keepDepth = masked}, raster);
     if (prepared) {
         auto lit = b;
         lit.textures[0] = sky[0];
@@ -286,7 +289,7 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
         auto seeds = uint32_t(std::min(42000.f, 6400 * scene.pose.zoom + 512));
         gpu.draw({"windFragment", "windVertex", Blend::preserveEmission, Depth::test, true}, flow, 4, seeds);
     }
-    if (stage.figures()) stage.draw(gpu, b);
+    if (stage.figures()) stage.draw(gpu, b, false);
     if (count) {
         gpu.draw({"barSolid", "barVertex", Blend::opaque, Depth::solid}, b, 72, count);
         if (std::any_of(scene.air.cells.begin(), scene.air.cells.end(),
@@ -301,6 +304,11 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
                      ghost ? 2 : 1);
         }
         if (scene.air.rendered) drawWeather(scene, b);
+    }
+    if (foreground) {
+        // Preserve the HDR scene and let hands, gauge and actor occlude one another independently.
+        gpu.clearDepth(raster);
+        stage.draw(gpu, b, true);
     }
     gpu.endPass();
     if (prepared) {
@@ -324,6 +332,7 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
     b.textures[1] = f.post.x > 0 ? glow : hdr;
     gpu.pass({output});
     gpu.draw({"finish"}, b);
+    if (masked) b.textures[2] = depth;
     if (!scene.markers.empty()) {
         auto scale = V2{float(width), float(height)} / scene.view.size;
         std::vector<V4> points;
@@ -332,15 +341,16 @@ Texture Renderer::draw(const SceneFrame& scene, uint32_t width, uint32_t height,
                                 float(2 * m.team + m.selected)});
         }
         b.buffers[41] = gpu.array(points);
-        gpu.draw({"cityFragment", "cityVertex", Blend::premultiplied, Depth::none, true}, b, 4,
-                 points.size());
+        gpu.draw(
+            {masked ? "maskedCity" : "cityFragment", "cityVertex", Blend::premultiplied, Depth::none, true},
+            b, 4, points.size());
     }
-    if (scene.labels) drawLabels(*scene.labels, V2{float(width), float(height)});
+    if (scene.labels) drawLabels(*scene.labels, V2{float(width), float(height)}, b, masked);
     if (prior && scene.dissolve > 0) {
-        Bindings fade;
+        Bindings fade = b;
         fade.buffers[44] = gpu.uniform(scene.dissolve);
         fade.textures[0] = prior;
-        gpu.draw({"previousView", "fullscreen", Blend::preserveEmission}, fade);
+        gpu.draw({masked ? "maskedPrevious" : "previousView", "fullscreen", Blend::preserveEmission}, fade);
     }
     stage.drawStills(gpu);
     gpu.endPass();

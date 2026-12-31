@@ -367,10 +367,9 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
             if (!shown || !tiles.settled() || !stage.loaded() || v.scene.moving())
                 v.settled = 0;
             else if (v.settled < 2 && ++v.settled == 2) {
-                if (stage.figures() || stage.flat())
-                    __android_log_print(ANDROID_LOG_INFO, "Snowfall",
-                                        "Cast %zu skinned, %zu still, %u triangles", stage.figures(),
-                                        stage.flat(), stage.triangles);
+                __android_log_print(ANDROID_LOG_INFO, "Snowfall",
+                                    "Cast %zu skinned, %zu still, %u triangles", stage.figures(),
+                                    stage.flat(), stage.triangles);
                 __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Earth frame settled, %d detail, %d remote",
                                     tiles.detailCount(), tiles.pageCount());
                 __android_log_print(ANDROID_LOG_INFO, "Snowfall",

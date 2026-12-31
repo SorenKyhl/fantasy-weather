@@ -112,7 +112,8 @@ class Cities {
                                 float weight = 1) const;
     Json rosters() const;
     Json selection() const;
-    Json anchors(const Projection& view, const Bars& visible, bool dots) const;
+    Json anchors(const Projection& view, const Bars& visible, bool dots,
+                 const std::vector<V2>& reservedRows = {}) const;
     std::optional<double> lastFrame;
 
   private:
