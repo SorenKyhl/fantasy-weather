@@ -13,6 +13,7 @@ source labs/android/env.sh
   flutter pub get --offline --enforce-lockfile
   flutter build apk --debug --no-pub
   flutter build apk --release --no-pub
+  (cd android && ./gradlew --offline :app:lintDebug)
   make check FLUTTER="$GLOBE_TOOLS/flutter/bin/flutter"
 )
 python3 labs/android/sample.py --variant debug
@@ -32,7 +33,9 @@ The [Gradle configuration](../android/app/build.gradle.kts) decodes the two back
 | Nonempty `BACKEND_EMULATOR` | Register plugins. The emulator backend wins over dev. Dart supplies its configuration. |
 | `BACKEND=dev` | Register plugins. Supply the Android app's private `app/android/app/google-services.json`, or the matching Android `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID` and `FIREBASE_PROJECT_ID` build settings. |
 
-The offline tests use fabricated values in a separate directory and never launch a backend. For live authentication Michael will need the Android registration for this exact package and the SHA-1 fingerprint of each signing certificate in the existing project. For Google sign-in, configure the provider and the matching web client ID. Keep registration files, keys and user data out of git. See [Android Google sign-in setup](https://firebase.google.com/docs/auth/android/google-signin), the [Google Services plugin](https://developers.google.com/android/guides/google-services-plugin) and [Flutter Android integration](https://pub.dev/packages/google_sign_in_android).
+The offline tests use fabricated values in a separate directory and never launch a backend. Each of eight builds checks the plugin switch, Google Services selection and merged manifest. All eight must keep the card provider and omit the Firebase startup provider. The lint exception for a missing class applies only to the manifest rule that removes that provider. The APK checks repeat the test on the packaged debug and release manifests.
+
+For live authentication Michael will need the Android registration for this exact package and the SHA-1 fingerprint of each signing certificate in the existing project. For Google sign-in, configure the provider and the matching web client ID. Keep registration files, keys and user data out of git. See [Android Google sign-in setup](https://firebase.google.com/docs/auth/android/google-signin), the [Google Services plugin](https://developers.google.com/android/guides/google-services-plugin) and [Flutter Android integration](https://pub.dev/packages/google_sign_in_android).
 
 ## How a frame reaches the screen
 

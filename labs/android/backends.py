@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess as sp
 import tempfile
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = 'com.mcmackmedia.fantasysnowfall'
@@ -81,7 +82,7 @@ gradle.projectsEvaluated {
         if registered!=registration.is_file():
             raise ValueError('Inconsistent test registration')
         encoded=','.join(base64.b64encode(f.encode()).decode() for f in flags)
-        tasks=[':app:generateDebugBuildConfig']
+        tasks=[':app:generateDebugBuildConfig',':app:processDebugMainManifest']
         if services:
             tasks.append(':app:processDebugGoogleServices')
         log=run(android,'bash','gradlew','--offline','--quiet','--no-configuration-cache',
@@ -94,7 +95,15 @@ gradle.projectsEvaluated {
             raise ValueError(label+' applied the wrong resources')
         if services and not any(APP_ID in f.read_text() for f in build.rglob('values.xml')):
             raise ValueError('Missing Android app registration')
-        results.append(dict(case=label,backend=enabled,services=services))
+        manifest=ET.parse(copy/'build/app/intermediates/merged_manifest/debug'
+                          '/processDebugMainManifest/AndroidManifest.xml').getroot()
+        providers={p.get('{http://schemas.android.com/apk/res/android}name')
+                   for p in manifest.findall('./application/provider')}
+        if manifest.get('package')!=PACKAGE or PACKAGE+'.CardProvider' not in providers:
+            raise ValueError(label+' did not produce the app manifest')
+        if 'com.google.firebase.provider.FirebaseInitProvider' in providers:
+            raise ValueError(label+' starts Firebase before the Dart backend decision')
+        results.append(dict(case=label,backend=enabled,services=services,autoInit=False))
         print(label,'OK',flush=True)
     (OUT/'backend-builds.json').write_text(json.dumps(results,indent=2)+'\n')
 
