@@ -140,6 +140,36 @@ enum CastClip {
   landing,
 }
 
+/// The left avatar owns the slot. Flex is a left win, slump a right win.
+enum RivalryBeat {
+  stare('Stare'),
+  flex('Flex'),
+  slump('Slump'),
+  shake('Shake');
+
+  const RivalryBeat(this._key);
+  final String _key;
+
+  static const _names = {
+    CastModel.bearAvatar: 'Bear',
+    CastModel.boltAvatar: 'Bolt',
+    CastModel.cactusAvatar: 'Cactus',
+    CastModel.dropAvatar: 'Drop',
+    CastModel.penguinAvatar: 'Penguin',
+    CastModel.snowmanAvatar: 'Snowman',
+    CastModel.sunAvatar: 'Sun',
+    CastModel.yetiAvatar: 'Yeti',
+  };
+
+  String _track(String role, CastModel model) {
+    final name = _names[model];
+    if (name == null) {
+      throw ArgumentError.value(model, 'model', 'Expected a rivalry avatar');
+    }
+    return '$role$_key$name';
+  }
+}
+
 /// Actions run on the iOS display clock and return to a breathing hold.
 /// Nudge uses a bust. The other actions use the mascot.
 enum CastInteraction {
@@ -277,7 +307,8 @@ final class GlobeCast {
 
   /// By default the model and its props stay in front of city annotations.
   /// [cue] names a bundled take. Required props follow the catalog. Pass
-  /// [prop] and [propCue] together to include an optional companion.
+  /// [prop] and [propCue] together to include an optional companion or
+  /// select the right avatar for a rivalry. See [placeRivalry].
   /// Set [allowCityOverlap] for an actor in the scene that a closer bar
   /// may occlude and that markers and labels may cover.
   Future<void> place({
@@ -315,6 +346,38 @@ final class GlobeCast {
     'clip': clip.name,
     ..._cue(cue, prop, propCue),
   });
+
+  /// Place an ordered pair on one anchor. Both teams may use the same avatar.
+  Future<void> placeRivalry({
+    required CastModel left,
+    required CastModel right,
+    required RivalryBeat beat,
+    required CastAnchor anchor,
+    String slot = 'hero',
+    bool allowCityOverlap = false,
+  }) => place(
+    slot: slot,
+    model: left,
+    anchor: anchor,
+    allowCityOverlap: allowCityOverlap,
+    cue: beat._track('duel', left),
+    prop: right.name,
+    propCue: beat._track('rival', right),
+  );
+
+  /// Start a beat on an existing pair. To replace [left], use [placeRivalry].
+  Future<void> playRivalry({
+    required CastModel left,
+    required CastModel right,
+    required RivalryBeat beat,
+    String slot = 'hero',
+  }) => play(
+    CastClip.wave,
+    slot: slot,
+    cue: beat._track('duel', left),
+    prop: right.name,
+    propCue: beat._track('rival', right),
+  );
 
   /// Play against an existing cast slot. Keep the current fill when
   /// omitted, except for the full-gauge celebration.

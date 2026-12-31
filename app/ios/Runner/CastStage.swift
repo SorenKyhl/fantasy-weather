@@ -21,6 +21,9 @@ private final class CastLoader {
         let pair = try load(stem: name.rawValue)
         guard name != .snowGauge || pair.0.sockets != nil,
               name != .mascot || pair.0.hands != nil else { throw CastMesh.Failure.skin }
+        // Mirror matches share geometry. Each draw still supplies its own
+        // skin matrices and facial expression.
+        pieces[name.rawValue] = CachedPiece(figure: pair.0)
         return pair
     }
 
@@ -140,6 +143,7 @@ private final class CastActor {
     var playback: CastPlayback?
     var companion: CastFigure?
     var lastPose: CastPose?
+    var lastCompanionPose: CastPose?
     private var outgoing: CastPose?
     private var switchedAt: Double?
 
@@ -170,6 +174,7 @@ private final class CastActor {
         awaitingTake = false
         playback = nil
         companion = nil
+        lastCompanionPose = nil
         ticket = nil
     }
 
@@ -343,10 +348,9 @@ final class CastStage {
             actor.ticket = nil
             actor.cue = request
             actor.awaitingTake = true
-            // Freeze the outgoing pose during I/O. Never emit contacts from
-            // a take that has already been interrupted by the next command.
+            // Hold BOTH poses while loading the next beat. Drop the old
+            // clock immediately so an interrupted take cannot emit a hit.
             actor.playback = nil
-            actor.companion = nil
         } else if actor.playback != nil || actor.ticket != nil { return }
         bindCue(actor)
     }
@@ -375,6 +379,7 @@ final class CastStage {
                         actor.playback = CastPlayback(tracks,slot: actor.slot)
                         actor.awaitingTake = false
                     }
+                    if actor.companion !== piece { actor.lastCompanionPose = nil }
                     actor.companion = piece
                 case .failure:
                     // An older bundle may have only the ordinary clip.
@@ -393,6 +398,7 @@ final class CastStage {
         for a in actors {
             a.ticket = nil
             a.companion = nil
+            a.lastCompanionPose = nil
         }
         worker.async { [loader] in loader.cues.trim() }
         loading = CastLoads()
@@ -697,7 +703,8 @@ final class CastStage {
             frame.accent = pose.accent
             if event > pose.light { frame.accent.z = a.motion.reflection(at: time) }
             let plane: Float = anchor.plane == .card ? 0 : 1
-            if let paired = pair?.1, let piece = a.companion {
+            if !a.awaitingTake { a.lastCompanionPose = pair?.1 }
+            if let paired = a.lastCompanionPose, let piece = a.companion {
                 // Authored in the hero's space. Do not re-fit, duplicate
                 // the contact shadow or apply a second camera transform.
                 var tool = CastFrame(model: frame.model)

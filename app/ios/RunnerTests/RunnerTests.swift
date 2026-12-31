@@ -3733,6 +3733,142 @@ struct CastCueTests {
         #expect(reloaded.primary.name == "drop")
     }
 
+    @Test func everyOrderedRivalryHasOneClockAndOnePrimaryHit() throws {
+        let library = CastCueLibrary(assets:.bundled)
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        // Adjacent entries are the original partners, in both directions.
+        let cast: [(CastModel,String)] = [
+            (.bearAvatar,"Bear"),(.boltAvatar,"Bolt"),(.cactusAvatar,"Cactus"),(.penguinAvatar,"Penguin"),
+            (.sunAvatar,"Sun"),(.snowmanAvatar,"Snowman"),(.yetiAvatar,"Yeti"),(.dropAvatar,"Drop")
+        ]
+        let bones = try cast.map { model,_ in
+            try CastAsset(device:gpu,package:Assets.bundled.load("cast/\(model.rawValue).cast")).mesh.joints
+        }
+        for (beat,tick) in [("Stare",246),("Flex",330),("Slump",330),("Shake",288)] {
+            for (i,(left,name)) in cast.enumerated() {
+                let key = "duel"+beat+name
+                let original = try #require(CastCueRequest(["cue":key]))
+                let automatic = try library.load(original,model:left,joints:bones[i])
+                #expect(automatic.companion?.name == "rival"+beat+cast[i ^ 1].1)
+                for (j,(right,rival)) in cast.enumerated() {
+                    let partner = "rival"+beat+rival
+                    let request = try #require(CastCueRequest(["cue":key,"prop":right.rawValue,"propCue":partner]))
+                    let pair = try library.load(request,model:left,joints:bones[i])
+                    let part = try #require(pair.companion)
+                    try part.check(model:right.rawValue,bones:bones[j])
+                    #expect(pair.primary.name == key && pair.primary.impacts == [tick])
+                    #expect(part.name == partner && part.rig == right.rawValue && part.impacts.isEmpty)
+                    #expect(part.duration == pair.primary.duration && part.still == pair.primary.still)
+                    for quiet in [false,true] {
+                        let actor = CastPlayback(pair,slot:"match")
+                        let start = 1024.0, time = start+Double(tick)/600
+                        actor.begin(at:start)
+                        var hits = [[String:Any]]()
+                        func commit(_ t: Double) {
+                            actor.committed(at:t,reduced:quiet) { hits.append($0) }
+                        }
+                        let poses = actor.sample(at:time,quiet:quiet,city:CastPose())
+                        let seconds = Float(time-start)
+                        let a = pair.primary.sample(seconds,reduced:quiet)
+                        let b = part.sample(seconds,reduced:quiet)
+                        #expect(poses.0.matrices(bones[i]) == a.matrices(bones[i]))
+                        #expect(poses.1?.matrices(bones[j]) == b.matrices(bones[j]))
+                        if !quiet { commit(time-1.0/600) }
+                        #expect(hits.isEmpty)
+                        commit(quiet ? start : time)
+                        #expect(hits.count == 1)
+                        commit(time)
+                        commit(time+10)
+                        #expect(hits.count == 1 && !actor.hasContacts)
+                        let hit = try #require(hits.first)
+                        #expect(hit["cue"] as? String == key && hit["slot"] as? String == "match")
+                        #expect(hit["tick"] as? Int == tick && hit["reduced"] as? Bool == quiet)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func matchingTimingAloneCannotAuthorizeAPartner() throws {
+        let library = CastCueLibrary(assets:.bundled)
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let bear = try CastAsset(device:gpu,package:Assets.bundled.load("cast/bearAvatar.cast")).mesh
+        for (cue,prop,part) in [
+            ("duelFlexBear","yetiAvatar","rivalSlumpYeti"), // identical duration and still
+            ("duelSlumpBear","boltAvatar","rivalFlexBolt"),
+            ("duelShakeBear","yetiAvatar","rivalShakeBolt"),
+            ("duelStareBear","boltAvatar","rivalStareYeti"),
+            ("duelStareBear","bearAvatar","duelStareBear"),
+            ("duelFlexBear","yetiAvatar","duelFlexYeti"),
+            ("duelStareBear","bearAvatar","arriveBear"),
+            ("duelShakeBear","titleGauge","titleSet"),
+            ("duelFlexBear","mascot","rivalFlexMascot"),
+            ("duelStareBolt","bearAvatar","rivalStareBear"),
+            ("rivalFlexBear","boltAvatar","rivalFlexBolt"),
+            ("pickedBear","boltAvatar","rivalFlexBolt")
+        ] {
+            let request = try #require(CastCueRequest(["cue":cue,"prop":prop,"propCue":part]))
+            #expect(throws: CastTake.Failure.wrongRig) {
+                _ = try library.load(request,model:.bearAvatar,joints:bear.joints)
+            }
+        }
+    }
+
+    @MainActor @Test func loadingAnotherBeatHoldsBothFiguresAndSilencesThePreviousClock() async throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let store = TextureStore(device:gpu,queue:queue,assets:.bundled)
+        let view = Projection(pose:Pose(0,0),size:V2(390,844),tilt:false)
+        // Defer the worker's display callback until both contacts have
+        // passed on the outgoing clock.
+        let display = DisplayLoop()
+        defer { display.stop() }
+        let stage = CastStage(store:store,display:display)
+        stage.configure(["GLOBE_CAST_DEMO":"on","GLOBE_CAST_MODEL":"bearAvatar",
+                         "GLOBE_CAST_CUE":"duelStareBear","GLOBE_CAST_PROP":"bearAvatar",
+                         "GLOBE_CAST_PROP_CUE":"rivalStareBear"])
+        stage.begin(at:10)
+        var hits = [String]()
+        stage.reportHit = { if let cue = $0["cue"] as? String { hits.append(cue) } }
+        func frame(_ time: Double) -> Int? {
+            let count = stage.sample(now:time,view:view,hot:false,reduced:false)?.count
+            stage.committed()
+            return count
+        }
+        #expect(frame(10.1) == 2)
+        let play = try #require(CastCommand.read(["action":"play","slot":"demo","cue":"duelFlexBear",
+                                                  "prop":"yetiAvatar","propCue":"rivalFlexYeti"]))
+        #expect(stage.apply(play,now:10.2,reduced:false))
+        #expect(frame(10.45) == 2)
+        #expect(frame(11) == 2)
+        #expect(hits.isEmpty)
+        let layer = CAMetalLayer()
+        layer.device = gpu
+        display.start(layer:layer) {}
+        // Advance synthetic display time, without depending on the load
+        // finishing on any particular frame. Rebind at a new position.
+        let layout = try #require(CastCommand.read([
+            "action":"place","slot":"demo","model":"bearAvatar","cue":"duelFlexBear",
+            "prop":"yetiAvatar","propCue":"rivalFlexYeti",
+            "plane":"card","x":0.5,"y":0.6,"height":104,"fill":0
+        ]))
+        for i in 0..<200 {
+            let done = await withCheckedContinuation { reply in
+                display.post {
+                    let t = 12+Double(i)
+                    #expect(frame(t) == 2)
+                    #expect(stage.apply(layout,now:t+0.1,reduced:false))
+                    #expect(frame(t+0.6) == 2)
+                    #expect(frame(t+0.9) == 2)
+                    reply.resume(returning:!hits.isEmpty)
+                }
+            }
+            if done { break }
+            try await Task.sleep(nanoseconds:10_000_000)
+        }
+        #expect(hits == ["duelFlexBear"])
+    }
+
     @Test func authoredTimingSurvivesSkipsAndReducedMotion() throws {
         for (name,prop,tick) in [("stamp","stampStrike",252),("win","crownLift",540),("drop","puffBurst",132)] {
             let primary = try take(name), piece = try take(prop)

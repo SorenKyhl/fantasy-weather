@@ -365,6 +365,84 @@ void main() {
       expect(calls, hasLength(3));
     });
 
+    test('both rivalry commands bind all 64 ordered pairs per beat', () async {
+      final book = jsonDecode(
+        File('assets/cast/motion-catalog.json').readAsStringSync(),
+      );
+      final cues = book['cues'] as Map;
+      final avatars = CastModel.values
+          .where((m) => m.name.endsWith('Avatar'))
+          .toList();
+      expect(avatars, hasLength(8));
+      const anchor = CastAnchor.card(x: .5, y: .6, height: 105);
+      for (final beat in RivalryBeat.values) {
+        final word = beat.name[0].toUpperCase() + beat.name.substring(1);
+        for (final left in avatars) {
+          for (final right in avatars) {
+            await globe.cast.placeRivalry(
+              left: left,
+              right: right,
+              beat: beat,
+              anchor: anchor,
+              slot: 'pair',
+            );
+            final place = calls.last.arguments as Map;
+            expect(place['action'], 'place');
+            expect(place['model'], left.name);
+            expect(place['height'], 105);
+            await globe.cast.playRivalry(
+              left: left,
+              right: right,
+              beat: beat,
+              slot: 'pair',
+            );
+            final play = calls.last.arguments as Map;
+            expect(play['action'], 'play');
+            expect(play.containsKey('model'), isFalse);
+            for (final key in ['slot', 'cue', 'prop', 'propCue']) {
+              expect(place[key], play[key]);
+            }
+            expect(play['slot'], 'pair');
+            expect(play['cue'], startsWith('duel$word'));
+            expect(play['propCue'], startsWith('rival$word'));
+            expect(play['prop'], right.name);
+            final primary = cues[play['cue']], partner = cues[play['propCue']];
+            expect(primary['rig'], left.name);
+            expect(primary['impacts'], hasLength(1));
+            expect(partner['rig'], right.name);
+            expect(partner['impacts'], isEmpty);
+          }
+        }
+      }
+      expect(calls, hasLength(4 * 8 * 8 * 2));
+      expect(calls.every((call) => call.method == 'cast'), isTrue);
+    });
+
+    test('rivalry helpers refuse non-avatars before sending', () {
+      for (final model in CastModel.values.where(
+        (m) => !m.name.endsWith('Avatar'),
+      )) {
+        expect(
+          () => globe.cast.placeRivalry(
+            left: model,
+            right: CastModel.sunAvatar,
+            beat: RivalryBeat.shake,
+            anchor: const CastAnchor.globe(),
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => globe.cast.playRivalry(
+            left: CastModel.bearAvatar,
+            right: model,
+            beat: RivalryBeat.flex,
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(calls, isEmpty);
+    });
+
     test(
       'castHit forwards valid contacts directly without widget rebuilds',
       () async {

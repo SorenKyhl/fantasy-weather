@@ -94,6 +94,28 @@ final class CastCueLibrary {
         return take
     }
 
+    // Only these roles share a stage across rigs. Compare complete names:
+    // Flex and Slump have identical timing but opposite winners.
+    private static let avatars = [
+        "bearAvatar":"Bear", "boltAvatar":"Bolt", "cactusAvatar":"Cactus", "dropAvatar":"Drop",
+        "penguinAvatar":"Penguin", "snowmanAvatar":"Snowman", "sunAvatar":"Sun", "yetiAvatar":"Yeti"
+    ]
+
+    private func partner(for request: CastCueRequest, entry: Catalog.Entry) throws -> (String,String) {
+        guard let prop = entry.prop, let key = entry.propCue else { throw CastTake.Failure.wrongRig }
+        guard let rig = request.prop, let cue = request.propCue, rig != prop || cue != key else {
+            return (prop,key)
+        }
+        guard entry.optionalProp != true, !entry.loop, entry.impacts.count == 1,
+              let left = Self.avatars[entry.rig], let original = Self.avatars[prop],
+              let right = Self.avatars[rig],
+              let beat = ["Stare","Flex","Slump","Shake"].first(where: { request.name == "duel"+$0+left }),
+              key == "rival"+beat+original, cue == "rival"+beat+right else {
+            throw CastTake.Failure.wrongRig
+        }
+        return (rig,cue)
+    }
+
     func load(_ request: CastCueRequest, model: CastModel, joints: [CastMesh.Joint]) throws -> CastTracks {
         let book = try catalog()
         guard let entry = book.cues[request.name], entry.rig == model.rawValue ||
@@ -103,10 +125,10 @@ final class CastCueLibrary {
         if request.prop == nil && (entry.optionalProp == true || (entry.prop == nil && entry.propCue == nil)) {
             return CastTracks(primary: primary,companion: nil)
         }
-        guard let prop = entry.prop, let key = entry.propCue,
-              CastCueRequest.valid(prop), book.pieces?[prop] != nil || CastModel(rawValue: prop) != nil,
-              request.prop == nil || (request.prop == prop && request.propCue == key),
-              let other = book.cues[key], other.rig == prop else { throw CastTake.Failure.wrongRig }
+        let (prop,key) = try partner(for: request,entry: entry)
+        guard CastCueRequest.valid(prop), book.pieces?[prop] != nil || CastModel(rawValue: prop) != nil,
+              let other = book.cues[key], other.rig == prop,
+              other.prop == nil, other.propCue == nil else { throw CastTake.Failure.wrongRig }
         let part = try read(key,entry: other)
         guard part.duration == primary.duration, part.loop == primary.loop,
               part.still == primary.still, part.impacts.isEmpty else { throw CastTake.Failure.invalidSheet }

@@ -117,9 +117,9 @@ await actor.play(CastClip.cheer, cue: 'win'); // On a later user action.
 | Argument | Meaning |
 | --- | --- |
 | `cue` | Key in the [motion catalog](../assets/cast/motion-catalog.json). The rig must match the model stem, or `city` for any city. |
-| `prop`, `propCue` | Optional pair of catalog keys. Both must match the entry. Omit both for the default. Names allow 1–64 ASCII letters, digits or underscores. Files, paths and URLs are never accepted. |
+| `prop`, `propCue` | Supply both or omit both. The catalog entry fixes the pair except for the [rivalry roles](#avatar-rivalry) below. Names allow 1–64 ASCII letters, digits or underscores. Files, paths and URLs are never accepted. |
 | `clip` | Existing mascot clip. Does not affect the duration of the authored take. |
-| `slot` | Existing local identifier of up to 48 UTF-8 bytes. A repeated placement of the same model and cue in that slot moves it without restarting it. Play explicitly restarts a take. |
+| `slot` | Existing local identifier of up to 48 UTF-8 bytes. Repeat the same model, cue and partner arguments to move the slot without restarting it. A changed partner or a play command starts a new take. |
 
 The first submitted frame to reach a contact sends **`castHit`** to Flutter on `earth/<viewId>`. Register `actor.onHit` before placing the actor. The callback is independent of widget rebuilds. This feedback channel is separate from telemetry. On a dropped frame contacts wait for the next submission. A command’s future acknowledges scheduling only. Clear, replacement or another play cancels pending hits. A loop reports contacts once on the first cycle. A take with no authored impacts stays silent.
 
@@ -154,6 +154,36 @@ The weather takes also supply a companion automatically. Choose the `City` suffi
 Each companion above is also a standalone `CastModel`. The other pieces are `stamp`, `crown`, `snowPuff`, `weekTrophy`, `seasonTrophy`, `snowBadge`, `upsetBadge`, `lineupBadge` and `inviteTicket`. In Layers → Camera → Preview a reward or prop, the six rewards play their matching reveal once. This private preview slot never sends game feedback. For gameplay choose `revealWeek`, `revealSeason`, `revealSnow`, `revealUpset`, `revealLineup` or `showInvite` explicitly. The ticket contains no personal text.
 
 For repeatable iOS simulator stills use `GLOBE_CAST_DEMO=on`, `GLOBE_CAST_MODEL`, `GLOBE_CAST_CUE` and `GLOBE_CAST_TIME` in seconds. Optional `GLOBE_CAST_PROP` and `GLOBE_CAST_PROP_CUE` select the pair. Set `GLOBE_CAST_REDUCED=1` for the still. Prefix each variable with `SIMCTL_CHILD_` for `tool/capture-simulator.sh`.
+
+### Avatar rivalry
+
+The left avatar owns one slot. Choose either side independently from Bear, Bolt, Cactus, Drop, Penguin, Snowman, Sun and Yeti. All 64 ordered matches work, including two teams with the same avatar. Use `placeRivalry` to establish or replace the left avatar and `playRivalry` for a beat on the existing left avatar. The right avatar can change with either call.
+
+```dart
+final cast = controller.cast;
+const left = CastModel.bearAvatar, right = CastModel.yetiAvatar;
+await cast.placeRivalry(
+  slot: 'match', left: left, right: right, beat: RivalryBeat.stare,
+  anchor: CastAnchor.card(x: .5, y: .6, height: (.27 * width).floorToDouble()),
+);
+// When the result arrives, keep the same left model and slot.
+await cast.playRivalry(
+  slot: 'match', left: left, right: right, beat: RivalryBeat.flex,
+);
+```
+
+Both helpers send the existing `cast` method with `action: place` or `action: play`. The example places `model: bearAvatar` with `cue: duelStareBear`, `prop: yetiAvatar` and `propCue: rivalStareYeti`. Play omits `model` and sends `duelFlexBear`, `yetiAvatar` and `rivalFlexYeti`. Centre the anchor and leave 1.38 actor heights above it and 0.14 below.
+
+| Beat | Left `cue` | Right `propCue` | Primary contact | Still / end ticks |
+| --- | --- | --- | ---: | ---: |
+| Stare, face off | `duelStare<Left>` | `rivalStare<Right>` | 246 (0.410 s) | 321 / 720 |
+| Flex, left wins | `duelFlex<Left>` | `rivalFlex<Right>` | 330 (0.550 s) | 369 / 990 |
+| Slump, right wins | `duelSlump<Left>` | `rivalSlump<Right>` | 330 (0.550 s) | 369 / 990 |
+| Shake, close finish | `duelShake<Left>` | `rivalShake<Right>` | 288 (0.480 s) | 429 / 900 |
+
+Only a declared duel pair can substitute its right track. Match the exact beat, role, avatar suffix and rig. Flex and Slump cannot be mixed even though their ticks coincide. The right take must be silent, have no companion of its own and match the primary duration, loop flag and still tick. Omitting both partner keys keeps the catalog default in either direction (Bear/Bolt, Cactus/Penguin, Sun/Snowman and Yeti/Drop). A partial pair is invalid. An incompatible authored request falls back to ordinary motion without a cue hit.
+
+Both actors use one transform and one playhead. Only the left `duel…` key sends `castHit`, once at contact or once with `reduced: true` on the submitted still. Do not start a second slot, timer or haptic for `rival…`. Replacing a beat cancels its pending contact immediately. While the next pair loads, iOS holds both outgoing poses together.
 
 ## System week menu
 
