@@ -4,9 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source labs/android/env.sh
-route=${1:?Usage: build-phone.sh drag|fly|duel|rows|tabs|lists|idle|win}
+route=${1:?Usage: build-phone.sh drag|fly|duel|rows|tabs|lists|idle|win|moment|celebrate}
 case "$route" in
-    drag|fly|duel|rows|tabs|lists|idle|win) ;;
+    drag|fly|duel|rows|tabs|lists|idle|win|moment|celebrate) ;;
     *) echo "Unknown game route" >&2; exit 2 ;;
 esac
 copy="$GLOBE_TOOLS/phone-project"

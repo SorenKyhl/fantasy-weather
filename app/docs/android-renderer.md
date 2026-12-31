@@ -148,6 +148,8 @@ The primary and its optional companion use one anchor, clock and depth policy. T
 
 The first visible pose starts the clock. Only a successful Vulkan submission consumes the impacts crossed since the last submitted pose. A skipped draw, hidden anchor or fallback plate cannot send a hit. The cursor survives graphics replacement, a long frame can report several contacts and a looping take reports each contact once. Reduce Motion selects the authored still, zeroes its animated light and sends at most the first contact with `reduced: true`. Private previews never send game feedback. The local slot exists in `castHit` only.
 
+The [LZFSE reader](../android/app/src/main/cpp/assets.cpp) gives the decoder an output buffer with one extra byte to detect truncation. Only the decoded prefix becomes a retained byte vector. This keeps a small toy from paying the cost of initializing and shrinking a 32 MiB vector before its first pose. The short pick can otherwise end before its first contact on a cold debug launch.
+
 ### Weather rewards
 
 Request the primary cue on the mascot or a city. The catalog supplies the companion. Each row produces one contact from the primary and none from the companion.
@@ -290,7 +292,7 @@ The separate non-debuggable release app has the suffix `.measurement` and uses t
 
 ```sh
 source labs/android/env.sh
-for route in idle drag fly duel rows tabs lists win
+for route in idle drag fly duel rows tabs lists win moment celebrate
 do
   bash labs/android/build-phone.sh "$route" || break
   python3 labs/android/phone.py --phone "$SERIAL" --route "$route" --repetitions 3 || break
@@ -311,6 +313,10 @@ The collector checks the actual screen state in `frames.json` under `observed`. 
 | tabs | Week, cities, league, week |
 | lists | The tab sequence above plus scroll activity in both lists |
 | win | Two separate visits to the result |
+| moment | Cold small pick, then great pick. Each drops a city, receives the mascot answer and finishes with exactly two contacts |
+| celebrate | One mascot cheer and eight distinct city arrivals on the draft celebration page |
+
+For both cast routes, use the default motion setting. The collector checks the native placements and the events received by the game in `observed.moments`. Inspect them in `frames.json`. A place acknowledgement alone cannot prove that a take reached its contact. The separate paired tests exercise Reduce Motion.
 
 - With Michael's local music already playing at his chosen volume, run three cold launches of the sample and three of the LOOKDEV release on each available route (speaker, wired and Bluetooth). In LOOKDEV, open the lab, play First launch, close during a sound and reopen. Check that effects stop on close and resume on demand, music stays audible without pause or ducking, and output stays on the selected device. Leave volume and connections to Michael. Record the route type and result only. Keep music and device identifiers out of captures.
 - Keep `device.json`, `frames.json`, `surface.csv` and `summary.json` for each repetition under `$GLOBE_MEDIA/phone/<route>/`. Report presented frames per second, p50, p95, p99 and worst presentation gaps by route and repeat. Keep the Flutter build/raster distributions and native GPU times separate. Inspect the route with the largest gap before attributing it to the renderer. Report idle separately, since the globe intentionally slows at rest.

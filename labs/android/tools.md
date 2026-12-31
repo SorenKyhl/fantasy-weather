@@ -61,6 +61,8 @@ The additional `SnowfallSmall` AVD uses the same image, Pixel 8 profile and priv
 
 The dedicated AVDs have the Android full-screen navigation tutorial suppressed (`immersive_mode_confirmations` set to `confirmed` in the test image). The ordinary sample does not use immersive mode. The matched driver needs the entire framebuffer, so it checks the focused window before each input and stops on an overlay. It never taps a permission prompt. No permission is granted by this setup.
 
+For the 24 dp status bar check, `SnowfallFlat` on port 5566 uses the same image with the Pixel 2 profile at 720 × 1600, 320 dpi, 4096 MB RAM and 4 GB of storage. The three-button bar takes 48 dp. The Pixel 8 profile at the same logical width has a camera cutout and a 44 dp top inset. Both run the same local APK. The headless launch uses the same flags as SnowfallSmall and saves its PID in `$GLOBE_TOOLS/flat-emulator.pid`. The camera and microphone are disabled.
+
 The log reader uses the Android clock just before launch and the new process ID. Android can reuse an ID while the previous run's messages are still in logcat. For an ordinary sample that is already running, the reader uses its elapsed process time. Neither path clears the logs.
 
 ## Local reference

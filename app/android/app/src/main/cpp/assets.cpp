@@ -3,6 +3,7 @@
 #include <bit>
 #include <cstring>
 #include <lzfse.h>
+#include <memory>
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
 #define STBI_MAX_DIMENSIONS 8192
@@ -19,11 +20,15 @@ uint32_t word(Data bytes, size_t offset) {
 }
 Bytes unpack(Data file, size_t limit) {
     require(!file.empty() && file.size() <= 16 * 1024 * 1024, "Invalid LZFSE length");
-    Bytes data(limit + 1);
-    auto n = lzfse_decode_buffer(data.data(), data.size(), file.data(), file.size(), nullptr);
+    require(limit && limit < SIZE_MAX, "Invalid LZFSE limit");
+    // A small toy can share the 32 MiB ceiling of a large rig. Initializing
+    // and shrinking a vector that large can outlast the entire pick. Give
+    // the decoder scratch space and keep only the bytes it actually wrote.
+    // A full buffer means possible truncation, hence the extra byte.
+    auto data = std::make_unique_for_overwrite<uint8_t[]>(limit + 1);
+    auto n = lzfse_decode_buffer(data.get(), limit + 1, file.data(), file.size(), nullptr);
     require(n && n <= limit, "Invalid LZFSE stream");
-    data.resize(n);
-    return data;
+    return Bytes(data.get(), data.get() + n);
 }
 Pixels Pixels::decode(Data file, int channels, int expectedWidth, int expectedHeight) {
     int w, h, source;

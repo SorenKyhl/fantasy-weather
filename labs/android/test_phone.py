@@ -10,6 +10,22 @@ from unittest.mock import patch
 import phone
 
 
+def pick(cue,ms):
+    return [
+        dict(event='client.moment.started',cue=cue),
+        dict(event='client.moment.hit',cue='drop',slot='toy',index=0,ms=220,reduced=False),
+        dict(event='client.moment.hit',cue=cue,slot='hero',index=0,ms=ms,reduced=False),
+        dict(event='client.moment.finished',shown=True,how='ended',hits=2,ms=900),
+    ]
+
+
+def celebration():
+    toys=[dict(event='client.moment.hit',cue='lineUp',slot=f'toy-{i}',index=0,ms=140,reduced=False)
+          for i in range(8)]
+    hero=dict(event='client.moment.hit',cue='cheerBig',slot='hero',index=0,ms=700,reduced=False)
+    return [dict(event='client.moment.started',cue='cheerBig'),*toys[:4],hero,*toys[4:]]
+
+
 class ReaderTest(unittest.TestCase):
     def test_tracker_metadata_matches_device_and_apk_without_identifiers(self):
         device=dict(androidVersion='16',model='Sample model')
@@ -95,7 +111,9 @@ class ReaderTest(unittest.TestCase):
                    drag=dict(cities=1,sheetMotions=4),fly=dict(cities=3,sheetMotions=6),
                    rows=dict(detents=['short','tall','short','tall','full']),
                    duel=dict(pairs=['settled','cleared']),tabs=dict(tabs=tabs),
-                   lists=dict(tabs=tabs,scrolled=['cities','league']),win=dict(results=2))
+                   lists=dict(tabs=tabs,scrolled=['cities','league']),win=dict(results=2),
+                   moment=dict(tabs=['week'],moments=pick('pickSmall',215)+pick('pickGreat',440)),
+                   celebrate=dict(tabs=['week'],moments=celebration()))
         self.assertEqual(set(cases),set(phone.ROUTES))
         for route,events in cases.items():
             phone.check_route(route,events)
@@ -111,6 +129,38 @@ class ReaderTest(unittest.TestCase):
         ]:
             with self.subTest(route=route),self.assertRaises(ValueError):
                 phone.check_route(route,missing)
+
+    def test_game_requires_cold_and_warm_hits_before_each_stage_closes(self):
+        good=pick('pickSmall',215)+pick('pickGreat',440)
+        for bad in [good[:1]+good[3:],good[:1]+good[2:0:-1]+good[3:],good+[good[6]],
+                    [*good[:3],dict(good[3],hits=0),*good[4:]],
+                    [*good[:6],dict(good[6],ms=215),good[7]],
+                    [*good[:-1],dict(good[-1],how='skipped')]]:
+            with self.assertRaises(ValueError):
+                phone.check_moments('moment',bad)
+
+    def test_accepted_placements_must_decode_before_clear(self):
+        def packet(phase,model,**fields):
+            return dict(event='client.globe.cast',
+                        properties=dict(action='place',phase=phase,model=model,**fields))
+        trace=[]
+        for model,cue in [('cityBuffalo','drop'),('mascot','pickSmall'),
+                          ('cityBuffalo','drop'),('mascot','pickGreat')]:
+            trace.append(packet('start',model))
+            trace.append(packet('cancel',model,cue=cue,duration_ms=600))
+        self.assertEqual(phone.check_native('moment',trace),{'cast':8})
+        for bad in [trace[:-1],trace+[trace[0]],trace+[packet('reject','mascot')],
+                    trace[:-1]+[packet('cancel','mascot',duration_ms=600)]]:
+            with self.assertRaises(ValueError):
+                phone.check_native('moment',bad)
+
+    def test_celebration_needs_eight_unique_toys_and_one_mascot(self):
+        rows=celebration()
+        phone.check_moments('celebrate',[*rows[:5],*rows[6:],rows[5]])
+        for bad in [rows[:-1],rows+[rows[5]],rows[:-1]+[rows[2]],rows[:-1]+[rows[5]],
+                    rows[:-1]+[dict(rows[-1],reduced=True)],rows[:-1]+[dict(rows[-1],slot=None)]]:
+            with self.assertRaises(ValueError):
+                phone.check_moments('celebrate',bad)
 
     def test_chunk_protocol(self):
         data={'route':'drag','samples':[0,1,2,3]}

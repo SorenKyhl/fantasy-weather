@@ -2,6 +2,7 @@
 """Rehearse on the AVD or measure the composed game on an explicitly selected phone."""
 import argparse
 import base64
+from collections import Counter
 import csv
 import datetime
 import gzip
@@ -21,7 +22,7 @@ from proof import phone_source
 
 APP='com.mcmackmedia.fantasysnowfall'
 LAB=APP+'.measurement'
-ROUTES=('drag','fly','duel','rows','tabs','idle','lists','win')
+ROUTES=('drag','fly','duel','rows','tabs','idle','lists','win','moment','celebrate')
 TOOLS=Path(os.environ.get('GLOBE_TOOLS',Path.home()/'Library/Android/fantasy'))
 MEDIA=Path(os.environ.get('GLOBE_MEDIA',Path.home()/'orchestrate/fantasy-weather/media/android'))
 
@@ -155,7 +156,49 @@ def check_native(route,envelopes):
         edges=[e['active'] for e in groups.get('sheet_active',[])]
         if not edges or edges!=[True,False]*(len(edges)//2):
             raise ValueError('Missing, duplicated or unmatched sheet transitions in the tracker')
+    if route in ('moment','celebrate'):
+        cast=groups.get('cast',[])
+        places=[c for c in cast if c['action']=='place' and c['phase']=='start']
+        # A pick can be cleared or switch to idle before the take ends.
+        # Only decoded placements carry a cue on finish or cancellation.
+        played=Counter(c.get('cue') for c in cast
+                       if c['action']=='place' and c['phase'] in ('finish','cancel'))
+        expected=(Counter(drop=2,pickSmall=1,pickGreat=1) if route=='moment'
+                  else Counter(lineUp=8,cheerBig=1))
+        if (len(places)!=sum(expected.values()) or played!=expected or
+            any(c['phase']=='reject' for c in cast)):
+            raise ValueError('Missing, rejected or undecoded native placement in game moment')
     return {key:len(rows) for key,rows in groups.items()}
+
+
+def check_moments(route,events):
+    if not isinstance(events,list) or not all(isinstance(e,dict) for e in events):
+        raise ValueError('Missing game moment trace')
+
+    def hit(cue,slot,ms):
+        return dict(event='client.moment.hit',cue=cue,slot=slot,index=0,ms=ms,reduced=False)
+
+    if route=='moment':
+        # The real pick route plays two stages, with the toy first in each.
+        if len(events)!=8:
+            raise ValueError('Expected two complete pick moments')
+        for offset,cue,ms in [(0,'pickSmall',215),(4,'pickGreat',440)]:
+            start,toy,answer,end=events[offset:offset+4]
+            if (start!=dict(event='client.moment.started',cue=cue) or
+                toy!=hit('drop','toy',220) or answer!=hit(cue,'hero',ms) or
+                end.get('event')!='client.moment.finished' or end.get('shown') is not True or
+                end.get('how')!='ended' or end.get('hits')!=2):
+                raise ValueError(f'Incomplete {cue} or incorrect contact order')
+    else:
+        # The mascot can hit between any two toys. Require eight distinct
+        # city slots, even when they arrive on the same render submission.
+        hero=hit('cheerBig','hero',700)
+        toys=[e for e in events[1:] if e!=hero]
+        if (len(events)!=10 or events[0]!=dict(event='client.moment.started',cue='cheerBig') or
+            len(toys)!=8 or any(not isinstance(e.get('slot'),str) or
+                               not e['slot'].startswith('toy-') or e!=hit('lineUp',e['slot'],140)
+                               for e in toys) or len({e['slot'] for e in toys})!=8):
+            raise ValueError('Draft needs one mascot contact and eight distinct city contacts')
 
 
 def check_route(route,seen):
@@ -172,9 +215,13 @@ def check_route(route,seen):
         'tabs':seen.get('tabs')==tabs,
         'lists':seen.get('tabs')==tabs and seen.get('scrolled')==['cities','league'],
         'win':seen.get('results')==2,
+        'moment':seen.get('tabs')==['week'],
+        'celebrate':seen.get('tabs')==['week'],
     }
     if not passed.get(route):
         raise ValueError(f'Scripted {route} did not reach its targets. Check frames.json observed events.')
+    if route in ('moment','celebrate'):
+        check_moments(route,seen.get('moments'))
 
 
 def finish(root,run,route,records,emulator):

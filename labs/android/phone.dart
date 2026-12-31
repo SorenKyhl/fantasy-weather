@@ -51,6 +51,7 @@ Future<Map<String, dynamic>> observe(
   final previousEvent = controller.onEvent;
   final previousActive = state.sheet.onActive;
   final previousSink = Telemetry.sink;
+  final moments = <Map<String, Object>>[];
   final tabs = <String>[];
   final seenCities = <String>{};
   final detents = <String>[];
@@ -119,6 +120,24 @@ Future<Map<String, dynamic>> observe(
         event != 'client.globe.failed') {
       native.add((event: event, properties: properties));
     }
+    // Observe the game's own contact listener. A native place command can
+    // succeed even if the Flutter stage closes before the first contact.
+    if (event.startsWith('client.moment.')) {
+      moments.add({
+        'event': event,
+        for (final key in const [
+          'cue',
+          'slot',
+          'index',
+          'ms',
+          'reduced',
+          'shown',
+          'how',
+          'hits',
+        ])
+          if (properties[key] case final value?) key: value,
+      });
+    }
     previousSink?.call(event, properties);
   };
   try {
@@ -142,6 +161,7 @@ Future<Map<String, dynamic>> observe(
         'tabs': tabs,
         'scrolled': scrolled.toList(),
         'results': results,
+        if (route == 'moment' || route == 'celebrate') 'moments': moments,
       },
     };
   } finally {

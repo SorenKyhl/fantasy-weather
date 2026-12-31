@@ -17,6 +17,31 @@ const std::array<V2, 5> sizes{V2{320, 568}, V2{375, 667}, V2{393, 852}, phone, V
 
 Json input;
 Catalog catalog;
+void decodeBounds() {
+    // Stored LZFSE block with binary data, followed by the stream terminator.
+    const Bytes encoded{'b', 'v', 'x', '-', 4, 0, 0, 0, 0, 255, 1, 8, 'b', 'v', 'x', '$'};
+    const Bytes expected{0, 255, 1, 8};
+    auto exact = unpack(encoded, expected.size());
+    EXPECT(exact == expected);
+    auto toy = unpack(encoded, 32 * 1024 * 1024);
+    EXPECT(toy == expected);
+    EXPECT(toy.capacity() == exact.capacity());
+    auto rejects = [](Data bytes, size_t limit) {
+        try {
+            unpack(bytes, limit);
+        } catch (const std::runtime_error&) {
+            return true;
+        }
+        return false;
+    };
+    EXPECT(rejects(encoded, 0));
+    EXPECT(rejects(encoded, SIZE_MAX));
+    EXPECT(rejects(encoded, expected.size() - 1));
+    EXPECT(rejects(encoded, 1));
+    EXPECT(rejects({}, 4));
+    EXPECT(rejects(Data(encoded).first(11), 4));
+    EXPECT(rejects(Data(encoded).first(12), 4));
+}
 void placementActions(Json mascot, const Json& rivals) {
     using namespace cast;
     // Changing either part of the request is a new action, even before
@@ -1367,6 +1392,7 @@ int main(int argc, char** argv) {
         EXPECT(argc == 2 || argc == 3);
         input = Json::parse(std::ifstream(argv[1]));
         catalog = append({}, input.at("cities"));
+        decodeBounds();
         motionReader();
         failedAllocation();
         recovery();
