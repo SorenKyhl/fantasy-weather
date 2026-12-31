@@ -3643,8 +3643,14 @@ struct CastCueTests {
         let book = try #require(try JSONSerialization.jsonObject(with: raw) as? [String:Any])
         let cues = try #require(book["cues"] as? [String:[String:Any]])
         let pieces = try #require(book["pieces"] as? [String:[String:NSNumber]])
+        var pairedOnly = Set<String>()
         for (name,fit) in pieces {
-            let model = try #require(CastModel(rawValue:name))
+            // Catalog companions share the primary transform. A standalone
+            // anchor is optional, but every such rig must load below.
+            guard let model = CastModel(rawValue:name) else {
+                pairedOnly.insert(name)
+                continue
+            }
             let placement = model.fit
             #expect(placement.center == fit["center"]?.floatValue)
             #expect(placement.foot == fit["foot"]?.floatValue)
@@ -3680,13 +3686,20 @@ struct CastCueTests {
                     try piece.check(model: piece.rig,bones: bones(piece.rig))
                     #expect(piece.impacts.isEmpty && piece.duration == tracks.primary.duration)
                     checked.insert(piece.name)
+                    pairedOnly.remove(piece.rig)
                 }
                 let target = tracks.primary.sample(0.1,reduced: true)
                 #expect(target.light == 0)
             }
         }
         #expect(checked == Set(cues.keys))
+        #expect(pairedOnly.isEmpty)
         #expect(CastModel.allCases.filter(\.isCity).count == 72)
+        let title = try #require(CastCueRequest(["cue":"titleBeat"]))
+        let lockup = try library.load(title,model:.snowGauge,joints:bones("snowGauge"))
+        #expect(lockup.primary.impacts == [228])
+        #expect(lockup.companion?.rig == "titleGauge" && lockup.companion?.name == "titleSet")
+        #expect(lockup.companion?.impacts.isEmpty == true)
         let drop = try #require(CastCueRequest(["cue":"drop"]))
         let horse = try bones("cityCheyenne")
         let solo = try library.load(drop,model:.cityCheyenne,joints:horse)
