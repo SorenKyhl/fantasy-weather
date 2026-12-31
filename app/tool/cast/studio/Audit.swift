@@ -1,0 +1,115 @@
+// Exercise the signed-off animation format on the actual packed skins.
+// No app install, network, simulator, channel or device is involved.
+import Foundation
+import MetalKit
+import simd
+
+@main enum Audit {
+    struct Catalog: Decodable {
+        struct Entry: Decodable {
+            let rig: String
+            let duration, still: Int
+            let impacts: [Int]
+            let hit, seconds: Double
+            let loop: Bool
+            let prop, propCue: String?
+        }
+        let version, ticksPerSecond: Int
+        let cues: [String:Entry]
+    }
+
+    static func main() throws {
+        setbuf(stdout,nil)
+        let args = CommandLine.arguments
+        let folder = URL(fileURLWithPath: args.count > 1 ? args[1] : "assets/cast")
+        let dir = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        func data(_ file: String) throws -> Data {
+            try Data(contentsOf: folder.appendingPathComponent(file))
+        }
+        let catalog = try JSONDecoder().decode(Catalog.self,from: data("motion-catalog.json"))
+        precondition(catalog.version == 1 && catalog.ticksPerSecond == 600)
+        let cities = dir.filter { $0.hasPrefix("city") && $0.hasSuffix(".cast") }.sorted()
+        precondition(cities.count == 72)
+        let inventory = Set(catalog.cues.keys.map { "motion-"+$0+".cue" })
+        precondition(inventory == Set(dir.filter { $0.hasSuffix(".cue") }),"Stale or missing take")
+        let device = MTLCreateSystemDefaultDevice()!
+        var rigs = [String:[CastMesh.Joint]]()
+        var triangles = [String:Int]()
+        var sources = [String:CastTake]()
+        var total = 0
+        let files = dir.filter { $0.hasSuffix(".cast") }.sorted()
+        for file in files {
+            try autoreleasepool {
+                let name = String(file.dropLast(5))
+                let mesh = try CastAsset(device: device,package: data(file)).mesh
+                rigs[name] = mesh.joints
+                triangles[name] = mesh.indices.count/6
+                precondition(mesh.joints.count <= 60 && mesh.indices.count/6 < 29858,name)
+                precondition(dir.contains(name+".webp"),"Missing fallback for "+name)
+            }
+        }
+        for (name,e) in catalog.cues.sorted(by: { $0.key < $1.key }) {
+            let raw = try data("motion-"+name+".cue")
+            let cue = try CastTake(data: raw)
+            sources[name] = cue
+            precondition(name == cue.name && cue.rig == e.rig && cue.duration == e.duration)
+            precondition(cue.still == e.still && cue.impacts == e.impacts && cue.loop == e.loop)
+            precondition(cue.hit == e.hit && Double(cue.duration)/600 == e.seconds)
+            if let prop = e.prop, let propCue = e.propCue {
+                guard let item = catalog.cues[propCue], item.rig == prop,
+                      item.duration == e.duration, item.loop == e.loop,
+                      item.impacts.isEmpty, item.still == e.still else { fatalError("Bad pair "+name) }
+            } else {
+                precondition(e.prop == nil && e.propCue == nil, "Partial pair")
+            }
+            let actors = cue.rig == "city" ? cities.map { String($0.dropLast(5)) } : [cue.rig]
+            var count = 0
+            var volume: Float = 0
+            for model in actors {
+                guard let bones = rigs[model] else { fatalError("Missing CST1 "+model) }
+                try cue.check(model: model,bones: bones)
+                let quiet = cue.sample(0,reduced: true)
+                let later = cue.sample(14.27,reduced: true)
+                precondition(quiet.light == 0 && quiet.expression == later.expression)
+                precondition(quiet.matrices(bones) == later.matrices(bones))
+                for i in stride(from: 0,through: cue.duration,by: 5) {
+                    let pose = cue.sample(Float(i)/600)
+                    let values = pose.matrices(bones)
+                    for m in values {
+                        for k in 0...3 { precondition(length_squared(m[k]).isFinite,"Invalid pose "+name) }
+                    }
+                    if model == "mascot" || cue.rig == "city" {
+                        let s = pose["base"].size
+                        volume = max(volume,abs(s.x*s.y*s.z-1))
+                    }
+                    precondition(pose.expression.x+pose.expression.y <= 1.0001)
+                    precondition(pose.shadow >= 0 && pose.shadowWidth >= 0)
+                    count += 1
+                }
+            }
+            precondition(volume < 0.005,"Root volume drift "+name)
+            total += raw.count
+            let lo = actors.compactMap { triangles[$0] }.min()!
+            let hi = actors.compactMap { triangles[$0] }.max()!
+            print([name,cue.rig,String(raw.count),String(lo),String(hi),String(count),String(volume)].joined(separator:"\t"))
+        }
+        func sample(_ name: String, _ t: Float) -> CastPose { sources[name]!.sample(t) }
+        for (name,x,y) in [("enter",Float(1.25),Float(0.7)),("drop",1.3,0.72)] {
+            let hit = sample(name,Float(sources[name]!.hit))
+            precondition(abs(hit["base"].size.x-x) < 0.0002 && abs(hit["base"].size.y-y) < 0.0002)
+            precondition(hit["base"].shift.y == 0)
+        }
+        precondition(sample("enter",0.35).expression.x == 1)
+        precondition(sample("drop",0)["base"].shift.y == 3)
+        precondition(sample("cheerBig",0.35)["base"].shift.y > 0.66)
+        precondition(sample("cheerBig",0.7)["base"].shift.y == 0)
+        precondition(sample("thumbsUp",0.25).expression.y == 1)
+        precondition(sample("backIn",0).matrices(rigs["cityBuffalo"]!) ==
+                     sample("sitOut",0.5).matrices(rigs["cityBuffalo"]!))
+        for key in ["Heat","Cold","Rain","Snow"] {
+            let hit = sample("fillPulse"+key,0.1)
+            precondition(hit["base"].size.x == 1.08 && hit.detail.x == 0.1)
+        }
+        print("PASS · \(files.count) CST1 · \(sources.count) motion files · \(total) motion bytes")
+    }
+}

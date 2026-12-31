@@ -46,6 +46,19 @@ import MetalKit
         let asset = try CastAsset(device: device,package: Data(contentsOf: file))
         let figure = try CastFigure(device: device,library: shader,mesh: asset.mesh,asset: asset)
         let actor = file.deletingPathExtension().lastPathComponent
+        #if CAST_TAKES
+        let take = try env["TAKE"].map { try CastTake(data: Data(contentsOf: URL(fileURLWithPath: $0))) }
+        try take?.check(model: actor,bones: figure.joints)
+        let reduced = env["STILL"] == "1"
+        let stops = env["STOPS"]?.split(separator: ",").compactMap { Float($0) }
+        precondition(stops == nil || stops?.count == count)
+        if let report = env["SUMMARY_PATH"] {
+            let summary: [String:Any] = ["model":actor, "triangles":figure.triangles,
+                                        "vertices":asset.mesh.count, "joints":figure.joints.map(\.name)]
+            try JSONSerialization.data(withJSONObject: summary,options: [.sortedKeys])
+                .write(to: URL(fileURLWithPath: report))
+        }
+        #endif
         let clip = CastClip(rawValue: env["CLIP"] ?? "wave")!
         let study = env["STUDY"] == "1"
         let meter = env["RISE"] == "1"
@@ -131,14 +144,23 @@ import MetalKit
         f[9] = V4(1,0,0,1)
         let baseline = Float(env["FOOT"] ?? "0.891")!
         f[11] = V4(position*size,(baseline-1.08*diameter)*size,0,0)
-        let url = URL(fileURLWithPath: cli[2])
-        FileManager.default.createFile(atPath: url.path,contents: nil)
-        let sink = try FileHandle(forWritingTo: url)
-        try sink.truncate(atOffset: 0)
+        let sink: FileHandle
+        if cli[2] == "-" {
+            sink = .standardOutput
+        } else {
+            let url = URL(fileURLWithPath: cli[2])
+            FileManager.default.createFile(atPath: url.path,contents: nil)
+            sink = try FileHandle(forWritingTo: url)
+            try sink.truncate(atOffset: 0)
+        }
         var rgba = Data(count: side*side*4)
         for index in 0..<count {
             try autoreleasepool {
+                #if CAST_TAKES
+                let t = stops?[index] ?? (start+Float(index)/frameRate)
+                #else
                 let t = start+Float(index)/frameRate
+                #endif
                 let angle = heading+(spin ? 2*Float.pi*Float(index)/Float(count) : 0)
                 let time = spin ? start : t
                 let h = cycle ? 0.5-0.5*cos(2*Float.pi*Float(index)/Float(count)) : level.read(Double(time),reduced: false)
@@ -148,7 +170,7 @@ import MetalKit
                 let paired = staff != nil
                 player.value = h
                 #endif
-                let pose: CastPose
+                var pose: CastPose
                 if actor == "mascot" || paired {
                     pose = player.pose(at: Double(time),reduced: false)
                 } else {
@@ -159,6 +181,12 @@ import MetalKit
                                            response: level.response(Double(time),reduced: spin))
                     #endif
                 }
+                #if CAST_TAKES
+                if let take {
+                    let idle = take.rig == "city" && !reduced ? pose : CastPose()
+                    pose = take.sample(time,reduced: reduced,over: idle)
+                }
+                #endif
                 let turn = CastMatrix(simd_quatf(angle: pitch,axis: V3(1,0,0)))
                     * CastMatrix(simd_quatf(angle: angle,axis: V3(0,1,0)))
                     * CastMatrix(diagonal: V4(0.1,0.1,0.1,1))

@@ -2,6 +2,38 @@
 
 The iOS stage is inside the existing Metal view. Flutter owns placement and sends explicit commands on the existing `earth/<id>` channel. The display link handles skeletal motion, facial shapes, transitions, glimmer, shadow placement and depth. No actor is created in a normal launch until the screen asks for one. No new view intercepts map gestures.
 
+## Cast studio
+
+[Build and verify the animation assets](../tool/cast/studio/README.md) or read the [cue catalog](../assets/cast/motion-catalog.json). These sidecars use the existing skinned models. A cue name is separate from the original `CastClip` enum. The app needs the cue-enabled native channel to play them. Use the older clip or still on a build that lacks that channel.
+
+The local proof for each row is under `media/cast/studio/<cue>/`. Open `film.mp4` for a synchronized Metal comparison, `contact-sheet.png` for the poses or `phone.png` for the 390 px pair. The directory includes transparent renders at the interface sizes and measured costs in `review.json`. These are Mac captures. Phone presentation, loading, compositing, touch and feedback timing require a device pass.
+
+<!-- Studio index -->
+The 19 motion files use **211,112 bytes**. The catalog adds **2,115 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
+
+| Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
+|---|---|---:|---:|---:|---:|---|
+| `enter` | `mascot` | 1.2 | 0.35 | 47,748 | 27,970 | Tucked drop, closed-eye landing, open wave and wink. |
+| `cheerBig` | `mascot` | 1 | 0.7 | 27,968 | 27,970 | Final pick. Fists and feet spread at 0.35 s. One landing. The interface owns confetti. |
+| `idleBreath` | `mascot` | 1.5 | — | 1,948 | 27,970 | A light inhale and trailing band. Loop. |
+| `thumbsUp` | `mascot` | 0.6 | 0.25 | 17,622 | 27,970 | Sign-in hop, independent thumb and wink. |
+| `yourTurn` | `mascot` | 0.7 | 0.3 | 22,416 | 27,970 | Both index fingers point at the player. |
+| `pointAtYou` | `mascot` | 0.95 | 0.35 | 21,184 | 27,970 | One finger comes forward as the shoulders turn. |
+| `beckon` | `mascot` | 1.25 | 0.45 | 26,913 | 27,970 | A palm opens and curls twice. |
+| `lineupNudge` | `mascot` | 1.55 | 0.565 | 20,677 | 27,970 | A sidelong glance, two taps at the empty slot and a wink. |
+| `drop` | `city` | 0.6 | 0.22 | 2,807 | 1,372–8,432 | Fall 1.5 nominal heights, compress to 72% and bounce once. The interface owns the dust ring. |
+| `lineUp` | `city` | 0.3 | 0.14 | 2,064 | 1,372–8,432 | One hop. Start the next slot 60 ms later. |
+| `sitOut` | `city` | 0.5 | 0.2667 | 1,397 | 1,372–8,432 | Lean, exhale and hold at 85% height. |
+| `backIn` | `city` | 0.5 | 0.32 | 2,054 | 1,372–8,432 | Starts on the exact bench hold, then springs upright. |
+| `pickPop` | `city` | 0.45 | 0.17 | 2,374 | 1,372–8,432 | Anticipation, twist and rebound on selection. |
+| `scored` | `city` | 0.55 | 0.135 | 2,096 | 1,372–8,432 | Quick chest pulse and moving highlight. |
+| `idleWobble` | `city` | 2 | — | 1,619 | 1,372–8,432 | Soft turn on a pedestal. Loop. |
+| `fillPulseRain` | `rainGauge` | 0.35 | 0.1 | 3,052 | 18,784 | First point on a ten-step scale. The case swells to 108% width. |
+| `fillPulseSnow` | `snowGauge` | 0.35 | 0.1 | 2,893 | 23,084 | First point on a ten-step scale. The case swells to 108% width. |
+| `fillPulseHeat` | `heatGauge` | 0.35 | 0.1 | 2,227 | 13,244 | First point on a ten-step scale. The case swells to 108% width. |
+| `fillPulseCold` | `coldGauge` | 0.35 | 0.1 | 2,053 | 15,984 | First point on a ten-step scale. The case swells to 108% width. |
+<!-- End studio index -->
+
 ## Flutter
 
 Import `package:fantasy_weather/globe/cast.dart` and use `controller.cast` once the existing `GlobeController` is ready. Prewarming is optional. It queues asset work on a background worker. An early placement starts its clock once the mesh is ready.
