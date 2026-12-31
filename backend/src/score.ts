@@ -11,9 +11,9 @@ import type {Deps} from './deps.ts'
 import {STARTER_POSITIONS, teamId} from './game.ts'
 import {INGEST_DAYS} from './ingest.ts'
 import {refs} from './model.ts'
-import type {League, LeagueDoc, LineupDoc, MatchupDoc, MatchupSlot, StandingsRow} from './model.ts'
+import type {BenchSlot, League, LeagueDoc, LineupDoc, MatchupDoc, MatchupSlot, StandingsRow} from './model.ts'
 import {eachLeague, run} from './run.ts'
-import {expectedPoints, marginError, projectedPoints, winChance} from './projection.ts'
+import {DEFAULT_MARGIN_ERROR, expectedPoints, marginError, projectedPoints, winChance} from './projection.ts'
 import {round, scoreSlot, teamTotal} from './scoring.ts'
 import type {DailyReading, WeekPhase} from './scoring.ts'
 import {DAY_MS, seasonEnd, weekEndDate, weekStartDate} from './time.ts'
@@ -46,6 +46,21 @@ function scoreTeam(lineup: LineupDoc, weekStart: string, readings: ReadingsByCit
     const expected_points = status === 'final' ? score.points : status === 'live' ? expectedPoints(city, position, weekStart, cityReadings, phase) ?? score.points : projected_points
     return {slot, city_id, ...score, projected_points, expected_points}
   })
+}
+
+function benchOf(lineup: LineupDoc, weekStart: string): BenchSlot {
+  const city = CITY_BY_ID.get(lineup.slots.bench)
+  if (!city) throw Error(`Lineup of ${lineup.team_id} week ${lineup.week} holds unknown city "${lineup.slots.bench}"`)
+  return {city_id: city.city_id, projected_points: projectedPoints(city, 'flex', weekStart)}
+}
+
+// One week's game, as the score run and the routes both write it.
+function gameContent(before: MatchupDoc, status: GameStatus, lineups: LineupDoc[], weekStart: string, readings: ReadingsByCity, error: number) {
+  const [home, away] = [before.home_team_id, before.away_team_id].map(id => lineups.find(l => l.team_id === id))
+  if (!home || !away) throw Error(`Week ${before.week} has no lineup for ${before.home_team_id} or ${before.away_team_id}`)
+  const home_slots = scoreTeam(home, weekStart, readings, status), away_slots = scoreTeam(away, weekStart, readings, status)
+  const {updated_at: _, ...rest} = before
+  return {...rest, status, ...outlook(status, home_slots, away_slots, error), home_slots, away_slots, home_bench: benchOf(home, weekStart), away_bench: benchOf(away, weekStart)}
 }
 
 // The numbers of one game that both people must see alike. `error` is the league's own
@@ -107,7 +122,7 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
     const status: GameStatus = week > data.current_week ? 'upcoming' : week < data.current_week || data.status === 'complete' ? 'final' : 'live'
     const weekStart = weekStartDate(data.season_start_date, week)
     const [lineups, matchups] = await Promise.all([r.lineups(week).get(), r.matchups(week).get()])
-    const slotsOf = new Map(lineups.docs.map(d => [d.id, scoreTeam(d.data() as LineupDoc, weekStart, readings, status)]))
+    const weekLineups = lineups.docs.map(d => d.data() as LineupDoc)
     for (const doc of matchups.docs) {
       const before = doc.data() as MatchupDoc
       // Final is final: a report that arrives or changes after the week closed moves nothing.
@@ -116,14 +131,11 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
         result.documents_unchanged++
         continue
       }
-      const home_slots = slotsOf.get(before.home_team_id), away_slots = slotsOf.get(before.away_team_id)
-      if (!home_slots || !away_slots) throw Error(`League ${id} week ${week} has no lineup for ${before.home_team_id} or ${before.away_team_id}`)
       // Weeks are scored in order, so every final game is known before the open ones need
       // the league's projection error.
-      const game = {...before, status, ...outlook(status, home_slots, away_slots, marginError(closedGames)), home_slots, away_slots}
-      const {updated_at: _, ...content} = game
+      const content = gameContent(before, status, weekLineups, weekStart, readings, marginError(closedGames))
       writeIfChanged(doc.ref, before, content)
-      if (status === 'final') closedGames.push(game)
+      if (status === 'final') closedGames.push({...content, updated_at: before.updated_at})
     }
   }
 
@@ -146,6 +158,28 @@ export async function scoreLeague(deps: Deps, {id, data}: League, readings: Read
   }
   deps.log.info('score.league.completed', {request_id, league_id: id, week: data.current_week, ...result})
   return result
+}
+
+// Projects one week that has not begun, from its lineups as they stand now. The routes
+// that change such a lineup (the end of the draft, a lineup save, a swap) call it, so
+// the app has the numbers at once and not at the next hourly run. It writes the same
+// content as the score run, so that run then finds nothing to change.
+export async function projectWeek(deps: Deps, leagueId: string, week: number): Promise<void> {
+  const r = refs(deps.db).league(leagueId)
+  await deps.db.runTransaction(async tx => {
+    const league = (await tx.get(r.league)).data() as LeagueDoc
+    // The week began meanwhile: the score run owns it now.
+    if (week <= league.current_week) return
+    const [lineups, matchups, standings] = await Promise.all([tx.get(r.lineups(week)), tx.get(r.matchups(week)), tx.get(r.standings)])
+    const weekLineups = lineups.docs.map(d => d.data() as LineupDoc)
+    const error: number = standings.data()?.margin_error ?? DEFAULT_MARGIN_ERROR
+    for (const doc of matchups.docs) {
+      const before = doc.data() as MatchupDoc
+      const content = gameContent(before, 'upcoming', weekLineups, weekStartDate(league.season_start_date, week), new Map(), error)
+      const {updated_at: _, ...old} = before
+      if (!isDeepStrictEqual(old, content)) tx.set(doc.ref, {...content, updated_at: deps.now()})
+    }
+  })
 }
 
 // Scores the given leagues from one read of the readings they need. `failed` holds the

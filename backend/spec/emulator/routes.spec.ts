@@ -465,3 +465,35 @@ test('a profile picture goes through the API, which keeps it small and a real im
   assert.equal((await api.call('DELETE', '/me/photo', friend.token)).status, 200)
   assert.equal(await profile(), undefined)
 })
+
+test('next week has its projection at once after the draft, a lineup save and a swap', async () => {
+  // The app shows the projection beside the lineup a person just changed. Waiting for the
+  // hourly score run would show old numbers, or none after a draft.
+  const l = await league()
+  const game = async () => (await api.deps.db.doc(`leagues/${l.id}/weeks/1/matchups/m1`).get()).data()!
+  const drafted = await game()
+  const mine = drafted.home_team_id === 'team-1' ? 'home' : 'away'
+  assert.equal(drafted.status, 'upcoming')
+  assert.deepEqual(drafted[`${mine}_slots`].map((s: {city_id: string}) => s.city_id), (await l.roster('team-1')).slice(0, 7))
+  assert.ok(drafted.home_projected_points > 0 && drafted.home_win_chance >= 1 && drafted.home_win_chance <= 99)
+  // The city that sits out shows what it would score, and counts in no total.
+  assert.equal(drafted[`${mine}_bench`].city_id, (await l.roster('team-1'))[7])
+  assert.equal(typeof drafted[`${mine}_bench`].projected_points, 'number')
+
+  // Save: the bench city and the flex city change places.
+  const before = await l.roster('team-1')
+  const order = [...before.slice(0, 6), before[7]!, before[6]!]
+  assert.equal((await api.call('PUT', `/leagues/${l.id}/lineup`, owner.token, {slots: slotsFromRoster(order)})).status, 200)
+  const saved = await game()
+  assert.deepEqual([saved[`${mine}_slots`][6].city_id, saved[`${mine}_bench`].city_id], [before[7], before[6]])
+
+  // Swap: the new city is in the game document, with its projection.
+  assert.equal((await api.call('POST', `/leagues/${l.id}/swaps`, owner.token, {drop_city_id: before[0], add_city_id: l.free[0]})).status, 200)
+  const swapped = await game()
+  assert.equal(swapped[`${mine}_slots`][0].city_id, l.free[0])
+  assert.equal(swapped[`${mine}_projected_points`], Math.round(swapped[`${mine}_slots`].reduce((sum: number, s: {projected_points: number | null}) => sum + (s.projected_points ?? 0), 0) * 100) / 100)
+
+  // The routes wrote what the score run would write: that run then changes nothing here.
+  assert.equal((await api.call('POST', '/internal/score')).status, 200)
+  assert.deepEqual((await game()).updated_at, swapped.updated_at)
+})

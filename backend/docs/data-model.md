@@ -153,7 +153,7 @@ Week 1's lineup is the draft order. When week *n* begins, each team's lineup for
 
 ### weeks/{week}/matchups/{matchup_id}
 
-`m1` … `m4`. A game that became final before December 30, 2026 has no projection fields (absent, not null): a final game is never rewritten. Created with the season, filled by the score run: the weeks so far, and next week (`upcoming`) with its projection from the lineups as they stand.
+`m1` … `m4`. A game that became final before December 30, 2026 has no projection fields (absent, not null): a final game is never rewritten. Created with the season, filled by the score run: the weeks so far, and next week (`upcoming`) with its projection. The end of the draft, a lineup save and a swap rewrite next week's projection at once.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -163,7 +163,8 @@ Week 1's lineup is the draft order. When week *n* begins, each team's lineup for
 | `home_projected_points`, `away_projected_points` | number \| null | Sum of the starters' `projected_points`. Fixed once the week begins, because the lineup is locked. |
 | `home_expected_points`, `away_expected_points` | number \| null | Where the game is heading. Upcoming: the projection. Live: the sum of the starters' `expected_points`, null if a starter has none. Final: the points. |
 | `home_win_chance` | number \| null | Whole percent. 1 to 99 while the game is open, from the expected margin and the league's `margin_error`; it hardens as days are reported. 100, 50 or 0 once final. null when a side has no expected points. The away team's chance is 100 minus this. |
-| `home_slots`, `away_slots` | array of 7 | One entry per starter, below. Empty until first scored. |
+| `home_slots`, `away_slots` | array of 7 | One entry per starter, below. Empty until the draft ends. |
+| `home_bench`, `away_bench` | map \| null | `{city_id, projected_points}`: the city that sits out, with the projection of its best category. It earns nothing and is in no total. null until the draft ends. |
 | `updated_at` | Timestamp | Changes only when the content changed. |
 
 A slot entry:

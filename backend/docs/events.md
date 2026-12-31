@@ -41,6 +41,7 @@ These are the lines that are not events. Each event in the next section has a li
 | --- | --- | --- | --- |
 | `api.server.started` | INFO | The process listens. | `port`, `runtime_env`, `project_id`, `ingest_source` |
 | `api.server.failed` | ERROR | The process could not start (a bad setting, a taken port). Has its own `error_ref`. Then it exits. | `error_message`, `error_stack` |
+| `projection.refresh.failed` | ERROR | After a draft end, a lineup save or a swap, next week's projection could not be rewritten. The change itself was saved and answered 200; the hourly score run writes the projection. Has its own `error_ref`. | `error_message`, `error_stack` |
 | `api.transaction.retried` | WARNING | A player action lost a race for the same league (Firestore gave up on its transaction; nothing was written) and is tried again, up to 3 times. After that the answer is `409 request/busy`. Many of these for one league = people acting at the same instant. | `event`, `attempt`, `error_message` |
 | `api.mixpanel.off` | WARNING | At start in dev when `MIXPANEL_TOKEN` is not set. Events go to Firestore `/events` and to the log only, until a Mixpanel project exists. | `reason` |
 | `api.process.crashed` | ERROR | An error that no request caught (`uncaughtException`, `unhandledRejection`). Has its own `error_ref`. Then the process exits and Cloud Run starts a new one. | `origin`, `error_message`, `error_stack` |

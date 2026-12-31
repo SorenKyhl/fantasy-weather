@@ -103,6 +103,11 @@ export interface MatchupSlot extends SlotScore {
   expected_points: number | null
 }
 
+export interface BenchSlot {
+  city_id: string
+  projected_points: number | null
+}
+
 export interface MatchupDoc {
   week: number
   home_team_id: string
@@ -120,6 +125,10 @@ export interface MatchupDoc {
   home_win_chance: number | null
   home_slots: MatchupSlot[]
   away_slots: MatchupSlot[]
+  // The city that sits out, with what it would be projected to score at its best
+  // category. It earns nothing and is in no total.
+  home_bench: BenchSlot | null
+  away_bench: BenchSlot | null
   updated_at: Timestamp
 }
 

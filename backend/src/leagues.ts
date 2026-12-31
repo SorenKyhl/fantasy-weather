@@ -7,8 +7,10 @@ import type {Actor, Deps} from './deps.ts'
 import {AppError} from './errors.ts'
 import {LEAGUE_SIZES, ROSTER_SIZE, SLOT_KEYS, WEEKS_COUNT, cleanName, draftTurn, newInviteCode, pairings, poolCityIds, readInviteCode, slotsFromRoster, teamId} from './game.ts'
 import type {Slots} from './game.ts'
+import {newErrorRef} from './ids.ts'
 import {newLineup, refs} from './model.ts'
 import type {LeagueDoc, LeagueRefs, LineupDoc, MemberDoc, TeamDoc} from './model.ts'
+import {projectWeek} from './score.ts'
 import {isMonday, nextSeasonStart, noonCentral, weekLocksAt, weekStartDate} from './time.ts'
 import type {EventProperties} from './track.ts'
 
@@ -200,7 +202,7 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
         pairings(league.size, week).forEach(([home, away], i) => tx.create(r.matchup(week, `m${i + 1}`), {
           week, home_team_id: teamId(home), away_team_id: teamId(away), status: 'upcoming',
           home_points: null, away_points: null, home_projected_points: null, away_projected_points: null,
-          home_expected_points: null, away_expected_points: null, home_win_chance: null, home_slots: [], away_slots: [], updated_at: now,
+          home_expected_points: null, away_expected_points: null, home_win_chance: null, home_slots: [], away_slots: [], home_bench: null, away_bench: null, updated_at: now,
         }))
       }
       for (let seat = 0; seat < league.size; seat++) {
@@ -210,8 +212,10 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
     }
     return {team_id, city_id: cityId, pick_number, complete, season_start_date}
   })
-  if (answer.complete)
+  if (answer.complete) {
     await deps.track('server.draft.completed', {user_id: actor.uid, league_id: leagueId, request_id: actor.request_id}, {picks: answer.pick_number, season_start_date: answer.season_start_date})
+    await refreshProjection(deps, actor, leagueId, 1)
+  }
   return answer
 }
 
@@ -228,8 +232,19 @@ function openWeek(league: LeagueDoc, now: Date): number {
 
 const cities = (slots: Slots) => SLOT_KEYS.map(k => slots[k])
 
-export function saveLineup(deps: Deps, actor: Actor, leagueId: string, slots: Slots) {
-  return inLeague(deps, actor, 'server.lineup.saved', leagueId, async ({tx, now, r, league, member}) => {
+// The person sees next week's projection beside the lineup they just changed. If this
+// fails, the change itself stands and the hourly score run writes the projection: the
+// failure is logged, not answered.
+async function refreshProjection(deps: Deps, actor: Actor, league_id: string, week: number): Promise<void> {
+  try {
+    await projectWeek(deps, league_id, week)
+  } catch (error) {
+    deps.log.error('projection.refresh.failed', {request_id: actor.request_id, user_id: actor.uid, league_id, week, error_ref: newErrorRef(), error})
+  }
+}
+
+export async function saveLineup(deps: Deps, actor: Actor, leagueId: string, slots: Slots) {
+  const answer = await inLeague(deps, actor, 'server.lineup.saved', leagueId, async ({tx, now, r, league, member}) => {
     const week = openWeek(league, now), team_id = member.team_id
     const stored = await mustGet<LineupDoc>(tx, r.lineup(week, team_id))
     if (cities(slots).sort().join() !== cities(stored.slots).sort().join())
@@ -237,14 +252,16 @@ export function saveLineup(deps: Deps, actor: Actor, leagueId: string, slots: Sl
     tx.set(r.lineup(week, team_id), newLineup(week, team_id, slots, actor.uid, now))
     return {week, team_id}
   })
+  await refreshProjection(deps, actor, leagueId, answer.week)
+  return answer
 }
 
 // Trades one of the team's cities for a city no team holds, from next week on. The
 // current week keeps its locked lineup, so a dropped city still scores there. An undo is
 // the same trade with the two cities reversed, under the same rules: `undo` only names the event.
-export function swapCity(deps: Deps, actor: Actor, leagueId: string, input: {drop_city_id: string; add_city_id: string; undo?: boolean}) {
+export async function swapCity(deps: Deps, actor: Actor, leagueId: string, input: {drop_city_id: string; add_city_id: string; undo?: boolean}) {
   const {drop_city_id, add_city_id} = input
-  return inLeague(deps, actor, input.undo ? 'server.swap.undone' : 'server.swap.made', leagueId, async ({tx, now, r, league, member}) => {
+  const answer = await inLeague(deps, actor, input.undo ? 'server.swap.undone' : 'server.swap.made', leagueId, async ({tx, now, r, league, member}) => {
     const week = openWeek(league, now), team_id = member.team_id
     const lineups = (await tx.get(r.lineups(week))).docs.map(d => d.data() as LineupDoc)
     const mine = lineups.find(l => l.team_id === team_id)
@@ -256,6 +273,8 @@ export function swapCity(deps: Deps, actor: Actor, leagueId: string, input: {dro
     tx.set(r.lineup(week, team_id), newLineup(week, team_id, slots, actor.uid, now))
     return {week, team_id, drop_city_id, add_city_id}
   })
+  await refreshProjection(deps, actor, leagueId, answer.week)
+  return answer
 }
 
 export function renameTeam(deps: Deps, actor: Actor, leagueId: string, input: {name: string}) {
