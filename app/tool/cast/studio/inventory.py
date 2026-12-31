@@ -36,6 +36,33 @@ MODELS = {
 }
 
 
+PORTRAITS = {
+    "Bear":"Headphones, soft muzzle, teal mitts and white cuffs.",
+    "Bolt":"Storm lobes, springy lightning crest and bright wink.",
+    "Cactus":"Fluted cheeks, waving green arms and coral cuffs.",
+    "Drop":"Umbrella in one hand, wave with the other.",
+    "Penguin":"Two-part bill, scarf and cream-lined flippers.",
+    "Snowman":"Articulated coal eyes, carrot and teal gloves.",
+    "Sun":"Sunglasses lift to reveal a second set of eye inserts.",
+    "Yeti":"Raised brows, icy paws, shaggy crest and tusks.",
+}
+ACTIONS = {
+    "picked":"Half turn, 115% high with arms out at 0.18 s, then land facing front.",
+    "arrive":"Pop above the seat and wave, then settle on the rim.",
+    "happy":"Eyes curve into crescents or shades tilt, then hold the grin.",
+    "smug":"Chin up, side smile and wink or tilt of the glasses.",
+    "worried":"A quick look around, hands up and a small frown.",
+    "shocked":"An intake of breath, open mouth and raised arms.",
+    "sad":"Slump into a held pout with one rolling tear.",
+    "taunt":"Two little laughs and a raised mitt, then neutral.",
+    "cheer":"Staggered arms, jump, land and settle.",
+}
+for portrait, description in PORTRAITS.items():
+    MODELS[portrait.lower()+"Avatar"] = description
+    for action, line in ACTIONS.items():
+        NOTES[action+portrait] = line
+
+
 def costs(meshes, motion_bytes):
     # Count the actual bundled files. For a rebuild of an existing model,
     # charge the change against the last cast before studio production.

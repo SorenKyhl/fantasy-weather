@@ -3,17 +3,23 @@ import argparse
 import json
 from PIL import Image, ImageDraw
 
-from review import (OUT, MEDIA, BG, MUTED, MINT, LINE, SIZE, FPS, SIZES, Shot,
-                    bounds, encode, render, header, text)
+from review import (OUT, MEDIA, BG, MUTED, MINT, LINE, SIZE, SIZES, Shot,
+                    PORTRAITS, baseline, bounds, encode, render, header, text)
 from catalogue import PIECES, catalogue
 
 TITLES = {
     "stamp": "League stamp", "crown": "Winner’s crown", "snowPuff": "Fresh powder",
+    **{name.lower()+"Avatar":name for name in PORTRAITS},
+    "coldGauge":"Cold gauge",
 }
+AVATARS = [name.lower()+"Avatar" for name in PORTRAITS]
 
 
 def review_model(model):
-    info = catalogue()["pieces"][model]
+    info = catalogue()["pieces"].get(model,dict(center=.5,foot=.91,scale=.371,pitch=0))
+    if model == "dropAvatar":
+        info["scale"] = .303
+    updated = model not in PIECES
     shot = Shot(TITLES[model],"idle",**info)
     path = MEDIA/("stampModel" if model == "stamp" else model)
     path.mkdir(parents=True,exist_ok=True)
@@ -30,7 +36,8 @@ def review_model(model):
         text(draw,(x+162,y+364),f"{i*45}°",30,MINT if i==0 else MUTED,True,"mm")
     sheet.save(path/"contact-sheet.png",optimize=True)
     poses[0].save(path/"key.png",optimize=True)
-    for pt in SIZES["prize"]:
+    group = "avatar" if model in AVATARS else "gauge" if updated else "prize"
+    for pt in SIZES[group]:
         for m in (1,3):
             dest = path/f"{pt}pt@{m}x.png"
             poses[0].resize((pt*m,)*2,Image.Resampling.LANCZOS).save(dest,optimize=True)
@@ -40,19 +47,27 @@ def review_model(model):
     thumb = OUT/(model+".webp")
     static = Image.open(thumb).convert("RGBA").resize((540,540),Image.Resampling.LANCZOS)
     meta.update(camera=info,bytes=cast.stat().st_size,stillBytes=thumb.stat().st_size)
+    if updated:
+        original = baseline(model)/(model+".cast")
+        meta.update(originalBytes=original.stat().st_size,netBytes=meta["bytes"]-original.stat().st_size)
     count = 120
     def frames():
         frame = Image.new("RGB",SIZE,BG)
         draw = header(frame,shot.title,model,"360°   /   2 s")
         draw.line((585,186,585,786),LINE,2)
-        text(draw,(292,211),"Fallback",36,MUTED,True,"mm")
-        text(draw,(877,211),"3D model",36,MINT,True,"mm")
-        frame.paste(static,(22,228),static)
+        text(draw,(292,211),"Original" if updated else "Fallback",36,MUTED,True,"mm")
+        text(draw,(877,211),"Updated" if updated else "3D model",36,MINT,True,"mm")
         text(draw,(50,900),f'{meta["triangles"]:,} triangles',32,MUTED)
-        text(draw,(1120,900),f'{meta["bytes"]+meta["stillBytes"]:,} bytes',32,MINT,True,"rm")
-        for i,im in enumerate(render(model,shot,range(count),720,alpha=True,extra=spin)):
+        cost = f'{meta["netBytes"]:+,}' if updated else f'{meta["bytes"]+meta["stillBytes"]:,}'
+        text(draw,(1120,900),cost+" bytes",32,MINT,True,"rm")
+        old = (render(model,shot,range(count),720,alpha=True,extra=spin,folder=baseline(model))
+               if updated else [static]*count)
+        new = render(model,shot,range(count),720,alpha=True,extra=spin)
+        for i,(prior,im) in enumerate(zip(old,new,strict=True)):
             bounds(im,(model,i))
             canvas = frame.copy()
+            before = prior.resize((540,540),Image.Resampling.LANCZOS)
+            canvas.paste(before,(22,228),before)
             art = im.resize((540,540),Image.Resampling.LANCZOS)
             canvas.paste(art,(607,228),art)
             if i == 11:
@@ -68,5 +83,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("actors",nargs="*")
     args = parser.parse_args()
-    for name in args.actors or PIECES:
+    for name in (AVATARS if args.actors == ["avatars"] else args.actors or PIECES):
         review_model(name)

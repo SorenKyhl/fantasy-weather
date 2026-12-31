@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 import subprocess as sp
@@ -70,6 +70,23 @@ SHOTS = {
                            (0,.04,.078,.1,.132,.18,.235,.35),pitch=3)
        for s in ("Heat","Cold","Snow","Rain")},
 }
+PORTRAITS = ("Bear","Bolt","Cactus","Drop","Penguin","Snowman","Sun","Yeti")
+REACTIONS = {
+    "picked": Shot("Chosen", "idle", .287,(0,.052,.119,.18,.246,.32,.381,.5)),
+    "arrive": Shot("Friend joined", "idle", .225,(0,.045,.112,.2,.238,.286,.354,.45),foot=.604),
+    "happy": Shot("Happy", "idle", .353),
+    "smug": Shot("Smug", "idle", .344),
+    "worried": Shot("Worried", "idle", .351),
+    "shocked": Shot("Shocked", "idle", .315),
+    "sad": Shot("Sad", "idle", .353),
+    "taunt": Shot("Your move", "idle", .332,(0,.078,.228,.365,.51,.635,.809,1.1)),
+    "cheer": Shot("Cheer", "idle", .285,(0,.074,.165,.336,.453,.6,.703,.95)),
+}
+for actor in PORTRAITS:
+    for name, shot in REACTIONS.items():
+        # The umbrella extends forward, then sweeps right in the 24° view.
+        scale = min(.306,shot.scale) if actor == "Drop" else shot.scale
+        SHOTS[name+actor] = replace(shot,scale=scale)
 COMPANIONS = {mate: k for k,(_,mate) in PAIRS.items()}
 for mate, parent in COMPANIONS.items():
     linked = SHOTS[parent]
@@ -85,6 +102,21 @@ def text(draw, pos, word, size, fill=PAPER, heavy=False, anchor="lm"):
     draw.text(pos, word, font=fonts(size, heavy), fill=fill, anchor=anchor)
 
 
+@lru_cache(maxsize=16)
+def baseline(model):
+    if not model.endswith("Avatar") and model != "coldGauge":
+        return OUT
+    folder = WORK/"original"
+    folder.mkdir(exist_ok=True,parents=True)
+    old = sp.check_output(["git","show",f"3dbbcb5:app/assets/cast/{model}.cast"],cwd=ROOT)
+    target = folder/(model+".cast")
+    if not target.exists() or target.read_bytes() != old:
+        tmp = folder/(model+str(os.getpid())+".tmp")
+        tmp.write_bytes(old)
+        tmp.replace(target)
+    return folder
+
+
 def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summary=None, extra=None,
            standalone=False, folder=OUT):
     """Read exactly the requested timestamps, including non-video-frame hits."""
@@ -94,6 +126,7 @@ def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summar
                CLIP="wave", ACTION="", STILL=0, GLIMMER=0, SPIN=0, RISE=0, CYCLE=0)
     if cue:
         cfg["TAKE"] = OUT/cue["file"]
+        cfg["TEST_BOUNDS"] = int(not standalone)
         if not standalone:
             if cue["name"] in COMPANIONS:
                 parent = COMPANIONS[cue["name"]]
@@ -143,11 +176,9 @@ def plates(path, model, shot, cue, times, *, sizes=None):
     renders = list(render(model,shot,times,1140,cue,alpha=True,summary=path/"mesh.json"))
     for time, im in zip(times,renders):
         bounds(im,(model,cue["name"],time))
-    index = min(range(len(times)),key=lambda k: abs(times[k]-cue["still"]/600))
-    if abs(times[index]-cue["still"]/600) > .009:
-        hero, = render(model,shot,[cue["still"]/600],1320,cue,alpha=True)
-    else:
-        hero = renders[index]
+    hero, later = render(model,shot,[0,7.3],1320,cue,alpha=True,extra={"STILL":1})
+    assert hero.tobytes() == later.tobytes(), (model,cue["name"],"moving reduced pose")
+    hero.save(path/"reduced.png",optimize=True)
     if cue["name"] in COMPANIONS:
         moment = .286 if cue["name"] == "puffBurst" else cue["still"]/600
         hero, = render(model,shot,[moment],1320,cue,alpha=True,standalone=True,summary=path/"mesh.json")
@@ -247,7 +278,7 @@ def film(path,model,shot,cue):
             if cue["name"] in COMPANIONS:
                 old = render(model,shot,times,640,cue,angle=angle,standalone=True)
             else:
-                old = render(model,shot,times,640,angle=angle)
+                old = render(model,shot,times,640,angle=angle,folder=baseline(model))
             new = render(model,shot,times,640,cue,angle=angle)
             for k,(a,b) in enumerate(zip(old,new,strict=True)):
                 canvas = frame.copy()

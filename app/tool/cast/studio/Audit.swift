@@ -83,7 +83,7 @@ import simd
                     for m in values {
                         for k in 0...3 { precondition(length_squared(m[k]).isFinite,"Invalid pose "+name) }
                     }
-                    if model == "mascot" || cue.rig == "city" {
+                    if model == "mascot" || cue.rig == "city" || model.hasSuffix("Avatar") {
                         let s = pose["base"].size
                         volume = max(volume,abs(s.x*s.y*s.z-1))
                     }
@@ -114,6 +114,31 @@ import simd
         for key in ["Heat","Cold","Rain","Snow"] {
             let hit = sample("fillPulse"+key,0.1)
             precondition(hit["base"].size.x == 1.08 && hit.detail.x == 0.1)
+        }
+        let portraits = rigs.keys.filter { $0.hasSuffix("Avatar") }
+        precondition(portraits.count == 8)
+        for actor in portraits {
+            let name = String(actor.dropLast(6)).capitalized
+            let set = sources.values.filter { $0.rig == actor }
+            precondition(set.count == 9 && set.allSatisfy { $0.name.hasSuffix(name) })
+            let rig = rigs[actor]!
+            let lids = rig.filter { $0.name.hasPrefix("blink") }
+            precondition(lids.count == (["Sun","Snowman"].contains(name) ? 0 : 2))
+            let pick = "picked"+name, join = "arrive"+name
+            precondition(sources[pick]!.impacts == [192] && sources[join]!.impacts == [120])
+            let top = sample(pick,0.18), land = sample(pick,0.32)
+            precondition(abs(top["base"].size.y-1.15) < 0.00005 && top["base"].shift.y > 0.41)
+            precondition(land["base"].shift.y == 0 && land["base"].size.y < 0.8)
+            precondition(abs(land["base"].rotation.real) > 0.9999)
+            let arrived = sample(join,0.2)
+            precondition(arrived["base"].shift.y > 0.3 && sample(join,0)["base"].shift.y < -1.4)
+            let arms = rig.filter { $0.name.hasPrefix("mitt") }
+            precondition(arms.count == (name == "Drop" ? 1 : 2))
+            precondition(arms.allSatisfy { abs(top[$0.name].shift.x) > 1.2 })
+            precondition(arms.filter { arrived[$0.name].shift.y > 0.85 }.count == 1)
+            for mood in ["happy","smug","worried","shocked","sad"] {
+                precondition(sources[mood+name]!.impacts.isEmpty)
+            }
         }
         let cloud = try CastAsset(device: device,package: data("mascot.cast")).mesh
         PairCheck.verify(sources,mesh: cloud)

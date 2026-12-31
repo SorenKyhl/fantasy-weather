@@ -122,6 +122,10 @@ struct TakeSource {
                 Toys.fillPulse(t,model: model,rig: rig)
             })
         }
+        for actor in Portraits.models {
+            let mesh = try mesh(actor+"Avatar")
+            sources += Portraits(actor,mesh.joints).takes
+        }
         let all = Set(sources.map(\.name))
         precondition(all.count == sources.count && all.isSuperset(of: chosen))
         var index = [[String:Any]]()

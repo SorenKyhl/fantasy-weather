@@ -10,18 +10,28 @@ The local proof for each row is under `media/cast/studio/<cue>/`. Open `film.mp4
 
 For paired performances, request the primary `cue` and its `prop` and `propCue` together. `stamp` uses `stamp` with `stampStrike`. `win` uses `crown` with `crownLift`. A standalone `drop` may add `snowPuff` with `puffBurst`. Omit the optional pair when the draft already draws its own dust ring. Use a single anchor and playback clock. Only primary impacts send `castHit`. In Reduce Motion the pair holds its matching still ticks and feedback reports `reduced`. The first crown and stamp timings are landing at 0.90 s and strike at 0.42 s.
 
+The portrait cues append a character to the action name. Use `pickedBear` or `arriveBear` on `bearAvatar`, for example. The choosing pose stretches to 115% with arms out at 0.18 s, the hit comes on landing at 0.32 s, and the wave peaks at 0.20 s for a new arrival. The application draws the seat rim. Hold `happy`, `smug`, `worried`, `shocked` or `sad` until the game state changes. Only `taunt`, `cheer`, `arrive` and `picked` have feedback marks.
+
 <!-- Studio index -->
 | Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |
 |---|---:|---:|---:|---:|---:|---|
 | `stamp` | 96,611 | 28,702 | +125,313 | 7,992 | 1 | Brass and teal stamp. Two side grips. See stampModel for its turntable. |
 | `crown` | 120,245 | 34,956 | +155,201 | 9,796 | 1 | Five peaks, an enamel jewel and a flat lining for the raised palm. |
 | `snowPuff` | 22,842 | 21,242 | +44,084 | 1,620 | 7 | Six independent puffs, each with a trailing grain. |
+| `bearAvatar` | 396,927 | 29,444 | +54,176 | 27,034 | 20 | Headphones, soft muzzle, teal mitts and white cuffs. |
+| `boltAvatar` | 350,280 | 28,596 | +58,189 | 21,556 | 20 | Storm lobes, springy lightning crest and bright wink. |
+| `cactusAvatar` | 383,700 | 28,052 | +64,527 | 21,942 | 21 | Fluted cheeks, waving green arms and coral cuffs. |
+| `dropAvatar` | 477,524 | 26,610 | +39,266 | 26,909 | 17 | Umbrella in one hand, wave with the other. |
+| `penguinAvatar` | 368,113 | 27,218 | +54,555 | 23,322 | 21 | Two-part bill, scarf and cream-lined flippers. |
+| `snowmanAvatar` | 411,518 | 33,718 | +55,185 | 17,300 | 19 | Articulated coal eyes, carrot and teal gloves. |
+| `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
+| `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+324,598 bytes** against `3dbbcb5`. Studio adds **629,487 bytes** including cues and catalog. The full cast directory is **12,657,295 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
-Portraits already exceed 3 MB (3,077,645 bytes). To trim that set, keep all eight characters and test 384 px fallback art first.
-Cities already exceed 3 MB (5,880,062 bytes). To trim that set, keep the playable models and test smaller fallback art for the 96 pt cards.
+Models and fallbacks change the bundle by **+729,435 bytes** against `3dbbcb5`. Studio adds **1,654,308 bytes** including cues and catalog. The full cast directory is **13,779,332 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
+Portraits already exceed 3 MB (3,482,482 bytes). To trim that set, keep all eight characters and test 384 px fallback art first.
+Cities already exceed 3 MB (5,977,278 bytes). To trim that set, keep the playable models and test smaller fallback art for the 96 pt cards.
 
-The 24 motion files use **301,921 bytes**. The catalog adds **2,968 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
+The 96 motion files use **913,747 bytes**. The catalog adds **11,126 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -49,6 +59,78 @@ The 24 motion files use **301,921 bytes**. The catalog adds **2,968 bytes**. A m
 | `fillPulseSnow` | `snowGauge` | 0.35 | 0.1 | 2,893 | 23,084 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseHeat` | `heatGauge` | 0.35 | 0.1 | 2,227 | 13,244 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseCold` | `coldGauge` | 0.35 | 0.1 | 2,053 | 15,984 | First point on a ten-step scale. The case swells to 108% width. |
+| `pickedBear` | `bearAvatar` | 0.5 | 0.32 | 11,679 | 27,034 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arriveBear` | `bearAvatar` | 0.45 | 0.2 | 9,190 | 27,034 | Pop above the seat and wave, then settle on the rim. |
+| `happyBear` | `bearAvatar` | 0.65 | — | 3,085 | 27,034 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugBear` | `bearAvatar` | 0.75 | — | 3,684 | 27,034 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedBear` | `bearAvatar` | 0.85 | — | 11,270 | 27,034 | A quick look around, hands up and a small frown. |
+| `shockedBear` | `bearAvatar` | 0.6 | — | 5,169 | 27,034 | An intake of breath, open mouth and raised arms. |
+| `sadBear` | `bearAvatar` | 0.95 | — | 3,976 | 27,034 | Slump into a held pout with one rolling tear. |
+| `tauntBear` | `bearAvatar` | 1.1 | 0.365 | 13,356 | 27,034 | Two little laughs and a raised mitt, then neutral. |
+| `cheerBear` | `bearAvatar` | 0.95 | 0.6 | 15,776 | 27,034 | Staggered arms, jump, land and settle. |
+| `pickedBolt` | `boltAvatar` | 0.5 | 0.32 | 11,180 | 21,556 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arriveBolt` | `boltAvatar` | 0.45 | 0.2 | 8,666 | 21,556 | Pop above the seat and wave, then settle on the rim. |
+| `happyBolt` | `boltAvatar` | 0.65 | — | 3,014 | 21,556 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugBolt` | `boltAvatar` | 0.75 | — | 4,248 | 21,556 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedBolt` | `boltAvatar` | 0.85 | — | 12,075 | 21,556 | A quick look around, hands up and a small frown. |
+| `shockedBolt` | `boltAvatar` | 0.6 | — | 5,863 | 21,556 | An intake of breath, open mouth and raised arms. |
+| `sadBolt` | `boltAvatar` | 0.95 | — | 4,612 | 21,556 | Slump into a held pout with one rolling tear. |
+| `tauntBolt` | `boltAvatar` | 1.1 | 0.365 | 13,977 | 21,556 | Two little laughs and a raised mitt, then neutral. |
+| `cheerBolt` | `boltAvatar` | 0.95 | 0.6 | 15,178 | 21,556 | Staggered arms, jump, land and settle. |
+| `pickedCactus` | `cactusAvatar` | 0.5 | 0.32 | 12,336 | 21,942 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arriveCactus` | `cactusAvatar` | 0.45 | 0.2 | 9,755 | 21,942 | Pop above the seat and wave, then settle on the rim. |
+| `happyCactus` | `cactusAvatar` | 0.65 | — | 3,675 | 21,942 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugCactus` | `cactusAvatar` | 0.75 | — | 4,860 | 21,942 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedCactus` | `cactusAvatar` | 0.85 | — | 12,520 | 21,942 | A quick look around, hands up and a small frown. |
+| `shockedCactus` | `cactusAvatar` | 0.6 | — | 6,042 | 21,942 | An intake of breath, open mouth and raised arms. |
+| `sadCactus` | `cactusAvatar` | 0.95 | — | 5,077 | 21,942 | Slump into a held pout with one rolling tear. |
+| `tauntCactus` | `cactusAvatar` | 1.1 | 0.365 | 15,200 | 21,942 | Two little laughs and a raised mitt, then neutral. |
+| `cheerCactus` | `cactusAvatar` | 0.95 | 0.6 | 16,419 | 21,942 | Staggered arms, jump, land and settle. |
+| `pickedDrop` | `dropAvatar` | 0.5 | 0.32 | 8,649 | 26,909 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arriveDrop` | `dropAvatar` | 0.45 | 0.2 | 8,183 | 26,909 | Pop above the seat and wave, then settle on the rim. |
+| `happyDrop` | `dropAvatar` | 0.65 | — | 2,663 | 26,909 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugDrop` | `dropAvatar` | 0.75 | — | 4,053 | 26,909 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedDrop` | `dropAvatar` | 0.85 | — | 8,552 | 26,909 | A quick look around, hands up and a small frown. |
+| `shockedDrop` | `dropAvatar` | 0.6 | — | 5,143 | 26,909 | An intake of breath, open mouth and raised arms. |
+| `sadDrop` | `dropAvatar` | 0.95 | — | 4,381 | 26,909 | Slump into a held pout with one rolling tear. |
+| `tauntDrop` | `dropAvatar` | 1.1 | 0.365 | 13,930 | 26,909 | Two little laughs and a raised mitt, then neutral. |
+| `cheerDrop` | `dropAvatar` | 0.95 | 0.6 | 9,979 | 26,909 | Staggered arms, jump, land and settle. |
+| `pickedPenguin` | `penguinAvatar` | 0.5 | 0.32 | 10,769 | 23,322 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arrivePenguin` | `penguinAvatar` | 0.45 | 0.2 | 8,322 | 23,322 | Pop above the seat and wave, then settle on the rim. |
+| `happyPenguin` | `penguinAvatar` | 0.65 | — | 2,887 | 23,322 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugPenguin` | `penguinAvatar` | 0.75 | — | 4,887 | 23,322 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedPenguin` | `penguinAvatar` | 0.85 | — | 12,603 | 23,322 | A quick look around, hands up and a small frown. |
+| `shockedPenguin` | `penguinAvatar` | 0.6 | — | 6,192 | 23,322 | An intake of breath, open mouth and raised arms. |
+| `sadPenguin` | `penguinAvatar` | 0.95 | — | 5,475 | 23,322 | Slump into a held pout with one rolling tear. |
+| `tauntPenguin` | `penguinAvatar` | 1.1 | 0.365 | 15,129 | 23,322 | Two little laughs and a raised mitt, then neutral. |
+| `cheerPenguin` | `penguinAvatar` | 0.95 | 0.6 | 14,871 | 23,322 | Staggered arms, jump, land and settle. |
+| `pickedSnowman` | `snowmanAvatar` | 0.5 | 0.32 | 10,252 | 17,300 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arriveSnowman` | `snowmanAvatar` | 0.45 | 0.2 | 7,739 | 17,300 | Pop above the seat and wave, then settle on the rim. |
+| `happySnowman` | `snowmanAvatar` | 0.65 | — | 2,276 | 17,300 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugSnowman` | `snowmanAvatar` | 0.75 | — | 4,273 | 17,300 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedSnowman` | `snowmanAvatar` | 0.85 | — | 11,785 | 17,300 | A quick look around, hands up and a small frown. |
+| `shockedSnowman` | `snowmanAvatar` | 0.6 | — | 5,445 | 17,300 | An intake of breath, open mouth and raised arms. |
+| `sadSnowman` | `snowmanAvatar` | 0.95 | — | 4,523 | 17,300 | Slump into a held pout with one rolling tear. |
+| `tauntSnowman` | `snowmanAvatar` | 1.1 | 0.365 | 14,597 | 17,300 | Two little laughs and a raised mitt, then neutral. |
+| `cheerSnowman` | `snowmanAvatar` | 0.95 | 0.6 | 14,132 | 17,300 | Staggered arms, jump, land and settle. |
+| `pickedSun` | `sunAvatar` | 0.5 | 0.32 | 11,201 | 23,242 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arriveSun` | `sunAvatar` | 0.45 | 0.2 | 8,952 | 23,242 | Pop above the seat and wave, then settle on the rim. |
+| `happySun` | `sunAvatar` | 0.65 | — | 2,451 | 23,242 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugSun` | `sunAvatar` | 0.75 | — | 2,420 | 23,242 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedSun` | `sunAvatar` | 0.85 | — | 11,115 | 23,242 | A quick look around, hands up and a small frown. |
+| `shockedSun` | `sunAvatar` | 0.6 | — | 5,367 | 23,242 | An intake of breath, open mouth and raised arms. |
+| `sadSun` | `sunAvatar` | 0.95 | — | 4,134 | 23,242 | Slump into a held pout with one rolling tear. |
+| `tauntSun` | `sunAvatar` | 1.1 | 0.365 | 11,223 | 23,242 | Two little laughs and a raised mitt, then neutral. |
+| `cheerSun` | `sunAvatar` | 0.95 | 0.6 | 14,704 | 23,242 | Staggered arms, jump, land and settle. |
+| `pickedYeti` | `yetiAvatar` | 0.5 | 0.32 | 10,631 | 29,240 | Half turn, 115% high with arms out at 0.18 s, then land facing front. |
+| `arriveYeti` | `yetiAvatar` | 0.45 | 0.2 | 8,195 | 29,240 | Pop above the seat and wave, then settle on the rim. |
+| `happyYeti` | `yetiAvatar` | 0.65 | — | 2,797 | 29,240 | Eyes curve into crescents or shades tilt, then hold the grin. |
+| `smugYeti` | `yetiAvatar` | 0.75 | — | 4,232 | 29,240 | Chin up, side smile and wink or tilt of the glasses. |
+| `worriedYeti` | `yetiAvatar` | 0.85 | — | 11,967 | 29,240 | A quick look around, hands up and a small frown. |
+| `shockedYeti` | `yetiAvatar` | 0.6 | — | 5,770 | 29,240 | An intake of breath, open mouth and raised arms. |
+| `sadYeti` | `yetiAvatar` | 0.95 | — | 4,523 | 29,240 | Slump into a held pout with one rolling tear. |
+| `tauntYeti` | `yetiAvatar` | 1.1 | 0.365 | 13,848 | 29,240 | Two little laughs and a raised mitt, then neutral. |
+| `cheerYeti` | `yetiAvatar` | 0.95 | 0.6 | 14,724 | 29,240 | Staggered arms, jump, land and settle. |
 <!-- End studio index -->
 
 ## Flutter

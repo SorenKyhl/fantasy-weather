@@ -113,7 +113,7 @@ def visibility(m, obj, v, points, remap):
         # and scarf. Keep eye blinks out of the occluder set. The sun,
         # highlights and colored rim are still evaluated at display time.
         rigid = np.array([index for name,(index,_,_) in m.bones.items()
-                          if not name.startswith('blink')])
+                          if name in ('base','portrait','crest','umbrella')])
         fixed = np.isin(v['JOINTS_0'][points,0],rigid)
         fixed &= v['_SURFACE'][points,2] != 39
         context = BVHTree.FromPolygons(vert.tolist(),faces[fixed[faces].all(axis=1)].tolist(),

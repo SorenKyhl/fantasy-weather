@@ -3,8 +3,10 @@
 Use the installed Mac toolchain from [the cast pipeline](../../../docs/cast-pipeline.md). Work in `app/`. The authoring code evaluates the app's rig without linking any authoring tools into the game.
 
 ```sh
+CAST_REVIEW=0 tool/cast/build.sh avatars    # Eight articulated portrait rigs
 tool/cast/build.sh props                    # Stamp, crown and optional powder
 python3 tool/cast/studio/models.py           # Film installed pieces and their WebPs
+python3 tool/cast/studio/models.py avatars   # Old and new neutral turntables
 tool/cast/build.sh motions                  # Bake, verify and film
 tool/cast/build.sh motions enter cheerBig   # Same bake, film only these two
 CAST_REVIEW=0 tool/cast/build.sh motions    # Bake and verify without movies
@@ -29,8 +31,12 @@ The catalog lists `prop` and `propCue` on the primary. The draft omits the optio
 
 The stamp has side pads at ±0.902 units. Its reach solver uses supporting vertices from the shipped finger mesh. The crown rests on its lining at 0.01 units. The audit checks both sockets and conservative collision volumes at each tick after curve reduction and compression. The neutral camera for the standalone stamp is in `studio/stampModel`. The performance uses `studio/stamp`.
 
+## Portraits
+
+Keep the eight avatar stems and the original idle and fallback. The three-quarter poses use real elbow weights. Mouth shapes and hands park inside the bust at bind, so the original player still draws a single neutral figure. The cue names combine an action and the title-case character, e.g. `pickedBear` on `bearAvatar`. The selection stretches to 115% at tick 108 and lands facing front at tick 192. The seat entrance rises from below the rim and waves at tick 120. Mask the lower part at the UI rim. Hold one of the five expressions on a lobby card until the game state changes. The short taunt and cheer return to neutral.
+
 ## Review
 
 The bake reduces vector tracks independently and protects exact contact and still samples. It decodes the result and compares poses across the complete 600 Hz grid. The audit loads the shipping mesh, both ASTC chains and every cue, checks rig names, clocks, reduced poses, finiteness, root volume and key contacts, and samples the actual skin matrices at 120 Hz.
 
-The review films show the previous action on the left and the new asset on the right. They use the same fixed camera and Metal pass. After the real-time front view, the second shot samples at 120 Hz for half-speed playback at 60 fps. Both use silent H.264. The eight-pose sheet uses exact stops, including the impact. The untrimmed key and hit PNGs preserve camera registration. Trimmed transparent PNGs use point sizes at 1× and 3×. `review.json` gives the anchor, fit, sample times, geometry, added bytes and movie metadata. Offline results cannot establish phone performance.
+The review films show the previous action on the left and the new asset on the right. They use the same fixed camera and Metal pass. After the real-time front view, the second shot samples at 120 Hz for half-speed playback at 60 fps. Both use silent H.264. The eight-pose sheet uses exact stops, including the impact. The untrimmed key and hit PNGs preserve camera registration. Every new action frame must have depth coverage and clear all four image edges. Two Reduce Motion frames 7.3 seconds apart must match pixel for pixel. The first is saved as `reduced.png`. Avatar and cold gauge comparisons use the original packages from `3dbbcb5`. Trimmed transparent PNGs use point sizes at 1× and 3×. `review.json` gives the anchor, fit, sample times, geometry, added bytes and movie metadata. Offline results cannot establish phone performance.
