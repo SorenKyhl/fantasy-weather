@@ -89,8 +89,14 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
 
   double get _block => widget.top + ScoreBar.height;
 
-  // The rest heights that this screen has room for.
+  // False until the sheet got its rest heights from a real screen size.
+  bool _placed = false;
+
+  // The rest heights that this screen has room for. A screen with no size
+  // yet (the first layout of a launch can have none) decides nothing: a
+  // choice made there would leave the sheet at two rows.
   void _fit({bool first = false}) {
+    if (widget.size.isEmpty) return;
     final room =
         widget.size.height - _block - Sizes.labelsClear - widget.tabHeight;
     final full = math.min(WeekRows.full(widget.league.rows.length), room);
@@ -100,11 +106,19 @@ class WeekLayerState extends State<WeekLayer> with TickerProviderStateMixin {
       if (room >= WeekRows.tall) WeekRows.tall,
       if (full > WeekRows.tall) full,
     ];
-    if (rows.hasDetents(detents)) return;
-    if (first) return rows.setDetents(detents, animate: false);
-    // The sheet moves to its new height after this build, not in it.
+    if (_placed && rows.hasDetents(detents)) return;
+    final start = !_placed;
+    _placed = true;
+    // The first real size: the sheet starts on five rows, with no move.
+    void place() {
+      rows.setDetents(detents, animate: !start && !widget.reduced);
+      if (start) rows.rest(WeekRows.tall, animate: false);
+    }
+
+    if (first) return place();
+    // After this build, not in it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) rows.setDetents(detents, animate: !widget.reduced);
+      if (mounted) place();
     });
   }
 

@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'game/backend/api.dart';
 import 'game/backend/firebase_source.dart';
+import 'game/backend/problems.dart';
 import 'game/backend/session.dart';
 import 'game/backend/tracker.dart';
 import 'game/design/design.dart';
@@ -50,24 +51,43 @@ Future<void> main() async {
         const String.fromEnvironment('BACKEND_PASSWORD'),
       );
     }
-    final tracker = BackendTracker(source: source);
+    late final ProblemReporter problems;
+    final tracker = BackendTracker(
+      source: source,
+      // An event that cannot be written never breaks a screen: it is
+      // one more problem to report.
+      onFailed: (error, stack) =>
+          problems.report(error, stack, kind: 'track_failed'),
+    );
+    final api = ApiClient(
+      base: config.api,
+      token: source.token,
+      // A failed call is one event, under the reference that the person
+      // sees.
+      onFailure: (failure) => tracker.track(
+        'client.api.failed',
+        properties: {
+          'ref': failure.ref,
+          'code': failure.code,
+          'status': failure.status,
+          'route': failure.route,
+        },
+      ),
+    );
+    problems = ProblemReporter(api: api, tracker: tracker);
+    // What no screen caught: Flutter's own errors, and the rest.
+    final shown = FlutterError.onError;
+    FlutterError.onError = (details) {
+      shown?.call(details);
+      problems.report(details.exception, details.stack, kind: 'flutter_error');
+    };
+    PlatformDispatcher.instance.onError = (error, stack) {
+      problems.report(error, stack, kind: 'uncaught_error');
+      return false;
+    };
     session = Session(
       source: source,
-      api: ApiClient(
-        base: config.api,
-        token: source.token,
-        // A failed call is one event, under the reference that the person
-        // sees.
-        onFailure: (failure) => tracker.track(
-          'client.api.failed',
-          properties: {
-            'ref': failure.ref,
-            'code': failure.code,
-            'status': failure.status,
-            'route': failure.route,
-          },
-        ),
-      ),
+      api: api,
       seen: SeenResults.onDevice(),
       tracker: tracker,
       // The system's own picker: it asks for no permission, and gives the
@@ -143,8 +163,22 @@ class _GameScreenState extends State<GameScreen> {
 
   // The celebration after a draft waits for the league's first arrival.
   void _leagueCame() {
-    if (mounted && (widget.session?.drafted ?? false)) setState(() {});
+    final session = widget.session, game = _game;
+    if (session == null || game == null) return;
+    // One event for each tab or page of the game, when it comes up.
+    final page = game.page?.name ?? game.tab.name;
+    if (page != _viewed) {
+      _viewed = page;
+      session.tracker.track(
+        'client.page.viewed',
+        leagueId: session.leagueId,
+        properties: {'page': page},
+      );
+    }
+    if (mounted && session.drafted) setState(() {});
   }
+
+  String? _viewed;
 
   @override
   void dispose() {

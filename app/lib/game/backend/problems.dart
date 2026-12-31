@@ -1,0 +1,59 @@
+import 'dart:async';
+
+import 'api.dart';
+import 'tracker.dart';
+
+/// A problem that the app itself found: an exception, a listener that
+/// failed. Each gets a reference of the app's own, one event, and one
+/// report to the API with the same reference, so one search finds both.
+class ProblemReporter {
+  ProblemReporter({required this.api, required this.tracker, this.appVersion});
+
+  final ApiClient api;
+  final Tracker tracker;
+  final String? appVersion;
+
+  /// A fault that repeats in each frame must not flood the backend.
+  static const most = 5;
+  int _sent = 0;
+
+  /// The API's limits for a report.
+  static const _message = 2000, _detail = 8000;
+
+  static String _cut(String text, int length) =>
+      text.length <= length ? text : text.substring(0, length);
+
+  /// Reports [error] and gives its reference, or null when this launch has
+  /// sent its share already.
+  String? report(
+    Object error,
+    StackTrace? stack, {
+    required String kind,
+    String? leagueId,
+    String? screen,
+  }) {
+    if (_sent >= most) return null;
+    _sent++;
+    final ref = clientRef();
+    tracker.track(
+      'client.problem.reported',
+      leagueId: leagueId,
+      properties: {'ref': ref, 'kind': kind},
+    );
+    unawaited(
+      api
+          .post('/client-problems', {
+            'ref': ref,
+            'kind': kind,
+            'message': _cut('$error', _message),
+            'league_id': ?leagueId,
+            'screen': ?screen,
+            'app_version': ?appVersion,
+            'platform': 'ios',
+            if (stack != null) 'detail': _cut('$stack', _detail),
+          })
+          .then((_) {}, onError: (Object _) {}),
+    );
+    return ref;
+  }
+}

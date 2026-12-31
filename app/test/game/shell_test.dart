@@ -934,6 +934,39 @@ void main() {
     expect(game.page, GamePage.settings);
   });
 
+  testWidgets('a first layout with no size does not choose the two rows', (
+    tester,
+  ) async {
+    // The first frame of a launch can have no size. The sheet must still
+    // start on five rows when the real size comes.
+    usePhone(tester);
+    tester.view.physicalSize = Size.zero;
+    globe = FakeGlobe();
+    game = GameController(repository: sampleRepository(), globe: globe);
+    addTearDown(game.dispose);
+    Widget app() => Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: MediaQueryData.fromView(tester.view),
+        child: ListenableBuilder(
+          listenable: game,
+          builder: (context, _) => GameShell(
+            game: game,
+            background: const ColoredBox(color: Color(0xff000000)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app());
+    await tester.pump();
+    tester.view.physicalSize = const Size(780, 1688);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(rowsAt(tester), closeTo(rowsTop, 0.5));
+    expect(find.byType(WeekRow), findsAtLeastNWidgets(5));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the week chip opens a menu of the weeks that ended', (
     tester,
   ) async {

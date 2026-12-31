@@ -133,7 +133,8 @@ class _ShareBarState extends State<ShareBar> with TickerProviderStateMixin {
                     ),
                   ),
                 ),
-                if (lead != null)
+                // A bar with no room yet has no place for it.
+                if (lead != null && box.maxWidth >= _leadRoom)
                   Positioned(
                     // Under the meeting point, and never past an end.
                     left:
