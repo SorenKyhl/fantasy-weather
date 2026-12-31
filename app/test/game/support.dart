@@ -250,7 +250,7 @@ class FakeSource implements BackendSource {
   @override
   Future<String?> token({bool fresh = false}) async {
     if (gone) throw const AccountGone();
-    if (offline && fresh) throw Exception('offline');
+    if (offline && fresh) throw const Offline();
     return who == null ? null : 'token-of-${who!.uid}${fresh ? '-fresh' : ''}';
   }
 

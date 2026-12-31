@@ -109,15 +109,24 @@ class FirebaseSource implements BackendSource {
     try {
       return await _auth.currentUser?.getIdToken(fresh);
     } on FirebaseAuthException catch (error) {
-      // Only these say that the account itself is gone. A lost connection
-      // is another error, and the person stays signed in.
+      // A lost connection says nothing about the account.
+      if (error.code == 'network-request-failed') throw const Offline();
+      // These say that the account itself is gone. The SDK reports some
+      // of them only in the message of an "internal" error.
       const gone = {
         'user-not-found',
         'user-disabled',
         'user-token-expired',
         'invalid-user-token',
       };
-      if (gone.contains(error.code)) throw const AccountGone();
+      final said = '${error.code} ${error.message}'.toUpperCase();
+      if (gone.contains(error.code) ||
+          said.contains('USER_NOT_FOUND') ||
+          said.contains('USER_DISABLED') ||
+          said.contains('TOKEN_EXPIRED') ||
+          said.contains('INVALID_REFRESH_TOKEN')) {
+        throw const AccountGone();
+      }
       rethrow;
     }
   }

@@ -639,7 +639,7 @@ void main() {
       final api = ApiClient(
         base: Uri.parse('http://api.test'),
         token: ({bool fresh = false}) async =>
-            fail ? throw Exception('offline') : 'token',
+            fail ? throw const Offline() : 'token',
         client: MockClient((_) async => http.Response('{}', 200)),
       );
       await expectLater(
@@ -661,6 +661,161 @@ void main() {
         gone.post('/leagues'),
         throwsA(isA<ApiFailure>().having((f) => f.signedOut, 'gone', isTrue)),
       );
+      // The server refused the old token, and the SDK gives no new one
+      // with an error that names no cause: the sign-in is gone too.
+      final unclear = ApiClient(
+        base: Uri.parse('http://api.test'),
+        token: ({bool fresh = false}) async =>
+            fresh ? throw Exception('internal-error') : 'old',
+        client: MockClient(
+          (_) async => http.Response(
+            '{"code":"auth/invalid_token","userMessage":"Sign in again.",'
+            '"ref":"R-22222222"}',
+            401,
+          ),
+        ),
+      );
+      await expectLater(
+        unclear.post('/leagues'),
+        throwsA(isA<ApiFailure>().having((f) => f.signedOut, 'gone', isTrue)),
+      );
+      // The same server answer with no connection for the new token is
+      // no answer: the person stays signed in.
+      final dark = ApiClient(
+        base: Uri.parse('http://api.test'),
+        token: ({bool fresh = false}) async =>
+            fresh ? throw const Offline() : 'old',
+        client: MockClient(
+          (_) async => http.Response(
+            '{"code":"auth/invalid_token","userMessage":"Sign in again.",'
+            '"ref":"R-22222222"}',
+            401,
+          ),
+        ),
+      );
+      await expectLater(
+        dark.post('/leagues'),
+        throwsA(isA<ApiFailure>().having((f) => f.signedOut, 'gone', isFalse)),
+      );
+    });
+  });
+
+  group('leave a league in the lobby', () {
+    Future<Session> lobby({bool second = false}) async {
+      final session = open(
+        who: const Account(uid: 'anonymous-1', anonymous: false),
+      );
+      formLeague();
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'porch': {'role': 'owner', 'team_id': 'team-1'},
+        },
+      };
+      source.docs['leagues/porch/members/anonymous-1'] = {'role': 'owner'};
+      if (second) {
+        source.docs['leagues/porch/teams/team-2'] = {
+          'name': 'Squall Line',
+          'seat': 1,
+        };
+      }
+      await session.begin();
+      await pumpEventQueue();
+      expect(session.stage, Stage.lobby);
+      return session;
+    }
+
+    test('alone: to leave is to delete, and the app says so', () async {
+      final session = await lobby();
+      expect(session.leavingDeletes, isTrue);
+      answer = (_) {
+        // The backend deletes the league with its last person.
+        source.docs.remove('leagues/porch');
+        source.docs['users/anonymous-1'] = {'leagues': <String, Object>{}};
+        return http.Response('{"league_deleted":true}', 200);
+      };
+      await session.leaveLeague();
+      expect(calls.single.method, 'DELETE');
+      expect(calls.single.url.path, '/leagues/porch/membership');
+      await pumpEventQueue();
+      expect(session.stage, Stage.welcome);
+      expect(session.failure, isNull);
+      expect(session.account!.anonymous, isFalse);
+    });
+
+    test('with another team in: the seat is free, with no question', () async {
+      final session = await lobby(second: true);
+      expect(session.leavingDeletes, isFalse);
+      answer = (_) {
+        source.docs['users/anonymous-1'] = {'leagues': <String, Object>{}};
+        return http.Response('{"league_deleted":false}', 200);
+      };
+      await session.leaveLeague();
+      expect(session.stage, Stage.welcome);
+    });
+
+    test('the owner left: the first joiner can start the draft', () async {
+      final session = await lobby(second: true);
+      source.docs['leagues/porch/members/anonymous-1'] = {'role': 'member'};
+      source.changed();
+      await pumpEventQueue();
+      expect(session.owner, isFalse);
+      // The backend hands the league on, and the lobby follows.
+      source.docs['leagues/porch/members/anonymous-1'] = {'role': 'owner'};
+      source.changed();
+      await pumpEventQueue();
+      expect(session.owner, isTrue);
+    });
+
+    test(
+      'the league was deleted under a person: the start, no fault',
+      () async {
+        final session = await lobby();
+        source.docs.remove('leagues/porch');
+        source.docs['users/anonymous-1'] = {'leagues': <String, Object>{}};
+        source.changed();
+        await pumpEventQueue();
+        expect(session.stage, Stage.welcome);
+        expect(session.failure, isNull);
+      },
+    );
+
+    test(
+      'after the draft started the server says no, and the page stays',
+      () async {
+        final session = await lobby(second: true);
+        answer = (_) => http.Response(
+          '{"code":"league/leave_after_draft","userMessage":"You can leave a '
+          'league only before its draft starts.","ref":"R-ABCDEFGH"}',
+          409,
+        );
+        await session.leaveLeague();
+        expect(
+          session.failure!.userMessage,
+          'You can leave a league only before its draft starts.',
+        );
+        expect(session.stage, Stage.lobby);
+      },
+    );
+
+    test('a person with two leagues opens the one joined last', () async {
+      final session = open(
+        who: const Account(uid: 'anonymous-1', anonymous: false),
+      );
+      formLeague();
+      source.docs['users/anonymous-1'] = {
+        'leagues': {
+          'fisher-hall': {'role': 'member', 'team_id': 'team-3'},
+          'porch': {
+            'role': 'owner',
+            'team_id': 'team-1',
+            'joined_at': DateTime.utc(2026, 12, 30),
+          },
+        },
+      };
+      await session.begin();
+      await pumpEventQueue();
+      expect(session.leagueId, 'porch');
+      expect(session.stage, Stage.lobby);
     });
   });
 

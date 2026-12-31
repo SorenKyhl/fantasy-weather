@@ -114,6 +114,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Leave league asks once, only where it deletes the league', (
+    tester,
+  ) async {
+    final session = await open(
+      tester,
+      who: const Account(uid: 'anonymous-1', anonymous: false),
+    );
+    source.docs['leagues/porch'] = {
+      'name': 'Porch',
+      'size': 2,
+      'status': 'forming',
+      'invite_code': 'K7M2QX',
+      'created_by_uid': 'anonymous-1',
+      'draft_picks': <Object>[],
+    };
+    source.docs['leagues/porch/teams/team-1'] = {'name': 'Mob', 'seat': 0};
+    source.docs['users/anonymous-1'] = {
+      'leagues': {
+        'porch': {'role': 'owner', 'team_id': 'team-1'},
+      },
+    };
+    await session.begin();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave league'));
+    await tester.pumpAndSettle();
+    // Alone in the league: one question that names the league and what
+    // goes, and a button that says what it does.
+    expect(find.text('DELETE'), findsOneWidget);
+    expect(find.textContaining('You can’t undo this.'), findsOneWidget);
+    expect(find.text('Delete league'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave league'), findsOneWidget);
+    expect(session.stage, Stage.lobby);
+    // With a second team in, the seat is free again: no question.
+    source.docs['leagues/porch/teams/team-2'] = {'name': 'Line', 'seat': 1};
+    source.changed();
+    await tester.pumpAndSettle();
+    source.docs['users/anonymous-1'] = {'leagues': <String, Object>{}};
+    await tester.tap(find.text('Leave league'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete league'), findsNothing);
+    expect(find.text('Start a league'), findsOneWidget);
+  });
+
   testWidgets('a lineup change after the lock says so, and changes nothing', (
     tester,
   ) async {

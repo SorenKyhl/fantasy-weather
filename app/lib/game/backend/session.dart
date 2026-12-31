@@ -253,7 +253,8 @@ class Session extends ChangeNotifier {
         await source.signOut();
         account = null;
       } on Exception {
-        // Not known now.
+        // Not known now: no connection, or an error that says too little.
+        // The first call to the API settles it with the server's word.
       }
     }
     final isNew = account == null;
@@ -291,10 +292,22 @@ class Session extends ChangeNotifier {
     if (uid == null) return null;
     final user = await source.getDocument('users/$uid');
     displayName = user?['display_name'] as String? ?? displayName;
-    final first =
-        (user?['leagues'] as Map<String, dynamic>?)?.entries.firstOrNull;
-    final team = (first?.value as Map<String, dynamic>?)?['team_id'];
-    return first == null || team is! String ? null : (first.key, team);
+    // The league that the person joined last. An entry from before the
+    // backend kept the time counts as the oldest.
+    MapEntry<String, dynamic>? newest;
+    DateTime? at;
+    for (final entry
+        in (user?['leagues'] as Map<String, dynamic>?)?.entries ??
+            const <MapEntry<String, dynamic>>[]) {
+      final joined = (entry.value as Map<String, dynamic>?)?['joined_at'];
+      final when = joined is DateTime ? joined : DateTime.utc(0);
+      if (at == null || when.isAfter(at)) {
+        newest = entry;
+        at = when;
+      }
+    }
+    final team = (newest?.value as Map<String, dynamic>?)?['team_id'];
+    return newest == null || team is! String ? null : (newest.key, team);
   }
 
   Stage? _viewed;
@@ -321,6 +334,14 @@ class Session extends ChangeNotifier {
     _leagueSubs
       ..add(
         source.document('leagues/$id').listen((doc) {
+          // The league is gone (its last person left it): back to the
+          // start, with no word of a fault.
+          if (doc == null && league != null) {
+            _close();
+            leagueId = teamId = null;
+            unawaited(begin());
+            return;
+          }
           league = doc;
           _place();
         }, onError: _lost),
@@ -337,6 +358,17 @@ class Session extends ChangeNotifier {
           unawaited(_readPhotos());
         }, onError: _lost),
       );
+    // My part in the league: the owner starts the draft, and the part can
+    // pass to me when the owner leaves. Not read in a look around.
+    final uid = account?.uid;
+    if (!looking && uid != null) {
+      _leagueSubs.add(
+        source.document('leagues/$id/members/$uid').listen((member) {
+          _role = member?['role'] as String?;
+          notifyListeners();
+        }, onError: (Object _) {}),
+      );
+    }
     if (cities.isEmpty) {
       unawaited(
         source.getCollection('cities').then((docs) {
@@ -364,6 +396,7 @@ class Session extends ChangeNotifier {
     _leagueSubs.clear();
     repository?.dispose();
     repository = null;
+    _role = null;
     league = null;
     teams = const [];
   }
@@ -593,7 +626,30 @@ class Session extends ChangeNotifier {
 
   int get size => league?['size'] as int? ?? 0;
   String get inviteCode => league?['invite_code'] as String? ?? '';
-  bool get owner => league?['created_by_uid'] == account?.uid;
+  String? _role;
+
+  /// True for the person who starts the draft. The backend says who: the
+  /// founder, or the first joiner when the founder left.
+  bool get owner {
+    final role = _role;
+    if (role != null) return role == 'owner';
+    final founder = league?['created_by_uid'];
+    return founder != null && founder == account?.uid;
+  }
+
+  /// True when to leave is to delete: nobody else is in the league.
+  bool get leavingDeletes => teams.length <= 1;
+
+  /// Leaves the league while it waits for its teams. The seat is free
+  /// again. The league of the last person goes with them.
+  Future<void> leaveLeague() => _run(() async {
+    await api.delete('/leagues/$leagueId/membership');
+    _close();
+    leagueId = teamId = null;
+    final other = await _myLeague();
+    if (other != null) return _open(other.$1, other.$2);
+    stage = Stage.welcome;
+  });
   bool get full => teams.length >= size && size > 0;
 
   /// The picks so far, in order: (team id, city id).

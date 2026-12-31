@@ -26,6 +26,12 @@ class AccountGone implements Exception {
   const AccountGone();
 }
 
+/// No connection: the request never reached the backend. It says nothing
+/// about the account.
+class Offline implements Exception {
+  const Offline();
+}
+
 /// What the app reads from the backend and how it signs in, with no word
 /// about Firebase. The game depends on this, so tests run on plain maps and
 /// one file holds the Firebase SDK (firebase_source.dart).
@@ -34,7 +40,8 @@ abstract interface class BackendSource {
   Stream<Account?> account();
 
   /// The ID token for a call to the API. [fresh] asks for a new one.
-  /// Throws [AccountGone] when the account no longer exists.
+  /// Throws [AccountGone] when the account no longer exists, and
+  /// [Offline] when there is no connection.
   Future<String?> token({bool fresh = false});
 
   Future<void> signInAnonymously();

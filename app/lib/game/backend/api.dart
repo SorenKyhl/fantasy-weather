@@ -91,9 +91,23 @@ class ApiClient {
           route: '$method $route',
         ),
       );
-    } on Exception {
-      // No token and no word about the account: a lost connection.
+    } on Offline {
       throw _failed(_noAnswer('$method $route'));
+    } on Exception {
+      // The server refused the token that the phone had, and no new one
+      // can be had for a reason that is not the connection: the sign-in
+      // is gone. Before the server said so, it is only no answer.
+      throw _failed(
+        again
+            ? ApiFailure(
+                code: 'auth/invalid_token',
+                userMessage: 'Sign in again to continue.',
+                ref: clientRef(),
+                status: 401,
+                route: '$method $route',
+              )
+            : _noAnswer('$method $route'),
+      );
     }
     try {
       final request = http.Request(method, base.resolve(route));

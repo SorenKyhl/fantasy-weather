@@ -579,10 +579,49 @@ class LobbyPage extends StatefulWidget {
 class _LobbyPageState extends State<LobbyPage> {
   bool _copied = false;
 
+  // The one question of this page: asked only where to leave is to delete
+  // the league, which cannot be undone.
+  bool _asking = false;
+
+  void _leave() {
+    final session = widget.session;
+    if (session.busy) return;
+    if (session.leavingDeletes && !_asking) {
+      return setState(() => _asking = true);
+    }
+    unawaited(session.leaveLeague());
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
     final open = session.size - session.teams.length;
+    final name = session.league?['name'] as String? ?? '';
+    if (_asking) {
+      return StepPage(
+        padding: widget.padding,
+        step: 5,
+        action: PillButton(
+          'Delete league',
+          haptic: Haptic.confirm,
+          onTap: session.busy ? null : _leave,
+        ),
+        below: TextLink('Cancel', onTap: () => setState(() => _asking = false)),
+        children: [
+          Headline(['Delete', '“$name”?']),
+          const Gap.h(Space.s16),
+          Text(
+            'You are the only team. The league and its invite code go '
+            'with you. You can’t undo this.',
+            style: Txt.body.tint(Ink.soft),
+          ),
+          if (session.failure case final failure?) ...[
+            const Gap.h(Space.s16),
+            NoticeLine('${failure.userMessage} ${failure.ref}'),
+          ],
+        ],
+      );
+    }
     return StepPage(
       padding: widget.padding,
       step: 5,
@@ -607,9 +646,10 @@ class _LobbyPageState extends State<LobbyPage> {
               style: Txt.body.tint(Ink.soft),
             ),
       // A league that never fills must not hold a person: the way out.
-      below: TextLink('Sign out', onTap: session.busy ? null : session.signOut),
+      // The seat is free again, and the code still works for a way back.
+      below: TextLink('Leave league', onTap: session.busy ? null : _leave),
       children: [
-        Headline([session.league?['name'] as String? ?? '']),
+        Headline([name]),
         const Gap.h(Space.s20),
         GroupTitle('Teams', '${session.teams.length} of ${session.size}'),
         const Gap.h(Space.s8),
