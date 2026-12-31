@@ -4,6 +4,7 @@
 import {getApps, initializeApp} from 'firebase-admin/app'
 import {getAuth} from 'firebase-admin/auth'
 import {getFirestore} from 'firebase-admin/firestore'
+import {getStorage} from 'firebase-admin/storage'
 import {schedulerVerifier} from './auth.ts'
 import {loadConfig} from './config.ts'
 import type {Config} from './config.ts'
@@ -12,8 +13,11 @@ import {fixtureSource, liveSource} from './ingest.ts'
 import {createLogger, stdoutWriter} from './log.ts'
 import {createClientEventRecorder, createProfiler, createTracker, fileSink, mixpanelSink} from './track.ts'
 import type {EventSink} from './track.ts'
+import {bucketStore, folderStore, liveMapSource, sampleMapSource} from './weather_maps.ts'
 
 export const FIXTURES_DIR = new URL('../fixtures/cli/', import.meta.url)
+// The app's own dated sample pictures: what the emulator serves as weather maps.
+const SAMPLE_MAPS_DIR = new URL('../../app/assets/weather/', import.meta.url)
 
 export function createDeps(overrides: {config?: Config; now?: () => Date; write?: (line: string) => void} = {}): Deps {
   const config = overrides.config ?? loadConfig(process.env)
@@ -36,6 +40,8 @@ export function createDeps(overrides: {config?: Config; now?: () => Date; write?
     recordClientEvents: createClientEventRecorder(db, sink, log, now),
     sendProfile: createProfiler(sink, log),
     climateSource: config.ingestSource === 'live' ? liveSource : fixtureSource(FIXTURES_DIR),
+    mapSource: config.ingestSource === 'live' ? liveMapSource : sampleMapSource(SAMPLE_MAPS_DIR),
+    mapStore: 'bucket' in config.weatherMaps ? bucketStore(getStorage(firebase).bucket(config.weatherMaps.bucket)) : folderStore(config.weatherMaps.dir, `http://127.0.0.1:${config.port}`),
     verifySchedulerToken: schedulerVerifier(config, log),
   }
 }

@@ -9,7 +9,8 @@ Fantasy Snowfall's backend is one HTTP service, `fs-api`, in front of Firebase A
 | `fs-api` | Node 24, TypeScript, Fastify. One Cloud Run service later. Every authoritative write goes through it. |
 | Firebase Auth | Anonymous on first launch, linked to Google when a person creates or joins a league. Email and password only for debugging and agents. |
 | Firestore | The default database. The app reads it directly with listeners. [data-model.md](data-model.md) |
-| Cloud Scheduler (later) | Calls three routes with an OIDC token: ingest, score and week-close, each hourly. The week turns on Monday at 12:00 America/Chicago; the week-close run does nothing at any other hour. |
+| Cloud Storage | One bucket of public weather map pictures, written by the weather maps run. [weather-maps.md](weather-maps.md) |
+| Cloud Scheduler | Calls four routes with an OIDC token: ingest, score and week-close, each hourly, and weather maps every 5 minutes. The week turns on Monday at 12:00 America/Chicago; the week-close run does nothing at any other hour. |
 | Mixpanel | Receives every event, and a profile for each person. On the emulator a local file stands in for it. |
 
 There are no Cloud Functions, no triggers and no second deploy unit.
@@ -37,6 +38,7 @@ All of it is in `backend/src`.
 | `model.ts` | The shape of every document and the one place that knows its path (`refs()`). |
 | `run.ts` | What the three scheduler runs share: `run()` records a run, `eachLeague()` keeps one bad league from stopping the rest. |
 | `ingest.ts` | Reads NWS daily climate reports and stores raw readings. |
+| `weather_maps.ts` | The weather maps run: fetches each NOAA map once, stores the picture, writes `weather_maps/{layer}`. `png.ts` reads and writes the PNGs for the radar conversion. |
 | `scoring.ts` | The pure scoring function, ported from the prototype. No database, no clock. |
 | `projection.ts` | Projected points, expected final points and the win chance, ported from the prototype. Pure. Reads `data/prior-weeks.json` (each city's weekly weather of the last five years). |
 | `score.ts` | The score run: lineups + readings → matchups and standings. |

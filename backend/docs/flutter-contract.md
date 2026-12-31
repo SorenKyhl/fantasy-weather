@@ -177,6 +177,8 @@ Every failure answers with a 4xx or 5xx and this body:
 | `swap/not_on_team` | 409 | |
 | `swap/city_taken` | 409 | A team holds it, or it is not in the pool. |
 | `ingest/source_unavailable` | 502 | Scheduler routes only. |
+| `weather_maps/source_unavailable` | 502 | Scheduler routes only. |
+| `weather_maps/not_found` | 404 | A picture URL of the emulator that names no stored picture. |
 | `run/leagues_failed` | 500 | Scheduler routes only. |
 | `server/internal` | 500 | A fault on our side. The ref finds it. |
 

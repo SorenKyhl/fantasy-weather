@@ -11,6 +11,7 @@ export function refs(db: Firestore) {
   const leagues = db.collection('leagues')
   return {
     appConfig: db.doc('app_config/mobile'),
+    weatherMap: (layer: string) => db.collection('weather_maps').doc(layer),
     city: (id: string) => db.collection('cities').doc(id),
     reading: (cityId: string, date: string) => db.collection('cities').doc(cityId).collection('readings').doc(date),
     readings: db.collectionGroup('readings'),

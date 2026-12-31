@@ -38,7 +38,7 @@ Two records, two jobs.
 | A player action that the API accepts | `server.<feature>.<action>` | That event's line, and `api.request.completed` |
 | Any request that the API refuses, signed in or not (4xx) | `server.request.failed` with the code, the ref and the details (up to a cap for each account) | `api.request.failed` WARNING, always |
 | A fault of ours in a request (5xx) | `server.request.failed`, always | `api.request.failed` ERROR with the stack |
-| A scheduler run | `server.ingest.completed`, `server.score.completed`, `server.week_close.completed`, `server.week.closed` | The same, and `api.request.completed` |
+| A scheduler run | `server.ingest.completed`, `server.score.completed`, `server.week_close.completed`, `server.week.closed`, `server.weather_maps.completed` | The same, and `api.request.completed` |
 | A failure inside a request or a run that does not end it | `server.problem.recorded` with the name of the log line and its ref | The line of that name |
 | A problem the app caught | `client.problem.reported` and `server.client_problem.received` | `client.problem.reported` WARNING |
 | An event that could not be written | None: this is the failure of the event path itself | `track.failed` ERROR |
@@ -67,6 +67,8 @@ These are the lines that are not events. Each event in the next section has a li
 | `client.problem.reported` | WARNING | The app reported a problem. Label `error_ref` is the client's `C-` ref. | `kind`, `problem_message`, `screen`, `app_version`, `platform`, `api_error_ref`, `detail` |
 | `ingest.day.read` | INFO | Ingest read one day. | `date`, `stations_read`, `stations_missing`, `missing_station_ids` (comma-separated), `readings_written`, `readings_unchanged` |
 | `ingest.day.failed` | ERROR | The source failed for one day. Has its own `error_ref`. Also an event `server.problem.recorded`. | `date`, `source`, `error_message`, `error_stack` |
+| `weather_maps.layer.read` | INFO | The weather maps run looked at one layer. | `layer`, `outcome` (`written` or `unchanged`), `observed_at`, `duration_ms`; when written: `bytes`, `source_bytes` (NOAA's file), `sha256`, `path` |
+| `weather_maps.layer.failed` | ERROR | One layer's source failed or sent no usable picture; the last good picture stays. Has its own `error_ref`. Also an event `server.problem.recorded`. | `layer`, `source`, `duration_ms`, `error_message`, `error_stack` |
 | `score.league.completed` | INFO | One league was scored. Labels `league_id`, `week`. | `weeks_scored`, `documents_written`, `documents_unchanged` |
 | `score.league.failed` | ERROR | One league could not be scored. The run goes on with the others and then answers 500 `run/leagues_failed`. Labels `league_id`, `week`, its own `error_ref`. A week-close run can write it too: it scores the leagues it moved. Also an event `server.problem.recorded`. | `error_message`, `error_stack` |
 | `score.league.skipped` | WARNING | Week-close moved the league while the run was scoring it, so the run did not write its stale scores. The next run scores it. Also an event `server.problem.recorded`. | `reason` |
@@ -76,7 +78,7 @@ These are the lines that are not events. Each event in the next section has a li
 | `profile.refresh.failed` | ERROR | The profile could not be built (the account or its leagues could not be read). The request goes on. Has its own `error_ref`, and an event `server.problem.recorded`. | `error_message`, `error_stack` |
 | `seed.completed`, `seed.skipped` | INFO | The seed ran, or found the league already there. | `duration_ms`, `reason` |
 
-When every day of an ingest run fails, the run answers 502 `ingest/source_unavailable` and leaves no `server.ingest.completed`. Its `api.request.failed` line carries the summary fields, and there is one `ingest.day.failed` line per day.
+When every day of an ingest run fails, the run answers 502 `ingest/source_unavailable` and leaves no `server.ingest.completed`. Its `api.request.failed` line carries the summary fields, and there is one `ingest.day.failed` line per day. The weather maps run does the same when every due layer fails: 502 `weather_maps/source_unavailable`, the summary on its `api.request.failed` line, one `weather_maps.layer.failed` line per layer.
 
 ## Server events
 
@@ -102,9 +104,10 @@ For a player action, the properties are what the route answers (without `league_
 | `server.result.seen` | A person looked at a final week's result. | user, league, week | `last_seen_result_week`. |
 | `server.user.photo_removed` | A person removed their profile picture. | user | None. |
 | `server.request.failed` | A request failed: any 4xx, for any caller (Google, password, anonymous, no sign-in, a bad token), and any 5xx. Cap: 60 refusals in ten minutes for one account, and 300 for all callers with no sign-in together, become events; after that the `api.request.failed` line is the only record. A 5xx is always an event. Not an event: a body that is not JSON or too large for a route with no sign-in step. | what the request knew, and the week the error names | `ref`, `code`, `status`, `method`, `route`, `sign_in_provider` (null with no sign-in), and the flat details of the log line (for example `locks_at`, `teams_joined`, `turn_team_id`, `validation`, `events_dropped`) |
-| `server.problem.recorded` | Something failed and the request or the run went on: see the log lines `api.transaction.retried`, `projection.refresh.failed`, `profile.refresh.failed`, `score.league.failed`, `score.league.skipped`, `week_close.league.failed`, `ingest.day.failed`. | what the line knows | `name` (the log line's name), `ref` (the line's `error_ref`), `severity` (`warn` or `error`), `error_message`, and the line's flat fields (`date`, `source`, `attempt`, `action`, `reason`) |
+| `server.problem.recorded` | Something failed and the request or the run went on: see the log lines `api.transaction.retried`, `projection.refresh.failed`, `profile.refresh.failed`, `score.league.failed`, `score.league.skipped`, `week_close.league.failed`, `ingest.day.failed`, `weather_maps.layer.failed`. | what the line knows | `name` (the log line's name), `ref` (the line's `error_ref`), `severity` (`warn` or `error`), `error_message`, and the line's flat fields (`date`, `source`, `attempt`, `action`, `reason`, `layer`) |
 | `server.client_problem.received` | The app reported a problem. | user, league if sent | `ref` (the `C-` ref), `kind`, `problem_message`, `screen`, `app_version`, `platform`, `api_error_ref` |
 | `server.ingest.completed` | An ingest run ended. | | `source`, `from_date`, `to_date`, `days_requested`, `days_failed`, `stations_expected`, `stations_read`, `stations_missing`, `readings_written`, `readings_unchanged`, `duration_ms` |
+| `server.weather_maps.completed` | A weather maps run ended (every 5 minutes). | | `source`, `layers_due`, `layers_written`, `layers_unchanged`, `layers_failed`, `bytes_written`, `duration_ms` |
 | `server.score.completed` | A score run ended. | | `leagues_scored`, `leagues_failed`, `weeks_scored`, `documents_written`, `documents_unchanged`, `duration_ms` |
 | `server.week.closed` | One league moved on one week. | league, week (the week that closed; 0 when week 1 opens) | `closed_week`, `opened_week` |
 | `server.week_close.completed` | A week-close run ended. | | `leagues_checked`, `leagues_changed`, `leagues_failed`, `weeks_closed`, `weeks_opened`, `duration_ms` |

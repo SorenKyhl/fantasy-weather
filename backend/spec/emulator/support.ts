@@ -2,7 +2,7 @@
 // test sets and every log line captured, in front of the real Auth and Firestore emulators.
 import {mkdtempSync, readFileSync, existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {dirname, join} from 'node:path'
 import type {AddressInfo} from 'node:net'
 import {buildApp} from '../../src/app.ts'
 import {EMULATOR_PROJECT_ID as PROJECT, loadConfig} from '../../src/config.ts'
@@ -42,7 +42,7 @@ export interface TestApi {
 
 export async function startApi(startAt: string, configure: (config: Config) => Config = c => c): Promise<TestApi> {
   const sinkPath = join(mkdtempSync(join(tmpdir(), 'fs-api-events-')), 'mixpanel.jsonl')
-  const config = configure(loadConfig({...process.env, EVENT_SINK_PATH: sinkPath, PORT: '8090', INGEST_SOURCE: 'fixtures'}))
+  const config = configure(loadConfig({...process.env, EVENT_SINK_PATH: sinkPath, WEATHER_MAPS_DIR: join(dirname(sinkPath), 'weather-maps'), PORT: '8090', INGEST_SOURCE: 'fixtures'}))
   let now = new Date(startAt)
   const logs: LogLine[] = []
   const deps = createDeps({config, now: () => now, write: line => {
@@ -62,7 +62,8 @@ export async function startApi(startAt: string, configure: (config: Config) => C
         headers: {...headers, ...(token ? {Authorization: `Bearer ${token}`} : {}), ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-      return {status: res.status, body: await res.json()}
+      // A stored weather picture is the one answer that is not JSON.
+      return {status: res.status, body: res.headers.get('content-type')?.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer())}
     },
     async events() {
       const snap = await deps.db.collection('events').orderBy('__name__').get()

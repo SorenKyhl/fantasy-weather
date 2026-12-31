@@ -4,6 +4,7 @@ import type {Config} from './config.ts'
 import type {ClimateSource} from './ingest.ts'
 import type {Logger} from './log.ts'
 import type {RecordClientEvents, SendProfile, Track} from './track.ts'
+import type {MapSource, MapStore} from './weather_maps.ts'
 
 // What the routes and services work with. Tests pass their own clock and log writer.
 export interface Deps {
@@ -17,6 +18,8 @@ export interface Deps {
   // Server time decides every lock. Nothing reads the clock any other way.
   now: () => Date
   climateSource: ClimateSource
+  mapSource: MapSource
+  mapStore: MapStore
   // Resolves when the Authorization header carries a Cloud Scheduler OIDC token for this service.
   verifySchedulerToken: (authorization: string | undefined, request_id: string) => Promise<void>
 }

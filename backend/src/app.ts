@@ -2,6 +2,8 @@
 // request line: api.request.completed, or api.request.failed with the error ref the client
 // was given. docs/flutter-contract.md describes the routes for the app.
 
+import {readFile} from 'node:fs/promises'
+import {join} from 'node:path'
 import Fastify from 'fastify'
 import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify'
 import {DEBUG_ACCOUNT_CLAIM, assertMayPlay, bearerToken} from './auth.ts'
@@ -15,6 +17,7 @@ import {SLOT_KEYS} from './game.ts'
 import type {Slots} from './game.ts'
 import {CLIENT_REF_PATTERN, ERROR_REF_PATTERN, newErrorRef, uuidv7} from './ids.ts'
 import {runIngest} from './ingest.ts'
+import {LAYERS, runWeatherMaps} from './weather_maps.ts'
 import type {CreateLeagueInput} from './leagues.ts'
 import {createLeague, draftPick, joinLeague, leaveLeague, markResultSeen, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setCharacter, setPhoto, startDraft, swapCity} from './leagues.ts'
 import {refreshProfile} from './profile.ts'
@@ -246,6 +249,18 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.post('/internal/ingest', scheduled(runIngest))
   app.post('/internal/score', scheduled(runScore))
   app.post('/internal/week-close', scheduled(runWeekClose))
+  app.post('/internal/weather-maps', scheduled(runWeatherMaps))
+
+  // The emulator has no bucket: the API serves the stored pictures itself.
+  if ('dir' in deps.config.weatherMaps) {
+    const dir = deps.config.weatherMaps.dir
+    app.get('/weather-maps/files/:layer/:file', async (request, reply) => {
+      const {layer, file} = request.params as {layer: string; file: string}
+      if (!Object.hasOwn(LAYERS, layer) || !/^[a-z0-9-]+\.(png|jpg|grib2)$/.test(file)) throw new AppError(404, 'weather_maps/not_found', 'That picture was not found.')
+      const bytes = await readFile(join(dir, layer, file)).catch(() => { throw new AppError(404, 'weather_maps/not_found', 'That picture was not found.') })
+      return reply.header('Cache-Control', 'public, max-age=31536000, immutable').type(file.endsWith('.png') ? 'image/png' : file.endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream').send(bytes)
+    })
+  }
 
   return app
 }

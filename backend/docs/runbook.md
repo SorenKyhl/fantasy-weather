@@ -66,7 +66,10 @@ TOKEN=$(curl -s -X POST 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1
 
 ```
 curl -s -X POST http://127.0.0.1:8090/internal/week-close
+curl -s -X POST http://127.0.0.1:8090/internal/weather-maps
 ```
+
+The weather maps run on the emulator stores the app's own sample pictures (`app/assets/weather/`) in `.local/weather-maps/` and serves them at `/weather-maps/files/...`. `make dev` does not call it: run the line above once. With `INGEST_SOURCE=live` it asks NOAA.
 
 After that, `PUT /leagues/fisher-hall/lineup` edits the week after the current one. The recorded weather ends on 27 December, so later weeks stay `pending` unless you ingest live data (below).
 
@@ -151,6 +154,10 @@ Two people cannot take the same seat, pick or free city: each action is one Fire
 - **A city with no report station never scores**, so it is in no draft pool (`poolCityIds`). No city is in that state today: Cheyenne replaced Jackson on December 30. To replace a city: change its row in `data/stations.csv`, put its station's history into the prototype archive, then `node scripts/build-cities.mjs`, add its reports to `fixtures/cli/`, rebuild `fixtures/prototype/`, release, and delete the old `cities/{id}` document.
 - **A report that is late for the close is lost for that week.** A final week never changes (architecture.md). If a station's Sunday report is not in by Monday noon Central, that city's slot stays `pending` with no points for that week. `grep ingest.day.read` shows which stations were missing.
 - **Fairbanks and Juneau** use the report ids `PFAI` and `PJNU`, added in `scripts/build-cities.mjs`. The prototype's station list has none for them.
+
+## Find out why a weather layer is old
+
+Read `weather_maps/<layer>`: `observed_at` is the weather's time, `last_error` and `failing_since` say whether the feed fails now. In the log, `weather_maps.layer.failed` has the cause and a ref for each failed try, and `weather_maps.layer.read` shows each look (`unchanged` means NOAA had nothing newer: the delay is theirs). The last good picture stays in the bucket while a feed fails.
 
 ## Find out why a week did not close
 

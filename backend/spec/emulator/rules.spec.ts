@@ -35,6 +35,7 @@ before(async () => {
     await setDoc(doc(db, 'cities/buffalo'), {name: 'Buffalo'})
     await setDoc(doc(db, 'cities/buffalo/readings/2026-12-07'), {snow_in: 1})
     await setDoc(doc(db, 'app_config/mobile'), {minimum_build: 1, kill_switch: false})
+    await setDoc(doc(db, 'weather_maps/radar'), {layer: 'radar', url: 'https://example.test/radar.png'})
     await setDoc(doc(db, 'events/019b0000-0000-7000-8000-000000000000'), {event: 'server.score.completed'})
   })
 })
@@ -50,6 +51,14 @@ const LEAGUE_PATHS = ['', '/teams/team-1', '/weeks/1', '/weeks/1/lineups/team-1'
 test('the app can read its config before anyone signs in, so the kill switch always works', async () => {
   await assertSucceeds(getDoc(doc(nobody(), 'app_config/mobile')))
   await assertFails(setDoc(doc(ann(), 'app_config/mobile'), {kill_switch: true}))
+})
+
+test('the weather maps are public pictures of public data: anyone reads which one is newest, only the server writes it', async () => {
+  // A phone draws the sky before sign-in ends; a client that could write here could point every phone at its own picture.
+  await assertSucceeds(getDoc(doc(nobody(), 'weather_maps/radar')))
+  await assertSucceeds(getDocs(collection(nobody(), 'weather_maps')))
+  await assertFails(setDoc(doc(ann(), 'weather_maps/radar'), {url: 'https://evil.example/x.png'}))
+  await assertFails(deleteDoc(doc(ann(), 'weather_maps/radar')))
 })
 
 test('without sign-in nothing else is readable', async () => {

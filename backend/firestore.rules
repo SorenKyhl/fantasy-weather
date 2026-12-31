@@ -28,6 +28,11 @@ service cloud.firestore {
       allow read: if true;
     }
 
+    // Which weather map picture is the newest, per layer. Public NOAA data: no sign-in.
+    match /weather_maps/{layer} {
+      allow read: if true;
+    }
+
     match /cities/{cityId} {
       allow read: if signedIn();
       match /readings/{date} {

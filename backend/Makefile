@@ -18,7 +18,7 @@ export INGEST_SOURCE ?= fixtures
 export EVENT_SINK_PATH := $(LOCAL)/mixpanel.jsonl
 export PORT := $(API_PORT)
 
-.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev sample-dev ios-app-dev debug-account-dev
+.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev sample-dev ios-app-dev debug-account-dev weather-maps-dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -96,6 +96,9 @@ ios-app-dev: ## Register the iOS app (once) and write its GoogleService-Info.pli
 
 debug-account-dev: ## Make or mark the email account EMAIL as ours; a new password goes to PASSWORD_OUT (dry run unless RUN=1 CONFIRM=<project id>)
 	@EMAIL=$(EMAIL) PASSWORD_OUT=$(PASSWORD_OUT) $(CLOUD) debug-account
+
+weather-maps-dev: ## Make the weather maps bucket and its 5-minute job in a project set up before them (dry run unless RUN=1 CONFIRM=<project id>)
+	@$(CLOUD) weather-maps
 
 deploy-dev: ## Release fs-api and the Firestore rules to the dev project (dry run unless RUN=1 CONFIRM=<project id>)
 	@$(CLOUD) release

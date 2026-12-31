@@ -832,6 +832,10 @@ test('every route leaves an event and a log line, when it works and when it refu
     'POST /internal/ingest': {...scheduler('/internal/ingest', 'server.ingest.completed'), before: async () => api.setNow('2026-12-10T15:00:00Z')},
     'POST /internal/score': scheduler('/internal/score', 'server.score.completed'),
     'POST /internal/week-close': scheduler('/internal/week-close', 'server.week_close.completed'),
+    'POST /internal/weather-maps': scheduler('/internal/weather-maps', 'server.weather_maps.completed'),
+    // A picture download, by any phone, many times: a log line, no event. The route exists on the emulator only.
+    'GET /weather-maps/files/:layer/:file': {ok: async () => api.call('GET', new URL((await api.deps.db.doc('weather_maps/lightning').get()).data()!.url).pathname), event: null,
+      refused: () => api.call('GET', '/weather-maps/files/radar/nothing.png'), refusal: [404, 'weather_maps/not_found']},
   }
   try {
     assert.deepEqual(Object.keys(cases).sort(), api.routes.filter(r => !r.startsWith('HEAD ')).sort())

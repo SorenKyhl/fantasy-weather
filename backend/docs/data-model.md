@@ -10,6 +10,7 @@ Firestore, default database. Field names are snake_case. `*_at` is a Timestamp, 
 
 ```
 app_config/mobile
+weather_maps/{layer}
 cities/{city_id}
   readings/{YYYY-MM-DD}
 users/{uid}
@@ -36,6 +37,10 @@ Readable before sign-in. Written by the seed, and by hand in the console later.
 | `kill_switch` | bool | The app shows a maintenance screen when true. |
 | `scoring_rates` | map | `{rain: {points: 1, per: 0.1}, snow: {points: 0.5, per: 0.1}, temperature: {points: 0.2, per: 0.1}}`: `points` for every `per` inches, or °F away from normal. The same for every league. Written by the reference seed from `src/scoring.ts`, so the app's rate text cannot go stale. |
 | `updated_at` | Timestamp | |
+
+## weather_maps/{layer}
+
+`radar`, `goes`, `clouds`, `lightning`, `wind`: which stored picture is the newest for each of the globe's weather layers. Written by the weather maps run, read by every app with one listener, also before sign-in. The fields, the encodings and the app's duties are in [weather-maps.md](weather-maps.md). The pictures are in Cloud Storage, not in Firestore.
 
 ## cities/{city_id}
 
@@ -242,7 +247,7 @@ Every other query is a single-field equality (`leagues.status`) and uses the aut
 
 `firestore.rules` is default deny. `spec/emulator/rules.spec.ts` covers it. In short:
 
-- `app_config`: anyone reads. Nobody writes.
+- `app_config`, `weather_maps`: anyone reads. No client write.
 - `cities`, `readings`: signed-in accounts read.
 - `users/{uid}`: the person reads their own. No client write.
 - `profiles/{uid}`: signed-in accounts that are not anonymous get one document by uid. No list. No client write.

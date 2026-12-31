@@ -57,6 +57,8 @@ The iOS app is registered (`make ios-app-dev`, December 30). Its plist is fetche
 | 11 | Storage bucket for build sources (Cloud Build makes it) | `fantasy-snowfall-dev_cloudbuild` | Yes |
 | 12 | Firestore rules, one field index, 72 `cities` documents, `app_config/mobile` | | Yes |
 | 13 | 3 Cloud Scheduler jobs, hourly | `fs-week-close-dev` (:00), `fs-ingest-dev` (:05), `fs-score-dev` (:20) | Yes |
+| 14 | Storage bucket of weather map pictures (approved December 31) | `fantasy-snowfall-dev-weather-maps`, `us-central1`. **Public read** for everyone (`allUsers`: object viewer) on this bucket only; `fs-api` is object admin on this bucket only; objects older than 7 days are deleted | Yes |
+| 15 | A fourth Cloud Scheduler job, every 5 minutes | `fs-weather-maps-dev` → `POST /internal/weather-maps` | Yes |
 
 Two role bindings that Google adds by itself were removed on December 30, after an IAM read-out: `roles/editor` on the default compute service account, and the builder role on the old Cloud Build account (`<project number>@cloudbuild.gserviceaccount.com`). Nothing of ours runs as either. In a new project, remove them after `setup-dev`:
 
@@ -108,6 +110,8 @@ What would raise it: a traffic spike on the public service (capped at 2 instance
 Fisher Hall is in the project since December 30 (`make sample-dev`): `leagues/fisher-hall`, `is_sample: true`, readable by every signed-in account, also an anonymous one. It has no managers in the cloud, so nobody can change it. The hourly runs score it and move it on; its season ends on January 18, 2027, and then it stays as a finished league.
 
 ## The schedule
+
+The weather maps job runs every 5 minutes on its own (`make weather-maps-dev` adds the bucket and the job to a project that was set up before December 31; release first). It is described in [weather-maps.md](weather-maps.md). The bucket is public on purpose: a URL can be downloaded by anyone, and each download is traffic we pay for, so the budget alert is the guard. A load balancer or CDN is not approved and not built.
 
 Week-close runs at :00, ingest at :05 and score at :20, each hour. All three are safe to run twice.
 

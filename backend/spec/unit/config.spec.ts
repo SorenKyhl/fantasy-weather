@@ -16,7 +16,7 @@ const emulator = {
 }
 const dev = {
   RUNTIME_ENV: 'dev', GCLOUD_PROJECT: 'some-real-project', PORT: '8080', INGEST_SOURCE: 'live', MIXPANEL_TOKEN: 'token',
-  SCHEDULER_AUDIENCE: 'https://fs-api.example', SCHEDULER_SERVICE_ACCOUNT: 'fs-scheduler@some-real-project.iam.gserviceaccount.com',
+  SCHEDULER_AUDIENCE: 'https://fs-api.example', SCHEDULER_SERVICE_ACCOUNT: 'fs-scheduler@some-real-project.iam.gserviceaccount.com', WEATHER_MAPS_BUCKET: 'some-real-project-weather-maps',
 }
 
 test('the emulator config has no scheduler identity and no Mixpanel token', () => {
@@ -34,6 +34,10 @@ test('the emulator refuses a real project id, a missing emulator host and a Mixp
 test('dev refuses emulator hosts and needs the scheduler identity and the Mixpanel token', () => {
   assert.equal(loadConfig(dev).scheduler!.serviceAccount, dev.SCHEDULER_SERVICE_ACCOUNT)
   assert.equal(loadConfig(dev).passwordSignIn, 'off') // off unless asked for
+  // The pictures go to a bucket in the cloud and to a folder on the emulator, never the other way round.
+  assert.deepEqual(loadConfig(dev).weatherMaps, {bucket: 'some-real-project-weather-maps'})
+  assert.throws(() => loadConfig({...dev, WEATHER_MAPS_BUCKET: ''}), /WEATHER_MAPS_BUCKET/)
+  assert.throws(() => loadConfig({...emulator, WEATHER_MAPS_BUCKET: 'some-bucket'}), /cloud bucket/)
   assert.equal(loadConfig({...dev, PASSWORD_SIGN_IN: 'our_accounts'}).passwordSignIn, 'our_accounts')
   assert.throws(() => loadConfig({...dev, PASSWORD_SIGN_IN: 'true'}), /open, our_accounts, off/) // a wrong word must not read as off or on
   assert.throws(() => loadConfig({...dev, FIRESTORE_EMULATOR_HOST: '127.0.0.1:8188'}), /talks to the cloud project/)

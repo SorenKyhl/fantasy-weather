@@ -30,6 +30,9 @@ export interface Config {
   // Local file that stands in for Mixpanel on the emulator.
   eventSinkPath: string | null
   mixpanelToken: string | null
+  // Where the weather map pictures go: a Cloud Storage bucket, or a folder on the emulator
+  // that the API serves itself.
+  weatherMaps: {bucket: string} | {dir: string}
   // Who may call the scheduler routes. null on the emulator, where the check is bypassed.
   scheduler: {audience: string; serviceAccount: string} | null
 }
@@ -55,7 +58,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     need('FIRESTORE_EMULATOR_HOST')
     need('FIREBASE_AUTH_EMULATOR_HOST')
     forbid('MIXPANEL_TOKEN', 'the emulator must never send events to Mixpanel')
-    return {runtimeEnv, projectId, port, passwordSignIn: 'open', maxLeaguesPerPerson: MAX_LEAGUES_PER_PERSON, ingestSource, eventSinkPath: need('EVENT_SINK_PATH'), mixpanelToken: null, scheduler: null}
+    forbid('WEATHER_MAPS_BUCKET', 'the emulator must never write to a cloud bucket')
+    return {
+      runtimeEnv, projectId, port, passwordSignIn: 'open', maxLeaguesPerPerson: MAX_LEAGUES_PER_PERSON, ingestSource, eventSinkPath: need('EVENT_SINK_PATH'), mixpanelToken: null,
+      weatherMaps: {dir: env.WEATHER_MAPS_DIR || '.local/weather-maps'}, scheduler: null,
+    }
   }
   if (runtimeEnv === 'dev') {
     if (projectId.startsWith('demo-')) throw Error('RUNTIME_ENV=dev needs a real project id')
@@ -65,7 +72,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       runtimeEnv, projectId, port, passwordSignIn: passwordSignIn(env.PASSWORD_SIGN_IN), maxLeaguesPerPerson: MAX_LEAGUES_PER_PERSON, ingestSource,
       // No Mixpanel project exists yet (ruling of December 30). Without a token, events go
       // to Firestore and the log only, and the start line api.mixpanel.off says so.
-      eventSinkPath: null, mixpanelToken: env.MIXPANEL_TOKEN || null,
+      eventSinkPath: null, mixpanelToken: env.MIXPANEL_TOKEN || null, weatherMaps: {bucket: need('WEATHER_MAPS_BUCKET')},
       scheduler: {audience: need('SCHEDULER_AUDIENCE'), serviceAccount: need('SCHEDULER_SERVICE_ACCOUNT')},
     }
   }

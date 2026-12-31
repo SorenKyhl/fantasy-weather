@@ -23,7 +23,7 @@
 set -euo pipefail
 
 MODE=${1:-}
-[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app || $MODE == debug-account ]] || { echo "Usage: $0 <setup|release|sample|ios-app|debug-account>   (see the header of this file)" >&2; exit 2; }
+[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app || $MODE == debug-account || $MODE == weather-maps ]] || { echo "Usage: $0 <setup|release|sample|ios-app|debug-account|weather-maps>   (see the header of this file)" >&2; exit 2; }
 for name in PROJECT_ID BILLING_ACCOUNT ACCOUNT REGION; do
   [[ -n ${!name:-} ]] || { echo "$name is not set." >&2; exit 2; }
 done
@@ -38,6 +38,8 @@ REPO=fs
 API_SA=fs-api@$PROJECT_ID.iam.gserviceaccount.com
 BUILD_SA=fs-build@$PROJECT_ID.iam.gserviceaccount.com
 SCHEDULER_SA=fs-scheduler@$PROJECT_ID.iam.gserviceaccount.com
+# The public weather map pictures (docs/weather-maps.md).
+MAPS_BUCKET=$PROJECT_ID-weather-maps
 BACKEND=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(git -C "$BACKEND" rev-parse --short HEAD)
 IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/$REPO/$SERVICE:$VERSION
@@ -138,6 +140,30 @@ accounts_secret_registry() {
   fi
 }
 
+weather_maps_bucket() {
+  say "The bucket of public weather map pictures: gs://$MAPS_BUCKET"
+  exists gq storage buckets describe "gs://$MAPS_BUCKET" || g storage buckets create "gs://$MAPS_BUCKET" --location "$REGION" --uniform-bucket-level-access
+  # The run deletes the pictures it replaces. This rule only sweeps what a failed delete left:
+  # a week is far past any picture's use, and the current picture of a dead feed is no loss by then.
+  local rule; rule=$(mktemp)
+  echo '{"rule": [{"action": {"type": "Delete"}, "condition": {"age": 7}}]}' > "$rule"
+  g storage buckets update "gs://$MAPS_BUCKET" --lifecycle-file "$rule"
+  rm -f "$rule"
+  # Anyone may download a picture: it is public NOAA data and the app fetches it without sign-in.
+  g storage buckets add-iam-policy-binding "gs://$MAPS_BUCKET" --member allUsers --role roles/storage.objectViewer --format none
+  # fs-api writes and deletes pictures in this bucket and in no other.
+  g storage buckets add-iam-policy-binding "gs://$MAPS_BUCKET" --member "serviceAccount:$API_SA" --role roles/storage.objectAdmin --format none
+}
+
+weather_maps_scheduler() {
+  say "The weather maps job, every 5 minutes"
+  local verb=create
+  exists gq scheduler jobs describe fs-weather-maps-dev --location "$REGION" && verb=update
+  g scheduler jobs "$verb" http fs-weather-maps-dev --location "$REGION" --schedule "*/5 * * * *" --time-zone America/Chicago \
+    --attempt-deadline 300s --uri "$SERVICE_URL/internal/weather-maps" --http-method POST \
+    --oidc-service-account-email "$SCHEDULER_SA" --oidc-token-audience "$SERVICE_URL"
+}
+
 release() {
   say "Build $IMAGE and deploy it to Cloud Run"
   g builds submit "$BACKEND" --region "$REGION" --config "$BACKEND/cloudbuild.yaml" --substitutions "_IMAGE=$IMAGE"
@@ -152,7 +178,7 @@ release() {
   url=$([[ $DRY ]] || gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2> /dev/null || true)
   g run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --service-account "$API_SA" --allow-unauthenticated \
     --min-instances 0 --max-instances 2 --memory 512Mi --cpu 1 --timeout 300 \
-    --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,PASSWORD_SIGN_IN=$PASSWORD_SIGN_IN,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA" \
+    --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,PASSWORD_SIGN_IN=$PASSWORD_SIGN_IN,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA,WEATHER_MAPS_BUCKET=$MAPS_BUCKET" \
     "${mixpanel[@]}"
   if [[ $DRY ]]; then
     SERVICE_URL="<SERVICE_URL>"
@@ -190,6 +216,7 @@ schedulers() {
       --attempt-deadline 300s --uri "$SERVICE_URL/internal/$job" --http-method POST \
       --oidc-service-account-email "$SCHEDULER_SA" --oidc-token-audience "$SERVICE_URL"
   done
+  weather_maps_scheduler
   say "Check: one ingest run, started by hand"
   g scheduler jobs run fs-ingest-dev --location "$REGION"
   echo "Then: docs/deploy.md, \"After setup\" (the log line to look for, and the Google sign-in step)."
@@ -212,9 +239,18 @@ if [[ $MODE == setup ]]; then
   project_and_apis
   firebase_and_firestore
   accounts_secret_registry
+  weather_maps_bucket
   say "4. First release"
   release
   schedulers
+elif [[ $MODE == weather-maps ]]; then
+  # For a project that was set up before the weather maps existed. Release first: the job
+  # calls a route of the new code. Safe to repeat.
+  weather_maps_bucket
+  if [[ $DRY ]]; then SERVICE_URL="<SERVICE_URL>"; else SERVICE_URL=$(gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)'); fi
+  weather_maps_scheduler
+  say "Check: one run, started by hand"
+  g scheduler jobs run fs-weather-maps-dev --location "$REGION"
 elif [[ $MODE == ios-app ]]; then
   [[ -n ${PLIST_OUT:-} ]] || { echo "PLIST_OUT is not set: the file to write, outside the repository." >&2; exit 2; }
   [[ $PLIST_OUT != "$(git -C "$BACKEND" rev-parse --show-toplevel)"/* ]] || { echo "PLIST_OUT must be outside the repository." >&2; exit 2; }
