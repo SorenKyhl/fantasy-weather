@@ -145,3 +145,25 @@ abstract final class Cues {
   /// The toys of a line come in one after the other, this far apart.
   static const stagger = Duration(milliseconds: 60);
 }
+
+/// The takes that play in place on a page now, outside a staged moment:
+/// the mascot of the draft's end, the line of the eight toys. A part
+/// that places one says so here, and takes it back when it leaves. The
+/// director gives a contact its haptic only when it is of a take that
+/// plays now.
+abstract final class Takes {
+  static final _now = <String, String>{};
+
+  /// The take [cue] starts to play in [slot].
+  static void enter(String slot, String cue) => _now[slot] = cue;
+
+  /// The part that played [cue] in [slot] left.
+  static void leave(String slot, String cue) {
+    if (_now[slot] == cue) _now.remove(slot);
+  }
+
+  static bool plays(String slot, String cue) => _now[slot] == cue;
+
+  /// For a test: nothing plays.
+  static void reset() => _now.clear();
+}

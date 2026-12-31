@@ -36,6 +36,7 @@ void main() {
         });
   });
   tearDown(() {
+    Takes.reset();
     Telemetry.sink = null;
     director.dispose();
   });
@@ -117,14 +118,111 @@ void main() {
     expect(haptics, ['HapticFeedbackType.heavyImpact']);
     expect(last('client.moment.hit')['cue'], 'stamp');
     expect(last('client.moment.hit')['moment'], 'league_created');
-    cast.onHit!(hit('pickSmall'));
-    expect(haptics.last, 'HapticFeedbackType.lightImpact');
     // Under Reduce Motion the take is a still: its contact is quiet.
     haptics.clear();
     cast.onHit!(hit('stamp', reduced: true));
     expect(haptics, isEmpty);
     expect(last('client.moment.hit')['reduced'], true);
     await tester.pump(Cues.stampFor);
+  });
+
+  testWidgets('a contact that comes late is quiet, and in the record', (
+    tester,
+  ) async {
+    void quiet(String why, {String? after}) {
+      expect(haptics, isEmpty, reason: why);
+      final record = last('client.moment.hit');
+      expect(record['matched'], false, reason: why);
+      expect(record.containsKey('moment'), false, reason: why);
+      expect(record['after'], after, reason: why);
+      expect(record.containsKey('after_ms'), after != null, reason: why);
+    }
+
+    // Before any moment: nothing plays.
+    cast.onHit!(hit('pickSmall'));
+    quiet('no moment yet');
+
+    // After the moment ended by its clock.
+    director.play(Moment.pick('Buffalo', 'small'));
+    await tester.pump(Cues.answerAfter('small'));
+    cast.onHit!(hit('pickSmall'));
+    expect(haptics, hasLength(1));
+    expect(last('client.moment.hit')['matched'], true);
+    expect(last('client.moment.hit')['moment'], 'pick');
+    await tester.pump(Cues.pickFor('small'));
+    expect(director.now, isNull);
+    expect(last('client.moment.finished')['hits'], 1);
+    haptics.clear();
+    cast.onHit!(hit('pickSmall'));
+    quiet('after the end', after: 'pick');
+
+    // After a touch skipped it.
+    director.play(Moment.leagueCreated('Porch'));
+    await tester.pump(Duration.zero);
+    director.skip();
+    cast.onHit!(hit('stamp'));
+    quiet('after a skip', after: 'league_created');
+
+    // Another slot, and another take in the same slot, while one plays.
+    director.play(Moment.yourTurn());
+    await tester.pump(Duration.zero);
+    cast.onHit!(hit(Cues.yourTurn, slot: 'toy'));
+    quiet('another slot', after: 'league_created');
+    cast.onHit!(hit('stamp'));
+    quiet('the take before', after: 'league_created');
+    // The late ones are not in the moment's count.
+    cast.onHit!(hit(Cues.yourTurn));
+    expect(haptics, hasLength(1));
+    await tester.pump(Cues.turnFor);
+    expect(last('client.moment.finished')['hits'], 1);
+
+    // A new moment took the place of one: the old take's contact is late.
+    haptics.clear();
+    director.play(Moment.leagueCreated('Porch'));
+    director.play(Moment.yourTurn());
+    await tester.pump(Duration.zero);
+    cast.onHit!(hit('stamp'));
+    quiet('replaced', after: 'league_created');
+    director.skip();
+  });
+
+  testWidgets('a take in place has its haptic while its part is there', (
+    tester,
+  ) async {
+    usePhone(tester);
+    // The end of the draft: no staged moment, the page's own mascot and
+    // its line of toys.
+    await tester.pumpWidget(
+      inApp(
+        Column(
+          children: [
+            LiveMascot(cast: cast, cue: Cues.cheerBig),
+            LiveToy('Buffalo', cast: cast, cue: Cues.lineUp),
+          ],
+        ),
+      ),
+    );
+    await tester.pump(Duration.zero);
+    expect(director.now, isNull);
+    cast.onHit!(hit(Cues.cheerBig));
+    expect(haptics, ['HapticFeedbackType.heavyImpact']);
+    expect(last('client.moment.hit'), containsPair('matched', true));
+    expect(last('client.moment.hit')['moment'], Cues.cheerBig);
+    cast.onHit!(hit(Cues.lineUp, slot: 'toy-buffalo'));
+    expect(haptics, hasLength(2));
+    // Not its take, and not its slot.
+    cast.onHit!(hit('stamp'));
+    cast.onHit!(hit(Cues.lineUp, slot: 'toy-seattle'));
+    expect(haptics, hasLength(2));
+    expect(last('client.moment.hit')['matched'], false);
+    // The page left, and its slots were cleared: a contact after is late.
+    await tester.pumpWidget(inApp(const SizedBox()));
+    expect(sent.where((call) => call['action'] == 'clear'), hasLength(2));
+    haptics.clear();
+    cast.onHit!(hit(Cues.cheerBig));
+    cast.onHit!(hit(Cues.lineUp, slot: 'toy-buffalo'));
+    expect(haptics, isEmpty);
+    expect(last('client.moment.hit')['matched'], false);
   });
 
   test('no stage where the globe cannot show it well', () {

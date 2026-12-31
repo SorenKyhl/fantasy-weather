@@ -54,6 +54,8 @@ class _LiveMascotState extends State<LiveMascot> {
     final screen = MediaQuery.sizeOf(context);
     final feet = box.localToGlobal(box.size.bottomCenter(Offset.zero));
     try {
+      // Before the call: the contact can come before its answer.
+      if (widget.cue case final cue?) Takes.enter('hero', cue);
       await cast.place(
         clip: widget.clip,
         cue: widget.cue,
@@ -80,6 +82,7 @@ class _LiveMascotState extends State<LiveMascot> {
   @override
   void dispose() {
     final cast = widget.cast;
+    if (widget.cue case final cue?) Takes.leave('hero', cue);
     // The same call is safe when no model was placed.
     if (cast != null) {
       unawaited(cast.clear(slot: 'hero').catchError((Object _) {}));

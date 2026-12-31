@@ -184,7 +184,9 @@ class Moment {
 /// came. A touch ends a moment at once.
 ///
 /// It owns the cast's contacts too: each one gives its haptic here, on the
-/// frame that shows it, and its record. No haptic comes from a timer.
+/// frame that shows it, and its record. No haptic comes from a timer, and
+/// none from a contact of a take that does not play now: one that comes
+/// late, after its moment ended, is only in the record.
 class MomentDirector extends ChangeNotifier {
   MomentDirector({required this.cues});
 
@@ -225,6 +227,11 @@ class MomentDirector extends ChangeNotifier {
   Timer? _ends;
   final _comes = <Timer>[];
   int _hits = 0;
+
+  // The moment that ended last, and the clock since: a late contact says
+  // how late it is.
+  String? _last;
+  final _since = Stopwatch();
 
   /// Why no stage can play now, or null when it can.
   String? get _held => !cues
@@ -337,6 +344,10 @@ class MomentDirector extends ChangeNotifier {
     _comes.clear();
     now = null;
     _time.stop();
+    _last = moment.name;
+    _since
+      ..reset()
+      ..start();
     for (final actor in moment.actors) {
       unawaited(_cast?.clear(slot: actor.slot).catchError((Object _) {}));
     }
@@ -352,16 +363,37 @@ class MomentDirector extends ChangeNotifier {
 
   /// A take made its contact on this frame: the haptic, and the record.
   /// Under Reduce Motion the take is a still, and the contact is quiet.
+  ///
+  /// The haptic is only for a take that plays now: an actor of the moment
+  /// that has the screen, or a take that a page plays in place ([Takes]).
+  /// A contact of no such take came late (its moment ended, a touch
+  /// skipped it, its slot was cleared): no haptic, and the record says so.
   void hit(CastHit hit) {
-    _hits++;
-    if (!hit.reduced) Haptics.play(Cues.feel(hit.cue));
+    final staged =
+        now?.actors.any(
+          (actor) =>
+              actor.slot == hit.slot &&
+              (actor.cue == hit.cue ||
+                  actor.rests &&
+                      Cues.idle(actor.model.name, catalog) == hit.cue),
+        ) ??
+        false;
+    final inPlace = !staged && Takes.plays(hit.slot, hit.cue);
+    final matched = staged || inPlace;
+    if (staged) _hits++;
+    if (matched && !hit.reduced) Haptics.play(Cues.feel(hit.cue));
     Telemetry.event('client.moment.hit', {
       'cue': hit.cue,
       'slot': hit.slot,
       'index': hit.index,
       'ms': (hit.hit * Duration.millisecondsPerSecond).round(),
       'reduced': hit.reduced,
-      'moment': ?now?.name,
+      'matched': matched,
+      if (staged) 'moment': now!.name else if (inPlace) 'moment': hit.cue,
+      if (!matched && _last != null) ...{
+        'after': _last!,
+        'after_ms': _since.elapsedMilliseconds,
+      },
     });
   }
 

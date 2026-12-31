@@ -53,6 +53,8 @@ class _LiveToyState extends State<LiveToy> {
     final screen = MediaQuery.sizeOf(context);
     final feet = box.localToGlobal(box.size.bottomCenter(Offset.zero));
     try {
+      // Before the call: the contact can come before its answer.
+      Takes.enter(_slot, widget.cue);
       await cast.place(
         slot: _slot,
         model: model,
@@ -72,6 +74,7 @@ class _LiveToyState extends State<LiveToy> {
   @override
   void dispose() {
     _waits?.cancel();
+    Takes.leave(_slot, widget.cue);
     final cast = widget.cast;
     if (cast != null) {
       unawaited(cast.clear(slot: _slot).catchError((Object _) {}));
