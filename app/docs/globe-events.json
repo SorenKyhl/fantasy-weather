@@ -1,0 +1,16 @@
+[
+  "client.globe.cast",
+  "client.globe.duel",
+  "client.globe.flight",
+  "client.globe.frame_budget",
+  "client.globe.gesture",
+  "client.globe.gpu_reset",
+  "client.globe.load_failed",
+  "client.globe.quality_changed",
+  "client.globe.rate_changed",
+  "client.globe.renderer_failed",
+  "client.globe.renderer_recovered",
+  "client.globe.sheet_active",
+  "client.globe.thermal_changed",
+  "client.globe.weather_shown"
+]

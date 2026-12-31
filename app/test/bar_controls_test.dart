@@ -17,11 +17,62 @@ import 'package:fantasy_weather/globe/share.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../tool/globe_events.dart' as catalog;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final sample = BarSample.decode(
     File('assets/draft/city-bars.json').readAsStringSync(),
   );
+
+  test('native calls, JSON export and both globe tables agree both ways', () {
+    final emitted = catalog.nativeEvents();
+    final json = jsonDecode(File(catalog.manifest).readAsStringSync());
+    expect(json, emitted, reason: 'Run dart tool/globe_events.dart from app/');
+
+    final events = File('../backend/docs/events.md').readAsStringSync();
+    final native = events
+        .split('### From the native globe')
+        .last
+        .split('### Controls')
+        .first;
+    final channel = File('docs/globe-channel.md').readAsStringSync();
+    final row = RegExp(
+      r'^\| `?(client\.globe\.[a-z0-9_]+)`? \|',
+      multiLine: true,
+    );
+    for (final table in [native, channel]) {
+      expect(row.allMatches(table).map((m) => m[1]), unorderedEquals(emitted));
+    }
+    // The Flutter weather loader shares the native failure event.
+    final controller = File('lib/globe/controller.dart').readAsStringSync();
+    final local = RegExp(r"""['"](client\.globe\.[a-z0-9_]+)['"]""");
+    for (final event in local.allMatches(controller)) {
+      expect(emitted, contains(event[1]));
+    }
+  });
+
+  test('the export counts only literal calls and rejects dynamic names', () {
+    expect(
+      catalog.globeEvents(r'''
+      func telemetry(_ name: StaticString, _ row: [String:Any]) {}
+      // telemetry("unused", row)
+      /* telemetry("old", row) */
+      let label = "telemetry(\"example\", row)"
+      self?.telemetry("gesture", row)
+      telemetry(
+        "frame_budget", row)
+      telemetry("gesture", another)
+    '''),
+      ['client.globe.frame_budget', 'client.globe.gesture'],
+    );
+    for (final name in ['chosen', '"gesture"+suffix', '"bad-name"']) {
+      expect(
+        () => catalog.globeEvents('telemetry($name, row)'),
+        throwsFormatException,
+      );
+    }
+  });
 
   test('system share accepts a card or text with no globe attached', () async {
     const channel = MethodChannel('fantasy_weather/share');
@@ -110,6 +161,20 @@ void main() {
           ),
           (_) {},
         );
+
+    test(
+      'every exported name crosses the globe channel exactly once',
+      () async {
+        final expected = catalog.nativeEvents();
+        final received = <String>[];
+        globe.onTelemetry = (name, _) => received.add(name);
+        for (final name in expected) {
+          await sendTelemetry(name, <String, Object>{});
+        }
+        expect(received, expected);
+        expect(calls, isEmpty);
+      },
+    );
 
     test(
       'a full gesture survives the platform codec once per release',

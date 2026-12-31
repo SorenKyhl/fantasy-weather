@@ -266,6 +266,17 @@ tracker owns transport. These events do not invalidate the widget tree.
 Never include a person's name, a device identifier, a URL, an arbitrary
 exception description, an encoder debug string or a screenshot.
 
+[globe-events.json](globe-events.json) lists the complete native event names
+for both iOS and Android as a sorted JSON array. From `app/`, regenerate it
+with `dart tool/globe_events.dart` after changing a native name. The exporter
+reads the Swift emitter calls. The Flutter tests compare those calls with
+the JSON, the tables below and the [native catalog](../../backend/docs/events.md#from-the-native-globe)
+in both directions. A second check sends each name through the platform codec.
+
+Flutter owns `client.globe.ready` and `client.globe.failed`. These stay in
+the app table. Weather loading in Dart shares `client.globe.load_failed`.
+Week menu and share outcomes use their own channels and event families.
+
 ### Gestures and navigation
 
 | Event | Fields | When |

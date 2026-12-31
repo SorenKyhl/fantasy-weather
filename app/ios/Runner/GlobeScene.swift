@@ -118,8 +118,9 @@ final class GlobeScene {
     private var lastUpload: [String:Int] = [:]
     private var pendingMaps: [String:(Observation,FlutterResult)] = [:]
 
-    func telemetry(_ name: String, _ properties: [String:Any]) {
-        let packet: [String:Any] = ["event":"client.globe."+name,"properties":properties]
+    // Keep names literal at the call site for tool/globe_events.dart.
+    private func telemetry(_ name: StaticString, _ properties: [String:Any]) {
+        let packet: [String:Any] = ["event":"client.globe.\(name)","properties":properties]
         #if targetEnvironment(simulator)
         if traceTelemetry, JSONSerialization.isValidJSONObject(packet),
            let trace = try? JSONSerialization.data(withJSONObject:packet,options:[.sortedKeys]) {

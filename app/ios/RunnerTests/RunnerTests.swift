@@ -3473,6 +3473,7 @@ struct RenderHealthTests {
         var contacts = [String]()
         var castRows = [[String:Any]]()
         var loadRows = [[String:Any]]()
+        var failedRows = [[String:Any]]()
         scene.emit = { name, data in
             if name == "castHit", let value = data as? [String:Any],
                let cue = value["cue"] as? String { contacts.append(cue) }
@@ -3482,6 +3483,7 @@ struct RenderHealthTests {
                 if let row = value["properties"] as? [String:Any] {
                     if event == "client.globe.cast" { castRows.append(row) }
                     if event == "client.globe.load_failed" { loadRows.append(row) }
+                    if event == "client.globe.renderer_failed" { failedRows.append(row) }
                 }
             }
         }
@@ -3594,6 +3596,18 @@ struct RenderHealthTests {
         let restored = await perform { scene.renderSnapshot }
         #expect(restored.health != nil && restored.health !== after.health)
         #expect(restored.bars == 0 && restored.lineup == before.lineup)
+        // Exhaust the two retries in this window. A duplicate callback
+        // on the retired renderer must not report a second terminal loss.
+        let third = RenderFault("command_error","surface",code:2,simulated:true)
+        restored.health?.failed(third)
+        restored.health?.failed(third)
+        try #require(await eventually { failedRows.count == 1 })
+        let failure = await perform { failedRows.first }
+        #expect((failure as NSDictionary?) == (third.properties as NSDictionary))
+        let suffix = await perform { events.filter {
+            $0.contains("renderer") || $0.contains("gpu_reset")
+        }.suffix(2) }
+        #expect(suffix == ["client.globe.gpu_reset","client.globe.renderer_failed"])
     }
 }
 
@@ -3893,11 +3907,15 @@ struct GlobeTelemetryTests {
         let scene = GlobeScene(cities:[city],display:display,layer:CAMetalLayer(),look:look,
                                pacing:FramePacing(heat:.nominal,lowPower:false))
         var rates = [[String:Any]]()
+        var thermal = [[String:Int]]()
         scene.emit = { name,payload in
             guard name == "telemetry", let packet = payload as? [String:Any],
-                  packet["event"] as? String == "client.globe.rate_changed",
                   let row = packet["properties"] as? [String:Any] else { return }
             #expect(JSONSerialization.isValidJSONObject(packet))
+            if packet["event"] as? String == "client.globe.thermal_changed" {
+                thermal.append(row as? [String:Int] ?? [:])
+            }
+            guard packet["event"] as? String == "client.globe.rate_changed" else { return }
             #expect(row["to_hz"] as? Int == display.rate)
             rates.append(row)
         }
@@ -3921,6 +3939,8 @@ struct GlobeTelemetryTests {
         #expect(rates.compactMap { $0["reason"] as? String } == ["active","thermal","thermal","thermal"])
         #expect(rates.compactMap { $0["thermal"] as? Int } == [0,1,3,2])
         #expect(rates.allSatisfy { $0["active"] as? Bool == true && $0["low_power"] as? Bool == false })
+        #expect(thermal == [["from":0,"to":1],["from":1,"to":3],["from":3,"to":2],
+                            ["from":2,"to":1],["from":1,"to":0]])
     }
 
     @MainActor @Test func realSceneHandlesCancelDuelPinchExitSheetAndFlightEdgesOnce() throws {
