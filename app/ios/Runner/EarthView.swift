@@ -40,6 +40,16 @@ final class EarthView: NSObject, FlutterPlatformView {
         layer.device = device
         layer.pixelFormat = GlobeRenderer.outputFormat
         let look = Look()
+        // Local, opt-in lab log only. Do not put battery data in the
+        // device channel or analytics, or keep monitoring after the read.
+        if look.mode == "sustained" || ProcessInfo.processInfo.environment["GLOBE_RECOVERY_STUDY"] != nil {
+            let phone = UIDevice.current
+            let monitoring = phone.isBatteryMonitoringEnabled
+            phone.isBatteryMonitoringEnabled = true
+            let battery = Int((phone.batteryLevel*100).rounded())
+            print("Earth power battery \(battery) thermal \(ProcessInfo.processInfo.thermalState.rawValue) lowPower \(ProcessInfo.processInfo.isLowPowerModeEnabled)")
+            phone.isBatteryMonitoringEnabled = monitoring
+        }
         layer.framebufferOnly = !look.recordTransition
         layer.presentsWithTransaction = false
         layer.isOpaque = true

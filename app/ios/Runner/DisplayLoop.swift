@@ -1,24 +1,41 @@
 import Foundation
 import QuartzCore
 
-private protocol ClockSource: AnyObject {
+protocol ClockSource: AnyObject {
     var isPaused: Bool { get set }
     func request(_ fps: Int)
     func invalidate()
 }
 
 extension CADisplayLink: ClockSource {
-    fileprivate func request(_ fps: Int) {
+    func request(_ fps: Int) {
         preferredFramesPerSecond = fps
     }
 }
 
 @available(iOS 17.0, *)
 extension CAMetalDisplayLink: ClockSource {
-    fileprivate func request(_ fps: Int) {
+    func request(_ fps: Int) {
         let frequency = Float(fps)
         preferredFrameRateRange = CAFrameRateRange(minimum: min(60,frequency),
                                                      maximum: frequency, preferred: frequency)
+    }
+}
+
+/// CAMetalDisplayLink invalidation is not idempotent on iOS 27.2.
+/// Release ownership first, including when an old callback is queued.
+struct DisplayClock {
+    private(set) var current: ClockSource?
+
+    mutating func install(_ link: ClockSource) {
+        precondition(current == nil)
+        current = link
+    }
+
+    mutating func invalidate() {
+        let retiring = current
+        current = nil
+        retiring?.invalidate()
     }
 }
 
@@ -29,7 +46,8 @@ final class DisplayLoop: NSObject {
     private var runLoop: CFRunLoop?
     private var waiting = [() -> Void]()
     private var closed = false
-    private var link: ClockSource?
+    private var clock = DisplayClock()
+    private var link: ClockSource? { clock.current }
     private var draw: (() -> Void)?
     private var wakeup: Timer?
     private var pulse: Timer?
@@ -72,7 +90,7 @@ final class DisplayLoop: NSObject {
     func start(layer: CAMetalLayer, draw: @escaping () -> Void) {
         let thread = Thread { [self] in
             self.draw = draw
-            link = makeClock(layer)
+            clock.install(makeClock(layer))
             let monitor = Timer(fire: .distantFuture,interval: 0.5,repeats: true) { [weak self] _ in
                 self?.checkHealth?()
             }
@@ -92,14 +110,13 @@ final class DisplayLoop: NSObject {
             waiting.removeAll()
             gate.unlock()
             CFRunLoopRun()
-            link?.invalidate()
+            clock.invalidate()
             monitor.invalidate()
             pulse = nil
             checkHealth = nil
             wake.invalidate()
             wakeup = nil
             drawable = nil
-            link = nil
             self.draw = nil
             gate.lock()
             runLoop = nil
@@ -144,23 +161,24 @@ final class DisplayLoop: NSObject {
 
     private(set) var simulatedStall = false
     func loseClockForStudy() {
+        // Stop only the source. The independent timer must still run.
         simulatedStall = true
-        link?.invalidate()
+        link?.isPaused = true
     }
 
     func retireClock() {
+        simulatedStall = false
         pause(true)
-        link?.invalidate()
-        link = nil
+        clock.invalidate()
     }
 
     func renewClock(_ layer: CAMetalLayer) {
         simulatedStall = false
-        link = makeClock(layer)
+        clock.install(makeClock(layer))
     }
 
     func pause(_ paused: Bool) {
-        if link?.isPaused != paused {
+        if !simulatedStall && link?.isPaused != paused {
             pulse?.fireDate = paused ? .distantFuture : Date(timeIntervalSinceNow: 0.5)
             link?.isPaused = paused
         }

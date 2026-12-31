@@ -3158,6 +3158,25 @@ struct WeatherTransportTests {
 }
 
 struct RenderHealthTests {
+    @Test func aRetiredClockCannotInvalidateTheMetalLinkTwice() {
+        final class Link: ClockSource {
+            var isPaused = false
+            var retired = 0
+            func invalidate() { retired += 1 }
+            func request(_ fps: Int) {}
+        }
+        var slot = DisplayClock()
+        let first = Link(), second = Link()
+        slot.install(first)
+        slot.invalidate()
+        slot.invalidate()
+        #expect(slot.current == nil && first.retired == 1)
+        slot.install(second)
+        #expect(slot.current === second && first.retired == 1)
+        slot.invalidate()
+        #expect(second.retired == 1)
+    }
+
     @Test func aLostFrameOrLinkReportsOnceAndNeverWhileHidden() {
         let health = RenderHealth()
         var faults = [RenderFault]()

@@ -173,7 +173,7 @@ final class GlobeScene {
         if run && pendingReset != nil && renderer == nil && !rebuilding && !exhausted {
             rebuild()
         }
-        renderer?.health.active(run)
+        renderer?.health.active(run && waitingForCool == nil)
         display.pause(!run || renderer == nil)
     }
 
@@ -639,6 +639,7 @@ final class GlobeScene {
         if probe != nil || waitingForCool != nil { diagnostic?(nil) }
         waitingForCool = nil
         nominalSince = nil
+        renderer?.health.active(active && visible)
         probe = nil
         report?(nil)
         report = nil
@@ -740,6 +741,7 @@ final class GlobeScene {
                     // Opt-in hardware protocol. Keep the device at rest and
                     // require a continuous nominal interval before warming up.
                     waitingForCool = CACurrentMediaTime()
+                    renderer?.health.active(false)
                     display.rate = 15
                     diagnostic?("rest")
                 } else if ["benchmark","liveRoute","gestures","motion","metro","replay","cast"].contains(look.mode)
@@ -1039,6 +1041,7 @@ final class GlobeScene {
             guard let since = nominalSince, now-since >= AdaptiveQuality.cooldown else { return }
             waitingForCool = nil
             nominalSince = nil
+            renderer.health.active(true,now: now)
             quality = AdaptiveQuality(look.quality, zoom: look.pose.zoom)
             pacing.changingQuality()
             beginProbe(manual: false,mode: look.mode)
