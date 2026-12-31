@@ -201,12 +201,71 @@ void geometry() {
               << " catalog pairs on five sizes passed perspective, bounds, arc "
                  "and label checks\n";
 }
-Json drain(Scene& scene, const char* event) {
+Json values(const Json& events, const char* event) {
     Json results = Json::array();
-    for (auto& item : scene.takeEvents())
+    for (const auto& item : events)
         if (item[0] == event) results.push_back(item[1]);
     return results;
 }
+Json drain(Scene& scene, const char* event) {
+    return values(scene.takeEvents(), event);
+}
+
+void globeTouches() {
+    auto scene = makeScene();
+    Json lineup = Json::array();
+    for (int i = 0; i < 16; ++i)
+        lineup.push_back({{"id", catalog[i].id},
+                          {"readings", {{"rain", input["sample"][catalog[i].name]["rain"]["week"]}}}});
+    scene.command("setBarValues", {{"cities", lineup}, {"animate", false}}, 0, 0);
+    scene.command("pose", "home", 0, 0);
+    for (int i = 0; i <= 240; ++i)
+        scene.step(i / 120., 0);
+    auto poses = drain(scene, "anchors");
+    EXPECT(!poses.empty() && poses.back().size() == 16);
+    auto roof = poses.back().at(14);
+    EXPECT(roof["visible"] == true && roof["id"] == "bangor");
+    V2 point{roof.at("x").get<float>(), roof.at("y").get<float>() + 5};
+    V2 water{201, 626};
+    auto tap = [&](V2 where, double t, double duration = .05, bool cancel = false) {
+        scene.touch({where, 0, t, 1});
+        scene.touch({{}, 0, t + duration, 0, 0, cancel});
+        EXPECT(!scene.camera.held);
+        return scene.takeEvents();
+    };
+    auto first = tap(point, 2.1);
+    EXPECT(values(first, "city").size() == 1 && scene.cities.selected == 14);
+    EXPECT(values(first, "_haptic").size() == 1);
+    auto repeat = tap(point, 2.7);
+    EXPECT(values(repeat, "city").empty() && values(repeat, "_haptic").empty());
+    EXPECT(scene.cities.selected == 14);
+    auto clear = tap(water, 3.2);
+    EXPECT(values(clear, "city").size() == 1 && values(clear, "city").front()["index"] == -1);
+    EXPECT(scene.cities.selected == -1);
+    EXPECT(values(tap(water, 3.7), "city").empty());
+    EXPECT(values(tap(point, 4.2, .37), "city").empty());
+    EXPECT(values(tap(point, 4.7, .05, true), "city").empty());
+    scene.touch({point, 0, 5, 1});
+    scene.pause(5.01);
+    scene.touch({{}, 0, 5.02, 0});
+    EXPECT(!scene.camera.held && scene.cities.selected == -1 && drain(scene, "city").empty());
+    scene.command("clean", nullptr, 5.1, 0);
+    EXPECT(values(tap(point, 5.2), "showControls").size() == 1 && scene.cities.selected == -1);
+    const float zoom = scene.camera.pose().zoom;
+    tap(water, 6);
+    tap(water, 6.4); // outside the double tap interval
+    for (int i = 0; i < 120; ++i)
+        scene.step(6.46 + i / 120., 0);
+    EXPECT(fabsf(scene.camera.pose().zoom - zoom) < .0001f);
+    tap(water, 7.6);
+    tap(water, 7.78);
+    for (int i = 0; i < 180; ++i)
+        scene.step(7.84 + i / 120., 0);
+    EXPECT(fabsf(scene.camera.pose().zoom - 2.35f * zoom) < .0001f);
+    std::cout
+        << "Selection, repeat, clear, miss, hold, cancellation, pause, controls and double tap passed\n";
+}
+
 void duelMotion() {
     auto scene = makeScene();
     scene.command("offset", Json::array({.04, -.02}), 0, 0);
@@ -445,6 +504,7 @@ int main(int argc, char** argv) {
         placedActors();
         bars();
         geometry();
+        globeTouches();
         duelMotion();
         sheet();
         lightingAndClock();

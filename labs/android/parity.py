@@ -165,6 +165,20 @@ def fixtures():
                **{**defaults,'expect':['anchors','city','moving']})
     all_rows=[dict(id=c['id'],readings={'rain':dict(actual=1+i%4,normal=2,days=4)}) for i,c in enumerate(cities)]
     yield case('bars','pool',commands=[home,week(*all_rows,animate=False),['rosters']],**defaults)
+    # A newly drafted week has 16 markers and no reports. Keep all five
+    # bundled maps enabled, with no credentials, cache reads or live input.
+    metrics=('rain','snow','temperature')
+    empty=week(*(dict(id=c['id'],ring='mine' if i<8 else 'opponent',
+                      metric=metrics[i%3],readings=dict.fromkeys(metrics))
+                 for i,c in enumerate(cities[:16])),animate=False,liveWeather=True)
+    before_draft=[home,week(animate=False),*pages]
+    no_scores=[*before_draft,['wait',750],empty]
+    first_week=dict(mode='offline',disable=['network','rotation','detail','drift'],
+                    enable=['wind'],settleMs=2400,expect=['anchors'])
+    land=[96,1270,1110,1590]
+    yield case('bars','before-draft',commands=before_draft,roi=land,**first_week)
+    yield case('bars','empty-day',commands=no_scores,roi=land,**first_week)
+    yield case('bars','empty-night',utc=night,commands=no_scores,roi=land,**first_week)
 
 
     def side(id,points,metric='snow',**kw):
@@ -206,6 +220,11 @@ def fixtures():
                     commands=[*before,['touch',tag]],settleMs=1950,
                     expect=['anchors',*events], haptics=haptics, **kw)
     yield touch('roof','pick',events=['city'],haptics=[.65])
+    yield touch('miss','empty')
+    selected=[*base,['touch','pick'],['wait',650]]
+    yield touch('repeat-roof','pick-again',before=selected,events=['city'],haptics=[.65])
+    yield touch('clear-selection','empty',before=selected,events=['city'],haptics=[.65])
+    yield touch('double-tap','zoom-in',events=['moving'])
     yield touch('guard','inset',before=[week(*(weekly(i) for i in range(16)),
         animate=False,bottomInset=380),home,['wait',1950]])
     yield touch('controls','controls',before=[*base,['clean'],['wait',350]],events=['showControls'])
@@ -334,6 +353,15 @@ def fixtures():
     # Check that repeated placements on one slot restore the default and
     # release reserved rows on clear, without relying on continuous events.
     center=place(slot='hero',plane='globe',x=.5,y=.625,height=220,clip='landing')
+    landing=dict(CAST_DEMO='on',CAST_MODEL='mascot',CAST_CLIP='landing',CAST_TIME=1.5,
+                 CAST_FILL=.73,CAST_AT='.5,.625,220',CAST_PLANE='globe')
+    # Metal's fixed-time reel already owns the demo slot. Reposition the
+    # same actor on both platforms so there is exactly one landing mascot.
+    arrival=[*no_scores,['wait',1200],cast(**dict(center[1],slot='demo'))]
+    yield case('ordering','empty-landing',commands=arrival,env=landing,skinned=1,
+               roi=[0,510,1206,1730],**first_week)
+    yield case('bars','after-landing',commands=[*arrival,['wait',2300],cast('clear')],
+               env=landing,skinned=0,roi=land,**first_week)
     # Get the first visible sample from an explicit placement too. The
     # camera's first rest event can precede its last subpixel adjustment.
     allowed=cast(**center[1],allowCityOverlap=True)

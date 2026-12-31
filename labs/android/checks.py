@@ -2,6 +2,8 @@
 import json
 import math
 import re
+import numpy as np
+from PIL import Image
 from proof import sources
 
 # Mean absolute RGB error, 99th percentile channel error, mean error inside
@@ -46,6 +48,24 @@ def state(records):
     return next((r for r in reversed(records) if r['type'] in ('anchors','moving')), None)
 
 
+def stationary(first,last):
+    if not first or not last or first['type']!='anchors' or last['type']!='anchors':
+        return False
+    a,b=first['args'],last['args']
+    return bool(a) and len(a)==len(b) and all(
+        all(x[k]==y[k] for k in ('id','index','visible')) and
+        math.hypot(x['x']-y['x'],x['y']-y['y'])<.01 for x,y in zip(a,b))
+
+
+def check_terrain(pixels):
+    # Compare each side independently. Identical blank discs with bright
+    # markers could otherwise score a perfect image match.
+    bright=pixels.max(axis=2)
+    need((bright>12).mean()>.85 and bright.std()>5, 'Missing terrain behind the markers')
+    green=(pixels[:,:,0]<40)&(pixels[:,:,1]>180)&(pixels[:,:,2]<40)
+    need(green.mean()<.0001, 'Unexpected green blocks on the globe')
+
+
 def compare_events(left, right, spec):
     # Motion can begin before or after the acknowledgement. The event
     # payloads and resulting public state must agree in either ordering.
@@ -68,6 +88,12 @@ def compare_events(left, right, spec):
         if spec['id']=='redirect':
             need(values(records,'pair')==[dict(state='settled',left='chicago',right='kansas-city')],
                  'Stale pair event after redirect')
+        if spec['id']=='before-draft':
+            need(state(records)==dict(type='anchors',args=[]), 'Expected an empty roster')
+        if spec['id'] in ('empty-day','empty-night','after-landing'):
+            last=state(records)
+            need(last and last['type']=='anchors' and len(last['args'])==16 and
+                 all(p['visible'] for p in last['args']), 'Missing empty-week markers')
         if spec['id']=='reserve':
             rows = values(records,'anchors')[-5:]
             need(len(rows)==5 and all(len(row)==16 for row in rows),
@@ -122,19 +148,32 @@ def compare_events(left, right, spec):
             need(result and result['durationSeconds']==16 and result['warmupSeconds']==1.5 and
                  result['totals']['submitted']>0, 'No measurement result')
         if spec['group']=='touch':
+            touches=[cmd[1] for cmd in spec['commands'] if cmd[0]=='touch']
+            need(touches and values(records,'awaitInput')==values(records,'ack:touch')==touches,
+                 'Native view did not receive the scripted gestures')
             idx = next(i for i,r in enumerate(records) if r['type']=='awaitInput')
             after = records[idx+1:]
-            if spec['id']=='roof':
-                need(values(after,'city')==[dict(id='bangor',index=14,roster='opponent')],
-                     'Bangor tap selected the wrong roof')
+            if spec['id'] in ('roof','repeat-roof','clear-selection','miss','double-tap'):
+                selected=[dict(id='bangor',index=14,roster='opponent')]
+                if spec['id']=='clear-selection':
+                    selected.append(dict(index=-1,roster=None))
+                if spec['id'] in ('miss','double-tap'):
+                    selected=[]
+                need(values(after,'city')==selected, 'Wrong selection sequence after taps')
+                if spec['id']!='double-tap':
+                    # A held finger can span a render tick and briefly post
+                    # moving. Compare the actual settled camera projection.
+                    first=state(records[:idx])
+                    need(stationary(first,state(records)),
+                         'A single tap moved the camera')
             if spec['id']=='guard':
                 need(not any(r['type'] in ('moving','explore','city') for r in after),
                      'Gesture escaped the sheet inset')
-            if spec['id'] in ('pan','pinch','explore'):
+            if spec['id'] in ('pan','pinch','explore','double-tap'):
                 need(values(after,'moving') and values(after,'anchors'),
                      'A gesture failed to start moving or settle')
                 a,b=state(records[:idx]),state(after)
-                need(a['type']==b['type']=='anchors' and a['args']!=b['args'],
+                need(a and b and a['type']==b['type']=='anchors' and not stationary(a,b),
                      'No projection change after a gesture')
             if spec['id'] in ('rebound','vertical','pinch-exit'):
                 phases = [r['state'] for r in values(records,'pair')]
@@ -182,6 +221,14 @@ def verify_pair(folder, spec, metrics):
         need(not bad,bad.group(0)[:256] if bad else '')
     if spec.get('portableTextures'):
         need('ASTC 0, SNORM wind 0' in vk, 'Portable texture path was not exercised')
+    if spec['id'] in ('before-draft','empty-day','empty-night','after-landing'):
+        for side in ('ios','android'):
+            with Image.open(folder/(side+'.png')) as screen:
+                check_terrain(np.asarray(screen.crop(spec['roi']).convert('RGB')))
+    if spec['id'] in ('empty-landing','after-landing'):
+        model=re.search(r'Cast mascot (\d+) triangles',metal)
+        need(model and int(model[1])>0 and f'Cast 1 skinned, 0 still, {model[1]} triangles' in vk,
+             'Missing landing mesh before clearing the slot')
     if spec['group'] in ('tiles','atlas'):
         remote=148 if spec['group']=='atlas' else 0
         need(f'Earth frame settled, 6 detail, {remote} remote' in vk, 'Incomplete Vulkan detail')

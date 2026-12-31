@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 from PIL import Image
 
 import audit
@@ -27,7 +28,8 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn('landing',full['clip'])
         self.assertIn(('action','interact'),cases)
         for omit in ('center','play-all','interact-all','model-cityChicago','move-hug',
-                     'share-card','share-text','week-three','muted','matched-return'):
+                     'share-card','share-text','week-three','muted','matched-return',
+                     'miss','repeat-roof','clear-selection','double-tap','empty-day','empty-night'):
             with self.assertRaises(ValueError):
                 audit.coverage([f for f in fixtures if f['id']!=omit])
 
@@ -38,6 +40,31 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(parity.renderer_stopped(29558,log,b''))
         self.assertFalse(parity.renderer_stopped(1558,log,b'1558 29884\n'))
         self.assertFalse(parity.renderer_stopped(29558,b'',b'29558\n'))
+
+    def test_repeat_selection_keeps_the_camera_and_emits_one_change(self):
+        spec=next(s for s in parity.fixtures() if s['id']=='repeat-roof')
+        roof=dict(id='bangor',index=14,x=340.,y=395.,visible=True)
+        city=dict(id='bangor',index=14,roster='opponent')
+        log=[dict(type=name,args=data) for name,data in [
+            ('anchors',[roof]),('awaitInput','pick'),('moving',None),('city',city),
+            ('anchors',[dict(roof,x=340.0001)]),('ack:touch','pick'),
+            ('awaitInput','pick-again'),('ack:touch','pick-again')]]
+        self.assertEqual(checks.compare_events(log,log,spec),0)
+        for bad in [log[:-1],log+[log[3]],log+[dict(type='anchors',args=[dict(roof,x=343.)])]]:
+            with self.assertRaises(ValueError):
+                checks.compare_events(bad,bad,spec)
+
+    def test_matched_black_frames_or_green_artifacts_are_failures(self):
+        tile=np.full((100,100,3),24,dtype=np.uint8)
+        tile[:20]=42
+        checks.check_terrain(tile)
+        tile[4:9,6:10]=[0,255,0]
+        with self.assertRaises(ValueError):
+            checks.check_terrain(tile)
+        tile[:]=0
+        tile[::8,::8]=[48,236,250]
+        with self.assertRaises(ValueError):
+            checks.check_terrain(tile)
 
     def test_recycled_pid_logs_are_bounded_by_the_android_clock(self):
         def adb(*args):

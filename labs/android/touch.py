@@ -29,11 +29,14 @@ def checkpoint(read, reply, until, kind, tag):
 
 def gesture(tag, events):
     # Canonical points on the 402 x 874 layout, independent of the platform.
-    if tag in ('pick','game-pick'):
+    if tag in ('pick','pick-again','game-pick'):
         items = next(r['args'] for r in reversed(events) if r['type'] == 'anchors')
         key = 'seattle' if tag == 'game-pick' else 'bangor'
         c = next(c for c in items if c['id'] == key and c['visible'])
         return 'tap', (round(c['x']), round(c['y'] + 5))
+    if tag in ('empty','zoom-in'):
+        # Open water, well clear of the North American roofs and OS edges.
+        return ('double' if tag=='zoom-in' else 'tap'), (201, 626)
     if tag == 'controls':
         return 'tap', (201, 406)
     if tag == 'first-row':
@@ -82,6 +85,8 @@ def ios_actions(spec, folder, sim, pid, data, ctl, run, until):
                 ui('pinch','--duration',.65,'--radius',r,x,y,scale)
             elif kind == 'swipe':
                 ui('swipe','--duration',.6,*points)
+            elif kind == 'double':
+                ui('multi-tap','--count',2,'--pause',.1,'--duration',.04,*points)
             else:
                 ui('tap',*points)
             (data/'earth-input.txt').write_text(tag)
@@ -124,13 +129,15 @@ def android_actions(spec, folder, app, adb, local, until):
         windows = adb('shell','dumpsys','window').decode()
         focus = re.findall(r'mCurrentFocus=Window\{[^\n}]*? u\d+ (\S+?)\}',windows)
         return focus[0] if len(focus)==1 else ''
+    def check_focus():
+        if focused() not in (app+'/'+app+'.MainActivity',app+'/.MainActivity'):
+            raise RuntimeError('Study not in foreground. No input sent.')
     for command in spec['commands']:
         if command[0] == 'touch':
             tag = command[1]
             trace = event('awaitInput',tag)
             kind,points = gesture(tag,trace)
-            if focused() not in (app+'/'+app+'.MainActivity', app+'/.MainActivity'):
-                raise RuntimeError('Study not in foreground. No input sent.')
+            check_focus()
             if kind == 'pinch':
                 x,y,r,scale = points
                 args = f'{3*x} {3*y} {3*r} {scale} 650'.encode()
@@ -138,6 +145,10 @@ def android_actions(spec, folder, app, adb, local, until):
                     input=args)
                 until(lambda:local('cat','code_cache/earth-pinch-result.txt')==args,
                       'Two-pointer input did not complete',6)
+            elif kind == 'double':
+                adb('shell','input','tap',*(3*v for v in points))
+                check_focus()
+                adb('shell','input','tap',*(3*v for v in points))
             else:
                 duration = (600,) if kind == 'swipe' else ()
                 adb('shell','input',kind,*(3*v for v in points),*duration)

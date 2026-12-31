@@ -19,6 +19,8 @@ PLATFORM_CASES={
     'shareResult': ('share-card','share-text'),
     'Week picker': ('week-menu','week-three'),
     'Haptic requests': ('roof','fly-pair','pinch-exit','muted'),
+    'Globe taps': ('roof','repeat-roof','miss','clear-selection','double-tap','controls'),
+    'Week before reports': ('before-draft','empty-day','empty-night','empty-landing','after-landing'),
     'Game gestures': ('week-tap','week-pan','matched-city','matched-duel','matched-return'),
 }
 
