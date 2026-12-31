@@ -88,6 +88,7 @@ JSON in, JSON out. A body must match exactly: an unknown field or a wrong type i
 | `PUT /me/photo` | `{image_base64}` · a JPEG or PNG of at most 40 KB (40,960 bytes), base64 without a `data:` prefix | 200 `{content_type, bytes}` |
 | `DELETE /me/photo` | | 200 `{}` |
 | `PUT /me/character` | `{character}` · one of snowman, penguin, sun, drop, bolt, bear, cactus, yeti | 200 `{character}` |
+| `DELETE /leagues/{id}/membership` | | 200 `{league_id, team_id, league_deleted, new_owner_uid}` |
 | `PUT /leagues/{id}/seen` | `{week}` · a week that is final | 200 `{league_id, week, last_seen_result_week}` |
 | `POST /client-problems` | `{ref, kind, message, league_id?, screen?, app_version?, platform?, api_error_ref?, detail?}` | 202 `{ref}` |
 | `GET /health` | | 200 `{ok: true}` · no token |
@@ -103,6 +104,8 @@ Notes:
 - **Character.** `PUT /me/character` stores it in `profiles/{uid}.character`, beside the picture. Show the picture if `photo` is there, else the character, else initials. Removing the picture keeps the character.
 - **Seen results.** When the person has looked at a final week's result, send `PUT /leagues/{id}/seen`. Read `leagues/{id}/members/{own uid}.last_seen_result_week` (absent = none): a final week above it is new. It only moves forward, so a late call from another phone is harmless.
 - **Debug sign-in.** Email and password is for agents and debugging. In dev it may be limited to accounts that backend made (`make debug-account-dev`); another account then gets `403 auth/google_required` on every route that changes something. Ask lane backend for an account.
+- **Leave a league.** `DELETE /leagues/{id}/membership` works while the league is `forming` (the lobby). The seat is free again and the invite code works for it. If the owner leaves, the member who joined first becomes owner (`new_owner_uid`; their `members` document and `users/{uid}.leagues` entry change, so a listener sees it). The last person to leave removes the league and its code (`league_deleted: true`): expect the league document to disappear under a listener. After the draft starts the answer is `409 league/leave_after_draft`.
+- **More than one league.** A person may be in many leagues. Each entry of `users/{uid}.leagues` has `joined_at` (entries made before December 30 have none: treat as oldest). Open the newest, or offer a choice.
 - **Renames.** `PUT …/team` and `PUT /me`. The rules refuse a direct write. A person's document is created by the first `PUT /me` if it does not exist yet.
 - **Client problems.** Mint the ref in the app: `C-` and 8 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. Show the same ref to the person. `message` is at most 2000 characters and `detail` 8000. An anonymous account may call it.
 
@@ -146,6 +149,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `seen/week_not_final` | 400 | That week is not final yet. |
 | `photo/invalid_type` | 400 | The bytes are not a JPEG or a PNG. |
 | `photo/too_large` | 413 | More than 40 KB. Shrink it and send again. |
+| `league/leave_after_draft` | 409 | The draft has started; a team is part of the schedule. |
 | `request/busy` | 409 | Several people changed the same league at the same instant and Firestore gave up, also after the server's own three tries. Nothing was written. Send the same request again. |
 | `draft/city_unavailable` | 409 | Taken, or not in this league's pool. |
 | `lineup/league_not_active` | 409 | The draft is not finished, or the season is over. |

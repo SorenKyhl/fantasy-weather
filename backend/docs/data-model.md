@@ -72,7 +72,7 @@ A missing document means no report for that day. Scoring never reads that as zer
 | Field | Type | Who writes |
 | --- | --- | --- |
 | `display_name` | string, 1–32 | api (`PUT /me`) |
-| `leagues` | map `{league_id: {role, team_id}}` | api. This is the list of the person's leagues. |
+| `leagues` | map `{league_id: {role, team_id, joined_at}}` | api. This is the list of the person's leagues. An entry goes when the person leaves the league. |
 | `created_at`, `updated_at` | Timestamp | api |
 
 The document is created by the API when the person first creates or joins a league, or sets a display name. A person reads only their own.

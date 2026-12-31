@@ -86,11 +86,12 @@ async function userWriter(tx: Transaction, deps: Deps, actor: Actor, now: Date) 
   return (fields: Record<string, unknown>) => tx.set(ref, {...first, ...fields, updated_at: now}, {merge: true})
 }
 
-function takeSeat(tx: Transaction, r: LeagueRefs, actor: Actor, now: Date, writeUser: (fields: Record<string, unknown>) => unknown, seat: number, name: string): string {
-  const team_id = teamId(seat), role = seat === 0 ? 'owner' : 'member'
+function takeSeat(tx: Transaction, r: LeagueRefs, actor: Actor, now: Date, writeUser: (fields: Record<string, unknown>) => unknown, seat: number, name: string, role: MemberDoc['role']): string {
+  const team_id = teamId(seat)
   tx.create(r.member(actor.uid), {role, team_id, joined_at: now})
   tx.create(r.team(team_id), {name, owner_uid: actor.uid, seat, updated_at: now})
-  writeUser({leagues: {[r.league.id]: {role, team_id}}})
+  // joined_at lets the app open the league a person joined last.
+  writeUser({leagues: {[r.league.id]: {role, team_id, joined_at: now}}})
   return team_id
 }
 
@@ -129,7 +130,7 @@ export async function createLeague(deps: Deps, actor: Actor, input: CreateLeague
       name, size: input.size, status: 'forming', is_sample: false, invite_code, season_start_date, weeks_count: WEEKS_COUNT,
       current_week: 0, city_ids: poolCityIds(input.size), draft_picks: [], created_by_uid: actor.uid, created_at: now, updated_at: now,
     })
-    return {team_id: takeSeat(tx, r, actor, now, writeUser, 0, teamName), size: input.size, season_start_date}
+    return {team_id: takeSeat(tx, r, actor, now, writeUser, 0, teamName, 'owner'), size: input.size, season_start_date}
   })
   // The invite code is not in the event: whoever holds it can join.
   return {...answer, invite_code}
@@ -166,7 +167,41 @@ export async function joinLeague(deps: Deps, actor: Actor, input: {invite_code: 
     const writeUser = await userWriter(tx, deps, actor, now)
     // The write to the league makes two people who join at once take turns.
     tx.update(r.league, {updated_at: now})
-    return {team_id: takeSeat(tx, r, actor, now, writeUser, teams.length, name)}
+    // The lowest free seat: a person who left the lobby may have freed one in the middle.
+    const taken = new Set(teams.map(t => (t.data() as TeamDoc).seat))
+    const seat = Array.from({length: league.size}, (_, s) => s).find(s => !taken.has(s))!
+    return {team_id: takeSeat(tx, r, actor, now, writeUser, seat, name, 'member')}
+  })
+}
+
+// Leaves a league that has not started its draft: the seat is free again. If the owner
+// leaves, the member who joined first becomes the owner. The last person to leave takes
+// the league and its invite code with them. After the draft starts a team is part of the
+// schedule and of other people's results: that case waits for a product decision.
+export function leaveLeague(deps: Deps, actor: Actor, leagueId: string) {
+  return inLeague(deps, actor, 'server.league.left', leagueId, async ({tx, now, r, league, member}) => {
+    if (league.status !== 'forming')
+      throw new AppError(409, 'league/leave_after_draft', 'You can leave a league only before its draft starts.', {league_status: league.status})
+    const others = (await tx.get(r.members)).docs.filter(d => d.id !== actor.uid)
+    const writeUser = await userWriter(tx, deps, actor, now)
+    tx.delete(r.member(actor.uid))
+    tx.delete(r.team(member.team_id))
+    writeUser({leagues: {[leagueId]: FieldValue.delete()}})
+    let new_owner_uid: string | null = null
+    if (others.length === 0) {
+      tx.delete(r.league)
+      tx.delete(refs(deps.db).inviteCode(league.invite_code))
+    } else {
+      if (member.role === 'owner') {
+        const next = others.sort((a, b) => (a.data() as MemberDoc).joined_at.toMillis() - (b.data() as MemberDoc).joined_at.toMillis())[0]!
+        new_owner_uid = next.id
+        tx.update(next.ref, {role: 'owner'})
+        tx.set(refs(deps.db).user(next.id), {leagues: {[leagueId]: {role: 'owner'}}, updated_at: now}, {merge: true})
+      }
+      // The write to the league makes a leave and a join at the same instant take turns.
+      tx.update(r.league, {updated_at: now})
+    }
+    return {team_id: member.team_id, league_deleted: others.length === 0, new_owner_uid}
   })
 }
 

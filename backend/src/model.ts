@@ -26,6 +26,7 @@ export function refs(db: Firestore) {
       return {
         league,
         member: (uid: string) => league.collection('members').doc(uid),
+        members: league.collection('members'),
         teams: league.collection('teams'),
         team: (teamId: string) => league.collection('teams').doc(teamId),
         week,

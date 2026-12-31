@@ -87,7 +87,8 @@ test('a full week leaves the expected state, log lines and events at every step'
   // --- Join with the invite code.
   await step('join league', {logs: ['api.request.completed'], events: ['server.league.joined'], user_id: friend.uid, league: true}, async () =>
     ok(await api.call('POST', '/leagues/join', friend.token, {invite_code: created.invite_code, team_name: 'Dew Point Dynasty'})))
-  assert.deepEqual((await doc(`users/${friend.uid}`)).leagues, {[leagueId]: {role: 'member', team_id: 'team-2'}})
+  const {joined_at, ...mine} = (await doc(`users/${friend.uid}`)).leagues[leagueId]
+  assert.deepEqual([mine, typeof joined_at.toMillis()], [{role: 'member', team_id: 'team-2'}, 'number'])
 
   // --- Draft: the owner starts it, then the two seats pick in snake order.
   await step('start draft', {logs: ['api.request.completed'], events: ['server.draft.started'], user_id: owner.uid, league: true}, async () =>

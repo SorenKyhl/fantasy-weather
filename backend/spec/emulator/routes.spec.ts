@@ -262,7 +262,7 @@ test('a rename goes through the API, which refuses a taken name and records the 
   assert.deepEqual((await api.events()).filter(e => e.user_id === stranger.uid).map(e => e.event), ['server.user.renamed'])
   await api.call('PUT', '/me', owner.token, {display_name: 'The Owner'})
   const me = (await api.deps.db.doc(`users/${owner.uid}`).get()).data()!
-  assert.deepEqual([me.display_name, me.leagues[l.id]], ['The Owner', {role: 'owner', team_id: 'team-1'}])
+  assert.deepEqual([me.display_name, me.leagues[l.id].role, me.leagues[l.id].team_id], ['The Owner', 'owner', 'team-1'])
   await assertRefused(await api.call('PUT', '/me', (await anonymousUser()).token, {display_name: 'Anon'}), 403, 'auth/google_required', false)
 })
 
@@ -545,4 +545,54 @@ test('next week has its projection at once after the draft, a lineup save and a 
   // The routes wrote what the score run would write: that run then changes nothing here.
   assert.equal((await api.call('POST', '/internal/score')).status, 200)
   assert.deepEqual((await game()).updated_at, swapped.updated_at)
+})
+
+test('a person can leave a league before its draft, and the seat is free again', async () => {
+  // Someone who joined the wrong league, or changed their mind, must not block a seat
+  // that the owner wants to give to a friend.
+  const third = await emailUser('third@example.test')
+  const created = (await api.call('POST', '/leagues', owner.token, {name: `Lobby ${++n}`, team_name: 'One', size: 4})).body
+  const id: string = created.league_id, db = api.deps.db
+  const join = (who: {token: string}, team_name: string) => api.call('POST', '/leagues/join', who.token, {invite_code: created.invite_code, team_name})
+  const leave = (who: {token: string}) => api.call('DELETE', `/leagues/${id}/membership`, who.token)
+  const seats = async () => (await db.collection(`leagues/${id}/teams`).get()).docs.map(d => [d.id, d.data().owner_uid])
+  await join(friend, 'Two')
+  await join(third, 'Three')
+
+  // The middle seat leaves: member, team and the entry in their own list go.
+  const left = await leave(friend)
+  assert.deepEqual([left.status, left.body], [200, {league_id: id, team_id: 'team-2', league_deleted: false, new_owner_uid: null}])
+  assert.deepEqual(await seats(), [['team-1', owner.uid], ['team-3', third.uid]])
+  assert.equal((await db.doc(`leagues/${id}/members/${friend.uid}`).get()).exists, false)
+  assert.equal((await db.doc(`users/${friend.uid}`).get()).data()!.leagues[id], undefined)
+  await assertRefused(await leave(friend), 403, 'league/not_member')
+  // The freed seat is the one the next person gets, as a member.
+  assert.equal((await join(friend, 'Two again')).body.team_id, 'team-2')
+
+  // The owner leaves: the member who joined first owns the league now, so it can still start.
+  const ownerLeft = await leave(owner)
+  assert.deepEqual([ownerLeft.body.league_deleted, ownerLeft.body.new_owner_uid], [false, third.uid])
+  assert.equal((await db.doc(`leagues/${id}/members/${third.uid}`).get()).data()!.role, 'owner')
+  assert.equal((await db.doc(`users/${third.uid}`).get()).data()!.leagues[id].role, 'owner')
+  // A person who takes the first seat later is not a second owner.
+  assert.equal((await join(owner, 'One back')).body.team_id, 'team-1')
+  assert.equal((await db.doc(`leagues/${id}/members/${owner.uid}`).get()).data()!.role, 'member')
+  const event = (await api.events()).find(e => e.event === 'server.league.left' && e.league_id === id && e.user_id === owner.uid)!
+  assert.deepEqual(event.properties, {team_id: 'team-1', league_deleted: false, new_owner_uid: third.uid})
+
+  // The last person out takes the league and its invite code with them.
+  await leave(owner)
+  await leave(friend)
+  assert.deepEqual((await leave(third)).body.league_deleted, true)
+  assert.equal((await db.doc(`leagues/${id}`).get()).exists, false)
+  assert.equal((await db.doc(`invite_codes/${created.invite_code}`).get()).exists, false)
+  assert.deepEqual(await seats(), [])
+  await assertRefused(await join(friend, 'Late'), 404, 'league/invite_not_found')
+})
+
+test('after the draft starts nobody can leave: the team is part of the schedule', async () => {
+  const l = await league()
+  const line = await assertRefused(await api.call('DELETE', `/leagues/${l.id}/membership`, friend.token), 409, 'league/leave_after_draft')
+  assert.equal(line.league_status, 'active')
+  assert.equal((await api.deps.db.doc(`leagues/${l.id}/members/${friend.uid}`).get()).exists, true)
 })
