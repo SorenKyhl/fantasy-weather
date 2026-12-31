@@ -669,20 +669,51 @@ struct RunnerTests {
         #expect(FramePacing(heat: .fair,lowPower: true).rate(maximum: 120,interacting: true) == 60)
     }
 
-    @Test func fairUsesMeasuredPressureAndTriesAnIntermediateCadence() {
-        var policy = FramePacing(heat: .fair,lowPower: false)
-        for _ in 0..<48 { policy.observe(milliseconds: 6.5) }
-        policy.observe(milliseconds: 16,at: 1)
-        #expect(policy.rate(maximum: 120,interacting: true) == 120)
-        policy.observe(milliseconds: 11,at: 1.1)
-        #expect(policy.rate(maximum: 120,interacting: true) == 80)
-        #expect(policy.rate(maximum: 60,interacting: true) == 60)
-        for _ in 0..<24 { policy.observe(milliseconds: 10.1,requestedHz: 80,at: 3) }
-        #expect(policy.rate(maximum: 120,interacting: true) == 80)
-        for _ in 0..<3 { policy.observe(milliseconds: 13.2,requestedHz: 80,at: 4) }
-        #expect(policy.rate(maximum: 120,interacting: true) == 60)
-        policy.observe(milliseconds: 10,requestedHz: 60,at: 5.2)
-        #expect(policy.rate(maximum: 120,interacting: true) == 120)
+    @Test func fairProtectsTheQueueBeforeTheSecondSlowWindow() {
+        var policy = FramePacing(heat:.fair,lowPower:false)
+        for _ in 0..<48 { policy.observe(milliseconds:6.5) }
+        // A single overrun followed by a healthy sample stays at 120.
+        policy.observe(milliseconds:16,at:1)
+        policy.observe(milliseconds:6,at:1.1)
+        #expect(policy.rate(maximum:120,interacting:true) == 120)
+        // End of the first fair 120 Hz interval on 02720a8. The next
+        // recorded window was 15.94 ms and spanned the first skipped draw.
+        for value in [6.76,7.33,7.48,8.25] {
+            policy.observe(milliseconds:value,at:87.35)
+            #expect(policy.boost)
+        }
+        policy.observe(milliseconds:9.47,at:87.50)
+        #expect(policy.rate(maximum:120,interacting:true) == 60)
+        #expect(policy.rate(maximum:60,interacting:true) == 60)
+        #expect(policy.rate(maximum:120,interacting:false) == 30)
+        for j in 1...90 { policy.observe(milliseconds:8,requestedHz:60,at:87.5+Double(j)*0.13) }
+        #expect(!policy.boost)
+        // Elapsed time alone must not trigger another overloaded trial.
+        policy.observe(milliseconds:13.0,requestedHz:60,at:99.5)
+        for j in 1...7 { policy.observe(milliseconds:11.5,requestedHz:60,at:99.5+Double(j)*0.14) }
+        #expect(!policy.boost)
+        policy.observe(milliseconds:11.5,requestedHz:60,at:100.7)
+        #expect(policy.boost)
+    }
+
+    @Test func fairReprobeNeedsHeadroomAndPreservesTheLongerCooldown() {
+        var policy = FramePacing(heat:.fair,lowPower:false)
+        for _ in 0..<12 { policy.observe(milliseconds:10.5,at:0) }
+        #expect(!policy.boost)
+        policy.beginMotion(at:11.99)
+        #expect(!policy.boost)
+        policy.beginMotion(at:12)
+        #expect(policy.boost)
+        // The warm launch grace protects 64 frames at every zoom.
+        for _ in 0..<8 { policy.observe(milliseconds:16,at:12.6) }
+        for _ in 0..<24 { policy.observe(milliseconds:7.85,at:14.3) }
+        #expect(policy.boost)
+        policy.observe(milliseconds:8.4,at:14.4)
+        #expect(!policy.boost)
+        policy.beginMotion(at:50.3)
+        #expect(!policy.boost)
+        policy.beginMotion(at:50.5)
+        #expect(policy.boost)
     }
 
     @Test func sustainedGpuDemandFadesSkyBeforeBackingOff() {
@@ -764,10 +795,13 @@ struct RunnerTests {
 
     @Test func aRepeatedFailedTrialWaitsLongerButACheaperSkyResetsIt() {
         var policy = FramePacing(heat: .fair,lowPower: false)
-        for time in [0.0,5.0] {
+        for time in [0.0,13.0] {
             for _ in 0..<24 { policy.observe(milliseconds: 14,at: time) }
             #expect(!policy.boost)
-            policy.observe(milliseconds: 12,requestedHz: 60,at: time+4)
+            for i in 0..<8 {
+                policy.observe(milliseconds:12,requestedHz:60,at:time+11.1+Double(i)*0.14)
+            }
+            if time == 0 { #expect(policy.boost) }
         }
         #expect(!policy.boost)
         policy.changingQuality()

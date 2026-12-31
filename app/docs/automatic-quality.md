@@ -31,7 +31,7 @@ A stationary projection at 6× or less can keep its lighting between frames. Fiv
 
 The two half-float targets and one 8-bit target use about 25.5 MiB on the iPhone 15 Pro. The brief ground transition needs a separate cloud layer of about 10.2 MiB. It is released at either endpoint. Full releases all three remaining targets. A display at 2× or lower needs no additional buffers. Allocation failure falls back to inline shading.
 
-A fair phone can continue to request 120 Hz. Under repeated pressure the [governor](game-pacing.md#cause) tries 80 Hz before 60 Hz. A transition allows eight windows of eight submitted frames for clock changes and the fade. Low Power Mode and serious heat cap active motion at 60 Hz. Critical heat requests 30 Hz in motion and 15 Hz at rest. The [rate policy](rendering-route.md#rendering-quality) separates these requests from measured presentations.
+A fair phone can continue to request 120 Hz. If the cost continues to climb through the 120 Hz budget, the [governor](game-pacing.md#cause) now requests 60 Hz directly. A transition allows eight windows of eight submitted frames for clock changes and the fade. Low Power Mode and serious heat cap active motion at 60 Hz. Critical heat requests 30 Hz in motion and 15 Hz at rest. The [rate policy](rendering-route.md#rendering-quality) separates these requests from measured presentations.
 
 ## Simulator checks
 
@@ -87,9 +87,43 @@ After 45.005 s of preflight and a 1.5 s warmup, the phone presented 26,000 frame
 * The first of eight consecutive display intervals slower than 80 Hz ended at 87.635 s. Automatic first requested 80 Hz at 87.652 s, then 60 Hz at 89.202 s. It tried 120 Hz again four times. The final 60 Hz request began at 248.468 s. The worst second started at 87.802 s and the worst five seconds at 94.695 s.
 * The largest gap, 91.686 ms, occurred on the return from the close view around 95.05 s. Of 296 skipped submissions, 241 coincided with an 80 Hz request. None coincided with a 60 Hz request. The slowdown began before the first 80 Hz request, so the trace alone cannot assign the stall to that request. The season pass accounted for 84 of the 135 intervals over 17 ms.
 
-The [paired layer test](sustained.md) found atmosphere and clouds tied within measurement noise at roughly 1.21 ms each on the earlier full-resolution build. No layer was omitted in this study. **Efficient** starts with a reduced sky and distant ground while retaining sharp terrain on approach. The next change to evaluate is an earlier stable 60 Hz request under fair-state pressure, with a return to high refresh after sustained headroom. The trace provides no guarantee that this will eliminate the drops.
+The [paired layer test](sustained.md) found atmosphere and clouds tied within measurement noise at roughly 1.21 ms each on the earlier full-resolution build. No layer was omitted in this study. **Efficient** starts with a reduced sky and distant ground while retaining sharp terrain on approach. The subsequent policy and its offline check are below.
 
 The [media folder](captures/README.md#media-folder) contains `media/globe/acceptance/02720a8/sustained/`. Open `thermal.png` or `thermal.svg` for the timeline, `sky-before.jpg` and `sky-after.jpg` for the sky transition, and `sky-ground-before.jpg` and `sky-ground-after.jpg` for the terrain transition. Use `metrics.json` and `frames.csv` together to rerun the checker above. All times in this section are relative to the first measured frame.
+
+### Earlier response to a warm, overloaded GPU
+
+The **measured build is still 02720a8**. The current policy changes the rate request only. Its image quality, layer fades, thermal safety limits, interaction clock and close detail are unchanged. A new five-minute hardware run is needed to determine the actual presentation floor.
+
+The CSV has 446 draw attempts at a requested 80 Hz. Of those, 241 had no submission. At 60 Hz, all 9,599 attempts submitted. All 54 presentation gaps above 17 ms in those 60 Hz intervals came within 1.926 s of stepping down. Among the 9,015 presentations at least two seconds into a 60 Hz interval, none exceeded 17 ms. The first stalled frames began at 120 Hz. This pattern argues for intervening earlier and leaving recovery time. It cannot show that the intermediate request caused the stalls.
+
+While fair, keep 120 Hz when the GPU can sustain it. After the 64-frame startup allowance, a window above 7.6 ms followed immediately by one above the 8.333 ms display budget now goes straight to 60 Hz. For continuous movement wait at least 12 seconds and eight consecutive 60 Hz windows at or below 12.5 ms each before another trial. That leaves a quarter of the interval for composition. Repeated failures increase the wait to 36, then 60 seconds. A new touch after a rest can retry once the delay expires. A changed quality tier starts its own trial. The nominal-temperature policy stays unchanged.
+
+#### Offline replay
+
+The tool below uses the same Swift policy and eight-frame accumulator as the app. Each fair 120 Hz segment starts independently. Its replay stops at the first decision to switch away from 120. There is no assumption that the following samples would have occurred after a different choice. The CSV lacks the window position, so each segment is evaluated at all eight offsets. Times are seconds from the start of the existing study.
+
+| Recorded 120 Hz segment while fair | Last draw feeding the earlier decision, range | First skipped submission |
+| --- | --- | --- |
+| 66.706–87.643 | 87.452–87.510 | 87.552 |
+| 91.761–94.686 | 94.546–94.628 | 94.553 |
+| 106.814–112.432 | 112.265–112.323 | 112.407 |
+| 148.556–163.709 | 163.592–163.651 | 163.701 |
+| 223.755–247.985 | 247.727–247.785 | 247.902 |
+
+All 40 alignments produced a decision. The first segment supplied the inputs 42–100 ms before the first skip. The second segment began only 2.56 seconds into the old recovery, earlier than the new minimum delay. Some offsets there would have detected the pressure after a skip. Times refer to the draw that supplied the input. The real decision also waits for GPU completion and the next display callback. No replay value is a measured improvement in frame rate.
+
+The same sensitivity test used the five [short device traces](weather-cost.md) from c427636, including the wet drag and repeated flight. Treating them as fair with **no startup grace**, none of the 18 recorded 120 Hz segments triggered a fallback at any of the eight offsets.
+
+From `app/` on the Mac, set `MEDIA` to the local media folder and run the following commands. Columns show filename, start, end, offsets with a decision, earliest and latest input, and first draw lacking a GPU sample. All missing GPU samples in this sustained trace match absent submissions.
+
+```sh
+mkdir -p .cache
+xcrun swiftc -O -parse-as-library ios/Runner/GlobeMath.swift ios/Runner/FramePacing.swift \
+  tool/replay-pacing.swift -o .cache/replay-pacing
+.cache/replay-pacing "$MEDIA/globe/acceptance/02720a8/sustained/frames.csv"
+.cache/replay-pacing --fair-control "$MEDIA/globe/weather-cost/c427636"/{live/{drag,fly,duel},wet/drag,repeat/fly}.csv
+```
 
 ### Earlier exploratory runs
 
