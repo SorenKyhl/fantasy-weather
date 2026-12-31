@@ -14,6 +14,7 @@ import 'game/backend/session.dart';
 import 'game/backend/tracker.dart';
 import 'game/design/design.dart';
 import 'game/draft.dart';
+import 'feel/feel_lab.dart';
 import 'game/format.dart';
 import 'game/game_controller.dart';
 import 'game/globe_link.dart';
@@ -167,10 +168,12 @@ Future<void> main() async {
         brightness: Brightness.dark,
         primaryColor: Ink.accentBright,
       ),
-      home: GameScreen(
-        repository: sample,
-        session: session,
-        problems: reporter,
+      home: FeelDoor(
+        child: GameScreen(
+          repository: sample,
+          session: session,
+          problems: reporter,
+        ),
       ),
     ),
   );
@@ -444,8 +447,10 @@ class _GameScreenState extends State<GameScreen> {
                   lookDevelopment: _lookDev
                       ? (context) => ListenableBuilder(
                           listenable: controller,
-                          builder: (context, _) =>
-                              GlobeChrome(globe: controller),
+                          builder: (context, _) => FeelDoor(
+                            button: true,
+                            child: GlobeChrome(globe: controller),
+                          ),
                         )
                       : null,
                 ),

@@ -1,0 +1,621 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import '../game/design/design.dart';
+import 'feel_blocks.dart';
+import 'feel_fx.dart';
+import 'feel_look.dart';
+import 'feel_scenes_a.dart';
+import 'feel_scenes_b.dart';
+import 'feel_sound.dart';
+
+/// The twelve big moments of the way in and of the first week.
+enum FeelMoment {
+  launch(
+    'First launch',
+    'The mascot drops onto the screen and the game wakes up around it.',
+    2700,
+    [FeelImpact(850, shake: 7)],
+    [
+      FeelCue(480, sfx: Sfx.whoosh),
+      FeelCue(
+        850,
+        sfx: Sfx.land,
+        haptic: Haptic.confirm,
+        cast: 'enter',
+        still: true,
+      ),
+      FeelCue(1000, sfx: Sfx.pop, rate: 0.9),
+      FeelCue(1080, sfx: Sfx.pop),
+      FeelCue(1160, sfx: Sfx.pop, rate: 1.12),
+      FeelCue(1300, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(1380, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(1460, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+    ],
+  ),
+  signIn(
+    'Signing in',
+    'The button answers the finger, and the mascot jumps when you are in.',
+    2300,
+    [FeelImpact(900, hold: 50, flash: 0.25, shake: 0)],
+    [
+      FeelCue(300, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(420, sfx: Sfx.press, haptic: Haptic.confirm),
+      FeelCue(900, sfx: Sfx.point, haptic: Haptic.success, still: true),
+      FeelCue(1000, sfx: Sfx.tick),
+      FeelCue(1250, sfx: Sfx.pop, haptic: Haptic.rest),
+      FeelCue(1560, sfx: Sfx.whoosh),
+    ],
+  ),
+  character(
+    'Choosing a character',
+    'The character you tap jumps onto the stand and the old one hops off.',
+    2500,
+    [
+      FeelImpact(620, hold: 50, flash: 0, shake: 3),
+      FeelImpact(1620, hold: 50, flash: 0, shake: 3),
+    ],
+    [
+      FeelCue(300, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(
+        620,
+        sfx: Sfx.land,
+        haptic: Haptic.confirm,
+        cast: 'picked',
+        still: true,
+        rate: 1.2,
+      ),
+      FeelCue(1300, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(
+        1620,
+        sfx: Sfx.land,
+        haptic: Haptic.confirm,
+        cast: 'picked',
+        rate: 1.3,
+      ),
+    ],
+  ),
+  league(
+    'Creating a league',
+    'The league’s name is stamped onto the screen, then the invite code '
+        'clicks in letter by letter.',
+    2700,
+    [FeelImpact(560, hold: 90, flash: 0.6, shake: 9)],
+    [
+      FeelCue(150, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(270, sfx: Sfx.press, haptic: Haptic.confirm),
+      FeelCue(
+        560,
+        sfx: Sfx.stamp,
+        haptic: Haptic.confirm,
+        cast: 'stamp',
+        still: true,
+      ),
+      FeelCue(580, haptic: Haptic.success),
+      FeelCue(1000, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(1070, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.06),
+      FeelCue(1140, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(1210, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.19),
+      FeelCue(1280, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+      FeelCue(1350, sfx: Sfx.point, haptic: Haptic.rest, rate: 1.1),
+      FeelCue(1700, sfx: Sfx.pop),
+    ],
+  ),
+  friend(
+    'A friend joins',
+    'A friend’s character pops into its seat, and when the last one sits '
+        'the start button lights up.',
+    3400,
+    [FeelImpact(2540, hold: 60, flash: 0.3, shake: 4)],
+    [
+      FeelCue(600, sfx: Sfx.join, haptic: Haptic.rest, cast: 'arrive'),
+      FeelCue(760, sfx: Sfx.tick),
+      FeelCue(
+        1500,
+        sfx: Sfx.join,
+        haptic: Haptic.rest,
+        cast: 'arrive',
+        rate: 1.12,
+      ),
+      FeelCue(1660, sfx: Sfx.tick, rate: 1.12),
+      FeelCue(
+        2400,
+        sfx: Sfx.join,
+        haptic: Haptic.rest,
+        cast: 'arrive',
+        rate: 1.26,
+      ),
+      FeelCue(2540, sfx: Sfx.turn, haptic: Haptic.success, still: true),
+    ],
+  ),
+  turn(
+    'Your turn',
+    'The screen wakes up and a banner slams in: it is your turn to pick.',
+    2500,
+    [FeelImpact(720, hold: 60, flash: 0.35, shake: 5)],
+    [
+      FeelCue(480, sfx: Sfx.whoosh),
+      FeelCue(
+        720,
+        sfx: Sfx.turn,
+        haptic: Haptic.success,
+        cast: 'yourTurn',
+        still: true,
+      ),
+      FeelCue(740, haptic: Haptic.confirm),
+      FeelCue(1150, sfx: Sfx.pop),
+    ],
+  ),
+  pick(
+    'Picking a city',
+    'The city’s toy drops into your team with weight, and the mascot '
+        'cheers as much as the pick is good.',
+    2000,
+    [FeelImpact(700, shake: 6, flash: 0.3)],
+    [
+      FeelCue(200, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(330, sfx: Sfx.press, haptic: Haptic.confirm),
+      FeelCue(380, sfx: Sfx.whoosh, rate: 1.3),
+      FeelCue(
+        700,
+        sfx: Sfx.land,
+        haptic: Haptic.confirm,
+        cast: 'drop',
+        still: true,
+      ),
+      FeelCue(860, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(1000, sfx: Sfx.sparkle, cast: 'pickGreat'),
+    ],
+  ),
+  lastPick(
+    'The last pick',
+    'The eighth toy lands, all eight jump in a wave, and the draft is '
+        'done with confetti.',
+    3200,
+    [
+      FeelImpact(700, shake: 6, flash: 0.3),
+      FeelImpact(1500, hold: 90, flash: 0.7, shake: 8),
+    ],
+    [
+      FeelCue(200, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(330, sfx: Sfx.press, haptic: Haptic.confirm),
+      FeelCue(380, sfx: Sfx.whoosh, rate: 1.3),
+      FeelCue(700, sfx: Sfx.land, haptic: Haptic.confirm, cast: 'drop'),
+      FeelCue(900, sfx: Sfx.tick, rate: 0.9),
+      FeelCue(960, sfx: Sfx.tick),
+      FeelCue(1020, sfx: Sfx.tick, rate: 1.06),
+      FeelCue(1080, sfx: Sfx.tick, rate: 1.12),
+      FeelCue(1140, sfx: Sfx.tick, rate: 1.19),
+      FeelCue(1200, sfx: Sfx.tick, rate: 1.26),
+      FeelCue(1260, sfx: Sfx.tick, rate: 1.33),
+      FeelCue(1320, sfx: Sfx.tick, rate: 1.41),
+      FeelCue(
+        1500,
+        sfx: Sfx.fanfare,
+        haptic: Haptic.success,
+        cast: 'cheerBig',
+        still: true,
+      ),
+      FeelCue(1520, haptic: Haptic.confirm),
+      FeelCue(1700, sfx: Sfx.sparkle),
+    ],
+  ),
+  eight(
+    'You have 8 cities',
+    'Your eight toys drop onto the shelf one by one while the count '
+        'climbs to 8.',
+    3400,
+    [
+      FeelImpact(800, hold: 60, flash: 0.25, shake: 5),
+      FeelImpact(1880, hold: 90, flash: 0.6, shake: 7),
+    ],
+    [
+      FeelCue(300, sfx: Sfx.whoosh),
+      FeelCue(800, sfx: Sfx.land, haptic: Haptic.confirm, cast: 'cheerBig'),
+      FeelCue(1110, sfx: Sfx.tick, haptic: Haptic.select, rate: 0.9),
+      FeelCue(1220, sfx: Sfx.tick, haptic: Haptic.select),
+      FeelCue(1330, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.06),
+      FeelCue(1440, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.12),
+      FeelCue(1550, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.19),
+      FeelCue(1660, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.26),
+      FeelCue(1770, sfx: Sfx.tick, haptic: Haptic.select, rate: 1.33),
+      FeelCue(1880, sfx: Sfx.fanfare, haptic: Haptic.success, still: true),
+      FeelCue(1900, haptic: Haptic.confirm),
+      FeelCue(2100, sfx: Sfx.sparkle),
+      FeelCue(2500, sfx: Sfx.pop),
+    ],
+  ),
+  seven(
+    'Choosing your 7',
+    'The two cities you tap trade places: one hops into the lineup, the '
+        'other slumps onto the bench.',
+    2300,
+    [FeelImpact(1100, hold: 60, flash: 0.2, shake: 4)],
+    [
+      FeelCue(300, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(700, sfx: Sfx.tap, haptic: Haptic.select),
+      FeelCue(770, sfx: Sfx.whoosh, rate: 1.3),
+      FeelCue(
+        1100,
+        sfx: Sfx.land,
+        haptic: Haptic.confirm,
+        cast: 'sitOut',
+        still: true,
+      ),
+      FeelCue(1500, sfx: Sfx.point, haptic: Haptic.success, rate: 1.1),
+    ],
+  ),
+  point(
+    'The first point',
+    'Points fly from the city that earned them into your score, and the '
+        'score jumps.',
+    2700,
+    [FeelImpact(1000, hold: 50, flash: 0, shake: 3)],
+    [
+      FeelCue(500, sfx: Sfx.pop, haptic: Haptic.select, cast: 'fillPulse'),
+      FeelCue(1000, sfx: Sfx.point, haptic: Haptic.confirm, still: true),
+      FeelCue(1060, sfx: Sfx.tick),
+      FeelCue(1120, sfx: Sfx.tick, rate: 1.12),
+      FeelCue(1180, sfx: Sfx.tick, rate: 1.26),
+      FeelCue(1500, sfx: Sfx.pop, haptic: Haptic.select, rate: 1.12),
+      FeelCue(1950, sfx: Sfx.point, haptic: Haptic.rest, rate: 1.19),
+    ],
+  ),
+  win(
+    'Winning a week',
+    'The scores race up, hold for a beat, then “You won” slams in with a '
+        'crown and confetti.',
+    3600,
+    [FeelImpact(1400, hold: 100, flash: 0.85, shake: 10)],
+    [
+      FeelCue(250, sfx: Sfx.tick, rate: 0.8),
+      FeelCue(370, sfx: Sfx.tick, rate: 0.9),
+      FeelCue(490, sfx: Sfx.tick),
+      FeelCue(600, sfx: Sfx.tick, rate: 1.06),
+      FeelCue(700, sfx: Sfx.tick, rate: 1.12),
+      FeelCue(790, sfx: Sfx.tick, rate: 1.19),
+      FeelCue(870, sfx: Sfx.tick, rate: 1.26),
+      FeelCue(940, sfx: Sfx.tick, rate: 1.33),
+      FeelCue(1000, sfx: Sfx.tick, rate: 1.41),
+      FeelCue(1050, sfx: Sfx.tick, rate: 1.5),
+      FeelCue(1100, haptic: Haptic.rest),
+      FeelCue(
+        1400,
+        sfx: Sfx.fanfare,
+        haptic: Haptic.success,
+        cast: 'win',
+        still: true,
+      ),
+      FeelCue(1420, sfx: Sfx.stamp, haptic: Haptic.confirm),
+      FeelCue(1750, sfx: Sfx.land, haptic: Haptic.rest, rate: 1.4),
+      FeelCue(1800, sfx: Sfx.sparkle),
+      FeelCue(2600, sfx: Sfx.pop),
+    ],
+  );
+
+  const FeelMoment(
+    this.title,
+    this.effect,
+    this.length,
+    this.impacts,
+    this.cues,
+  );
+
+  final String title;
+
+  /// What a person sees, in one plain sentence.
+  final String effect;
+
+  /// Milliseconds on the scene's clock, without the hitstops.
+  final int length;
+  final List<FeelImpact> impacts;
+  final List<FeelCue> cues;
+
+  /// True where direction C has its own scene of this moment. Its other
+  /// moments play in the list layout.
+  bool get inBlocks => this == launch || this == pick || this == lastPick;
+
+  Widget build(MomentFrame frame) => switch (this) {
+    launch when frame.look.layout == FeelLayout.blocks => blocksLaunch(frame),
+    pick when frame.look.layout == FeelLayout.blocks => blocksPick(
+      frame,
+      last: false,
+    ),
+    lastPick when frame.look.layout == FeelLayout.blocks => blocksPick(
+      frame,
+      last: true,
+    ),
+    launch => sceneLaunch(frame),
+    signIn => sceneSignIn(frame),
+    character => sceneCharacter(frame),
+    league => sceneLeague(frame),
+    friend => sceneFriend(frame),
+    turn => sceneTurn(frame),
+    pick => scenePick(frame, last: false),
+    lastPick => scenePick(frame, last: true),
+    eight => sceneEight(frame),
+    seven => sceneSeven(frame),
+    point => scenePoint(frame),
+    win => sceneWin(frame),
+  };
+}
+
+/// One frame of a moment: the scene's clock and what a scene draws with.
+@immutable
+class MomentFrame {
+  const MomentFrame({
+    required this.ms,
+    required this.look,
+    required this.size,
+    required this.inset,
+  });
+
+  /// Milliseconds on the scene's clock. It stands still in a hitstop.
+  final double ms;
+  final FeelLook look;
+  final Size size;
+  final EdgeInsets inset;
+
+  double get w => size.width;
+  double get h => size.height;
+
+  /// 0 to 1 from [from] over [length], to a firm stop.
+  double at(double from, [double length = 320, Curve? curve]) =>
+      Fx.ease(ms, from, from + length, curve);
+
+  /// 0 to 1 from [from] over [length], at one speed.
+  double line(double from, double length) => Fx.span(ms, from, from + length);
+
+  /// [child] comes up into its place and fades in.
+  Widget rise(double from, Widget child, {double by = 18}) {
+    final t = at(from);
+    return Opacity(
+      opacity: t,
+      child: Transform.translate(offset: Offset(0, by * (1 - t)), child: child),
+    );
+  }
+
+  /// [child] pops in from a little smaller, past its size, and settles.
+  Widget pop(double from, Widget child, {double length = 300}) {
+    final t = line(from, length);
+    return Opacity(
+      opacity: math.min(1, t * 5),
+      child: Transform.scale(
+        scale: 0.7 + 0.3 * Fx.overshoot.transform(t),
+        child: child,
+      ),
+    );
+  }
+
+  /// A mark where a finger is: films show the cause of a press.
+  Widget finger(double from, double to) {
+    final t = math.min(at(from, 120), 1 - at(to, 160));
+    return IgnorePointer(
+      child: Opacity(
+        opacity: t * 0.55,
+        child: Transform.scale(
+          scale: 1.25 - 0.25 * t,
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color(0xffffffff),
+              shape: BoxShape.circle,
+            ),
+            child: SizedBox(width: 44, height: 44),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the frames of one play cost, from the engine's own timings.
+@immutable
+class FeelFrames {
+  const FeelFrames(this.count, this.worst, this.p99, this.slow);
+
+  final int count;
+
+  /// Milliseconds of build and raster together: the worst frame, and the
+  /// frame that 99 of 100 beat.
+  final double worst, p99;
+
+  /// Frames over 8.3 ms, the budget at 120 Hz.
+  final int slow;
+
+  String get line =>
+      '$count frames, worst ${worst.toStringAsFixed(1)} ms, '
+      'p99 ${p99.toStringAsFixed(1)} ms, $slow over 8.3 ms';
+}
+
+/// Plays one moment: one clock for the scene, the cues from the same
+/// clock, the hitstop, the impact frame and the shake around it. With
+/// [reduced] the scene's last frame fades in, and the one cue that is
+/// marked still plays.
+class FeelMomentView extends StatefulWidget {
+  const FeelMomentView({
+    super.key,
+    required this.moment,
+    required this.look,
+    this.reduced = false,
+    this.wait = const Duration(milliseconds: 700),
+    this.onFrames,
+    this.mark = false,
+  });
+
+  /// For a film: a small white mark at the left edge until the first
+  /// play starts. The sound track of the film is set by it.
+  final bool mark;
+
+  final FeelMoment moment;
+  final FeelLook look;
+  final bool reduced;
+
+  /// The still before the first play.
+  final Duration wait;
+
+  /// The frame cost of each play, when it ends.
+  final ValueChanged<FeelFrames>? onFrames;
+
+  @override
+  State<FeelMomentView> createState() => FeelMomentViewState();
+}
+
+class FeelMomentViewState extends State<FeelMomentView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _clock;
+  final _fired = <FeelCue>{};
+  final _timings = <FrameTiming>[];
+  Timer? _start;
+  bool _timed = false;
+
+  void _time(bool on) {
+    if (on == _timed) return;
+    _timed = on;
+    final binding = SchedulerBinding.instance;
+    on
+        ? binding.addTimingsCallback(_timings.addAll)
+        : binding.removeTimingsCallback(_timings.addAll);
+  }
+
+  int get _real =>
+      widget.moment.length +
+      widget.moment.impacts.fold(0, (sum, impact) => sum + impact.hold);
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = AnimationController(
+      vsync: this,
+      duration: Duration(
+        milliseconds: widget.reduced
+            ? Motion.reducedFade.inMilliseconds
+            : _real,
+      ),
+    )..addListener(_cues);
+    _clock.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _report();
+    });
+    unawaited(FeelSound.warm());
+    _start = Timer(widget.wait, play);
+  }
+
+  @override
+  void dispose() {
+    _start?.cancel();
+    _time(false);
+    _clock.dispose();
+    super.dispose();
+  }
+
+  /// Plays the moment from its start.
+  void play() {
+    if (!_played) setState(() => _played = true);
+    _fired.clear();
+    _timings.clear();
+    FeelSound.mark();
+    _time(true);
+    unawaited(_clock.forward(from: 0));
+  }
+
+  void _report() {
+    _time(false);
+    if (_timings.isEmpty) return;
+    final costs = [
+      for (final timing in _timings)
+        (timing.buildDuration + timing.rasterDuration).inMicroseconds / 1000,
+    ]..sort();
+    widget.onFrames?.call(
+      FeelFrames(
+        costs.length,
+        costs.last,
+        costs[((costs.length - 1) * 0.99).floor()],
+        costs.where((cost) => cost > 8.34).length,
+      ),
+    );
+  }
+
+  /// The real time since the play began, and the scene's time, which
+  /// stands still in each hitstop.
+  (double, double) get _times {
+    final real = _clock.value * _real;
+    var scene = real;
+    for (final impact in widget.moment.impacts) {
+      scene = Fx.hitstop(scene, impact.at.toDouble(), impact.hold.toDouble());
+    }
+    return (real, scene);
+  }
+
+  void _cues() {
+    if (widget.reduced) {
+      for (final cue in widget.moment.cues) {
+        if (cue.still && _fired.add(cue)) cue.fire();
+      }
+      return;
+    }
+    final (_, scene) = _times;
+    for (final cue in widget.moment.cues) {
+      if (scene >= cue.at && _fired.add(cue)) cue.fire();
+    }
+  }
+
+  var _played = false;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      _stage(),
+      if (widget.mark && !_played)
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: ColoredBox(
+            color: Color(0xffffffff),
+            child: SizedBox(width: 8, height: 8),
+          ),
+        ),
+    ],
+  );
+
+  Widget _stage() => LayoutBuilder(
+    builder: (context, box) => AnimatedBuilder(
+      animation: _clock,
+      builder: (context, _) {
+        final moment = widget.moment;
+        final (real, scene) = _times;
+        final frame = MomentFrame(
+          ms: widget.reduced ? moment.length.toDouble() : scene,
+          look: widget.look,
+          size: box.biggest,
+          inset: MediaQuery.paddingOf(context),
+        );
+        if (widget.reduced) {
+          // The designed still: the end of the moment, in one fade.
+          return Opacity(opacity: _clock.value, child: moment.build(frame));
+        }
+        var shake = Offset.zero;
+        var flash = 0.0;
+        var before = 0;
+        for (final impact in moment.impacts) {
+          // An impact's own real time: the hitstops before it push it on.
+          final from = (impact.at + before).toDouble();
+          shake += Fx.shake(real, from, power: impact.shake);
+          flash = math.max(flash, impact.flash * Fx.flash(real, from));
+          before += impact.hold;
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Transform.translate(offset: shake, child: moment.build(frame)),
+            if (flash > 0)
+              IgnorePointer(
+                child: ColoredBox(color: Color.fromRGBO(255, 255, 255, flash)),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}

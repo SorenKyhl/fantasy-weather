@@ -20,6 +20,7 @@ dependencies:
   google_sign_in: ^7.2.0
   http: ^1.7.0
   image_picker: ^1.2.4
+  audioplayers: ^6.5.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -28,6 +29,8 @@ flutter:
   assets:
     - assets/draft/city-bars.json
     - assets/ui/sample-league.json
+    - assets/ui/sfx/
+    - assets/ui/feel/
     - assets/earth/
     - assets/tiles/
     - assets/weather/

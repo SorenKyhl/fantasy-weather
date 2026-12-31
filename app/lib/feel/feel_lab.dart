@@ -1,0 +1,96 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+import '../game/design/design.dart';
+import 'feel_look.dart';
+import 'feel_menu.dart';
+import 'feel_parts.dart';
+import 'feel_sound.dart';
+
+/// The door to the game-feel lab, over the look development controls:
+/// League, Settings, Look development controls. The lab covers the screen
+/// and changes nothing in the game.
+///
+/// A capture opens the lab with no tap: the file `feel-open.txt` in the
+/// app's temporary folder names a page ("board:A:welcome",
+/// "moment:launch"), and a second line "reduced" sets Reduce Motion. Each
+/// play of a moment then writes its frame cost and its sound cues to
+/// `feel-<moment>.json` in the same folder.
+class FeelDoor extends StatefulWidget {
+  const FeelDoor({super.key, required this.child, this.button = false});
+
+  final Widget child;
+
+  /// True where the door shows its button: over the look development
+  /// controls. At the root of the app it opens only for a capture.
+  final bool button;
+
+  @override
+  State<FeelDoor> createState() => _FeelDoorState();
+}
+
+class _FeelDoorState extends State<FeelDoor> {
+  // A release build has no lab at its root: only a build with the look
+  // development controls reads the capture's order.
+  static const _lookDev = !kReleaseMode || bool.fromEnvironment('LOOKDEV');
+  static final _order = switch (File(
+    '${Directory.systemTemp.path}/feel-open.txt',
+  )) {
+    final file when _lookDev && file.existsSync() => file.readAsLinesSync(),
+    _ => const <String>[],
+  };
+  static final _capture = _order.firstOrNull;
+  late bool _open = _capture != null;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_open) {
+      return FeelLabView(
+        first: switch (_capture) {
+          final page? => FeelPage.parse(page),
+          null => const FeelPage.menu(),
+        },
+        bare: _capture != null,
+        reduced: _order.contains('reduced') ? true : null,
+        onClose: () => setState(() => _open = false),
+        onFrames: (moment, frames) =>
+            File(
+              '${Directory.systemTemp.path}/feel-${moment.name}.json',
+            ).writeAsStringSync(
+              jsonEncode({
+                'moment': moment.name,
+                'frames': frames.count,
+                'worst_ms': frames.worst,
+                'p99_ms': frames.p99,
+                'over_8ms': frames.slow,
+                'sounds': [
+                  for (final (at, sfx, rate) in FeelSound.played)
+                    {'ms': at.inMilliseconds, 'sfx': sfx.name, 'rate': rate},
+                ],
+              }),
+            ),
+      );
+    }
+    if (!widget.button) return widget.child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        Positioned(
+          left: Space.screen,
+          bottom: MediaQuery.paddingOf(context).bottom + Space.s8,
+          width: 180,
+          child: FeelButton(
+            'Game feel lab',
+            look: FeelLook.recommended,
+            height: 44,
+            onTap: () => setState(() => _open = true),
+          ),
+        ),
+      ],
+    );
+  }
+}
