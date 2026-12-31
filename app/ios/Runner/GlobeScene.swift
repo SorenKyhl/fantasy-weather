@@ -172,7 +172,8 @@ final class GlobeScene {
             #endif
         case .anchors:
             let points = CityAnchor.project(cities,view: view,bars: visibleBars,
-                                            markers: look.on("cities") && !look.clean,ids: lineup)
+                                            markers: look.on("cities") && !look.clean,ids: lineup,
+                                            reservedRows: renderer?.cast.reservedLabelRows(in: view) ?? [])
             emit?("anchors",points.map(\.payload))
             #if targetEnvironment(simulator)
             if traceLabels {
@@ -602,6 +603,10 @@ final class GlobeScene {
                   renderer?.cast.apply(operation,now: CACurrentMediaTime(),reduced: reducedMotion) == true else {
                 reply(FlutterError(code: "cast", message: "Invalid cast command or inactive slot", details: nil))
                 return
+            }
+            switch operation {
+            case .place, .clear, .preview, .previewGauge: anchorEvents.request()
+            default: break
             }
             interaction.wake(at: CACurrentMediaTime())
             refreshRate(interacting: true)

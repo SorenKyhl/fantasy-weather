@@ -8,6 +8,9 @@ struct CastAnchor {
     let plane: Plane
     let coordinate: V2
     let height: Float
+    // Placement policy is independent of the coordinate system. A geographic
+    // pin still disappears on the far side, even in the foreground.
+    var allowCityOverlap = false
 
     static let hero = Self(plane: .globe,coordinate: V2(0.493,0.295),height: 164)
 
@@ -177,7 +180,11 @@ enum CastCommand {
                 guard abs(x)<=90,abs(y)<=180 else { return nil }
             } else if !(0...1).contains(x) || !(0...1).contains(y) { return nil }
             guard let value = number("fill"),(0...1).contains(value) else { return nil }
-            let point = CastAnchor(plane: plane,coordinate: V2(x,y),height: h)
+            var point = CastAnchor(plane: plane,coordinate: V2(x,y),height: h)
+            if let flag = args["allowCityOverlap"] {
+                guard let value = flag as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+                point.allowCityOverlap = value.boolValue
+            }
             return .place(slot,model,point,clip,value)
         default: return nil
         }

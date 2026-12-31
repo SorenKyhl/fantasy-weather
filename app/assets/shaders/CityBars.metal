@@ -335,7 +335,9 @@ vertex DuelText duelTextVertex(uint vid [[vertex_id]], uint row [[instance_id]],
 }
 
 fragment half4 duelTextFragment(DuelText v [[stage_in]], texture2d<half> ink [[texture(0)]],
-                                constant float &alpha [[buffer(1)]]) {
+        constant Frame &f [[buffer(0)]],constant float &alpha [[buffer(1)]],
+        depth2d<float, access::read> mask [[texture(2),function_constant(behindCast)]]) {
+    if (behindCast && castCovers(v.pos.xy,f,mask)) discard_fragment();
     constexpr sampler linear(filter::linear,address::clamp_to_edge);
     return ink.sample(linear,v.uv)*half(alpha);
 }

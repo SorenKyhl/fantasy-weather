@@ -2308,6 +2308,131 @@ struct CastAnimationTests {
 }
 
 struct CastCommandTests {
+    /// Exercise the real HDR, depth, resolve and marker passes. The first dot
+    /// is on the mascot, the second is on bare ground. A deliberately tall
+    /// column points straight at the camera through the middle of the model.
+    @MainActor @Test func landingStaysInFrontAtRestAndDuringReducedResolutionMotion() async throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let renderer = try GlobeRenderer(device: gpu,assets: .bundled,display: DisplayLoop())
+        let layer = CAMetalLayer()
+        layer.device = gpu
+        layer.pixelFormat = GlobeRenderer.outputFormat
+        layer.framebufferOnly = false
+        layer.drawableSize = CGSize(width: 384,height: 480)
+        let pose = Pose(0,0)
+        let view = Projection(pose: pose,size: V2(128,160),tilt: false)
+        let local = CityWeather(cities: [],study: WeatherStudy())
+        var look = Look()
+        look.mode = "offline"
+        look.flags = ["tone","cities","cityBars"]
+        let column = CityBar(id: 0,model: BarInstance(axisHeight: V4(pose.normal,0.86),
+            eastWidth: V4(1,0,0,0.06),pigmentGlow: V4(0,0.2,1,0),reference: .zero))
+        let dots = [64,106].map {
+            Marker(center: V2(Float($0),80),id: $0,selected: false,roster: .mine,scale: 1)
+        }
+        let stage = renderer.cast
+        stage.configure(["GLOBE_CAST_DEMO":"on","GLOBE_CAST_CLIP":"landing",
+                         "GLOBE_CAST_AT":"0.5,0.65,52","GLOBE_CAST_TIME":"1.5"])
+        stage.begin(at: 1)
+        func capture(_ scale: Float, markers: [Marker] = [], bars: [CityBar] = [],
+                     dissolve: DuelDissolve = .none) async throws -> [UInt32] {
+            _ = stage.sample(now: 2.5,view: view,hot: false,reduced: false)
+            let sample = FrameSample(tick: 2.5,phase: "landing",target: 60,input: nil)
+            let probe = FrameProbe(now: 0,home: pose,manual: false,mode: "sustained")
+            probe.captured(.before) // Capture a fully settled quality endpoint.
+            renderer.draw(to: layer,drawable: nil,rate: 60,look: look,quality: AdaptiveQuality(.efficient),
+                          view: view,pose: pose,now: Date(timeIntervalSince1970: 0),seconds: 1.5,
+                          markers: markers,bars: bars,arc: nil,labels: nil,segment: .zero,comparison: 0,
+                          dissolve: dissolve,local: local,sample: sample,probe: probe,shared: true,viewport: scale)
+            try #require(sample.submitted != nil)
+            for _ in 0..<200 {
+                if sample.photo != nil { break }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            let image = try #require(sample.photo?.image())
+            let data = try #require(image.dataProvider?.data)
+            let pixels = try #require(CFDataGetBytePtr(data))
+            return withExtendedLifetime(data) {
+                dots.map { dot in
+                    let i = Int(dot.center.y*3)*image.bytesPerRow + Int(dot.center.x*3)*4
+                    return UInt32(pixels[i]) | UInt32(pixels[i+1])<<8 | UInt32(pixels[i+2])<<16
+                }
+            }
+        }
+        for scale: Float in [1,0.625] {
+            let plain = try await capture(scale)
+            try #require(stage.visible && stage.hasForeground)
+            let marked = try await capture(scale,markers: dots,bars: [column])
+            #expect(marked[0] == plain[0])
+            #expect(marked[1] != plain[1])
+        }
+        let hero = CastAnchor(plane: .globe,coordinate: V2(0.5,0.65),height: 52,allowCityOverlap: true)
+        stage.apply(.place("demo",.mascot,hero,.landing,0),now: 2.5,reduced: false)
+        let optIn = try await capture(1)
+        #expect(stage.visible && !stage.hasForeground)
+        let bar = try await capture(1,bars: [column])
+        let marker = try await capture(1,markers: dots,dissolve: .save)
+        #expect(marker[0] != optIn[0] && bar[0] != optIn[0])
+        // A saved Reduce Motion picture contains its own annotations.
+        // Restoring the default must protect this actor immediately.
+        var front = hero
+        front.allowCityOverlap = false
+        stage.apply(.place("demo",.mascot,front,.landing,0),now: 2.5,reduced: false)
+        let transition = try await capture(1,dissolve: .blend(1))
+        #expect(transition[0] == optIn[0] && transition[1] == marker[1])
+    }
+
+    @Test func overlapNeedsAnExplicitBooleanOnThisPlacement() throws {
+        var request: [String:Any] = ["action":"place","model":"mascot","slot":"hero",
+            "clip":"landing","x":0.5,"y":0.6,"height":220,"plane":"globe","fill":0]
+        for value: Bool? in [nil,true,false] {
+            request["allowCityOverlap"] = value
+            let command = try #require(CastCommand.read(request))
+            guard case .place(_,_,let anchor,_,_) = command else {
+                Issue.record("Expected a placement")
+                return
+            }
+            #expect(anchor.allowCityOverlap == (value ?? false))
+        }
+        for invalid: Any in [1,"true",NSNull()] {
+            request["allowCityOverlap"] = invalid
+            #expect(CastCommand.read(request) == nil)
+        }
+    }
+
+    @Test func flutterLabelsLeaveRoomForTheCastUntilClearedOrReplaced() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let store = TextureStore(device: gpu,queue: queue,assets: .bundled)
+        let stage = CastStage(store: store,display: DisplayLoop())
+        stage.memoryWarning() // Still art needs the same protection as the mesh.
+        let view = Projection(pose: Pose(0,0,1),size: V2(390,844),tilt: false)
+        let city = try #require(CityPoint(["name":"Center","latitude":0,"longitude":0]))
+        func label() -> CityAnchor {
+            CityAnchor.project([city],view: view,bars: [],markers: true,
+                               reservedRows: stage.reservedLabelRows(in: view))[0]
+        }
+        let original = label()
+        #expect(original.visible)
+        func place(_ slot: String, _ at: CastAnchor) {
+            stage.apply(.place(slot,.mascot,at,.landing,0),now: 1,reduced: false)
+        }
+        place("far",CastAnchor(plane: .location,coordinate: V2(0,180),height: 172))
+        place("above",CastAnchor(plane: .card,coordinate: V2(0.5,0.2),height: 90))
+        #expect(label().visible)
+        var hero = CastAnchor(plane: .globe,coordinate: V2(0.5,0.6),height: 150)
+        place("hero",hero)
+        #expect(!label().visible)
+        #expect(label().point == original.point && label().key == original.key)
+        hero.allowCityOverlap = true
+        place("hero",hero)
+        #expect(label().visible)
+        place("pin",CastAnchor(plane: .location,coordinate: .zero,height: 60))
+        #expect(!label().visible)
+        stage.apply(.clear("pin"),now: 2,reduced: false)
+        #expect(label().visible)
+    }
+
     @Test func malformedModelAndLocationStayOutsideTheAssetLoader() {
         var request: [String:Any] = ["action":"place","model":"mascot","slot":"hero",
                                      "clip":"wave","x":0.5,"y":0.3,"height":160,"plane":"globe","fill":0.4]

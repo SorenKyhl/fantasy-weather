@@ -30,19 +30,23 @@ final class QualityCapture {
         blit.endEncoding()
     }
 
+    /// Lossless drawable pixels are available after the GPU completes.
+    func image() -> CGImage? {
+        let layout = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
+        return CGContext(data: buffer.contents(),width: width,height: height,
+                         bitsPerComponent: 8,bytesPerRow: stride,space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                         bitmapInfo: layout)?.makeImage()
+    }
+
     /// Only after the run has ended and the GPU has finished. Keep the
     /// original field of view by putting the attribution below the picture.
     func save(in directory: URL) -> String? {
-        let layout = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
-        let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let footer = Int(ceil(Double(width)*0.12))
         let name = "globe-sky-\(label).jpg"
         let url = directory.appendingPathComponent(name)
-        guard let frame = CGContext(data: buffer.contents(),width: width,height: height,
-                                    bitsPerComponent: 8,bytesPerRow: stride,space: space,
-                                    bitmapInfo: layout)?.makeImage(),
+        guard let frame = image(), let space = frame.colorSpace,
               let ctx = CGContext(data: nil,width: width,height: height+footer,
-                                  bitsPerComponent: 8,bytesPerRow: 0,space: space,bitmapInfo: layout),
+                                  bitsPerComponent: 8,bytesPerRow: 0,space: space,bitmapInfo: frame.bitmapInfo.rawValue),
               let file = CGImageDestinationCreateWithURL(url as CFURL,"public.jpeg" as CFString,1,nil)
         else { return nil }
         ctx.setFillColor(red: 0.02,green: 0.03,blue: 0.055,alpha: 1)

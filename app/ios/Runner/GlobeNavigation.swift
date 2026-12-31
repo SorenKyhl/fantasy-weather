@@ -65,7 +65,7 @@ struct CityAnchor {
     }
 
     static func project(_ cities: [CityPoint], view: Projection, bars: [CityBar],
-                        markers: Bool, ids: [Int]? = nil) -> [Self] {
+                        markers: Bool, ids: [Int]? = nil, reservedRows: [ClosedRange<Float>] = []) -> [Self] {
         (ids ?? Array(cities.indices)).map { i in
             let city = cities[i]
             let axis = city.target.normal
@@ -76,7 +76,10 @@ struct CityAnchor {
                   let point = view.project(tip ?? axis) else {
                 return Self(index: i,key: city.key,point: .zero,visible: false)
             }
+            // Keep the id and real roof even when Flutter must omit the
+            // label. Allow a 26 pt pill, its 6 pt gap and touch padding.
             let visible = point.x >= 0 && point.x < view.size.x && point.y >= 0 && point.y < view.size.y
+                && !reservedRows.contains { $0.overlaps((point.y-44)...(point.y+44)) }
             return Self(index: i,key: city.key,point: point,visible: visible)
         }
     }

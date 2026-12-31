@@ -184,18 +184,23 @@ final class GlobeCast {
   Future<void> prepare(CastModel model) =>
       _send({'action': 'prepare', 'model': model.name});
 
+  /// By default the model and its props stay in front of city annotations.
+  /// Set [allowCityOverlap] for an actor in the scene that a closer bar
+  /// may occlude and that markers and labels may cover.
   Future<void> place({
     String slot = 'hero',
     CastModel model = CastModel.mascot,
     CastClip clip = CastClip.wave,
     CastAnchor anchor = const CastAnchor.globe(),
     double fill = 0,
+    bool allowCityOverlap = false,
   }) => _send({
     'action': 'place',
     'slot': slot,
     'model': model.name,
     'clip': clip.name,
     'fill': _level(fill),
+    if (allowCityOverlap) 'allowCityOverlap': true,
     ...anchor._payload(),
   });
 

@@ -188,6 +188,21 @@ void main() {
       });
     });
 
+    test('city overlap is opt-in for each placement', () async {
+      await globe.cast.place(clip: CastClip.landing);
+      await globe.cast.place(slot: 'pin', allowCityOverlap: true);
+      await globe.cast.place(slot: 'pin');
+      expect(calls.map((call) => call.arguments['slot']), [
+        'hero',
+        'pin',
+        'pin',
+      ]);
+      expect(calls.first.arguments['clip'], 'landing');
+      expect(calls.first.arguments.containsKey('allowCityOverlap'), isFalse);
+      expect(calls[1].arguments['allowCityOverlap'], isTrue);
+      expect(calls.last.arguments.containsKey('allowCityOverlap'), isFalse);
+    });
+
     test(
       'the cast sends only discrete commands on the globe channel',
       () async {

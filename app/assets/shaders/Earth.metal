@@ -983,8 +983,29 @@ fragment half4 finish(float4 pixel [[position]], constant Frame &f [[buffer(0)]]
     return half4(half3(result),1.h);
 }
 
-// Markers share the exact view projection with picking. They are composed
-// directly onto the drawable, so the lens bloom never smears their edges.
+// After the columns, keep the HDR color and start a fresh depth interval
+// for the foreground. The far plane means no cast fragment covered a pixel.
+vertex float4 clearCastDepth(uint i [[vertex_id]]) {
+    return float4(i == 1 ? 3.f : -1.f, i == 2 ? 3.f : -1.f, 1.f, 1.f);
+}
+
+// Markers and lettering stay at drawable resolution after bloom. A model
+// protects exactly its drawn silhouette, including moving hands and props.
+// The ordinary pipeline has neither the texture binding nor the reads.
+constant bool behindCast [[function_constant(4)]];
+bool castCovers(float2 pixel, constant Frame &f, depth2d<float, access::read> mask) {
+    if (f.comparison.y <= 0.f) return mask.read(uint2(pixel)) < 1.f;
+    // The game may resolve a smaller HDR viewport bilinearly. Protect all
+    // contributing texels and never sample last frame's unwritten border.
+    float2 size = f.comparison.yz;
+    float2 p = pixel*size/f.screen.xy - .5f;
+    uint2 lo = uint2(max(floor(p),0.f));
+    uint2 hi = uint2(min(ceil(p),size-1.f));
+    return mask.read(lo) < 1.f || mask.read(hi) < 1.f ||
+           mask.read(uint2(lo.x,hi.y)) < 1.f || mask.read(uint2(hi.x,lo.y)) < 1.f;
+}
+
+// Markers share the exact view projection with picking.
 struct CityVertex {
     float4 pos [[position]];
     float2 pt;
@@ -1004,10 +1025,12 @@ vertex CityVertex cityVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     return v;
 }
 
-fragment half4 cityFragment(CityVertex v [[stage_in]]) {
+fragment half4 cityFragment(CityVertex v [[stage_in]],constant Frame &f [[buffer(0)]],
+        depth2d<float, access::read> mask [[texture(2),function_constant(behindCast)]]) {
     float r = length(v.pt);
     float s = v.selected;
     float aa = max(0.13f,fwidth(r)*0.52f);
+    if (behindCast && castCovers(v.pos.xy,f,mask)) discard_fragment();
     float radius = 4.3f + 1.05f*s;
     float ring = 1.f-smoothstep(radius-aa,radius+aa,r);
     float fill = 1.f-smoothstep(radius-1.34f-aa,radius-1.34f+aa,r);
@@ -1092,7 +1115,9 @@ fragment half4 windFragment(Streak s [[stage_in]]) {
 
 // Reduce Motion holds one rendered picture and dissolves the complete
 // new composition beneath it. No intermediate camera turns are displayed.
-fragment half4 previousView(float4 p [[position]],constant float &opacity [[buffer(0)]],
-                            texture2d<half> picture [[texture(0)]]) {
+fragment half4 previousView(float4 p [[position]],constant Frame &f [[buffer(0)]],
+                            constant float &opacity [[buffer(1)]],texture2d<half> picture [[texture(0)]],
+                            depth2d<float, access::read> mask [[texture(2),function_constant(behindCast)]]) {
+    if (behindCast && castCovers(p.xy,f,mask)) discard_fragment();
     return half4(picture.read(uint2(p.xy)).rgb*half(opacity),half(opacity));
 }

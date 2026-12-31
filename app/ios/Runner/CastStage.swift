@@ -117,6 +117,7 @@ private final class CastActor {
 
 private struct CastDraw {
     var bounds, options: V4
+    let foreground: Bool
     let figure: CastFigure
     let frame: CastFrame
     let bones: [CastMatrix]
@@ -138,7 +139,24 @@ final class CastStage {
     private var reel: CastReel?
     private(set) var moving = false
     var visible: Bool { !draws.isEmpty }
+    var hasForeground: Bool { draws.contains(where: \.foreground) }
     var reportStills: (([CastStill]) -> Void)?
+
+    /// Flutter lays out variable-width city pills on either side of a
+    /// reported roof. Reserve their rows for the whole motion, including
+    /// loading and the still fallback, so a jump never flickers a label.
+    /// Metal markers, bars and duel lettering use the exact mesh instead.
+    func reservedLabelRows(in view: Projection) -> [ClosedRange<Float>] {
+        actors.compactMap { actor in
+            let anchor = actor.preview?.anchor(in: view,for: actor.model) ?? actor.anchor
+            guard !anchor.allowCityOverlap, let foot = anchor.resolve(view) else { return nil }
+            let h = anchor.height
+            guard foot.x >= -1.5*h, foot.x <= view.size.x+1.5*h else { return nil }
+            // Include the 40 pt welcome drop and the higher landing confetti.
+            let rise = actor.model == .mascot ? max(1.25*h+40,1.6*h) : 1.25*h
+            return (foot.y-rise)...(foot.y+0.25*h)
+        }
+    }
 
     init(store: TextureStore, display: DisplayLoop) {
         self.display = display
@@ -362,13 +380,15 @@ final class CastStage {
                 let radius = CastModel.snowGauge.fit.shadow*prop.size*h
                 let contact = V4(foot.x/view.size.x,foot.y/view.size.y,radius/view.size.x,0.074*h*prop.size/view.size.y)
                 draws.append(CastDraw(bounds: contact,options: V4(prop.shadow,plane,0,0),
+                                      foreground: !anchor.allowCityOverlap,
                                       figure: gauge,frame: tool,bones: paired.matrices(gauge.joints)))
                 triangles += gauge.triangles
             }
             let center = p+V2(pose["base"].shift.x*h*0.5,0)
             let shape = V4(center.x/view.size.x,center.y/view.size.y,fit.shadow*h*pose.shadowWidth/view.size.x,0.074*h/view.size.y)
             let options = V4(pose.shadow,plane,a.model == .mascot ? 1 : 0,0)
-            draws.append(CastDraw(bounds: shape,options: options,figure: figure,frame: frame,
+            draws.append(CastDraw(bounds: shape,options: options,foreground: !anchor.allowCityOverlap,
+                                  figure: figure,frame: frame,
                                   bones: pose.matrices(figure.joints)))
             moving = !quiet
             triangles += figure.triangles
@@ -384,8 +404,10 @@ final class CastStage {
                            triangles: triangles,stills: flat.count)
     }
 
-    func encode(_ encoder: MTLRenderCommandEncoder, shadowDepth: MTLDepthStencilState,
-                solidDepth: MTLDepthStencilState) {
+    /// All shadows belong to the ground. Only opt-in actors share its
+    /// occlusion with the columns. Keep a prop and its hands in one group.
+    func encodeScene(_ encoder: MTLRenderCommandEncoder, shadowDepth: MTLDepthStencilState,
+                     solidDepth: MTLDepthStencilState) {
         guard let shadow, !draws.isEmpty else { return }
         encoder.setDepthStencilState(shadowDepth)
         encoder.setRenderPipelineState(shadow)
@@ -395,6 +417,14 @@ final class CastStage {
             encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4)
         }
         encoder.setDepthStencilState(solidDepth)
-        for draw in draws { draw.figure.encode(encoder,frame: draw.frame,bones: draw.bones) }
+        for draw in draws where !draw.foreground {
+            draw.figure.encode(encoder,frame: draw.frame,bones: draw.bones)
+        }
+    }
+
+    func encodeForeground(_ encoder: MTLRenderCommandEncoder) {
+        for draw in draws where draw.foreground {
+            draw.figure.encode(encoder,frame: draw.frame,bones: draw.bones)
+        }
     }
 }

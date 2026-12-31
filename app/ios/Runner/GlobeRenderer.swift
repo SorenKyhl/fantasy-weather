@@ -35,14 +35,18 @@ final class GlobeRenderer {
     let store: TextureStore
     let cast: CastStage
     let duelInk: DuelInk
-    private let lettering: MTLRenderPipelineState
+    private struct Ink {
+        let marker, lettering, previousView: MTLRenderPipelineState
+    }
+    private let ink, maskedInk: Ink
+    private let clearCastDepth: MTLRenderPipelineState
     private let commands: MTLCommandQueue
-    private let planet, finish, extract, blurX, blurY, marker, flow: MTLRenderPipelineState
+    private let planet, finish, extract, blurX, blurY, flow: MTLRenderPipelineState
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
     private let landscapePipeline, transitionPipeline: MTLRenderPipelineState
     private let prepareScenery, scenery, sceneryDepth: MTLRenderPipelineState
     private let weatherPatch, drops, splashes, frost, lightningBolt: MTLRenderPipelineState
-    private let cloudLight, level, previousView: MTLRenderPipelineState
+    private let cloudLight, level: MTLRenderPipelineState
     private var savedPicture: MTLTexture?
     private var savedOpacity: Float = 0
     private let stormCloud, cloudAtlas: MTLTexture
@@ -115,7 +119,7 @@ final class GlobeRenderer {
         #endif
         func pipeline(_ fragment: String, _ format: MTLPixelFormat, vertex: String = "fullscreen",
                       geometry: Bool = false, landscape: Bool = false, fading: Bool = false,
-                      prepare: Bool = false) throws -> MTLRenderPipelineState {
+                      prepare: Bool = false, behindCast: Bool? = nil) throws -> MTLRenderPipelineState {
             let spec = MTLRenderPipelineDescriptor()
             spec.label = fading ? "Ground transition" : (landscape ? "Distant landscape" : fragment)
             spec.vertexFunction = library.makeFunction(name: vertex)
@@ -132,7 +136,11 @@ final class GlobeRenderer {
                 blend.sourceAlphaBlendFactor = .one
                 blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
-            if fragment == "planet" || fragment == "skyPass" || fragment == "scenery" {
+            if var masked = behindCast {
+                let options = MTLFunctionConstantValues()
+                options.setConstantValue(&masked,type: .bool,index: 4)
+                spec.fragmentFunction = try library.makeFunction(name: fragment,constantValues: options)
+            } else if fragment == "planet" || fragment == "skyPass" || fragment == "scenery" {
                 let options = MTLFunctionConstantValues()
                 if fragment != "skyPass" {
                     var enabled = geometry
@@ -170,7 +178,20 @@ final class GlobeRenderer {
         windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
         solid = try pipeline("barSolid", .rgba16Float, vertex: "barVertex", geometry: true)
         reference = try pipeline("barReference", .rgba16Float, vertex: "barVertex", geometry: true)
-        previousView = try pipeline("previousView",Self.outputFormat)
+        func overlays(masked: Bool) throws -> Ink {
+            try Ink(marker: pipeline("cityFragment",Self.outputFormat,vertex: "cityVertex",behindCast: masked),
+                    lettering: pipeline("duelTextFragment",Self.outputFormat,vertex: "duelTextVertex",behindCast: masked),
+                    previousView: pipeline("previousView",Self.outputFormat,behindCast: masked))
+        }
+        ink = try overlays(masked: false)
+        maskedInk = try overlays(masked: true)
+        let reset = MTLRenderPipelineDescriptor()
+        reset.label = "Foreground cast depth"
+        reset.vertexFunction = library.makeFunction(name: "clearCastDepth")
+        reset.colorAttachments[0].pixelFormat = .rgba16Float
+        reset.colorAttachments[0].writeMask = []
+        reset.depthAttachmentPixelFormat = .depth32Float
+        clearCastDepth = try device.makeRenderPipelineState(descriptor: reset)
         level = try pipeline("levelFragment", .rgba16Float, vertex: "levelVertex", geometry: true)
         weatherPatch = try pipeline("patchFragment", .rgba16Float, vertex: "patchVertex", geometry: true)
         drops = try pipeline("dropFragment", .rgba16Float, vertex: "dropVertex", geometry: true)
@@ -201,9 +222,7 @@ final class GlobeRenderer {
         testDepth = try depthState(.lessEqual, write: true)
         readDepth = try depthState(.lessEqual, write: false)
         finish = try pipeline("finish", Self.outputFormat)
-        lettering = try pipeline("duelTextFragment",Self.outputFormat,vertex: "duelTextVertex")
         flow = try pipeline("windFragment", .rgba16Float, vertex: "windVertex")
-        marker = try pipeline("cityFragment", Self.outputFormat, vertex: "cityVertex")
         extract = try pipeline("extractBloom", .rgba16Float)
         blurX = try pipeline("bloomX", .rgba16Float)
         blurY = try pipeline("bloomY", .rgba16Float)
@@ -428,19 +447,25 @@ final class GlobeRenderer {
         encoder.endEncoding()
     }
 
-    private func depthTarget(_ width: Int, _ height: Int) -> MTLTexture? {
-        if let sceneDepth { return sceneDepth }
+    private func depthTarget(_ width: Int, _ height: Int, readable: Bool) -> MTLTexture? {
+        if let sceneDepth, !readable || sceneDepth.usage.contains(.shaderRead) { return sceneDepth }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float,
                                                          width: width, height: height, mipmapped: false)
+        // Only store depth when a foreground silhouette and an annotation
+        // share the screen. Normal gameplay keeps depth on the GPU tile.
         #if targetEnvironment(simulator)
         d.storageMode = .private
         #else
-        d.storageMode = .memoryless
+        d.storageMode = readable ? .private : .memoryless
         #endif
-        d.usage = .renderTarget
-        sceneDepth = store.device.makeTexture(descriptor: d)
-        sceneDepth?.label = "Earth, clouds and city columns"
-        return sceneDepth
+        d.usage = readable ? [.renderTarget,.shaderRead] : .renderTarget
+        guard let depth = store.device.makeTexture(descriptor: d) else {
+            // Memory pressure can still leave enough space on the tile.
+            return readable ? depthTarget(width,height,readable: false) : nil
+        }
+        depth.label = "Earth, clouds and city columns"
+        sceneDepth = depth
+        return depth
     }
 
     func draw(to layer: CAMetalLayer, drawable: CAMetalDrawable?, rate: Int, look: Look,
@@ -482,7 +507,14 @@ final class GlobeRenderer {
         #else
         let drawCast = cast.visible
         #endif
-        let zBuffer = bars.isEmpty && !drawCast ? nil : depthTarget(w,h)
+        let foreground = cast.hasForeground
+        // Reuse the readable target across marker visibility changes while
+        // panning. Release it when the last foreground actor leaves.
+        if !foreground && sceneDepth?.usage.contains(.shaderRead) == true { sceneDepth = nil }
+        let needsMask = foreground && (!markers.isEmpty || labels != nil || savedPicture != nil)
+        let zBuffer = bars.isEmpty && !drawCast ? nil : depthTarget(w,h,readable: needsMask)
+        let mask = needsMask && zBuffer?.usage.contains(.shaderRead) == true
+        let overlay = mask ? maskedInk : ink
         let points = CGSize(width: CGFloat(view.size.x),height: CGFloat(view.size.y))
         let skySize = AdaptiveQuality.pixels(points,drawable: CGSize(width: w,height: h))
         var indices = local.cloudIndices
@@ -526,7 +558,7 @@ final class GlobeRenderer {
             let weather = cover.allocatedSize+regional.allocatedSize+radar.allocatedSize+(wind?.allocatedSize ?? 0)
                 + stormCloud.allocatedSize+cloudAtlas.allocatedSize
             let targets = hdr.allocatedSize+(glow?.allocatedSize ?? 0)+(scratch?.allocatedSize ?? 0)
-                + skyTargets.reduce(0) { $0+$1.allocatedSize }
+                + skyTargets.reduce(0) { $0+$1.allocatedSize } + (sceneDepth?.allocatedSize ?? 0)
             sample.surface = SurfaceReading(lens: pose.zoom,pages: stream.count,uploads: stream.uploaded,
                 downloads: stream.downloads,hits: stream.diskHits,unavailable: stream.errors,earth: earth,
                 local: tiles.textureBytes,weather: weather,atlas: stream.allocated,staging: stream.staging,
@@ -554,7 +586,7 @@ final class GlobeRenderer {
                 d.depthAttachment.texture = zBuffer
                 // Every pixel gets a depth from the full-screen triangle.
                 d.depthAttachment.loadAction = .dontCare
-                d.depthAttachment.storeAction = .dontCare
+                d.depthAttachment.storeAction = mask ? .store : .dontCare
             }
             d.colorAttachments[0].texture = target
             d.colorAttachments[0].loadAction = .dontCare
@@ -609,7 +641,7 @@ final class GlobeRenderer {
                     castStudy.encode(encoder)
                 }
                 #endif
-                cast.encode(encoder,shadowDepth: readDepth,solidDepth: testDepth)
+                cast.encodeScene(encoder,shadowDepth: readDepth,solidDepth: testDepth)
             }
             if geometry && barCount > 0 {
                 let count = barCount
@@ -671,26 +703,43 @@ final class GlobeRenderer {
                     }
                 }
             }
-            if pipeline === finish && !markers.isEmpty {
+            if geometry && foreground {
+                // Preserve the linear scene color. Only depth starts over,
+                // so a bar cannot cut through the actor, but the actor can
+                // still occlude itself and its prop. Lighting and post stay
+                // in the same HDR pass as the Earth.
+                encoder.setDepthStencilState(recordDepth)
+                encoder.setRenderPipelineState(clearCastDepth)
+                encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
+                encoder.setDepthStencilState(testDepth)
+                encoder.setVertexBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
+                encoder.setFragmentTexture(night,index: 3)
+                cast.encodeForeground(encoder)
+            }
+            // Under allocation pressure omit annotations for this frame
+            // rather than ever binding a memoryless texture for sampling.
+            let annotate = pipeline === finish && (!needsMask || mask)
+            if annotate && mask { encoder.setFragmentTexture(zBuffer,index: 2) }
+            if annotate && !markers.isEmpty {
                 let sx = Float(w)/view.size.x, sy = Float(h)/view.size.y
                 let points = markers.prefix(CityWeather.capacity).map { m in
                     let team: Float = m.roster == .mine ? 0 : m.roster == .opponent ? 2 : 4
                     let flags: Float = team + (m.selected ? 1 : 0)
                     return V4(m.center.x*sx,m.center.y*sy,sx*m.scale,flags)
                 }
-                encoder.setRenderPipelineState(marker)
+                encoder.setRenderPipelineState(overlay.marker)
                 encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
                 encoder.setVertexBytes(points, length: MemoryLayout<V4>.stride*points.count, index: 1)
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4,
                                        instanceCount: points.count)
             }
-            if pipeline === finish, let labels {
-                duelInk.encode(encoder,pipeline: lettering,labels: labels,pixels: V2(Float(w),Float(h)))
+            if annotate, let labels {
+                duelInk.encode(encoder,pipeline: overlay.lettering,labels: labels,pixels: V2(Float(w),Float(h)))
             }
-            if pipeline === finish, opacity > 0, let prior, prior.width == w && prior.height == h {
+            if annotate, opacity > 0, let prior, prior.width == w && prior.height == h {
                 var opacity = opacity
-                encoder.setRenderPipelineState(previousView)
-                encoder.setFragmentBytes(&opacity,length: MemoryLayout<Float>.stride,index: 0)
+                encoder.setRenderPipelineState(overlay.previousView)
+                encoder.setFragmentBytes(&opacity,length: MemoryLayout<Float>.stride,index: 1)
                 encoder.setFragmentTexture(prior,index: 0)
                 encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
             }
