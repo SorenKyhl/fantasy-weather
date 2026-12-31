@@ -13,7 +13,7 @@ from PIL import Image
 from checks import need, verify_pair
 import event_traces
 from cues import CATALOG, RIVAL_AVATARS, RIVAL_GROUPS, WEATHER_REWARDS
-from parity import MEDIA, ROOT, cast_models, fixtures, reusable, srgb, verify
+from parity import MEDIA, PREVIEW_PIECES, ROOT, cast_models, fixtures, reusable, srgb, verify
 from proof import sources
 
 APP=ROOT/'app'
@@ -25,7 +25,9 @@ PLATFORM_CASES={
                       'hit-interrupt','hit-restart','hit-replace','hit-cancel','hit-recovery'),
     'City signature': ('cue-idleBuffalo','cue-scoredBuffalo','bison-airborne','quiet-bison',
                        'hit-bison','cue-wrong-city'),
-    'Title': ('before-title','cue-titleBeat','cap-title','letters-title','held-title','quiet-title','hit-title'),
+    'Title': ('model-titleGauge','before-title','cue-titleBeat','cap-title','letters-title',
+              'held-title','quiet-title','hit-title'),
+    'Prop previews': tuple(f'preview-{name}-{pose}' for name in PREVIEW_PIECES for pose in ('home','close')),
     'Avatar rivalries': tuple('live-rivals-'+character for character in RIVAL_AVATARS),
     'Change rivals': tuple('switch-rivals-'+character for character in RIVAL_AVATARS),
     'Reject rival': ('wrong-rival-beat','wrong-rival-rig','wrong-rival-role'),

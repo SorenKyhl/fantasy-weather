@@ -163,9 +163,15 @@ For each primary, compare the `cue-` pair at impact, the `quiet-` pair with Redu
 
 ### Title beat
 
-Use `snowGauge` with `fill: 0`, `cue: 'titleBeat'`, `prop: 'titleGauge'` and `propCue: 'titleSet'`. The gauge owns the slot. The title is a companion and does not need an entry in Dart’s standalone model list. This test does not change the launch screen.
+Use `snowGauge` with `fill: 0`, `cue: 'titleBeat'`, `prop: 'titleGauge'` and `propCue: 'titleSet'`. The gauge owns the slot. For the lettering alone use `CastModel.titleGauge` with no cue. The standalone anchor belongs to the lettering. In the paired take both meshes use the gauge’s transform and clock.
 
 Run `--only cue-title` for synchronized pairs at ticks 227, 228, 384, 535 and 900, plus Reduce Motion and real-time playback through the Flutter controller. The anchor is centered at 71.5% of the view height with height `floor(0.53 × width)`. Only the gauge reports the contact at tick 228. The cap and lettering are silent. Both tracks hold their final transforms for Reduce Motion. The rig study samples both skins at every authored tick including the last.
+
+### Standalone previews
+
+In Layers → Camera → Preview a reward or prop, choose Fantasy Snowfall title or a weather prop. The catalog supplies the model fit. Each piece uses the same foreground card as a city toy and moves toward the upper left as the camera focuses a city. A wide viewport uses the fixed card position. The mascot, gauges and avatars keep their globe anchors. The preview policy leaves explicit game placements and paired takes unchanged.
+
+Run `--only preview --only model-titleGauge` to compare the picker’s home and focused positions for the lettering and each weather prop, plus the explicit title placement. The native test also checks every model through the zoom range at six viewport sizes.
 
 ### Rivalry
 

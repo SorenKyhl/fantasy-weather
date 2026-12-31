@@ -80,6 +80,8 @@ struct Anchor {
 };
 struct Fit {
     float center, foot, unit, degrees, shadow, sample = 1;
+    // Only the native preview uses this placement. Game anchors are explicit.
+    bool previewOnCard = false;
     V4 rect(V2 pos, float height) const {
         float scale = height / (2 * unit);
         return {pos.x - center * scale, pos.y - foot * scale, scale, scale};

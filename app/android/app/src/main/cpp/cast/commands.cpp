@@ -52,10 +52,9 @@ void Preview::advance(Animator& motion, double now, bool reduced) {
         ++next;
     }
 }
-Anchor Preview::anchor(const Projection& view, std::string_view model) {
+Anchor Preview::anchor(const Projection& view, const string& model) {
     bool wide = view.size.x > view.size.y;
-    bool card = model.starts_with("city") || rewards.contains(model) || model == "stamp" ||
-                model == "crown" || model == "snowPuff";
+    const bool card = models.at(model).previewOnCard;
     if (card && !wide) {
         // As the selected tower approaches, ease the preview into the
         // clear space below the header. Game placements own their anchors.

@@ -31,14 +31,29 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn(('action','interact'),cases)
         self.assertEqual(full['model'],{p.stem for p in (audit.APP/'assets/cast').glob('*.cast')})
         self.assertIn('titleGauge',full['model'])
-        if 'titleGauge' not in parity.cast_models():
-            self.assertTrue(any(s['id']=='held-title' for s in cases['model','titleGauge']))
+        self.assertIn('titleGauge',parity.cast_models())
+        self.assertTrue(any(s['id']=='model-titleGauge' for s in cases['model','titleGauge']))
         for omit in ('center','play-all','interact-all','model-cityChicago','move-hug',
                      'held-title','hit-title','quiet-title','live-rivals-Bear','model-snowDump',
+                     'model-titleGauge','preview-titleGauge-close','preview-snowDump-home',
                      'share-card','share-text','week-three','muted','matched-return','device-info',
                      'miss','repeat-roof','clear-selection','double-tap','empty-day','empty-night'):
             with self.assertRaises(ValueError):
                 audit.coverage([f for f in fixtures if f['id']!=omit])
+
+    def test_preview_moves_standalone_pieces_with_the_city_camera(self):
+        previews={s['id']:s for s in parity.fixtures() if s['group']=='preview'}
+        for name in ('titleGauge','snowDump','rainBurst','heatShimmer','coldSnap'):
+            for pose in ('home','close'):
+                spec=previews[f'preview-{name}-{pose}']
+                commands=spec['commands']
+                self.assertEqual([op for key,op in commands if key=='cast'],
+                                 [dict(action='prepare',model=name),
+                                  dict(action='preview',model=name,value=True)])
+                self.assertEqual([c for c in commands if c[0]!='cast'],
+                                 [c for c in previews['toy-'+pose]['commands'] if c[0]!='cast'])
+                self.assertEqual(['focus',0] in commands,pose=='close')
+                self.assertEqual(spec['skinned'],1)
 
     def test_city_motion_only_runs_on_the_authored_rigs(self):
         catalog=audit.APP/'assets/cast'

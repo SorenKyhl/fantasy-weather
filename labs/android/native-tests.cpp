@@ -448,17 +448,19 @@ void recovery() {
     std::cout << "Typed device and surface loss, scene context and two cast restorations passed\n";
 }
 void cityPreview() {
+    const auto& pieces = input.at("pieces");
     for (auto size : {V2{320, 568}, V2{375, 667}, V2{393, 852}, phone, V2{440, 956}, V2{874, 402}}) {
         V2 previous{};
         for (int i = 0; i <= 120; ++i) {
             float zoom = 1.92f + i / 120.f * (3.7f - 1.92f);
             Projection view(Pose(28, -81, zoom), size);
             auto toy = cast::Preview::anchor(view, "cityCincinnati");
-            for (auto name : {"stamp", "crown", "snowPuff", "weekTrophy", "seasonTrophy", "snowBadge",
-                              "upsetBadge", "lineupBadge", "inviteTicket"}) {
+            auto mascot = cast::Preview::anchor(view, "mascot");
+            for (const auto& [name, fit] : cast::models) {
                 auto stand = cast::Preview::anchor(view, name);
-                EXPECT(stand.plane == toy.plane && stand.height == toy.height &&
-                       length(stand.coordinate - toy.coordinate) == 0);
+                const auto& expected = name.starts_with("city") || pieces.contains(name) ? toy : mascot;
+                EXPECT(stand.plane == expected.plane && stand.height == expected.height &&
+                       length(stand.coordinate - expected.coordinate) == 0);
             }
             auto point = toy.coordinate * size;
             auto r = cast::models.at("cityCincinnati").rect(point, toy.height);
@@ -471,7 +473,6 @@ void cityPreview() {
             if (i) {
                 EXPECT(point.x <= previous.x + .001f && length(point - previous) < 4);
             } else {
-                auto mascot = cast::Preview::anchor(view, "mascot");
                 EXPECT(mascot.plane == "globe");
                 EXPECT(toy.coordinate.x == mascot.coordinate.x && toy.height <= mascot.height);
             }
@@ -482,7 +483,7 @@ void cityPreview() {
             previous = point;
         }
     }
-    std::cout << "City preview clears the header and skyline on six layouts\n";
+    std::cout << "Every cast preview follows its anchor through focus on six layouts\n";
 }
 
 // Independent full-screen reference for the 256-row workload. Use the

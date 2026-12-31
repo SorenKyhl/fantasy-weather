@@ -31,7 +31,7 @@ struct Preview {
     optional<double> start;
     int last = 0, next = 1;
     void advance(Animator& motion, double now, bool reduced);
-    static Anchor anchor(const Projection& view, std::string_view model);
+    static Anchor anchor(const Projection& view, const string& model);
 };
 // Only validated enums, loaded tracks and monotonic time are eligible for
 // telemetry. Slot names and unverified requests never enter an activity.

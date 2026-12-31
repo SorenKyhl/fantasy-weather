@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MEDIA = Path(os.environ.get('GLOBE_MEDIA', Path.home()/'orchestrate/fantasy-weather/media/android'))
 APP = 'com.mcmackmedia.fantasysnowfall'
 BASE = ['network', 'rotation', 'cities', 'radar', 'lightning']
+PREVIEW_PIECES = ('titleGauge','snowDump','rainBurst','heatShimmer','coldSnap')
 
 
 def case(group, name, pose=(25,-73,1), utc='2026-12-27T19:15:00Z', seconds=2.375,
@@ -455,12 +456,18 @@ def fixtures():
     hero=place(slot='hero')
     # Keep asynchronous decompression and upload out of the animation
     # clock. Both renderers start a resident toy on the preview command.
-    prepare=cast('prepare',model='cityCincinnati')
-    toy=cast('preview',model='cityCincinnati',value=True)
-    for name,after in [('toy-home',[]),('toy-close',[['focus',0]]),
-                       ('toy-back',[['focus',0],['wait',1560],['back']])]:
-        yield case('preview',name,commands=[prepare,*base,toy,['wait',650],*after],
-                   skinned=1,roi=[0,390,1206,1220],**{**defaults,'settleMs':2100})
+    def preview(model,name,after):
+        prepare=cast('prepare',model=model)
+        show=cast('preview',model=model,value=True)
+        return case('preview',name,commands=[prepare,*base,show,['wait',650],*after],
+                    skinned=1,roi=[0,390,1206,1220],**{**defaults,'settleMs':2100})
+    for pose,after in [('home',[]),('close',[['focus',0]])]:
+        yield preview('cityCincinnati','toy-'+pose,after)
+        # Explicit card placements never exercise the picker's native
+        # anchor. Check both ends of its motion over the actual skyline.
+        for piece in PREVIEW_PIECES:
+            yield preview(piece,'preview-'+piece+'-'+pose,after)
+    yield preview('cityCincinnati','toy-back',[['focus',0],['wait',1560],['back']])
     gauge=place(model='rainGauge',slot='rain',x=.25,y=.47,height=138,fill=.16)
     demo=dict(roi=[30,420,1176,1550])
     yield case('cast-channel','rising',commands=[

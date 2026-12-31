@@ -100,7 +100,8 @@ foreach(index RANGE ${LAST_PIECE})
     else()
         set(shadow .405f)
     endif()
-    string(APPEND PIECE_TABLE "{\"${name}\", {float(${center}), float(${foot}), float(${scale}), float(${pitch}), ${shadow}}},\n")
+    # Like a city, every standalone piece previews above the skyline.
+    string(APPEND PIECE_TABLE "{\"${name}\", {float(${center}), float(${foot}), float(${scale}), float(${pitch}), ${shadow}, 1, true}},\n")
 endforeach()
 file(GENERATE OUTPUT piece-models.inc CONTENT "${PIECE_TABLE}")
 
