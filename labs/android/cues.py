@@ -9,6 +9,7 @@ WEATHER_REWARDS=[f'big{effect}{actor}' for effect in ('Snow','Rain','Heat','Cold
 RIVAL_BEATS=('Stare','Flex','Slump','Shake')
 # The paired reference surface is 1206 pixels wide at 3x.
 RIVAL_HEIGHT=402*27//100
+TITLE_HEIGHT=402*53//100
 
 
 def hits(book, name, slot='demo', reduced=False, through=None):
@@ -59,7 +60,27 @@ def paired_cases(case, cast, place):
         return case(group,label or 'cue-'+name,env=env,commands=[actor],roi=roi,settleMs=1650,
                     skinned=len(drawn),tracks=drawn,expectedHits=hits(book,name,reduced=reduced,through=tick))
 
-    for name in sorted(set(book)-companions):
+    # The icon gauge owns the title. Seek the exact impact, the cap,
+    # the lettering and the final pose on the same 600 Hz timeline.
+    title=dict(cue='titleBeat',prop='titleGauge',propCue='titleSet')
+    meter=place('snowGauge',slot='title',y=.715,height=TITLE_HEIGHT,fill=0)[1]
+    title_op=cast(**meter,**title)
+    # Metal's fixed reel owns "demo". A second slot would draw the
+    # live gauge on top of the fixed sample and restart its clock.
+    fixed_op=cast(**dict(meter,slot='demo'),**title)
+    title_roi=[39,731,1167,2006]
+    for label,tick in [('before-title',227),('cue-titleBeat',228),('cap-title',384),
+                       ('letters-title',535),('held-title',900),('quiet-title',0)]:
+        reduced=label=='quiet-title'
+        env=dict(CAST_DEMO='on',CAST_MODEL='snowGauge',CAST_CLIP='wave',
+                 CAST_CUE=title['cue'],CAST_PROP=title['prop'],CAST_PROP_CUE=title['propCue'],
+                 CAST_TIME=tick/600,CAST_FILL=0,CAST_REDUCED=int(reduced),
+                 CAST_AT=f'.5,.715,{TITLE_HEIGHT}',CAST_PLANE='card')
+        yield case('cue-title',label,env=env,commands=[fixed_op],roi=title_roi,
+                   settleMs=1650,skinned=2,tracks=['titleBeat','titleSet'],
+                   expectedHits=hits(book,'titleBeat',reduced=reduced,through=tick))
+
+    for name in sorted(set(book)-companions-{'titleBeat'}):
         yield freeze(name)
         if name.startswith('duel'):
             yield freeze(name,label='quiet-'+name,reduced=True)
@@ -96,6 +117,9 @@ def paired_cases(case, cast, place):
     reposition=cast(**dict(mascot[1],x=.54))
     def finish(action,cue):
         return ['wait',dict(action=action,cue=cue)]
+    yield case('cue-title','hit-title',commands=[title_op,finish('place','titleBeat')],
+               roi=title_roi,castController=True,skinned=2,settleMs=800,
+               expectedHits=hits(book,'titleBeat','title'))
     # Replay all four beats on one persistent slot. Only the left avatar
     # owns a contact. Its opponent is selected by the catalog on each play.
     for start in sorted(k for k in book if k.startswith('duelStare')):
@@ -183,7 +207,7 @@ def validate_hits(records, spec):
                 type(contact['reduced']) is not bool):
             raise ValueError('Wrong castHit field type')
     weather=spec.get('id','').removeprefix('hit-') in WEATHER_REWARDS
-    if spec.get('castController') and (weather or spec.get('group')=='cue-rivals'):
+    if spec.get('castController') and (weather or spec.get('group') in ('cue-rivals','cue-title')):
         # The owner must commit one contact and finish before the next
         # play or removal. A silent partner never claims the slot.
         owner=spec['commands'][0][1]['model']

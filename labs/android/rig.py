@@ -57,6 +57,8 @@ def cue_schedule(data):
         # poses, end clamping and a second cycle of every looping take.
         duration=cue['duration']
         times=set(range(0,2*duration,20))
+        if name in ('titleBeat','titleSet'):
+            times.update(range(0,2*duration+1,2))
         if name.startswith(('duelShake','rivalShake')):
             times.update(range(2*288,2*619+1,2))
         times.update([-10,2*duration+300,4*duration+3])
@@ -113,6 +115,12 @@ def compare_cues(root,cases,other):
         end=cursor+count*width
         a,b=(stream[cursor:end].reshape(count,width) for stream in (reference,native))
         for side,matrix in enumerate((a,b)):
+            if case['cue'] in ('titleBeat','titleSet'):
+                # The reader's reduced still must equal the held pose,
+                # including the material channels and zero light.
+                held=matrix[case['times'].index(2*case['duration'])]
+                if not np.array_equal(held,matrix[-1]):
+                    raise ValueError(f'Title still differs from the final pose on {key}')
             if shake:
                 ticks=np.array(case['times'])
                 hold=(ticks>=576)&(ticks<=1238)&(ticks%2==0)

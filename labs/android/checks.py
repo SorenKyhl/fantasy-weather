@@ -26,7 +26,7 @@ LIMITS = {
     'recovery': (.4, 6, .85),
     'cues': (.2, 3, .4), 'cue-city': (.2, 3, .4),
     'cue-rewards': (.2, 3, .4), 'cue-avatars': (.2, 3, .4),
-    'cue-controls': (.35, 6, .7), 'cue-rivals': (.2, 3, .4),
+    'cue-controls': (.35, 6, .7), 'cue-rivals': (.2, 3, .4), 'cue-title': (.2, 3, .4),
     'tracking': (.85, 10, None),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
@@ -294,6 +294,10 @@ def verify_pair(folder, spec, metrics):
         meshes=re.findall(r'Cast (\d+) skinned, (\d+) still, (\d+) triangles',vk)
         need(meshes and tuple(map(int,meshes[-1][:2]))==(spec['skinned'],spec.get('flat',0)),
              'Cast did not reach the expected draw count')
+        if spec['group']=='cue-title':
+            # Studio publishes 23,084 gauge triangles plus 12,402 for
+            # the name plates. A second gauge is also two actors.
+            need(int(meshes[-1][2])==23084+12402,'Missing title geometry')
         if 'beforeClear' in spec:
             need(any(int(n)==spec['beforeClear'] and flat=='0' and int(triangles)>0
                      for n,flat,triangles in meshes[:-1]),'Expected both actors before removal')

@@ -29,7 +29,12 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn('sheetActive',full['method'])
         self.assertIn('landing',full['clip'])
         self.assertIn(('action','interact'),cases)
+        self.assertEqual(full['model'],{p.stem for p in (audit.APP/'assets/cast').glob('*.cast')})
+        self.assertIn('titleGauge',full['model'])
+        if 'titleGauge' not in parity.cast_models():
+            self.assertTrue(any(s['id']=='held-title' for s in cases['model','titleGauge']))
         for omit in ('center','play-all','interact-all','model-cityChicago','move-hug',
+                     'held-title','hit-title','quiet-title','live-rivals-Bear','model-snowDump',
                      'share-card','share-text','week-three','muted','matched-return','device-info',
                      'miss','repeat-roof','clear-selection','double-tap','empty-day','empty-night'):
             with self.assertRaises(ValueError):

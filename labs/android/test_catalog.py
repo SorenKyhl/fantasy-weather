@@ -94,6 +94,32 @@ class MotionCatalog(unittest.TestCase):
                     self.assertEqual(trial['expectedHits'][0]['tick'],tick)
                     self.assertEqual(trial['expectedHits'][0]['reduced'],prefix=='quiet-')
 
+    def test_single_title_contact_from_gauge(self):
+        cases={s['id']:s for s in fixtures() if s['group']=='cue-title'}
+        self.assertEqual(self.cues['titleBeat']['rig'],'snowGauge')
+        self.assertEqual(self.cues['titleBeat']['prop'],'titleGauge')
+        self.assertEqual(self.cues['titleBeat']['propCue'],'titleSet')
+        self.assertEqual(self.cues['titleSet']['impacts'],[])
+        self.assertEqual(self.cues['titleSet']['still'],900)
+        self.assertEqual(cases['before-title']['expectedHits'],[])
+        expected=dict(slot='title',cue='titleBeat',index=0,tick=228,hit=.38,seconds=1.5,reduced=False)
+        for name,tick in [('before-title',227),('cue-titleBeat',228),('cap-title',384),
+                          ('letters-title',535),('held-title',900),('quiet-title',0),('hit-title',None)]:
+            case=cases[name]
+            self.assertEqual(case['skinned'],2)
+            op=case['commands'][0][1]
+            self.assertEqual((op['model'],op['fill'],op['y'],op['height']),('snowGauge',0,.715,213))
+            self.assertEqual((op['prop'],op['propCue']),('titleGauge','titleSet'))
+            if tick is not None:
+                self.assertEqual(case['env']['CAST_TIME'],tick/600)
+                self.assertEqual(case['env']['CAST_AT'],'.5,.715,213')
+            else:
+                self.assertTrue(case['castController'])
+            if tick!=227:
+                slot='title' if tick is None else 'demo'
+                self.assertEqual(op['slot'],slot)
+                self.assertEqual(case['expectedHits'],[dict(expected,slot=slot,reduced=tick==0)])
+
     def test_dual_takes(self):
         for cue,model,take,tick in [('stamp','stamp','stampStrike',252),
                                     ('win','crown','crownLift',540),

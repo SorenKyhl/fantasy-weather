@@ -25,6 +25,9 @@ PLATFORM_CASES={
                       'hit-interrupt','hit-restart','hit-replace','hit-cancel','hit-recovery'),
     'City signature': ('cue-idleBuffalo','cue-scoredBuffalo','bison-airborne','quiet-bison',
                        'hit-bison','cue-wrong-city'),
+    'Title': ('before-title','cue-titleBeat','cap-title','letters-title','held-title','quiet-title','hit-title'),
+    'Avatar rivalries': tuple('live-rivals-'+character for character in
+                              ('Bear','Bolt','Cactus','Penguin','Sun','Snowman','Yeti','Drop')),
     'Weather rewards': tuple(prefix+key for key in WEATHER_REWARDS for prefix in ('cue-','quiet-','hit-')),
     'City after reward': tuple('after-'+k for k in WEATHER_REWARDS if k.endswith('City')),
     'Optional snow puff': ('puff-airborne','no-puff-airborne'),
@@ -54,13 +57,17 @@ def contract():
     def names(enum):
         body=dart.split('enum '+enum+' {')[1].split('}')[0]
         return set(re.findall(r'^  (\w+),',body,re.M))
-    cues=json.loads((APP/'assets/cast/motion-catalog.json').read_text())['cues']
-    return dict(method=methods, event=events, action=actions, model=set(cast_models()),cue=set(cues),
+    catalog=json.loads((APP/'assets/cast/motion-catalog.json').read_text())
+    stems={p.stem for p in (APP/'assets/cast').glob('*.cast')}
+    need(stems==set(cast_models())|set(catalog['pieces']), 'Unregistered or missing cast package')
+    return dict(method=methods,event=events,action=actions,model=stems,cue=set(catalog['cues']),
                 clip=names('CastClip'), interaction=names('CastInteraction'))
 
 
 def coverage(specs,events=None):
     cases=defaultdict(list)
+    public=set(cast_models())
+    book=json.loads((APP/'assets/cast/motion-catalog.json').read_text())['cues']
     for s in specs:
         for action,ids in PLATFORM_CASES.items():
             if s['id'] in ids:
@@ -85,7 +92,18 @@ def coverage(specs,events=None):
         if s['group'] in ('models','city-objects'): add('model',s['env']['CAST_MODEL'])
         if s['group']=='clips': add('still-clip',s['env']['CAST_CLIP'])
         if s['group']=='interact': add('still-interaction',s['env']['CAST_ACTION'])
-        for name in s.get('tracks',[]): add('cue',name)
+        tracks=s.get('tracks',[])
+        for name in tracks: add('cue',name)
+        # Public models require an individual placement even when a cue
+        # uses them as well. A companion-only package must appear on its
+        # own catalog track alongside a verified primary.
+        if len(tracks)==2 and s.get('skinned')==2:
+            main=book[tracks[0]]
+            companion=book[tracks[1]]['rig']
+            if companion not in public:
+                need((main.get('prop'),main.get('propCue'))==(companion,tracks[1]),
+                     f'Unexpected companion in {s["id"]}')
+                add('model',companion)
         if events:
             for event in events[s['id']]: add('event',event)
     full=contract()
@@ -136,6 +154,23 @@ def puff_changes(out):
     overlap=(a & b).sum()/(a | b).sum()
     need(overlap>=.95,f'Optional companion does not agree ({overlap:.3f})')
     return dict(ios=int(a.sum()),android=int(b.sum()),intersectionOverUnion=round(float(overlap),6))
+
+
+def title_changes(out):
+    root=out/'cue-title'
+    roi=json.loads((root/'held-title/spec.json').read_text())['roi']
+    changed={}
+    for side in ('ios','android'):
+        def frame(key):
+            return np.asarray(srgb(root/key/(side+'.png')).crop(roi),dtype=np.int16)
+        held=frame('held-title')
+        for pose in ('quiet-title','hit-title'):
+            need(np.array_equal(frame(pose),held),f'{side} {pose} lost the held title')
+        # Two empty stages can agree perfectly. Check that the lettering
+        # actually appears between the cap landing and the held pose.
+        changed[side]=int((np.abs(frame('cap-title')-held).max(axis=2)>12).sum())
+        need(changed[side]>100000,f'{side} missing title reveal')
+    return changed
 
 
 def audit(out,specs):
@@ -201,7 +236,7 @@ def audit(out,specs):
             body.append(f'- **{name}** · '+', '.join(links))
     summary=dict(source=sources(),pairs=len(results),groups=len(groups),coverage={k:len(v) for k,v in full.items()},
                  numeric=sum(r['scope']=='numeric' for r in results),orderPixels=changes,
-                 puffPixels=puff_changes(out),telemetry=packets)
+                 puffPixels=puff_changes(out),titlePixels=title_changes(out),telemetry=packets)
     with (out/'pairs.csv').open('w',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=list(results[0]))
         writer.writeheader()

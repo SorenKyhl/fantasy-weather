@@ -9,7 +9,7 @@ const labels = {
   ordering:'Cast and city labels',decode:'Texture compatibility',
   recovery:'Renderer recovery', tracking:'Native telemetry',
   cues:'Mascot and meter cues', 'cue-city':'City motion', 'cue-avatars':'Avatar motion',
-  'cue-rivals':'Avatar rivalries', 'cue-rewards':'Rewards and ticket', 'cue-controls':'Motion controls',
+  'cue-rivals':'Avatar rivalries', 'cue-title':'Title beat', 'cue-rewards':'Rewards and ticket', 'cue-controls':'Motion controls',
 };
 const names = {
   day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
