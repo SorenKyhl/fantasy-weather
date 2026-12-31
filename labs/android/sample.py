@@ -7,11 +7,26 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 from zipfile import ZipFile
 
 import numpy as np
 from PIL import Image
 from parity import APP, MEDIA, ROOT, run
+
+
+def page_alignment(data):
+    """Smallest PT_LOAD alignment of a little-endian Android ELF library."""
+    if data[:4] != b'\x7fELF' or data[4] not in (1, 2) or data[5] != 1:
+        raise ValueError('Not an Android ELF library')
+    wide = data[4] == 2
+    fmt = '<Q' if wide else '<I'
+    offset, = struct.unpack_from(fmt, data, 32 if wide else 28)
+    size, count = struct.unpack_from('<HH', data, 54 if wide else 42)
+    load = [struct.unpack_from(fmt, data, p + (48 if wide else 28))[0]
+            for p in range(offset, offset + count * size, size)
+            if struct.unpack_from('<I', data, p)[0] == 1]
+    return min(load)
 
 
 def verify_apk(apk, variant):
@@ -34,8 +49,24 @@ def verify_apk(apk, variant):
         raise ValueError('Firebase auto-initializer in sample manifest')
     if APP + '.CardProvider' not in tree or APP + '.MainActivity' not in tree:
         raise ValueError('Wrong package or missing platform integration')
+    if 'E: instrumentation' in tree or APP+'.Pinch' in tree:
+        raise ValueError('Instrumentation must stay in the isolated study')
+    run(aapt.parent/'zipalign', '-c', '-P', 16, 4, apk)
     checked = {}
+    alignments = {}
     with ZipFile(apk) as package:
+        for path in package.namelist():
+            if path.startswith('lib/') and path.endswith('.so'):
+                abi = path.split('/')[1]
+                alignment = page_alignment(package.read(path))
+                if alignment < (16384 if '64' in abi else 4096):
+                    raise ValueError(f'Unexpected alignment {alignment} in {path}')
+                alignments.setdefault(abi, {})[Path(path).name] = alignment
+        if 'arm64-v8a' not in alignments:
+            raise ValueError('Expected an arm64 build')
+        for abi,files in alignments.items():
+            if not all(name in files for name in ('libflutter.so','libsnowfall.so')):
+                raise ValueError(f'Missing Flutter engine or Vulkan renderer for {abi}')
         prefix = 'assets/flutter_assets/assets/'
         for directory in ['cast', 'earth', 'tiles', 'weather', 'shaders']:
             local = {p.name:p for p in (app/'assets'/directory).iterdir()
@@ -48,6 +79,7 @@ def verify_apk(apk, variant):
                     raise ValueError('Asset changed during Android packaging: ' + name)
             checked[directory] = len(local)
     return dict(backend=False, firebaseInitProvider=False, generatedPlugins=sorted(plugins),
+                loadAlignment=alignments, zipAligned=True, instrumentation=False,
                 assetsChecked=checked, apkSHA256=sha256(apk.read_bytes()).hexdigest())
 
 
