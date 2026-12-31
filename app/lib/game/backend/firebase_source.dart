@@ -33,11 +33,22 @@ class BackendConfig {
 
   static const _apiPort = 8090, _firestorePort = 8188, _authPort = 9199;
 
-  /// The dev project, `fantasy-snowfall-dev`. Its Firebase settings are in
-  /// the app's own GoogleService-Info.plist, so there are none here.
+  /// The dev project, `fantasy-snowfall-dev`. Its Firebase settings come
+  /// from the build (`--dart-define=FIREBASE_API_KEY=…` and the three
+  /// beside it, read from the project's GoogleService-Info.plist by the
+  /// build script), so no key is in the repository. With none given, the
+  /// app's own plist is used, if the project has one.
   static final dev = BackendConfig(
     api: Uri.parse('https://fs-api-fppwffcgxa-uc.a.run.app'),
-    options: null,
+    options: const String.fromEnvironment('FIREBASE_API_KEY').isEmpty
+        ? null
+        : const FirebaseOptions(
+            apiKey: String.fromEnvironment('FIREBASE_API_KEY'),
+            appId: String.fromEnvironment('FIREBASE_APP_ID'),
+            messagingSenderId: String.fromEnvironment('FIREBASE_SENDER_ID'),
+            projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
+            iosBundleId: String.fromEnvironment('FIREBASE_BUNDLE_ID'),
+          ),
   );
 
   /// Set at build time: `--dart-define=BACKEND_EMULATOR=127.0.0.1` for the
