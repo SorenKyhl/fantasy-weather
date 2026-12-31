@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Build
+import com.github.dart_lang.jni.JniPlugin
+import com.github.dart_lang.jni_flutter.JniFlutterPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,6 +13,7 @@ import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformViewFactory
 import io.flutter.plugins.flutter_plugin_android_lifecycle.FlutterAndroidLifecyclePlugin
 import io.flutter.plugins.imagepicker.ImagePickerPlugin
+import xyz.luan.audioplayers.AudioplayersPlugin
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -60,14 +63,18 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
-        // Registration alone touches the Firestore SDK. Keep the public
-        // picker and lifecycle support available without a named backend.
+        // Registration alone touches the Firestore SDK. Keep local features
+        // available without a named backend. AudioCache uses path_provider,
+        // whose Android implementation needs the two JNI plugins.
         // labs/android/sample.py checks for changes to the generated list.
         if (BuildConfig.BACKEND_ENABLED) {
             super.configureFlutterEngine(engine)
         } else {
             engine.plugins.add(FlutterAndroidLifecyclePlugin())
             engine.plugins.add(ImagePickerPlugin())
+            engine.plugins.add(JniPlugin())
+            engine.plugins.add(JniFlutterPlugin())
+            engine.plugins.add(AudioplayersPlugin())
         }
         val messenger = engine.dartExecutor.binaryMessenger
         // The tracker starts before the first globe exists. Report only

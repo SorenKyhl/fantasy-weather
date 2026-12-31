@@ -30,8 +30,23 @@ def page_alignment(data):
     return min(load)
 
 
-def verify_apk(apk, variant):
-    app = ROOT / 'app'
+def local_effects(audio, pid):
+    """Match only players created by this app on the dedicated API 36 emulator."""
+    owned = set(re.findall(
+        rf'new player piid:(\d+) uid/pid:\d+/{pid} package:{re.escape(APP)} type:android\.media\.MediaPlayer',
+        audio))
+    evidence = []
+    for player in owned:
+        lines = [line for line in audio.splitlines() if re.search(rf'player piid:{player}\b',line)]
+        formats = [int(hz) for line in lines for hz in re.findall(r'sampleRate=(\d+)',line)]
+        if formats and any('event:stopped' in line or 'event:paused' in line for line in lines):
+            evidence.append(max(formats))
+    if not evidence or min(evidence)<=0:
+        raise ValueError('No local effect decoded and played. Open a lab board with sound on.')
+    return dict(players=len(evidence),sampleRates=sorted(set(evidence)))
+
+
+def verify_apk(apk, variant, app=ROOT/'app'):
     build = app / 'build/app'
     config = build/'generated/source/buildConfig'/variant/Path(*APP.split('.'))/'BuildConfig.java'
     if 'boolean BACKEND_ENABLED = false;' not in config.read_text():
@@ -42,9 +57,20 @@ def verify_apk(apk, variant):
         'firebase.core.FlutterFirebaseCorePlugin', 'firebase.auth.FlutterFirebaseAuthPlugin',
         'firebase.firestore.FlutterFirebaseFirestorePlugin', 'googlesignin.GoogleSignInPlugin',
         'flutter_plugin_android_lifecycle.FlutterAndroidLifecyclePlugin', 'imagepicker.ImagePickerPlugin')}
+    # The feel lab adds the player and path_provider_android's two JNI plugins.
+    expected.update({'xyz.luan.audioplayers.AudioplayersPlugin',
+                     'com.github.dart_lang.jni.JniPlugin','com.github.dart_lang.jni_flutter.JniFlutterPlugin'})
     if plugins != expected:
         raise ValueError('Review plugin registration for sample builds: ' + str(plugins ^ expected))
     aapt = Path(os.environ['ANDROID_HOME'])/'build-tools/36.0.0/aapt'
+    badging = run(aapt,'dump','badging',apk).decode()
+    minimum = re.search(r"^sdkVersion:'(\d+)'",badging,re.M)
+    target = re.search(r"^targetSdkVersion:'(\d+)'",badging,re.M)
+    if not minimum or int(minimum[1])!=28 or not target:
+        raise ValueError('Unexpected packaged Android SDK requirements')
+    permissions = sorted(set(re.findall(r"^uses-permission[^:]*: name='([^']+)'",badging,re.M)))
+    if 'android.permission.RECORD_AUDIO' in permissions:
+        raise ValueError('Playing local effects must not request microphone access')
     tree = run(aapt,'dump','xmltree',apk,'AndroidManifest.xml').decode()
     if 'FirebaseInitProvider' in tree or 'com.google.firebase.provider' in tree:
         raise ValueError('Firebase auto-initializer in sample manifest')
@@ -81,10 +107,13 @@ def verify_apk(apk, variant):
         if 'arm64-v8a' not in alignments:
             raise ValueError('Expected an arm64 build')
         for abi,files in alignments.items():
-            if not all(name in files for name in ('libflutter.so','libsnowfall.so')):
-                raise ValueError(f'Missing Flutter engine or Vulkan renderer for {abi}')
+            required = {'libflutter.so','libsnowfall.so','libdartjni.so'}
+            if variant=='release':
+                required.add('libapp.so')
+            if required-files.keys():
+                raise ValueError(f'Incomplete APK for {abi}: {required-files.keys()}')
         prefix = 'assets/flutter_assets/assets/'
-        for directory in ['cast', 'earth', 'tiles', 'weather', 'shaders']:
+        for directory in ['cast', 'earth', 'tiles', 'weather', 'shaders', 'ui/sfx', 'ui/feel']:
             local = {p.name:p for p in (app/'assets'/directory).iterdir()
                      if p.is_file() and not p.name.startswith('.')}
             names = {Path(p).name for p in package.namelist() if p.startswith(prefix+directory+'/') and not Path(p).name.startswith('.')}
@@ -95,6 +124,8 @@ def verify_apk(apk, variant):
                     raise ValueError('Asset changed during Android packaging: ' + name)
             checked[directory] = len(local)
     return dict(backend=False, firebaseInitProvider=False, generatedPlugins=sorted(plugins),
+                minSdk=int(minimum[1]), targetSdk=int(target[1]), permissions=permissions,
+                apkBytes=apk.stat().st_size,
                 loadAlignment=alignments, zipAligned=True, instrumentation=False,
                 assetsChecked=checked, apkSHA256=sha256(apk.read_bytes()).hexdigest())
 
@@ -102,8 +133,11 @@ def verify_apk(apk, variant):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--android', help='Check an already running, dedicated emulator as well')
+    parser.add_argument('--feel', action='store_true', help='Check local audio after opening a lab board')
     parser.add_argument('--variant', choices=('debug','release'), default='debug')
     args = parser.parse_args()
+    if args.feel and not args.android:
+        parser.error('--feel requires a running emulator')
     apk = ROOT/f'app/build/app/outputs/flutter-apk/app-{args.variant}.apk'
     report = verify_apk(apk,args.variant)
     folder = MEDIA/'target'
@@ -124,6 +158,8 @@ def main():
             raise ValueError('Check sample startup log: '+str(failed[:3]))
         if 'Snowfall: Vulkan ' not in logs or APP not in adb('shell','dumpsys','window','windows').decode():
             raise ValueError('Wait for the sample view')
+        if args.feel:
+            report['effects'] = local_effects(adb('shell','dumpsys','audio').decode(errors='replace'),pid)
         png=adb('exec-out','screencap','-p')
         pixels = np.array(Image.open(io.BytesIO(png)).convert('RGB'))
         sizes=re.findall(rb'(\d+)x(\d+)',adb('shell','wm','size'))

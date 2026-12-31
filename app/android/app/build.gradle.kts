@@ -44,6 +44,26 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // A targeted APK must advertise only architectures that contain
+        // the engine. Otherwise the renderer and plugin JNI libraries add
+        // incomplete ABIs. Flutter manages the filters itself for splits.
+        val targets = providers.gradleProperty("target-platform").orNull
+        if (targets != null && !providers.gradleProperty("split-per-abi").orNull.toBoolean() &&
+            !providers.gradleProperty("disable-abi-filtering").orNull.toBoolean()) {
+            val abis = targets.split(',').map { platform ->
+                when (platform) {
+                    "android-arm64" -> "arm64-v8a"
+                    "android-arm" -> "armeabi-v7a"
+                    "android-x64" -> "x86_64"
+                    else -> error("Unsupported Android target $platform")
+                }
+            }
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(abis)
+            }
+        }
     }
 
     externalNativeBuild {

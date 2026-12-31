@@ -23,9 +23,13 @@ python3 labs/android/backends.py
 
 The APKs are in `app/build/app/outputs/flutter-apk/`. The local release build uses the debug signing identity for testing. The package check reads the final manifest, native ELF alignment and APK alignment, plugin list, notices and asset bytes. The sample requires no account, project or Google Services file.
 
+For an arm64-only rehearsal, add `--target-platform=android-arm64`. The target filters JNI and Vulkan libraries to the same architectures as Flutter. A normal universal release contains armeabi-v7a, arm64-v8a and x86_64. Flutter handles split APKs.
+
+For the game feel lab add `--dart-define=LOOKDEV=true` to the release command. On the dedicated API 36 emulator, open League → Settings → Look development controls → Game feel lab and tap Welcome with lab sound on. Run `python3 labs/android/sample.py --variant release --android emulator-5564 --feel`. The check ties a decoded player to the app PID and checks the APK's sound and art bytes, plugin list and manifest. Check audible volume, the silent switch, mixing with other apps, touch synchronization and frame rate separately on a phone.
+
 ### Backend selection
 
-The [Gradle configuration](../android/app/build.gradle.kts) decodes the two backend switches that Dart reads. It emits only a boolean. The manifest removes [FirebaseInitProvider](https://firebase.google.com/docs/reference/android/com/google/firebase/provider/FirebaseInitProvider) so initialization remains with the shared Dart backend. In sample mode the activity registers the image picker and Android lifecycle support explicitly. Registering the generated plugin list would also touch Firestore.
+The [Gradle configuration](../android/app/build.gradle.kts) decodes the two backend switches that Dart reads. It emits only a boolean. The manifest removes [FirebaseInitProvider](https://firebase.google.com/docs/reference/android/com/google/firebase/provider/FirebaseInitProvider) so initialization remains with the shared Dart backend. In sample mode the activity registers the image picker, Android lifecycle support, audioplayers and the JNI pair used by path_provider explicitly. Registering the generated plugin list would also touch Firestore.
 
 | Dart build settings | Android behavior |
 | --- | --- |
