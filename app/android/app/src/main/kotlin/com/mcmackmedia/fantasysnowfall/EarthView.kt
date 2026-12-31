@@ -64,6 +64,7 @@ class EarthView(
     args: Any?,
     messenger: BinaryMessenger,
     study: File?,
+    private val updateHint: () -> Unit,
     private val removed: (EarthView) -> Unit
 ) : PlatformView, SurfaceHolder.Callback, Choreographer.FrameCallback {
     private val view = SurfaceView(context)
@@ -71,7 +72,10 @@ class EarthView(
     private val logging = study != null
     private val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish" ||
         Build.MODEL.contains("sdk_gphone") || Build.FINGERPRINT.startsWith("generic")
-    @Volatile private var maxHz = 60
+    @Volatile var maxHz = 60
+    private var preferredHz = 0
+    private var showing = false
+    val requestedHz get() = if (showing) minOf(preferredHz, maxHz) else 0
     private val channel = MethodChannel(messenger, "earth/$id")
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("Earth-$id").apply { start() }
@@ -227,14 +231,8 @@ class EarthView(
                     val accepted = view.performHapticFeedback(effect)
                     if (logging) Log.i("Snowfall", "Haptic $effect strength $strength delivered $accepted")
                 } else if (name == "_rate") {
-                    val surface = view.holder.surface
-                    if (Build.VERSION.SDK_INT >= 30 && surface.isValid) {
-                        try {
-                            surface.setFrameRate(event.getInt(1).toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-                        } catch (_: IllegalStateException) {
-                            // A replacement surface gets its own hint on first frame.
-                        }
-                    }
+                    preferredHz = event.getInt(1)
+                    hintSurface()
                 } else if (name == "_compact") {
                     val density = view.resources.displayMetrics.density
                     if (event.getBoolean(1) && density > 2) {
@@ -328,11 +326,24 @@ class EarthView(
         }
     }
 
+    private fun hintSurface() {
+        updateHint()
+        val surface = view.holder.surface
+        if (Build.VERSION.SDK_INT >= 30 && surface.isValid && preferredHz > 0) {
+            try {
+                surface.setFrameRate(preferredHz.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+            } catch (_: IllegalStateException) {
+                // surfaceChanged reapplies the hint to any replacement.
+            }
+        }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         val surface = holder.surface
-        maxHz = view.display?.supportedModes?.maxOfOrNull { kotlin.math.round(it.refreshRate).toInt() } ?: 60
+        showing = true
+        hintSurface()
         val density = view.resources.displayMetrics.density
         val w = view.width.coerceAtLeast(1) / density
         val h = view.height.coerceAtLeast(1) / density
@@ -347,6 +358,8 @@ class EarthView(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        showing = false
+        updateHint()
         render.post {
             surfaceReady = false
             safely { Vulkan.surface(native, null, 0f, 0f) }

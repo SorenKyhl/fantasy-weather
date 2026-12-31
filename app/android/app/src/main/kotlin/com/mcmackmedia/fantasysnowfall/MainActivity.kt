@@ -2,6 +2,7 @@ package com.mcmackmedia.fantasysnowfall
 
 import android.content.Context
 import android.content.Intent
+import android.hardware.display.DisplayManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.StandardMessageCodec
@@ -14,6 +15,46 @@ class MainActivity : FlutterActivity() {
     private val views = mutableSetOf<EarthView>()
     private var active = false
     private var share: ResultShare? = null
+    private var originalRate: Float? = null
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val changes = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (window.decorView.display?.displayId == id) refreshDisplay()
+        }
+    }
+
+    // A SurfaceView in a Flutter AndroidView may live on a 60 Hz virtual
+    // display even on a 120 Hz phone. Only the Activity owns the real display.
+    private fun refreshDisplay() {
+        val display = window.decorView.display ?: return
+        val mode = display.mode
+        val maximum = display.supportedModes.filter {
+            it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
+        }.maxOfOrNull { it.refreshRate } ?: mode.refreshRate
+        views.forEach { it.maxHz = kotlin.math.round(maximum).toInt() }
+        updateHint()
+    }
+
+    private fun updateHint() {
+        // Ask for a boost only during high-rate motion. An idle globe or a
+        // covered activity must never throttle Flutter sheets or other apps.
+        val target = if (active) views.maxOfOrNull { it.requestedHz } ?: 0 else 0
+        val params = window.attributes
+        val hint = if (target > 60) {
+            if (originalRate == null) originalRate = params.preferredRefreshRate
+            target.toFloat()
+        } else {
+            val restore = originalRate ?: return
+            originalRate = null
+            restore
+        }
+        if (params.preferredRefreshRate != hint) {
+            params.preferredRefreshRate = hint
+            window.attributes = params
+        }
+    }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         // Registration alone touches the Firestore SDK. Keep the public
@@ -35,8 +76,14 @@ class MainActivity : FlutterActivity() {
                     val spec = if (BuildConfig.DEBUG && intent.getBooleanExtra("earth.study", false)) {
                         File(cacheDir, "earth-spec.json").takeIf { it.isFile }
                     } else null
-                    return EarthView(context, id, args, messenger, spec) { views.remove(it) }
-                        .also { views.add(it); it.resume(active) }
+                    return EarthView(context, id, args, messenger, spec, ::updateHint) {
+                        views.remove(it)
+                        updateHint()
+                    }.also {
+                        views.add(it)
+                        refreshDisplay()
+                        it.resume(active)
+                    }
                 }
             }
         )
@@ -50,13 +97,22 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         active = true
+        displays?.registerDisplayListener(changes, null)
+        refreshDisplay()
         views.forEach { it.resume(true) }
     }
 
     override fun onPause() {
         active = false
+        displays?.unregisterDisplayListener(changes)
+        updateHint()
         views.forEach { it.resume(false) }
         super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) refreshDisplay()
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
