@@ -746,6 +746,23 @@ test('the app sends its events to the API, which stores each one once and keeps 
   assert.equal((await send([event(11)])).status, 202) // another account is not affected
 })
 
+test('the native globe\'s events fit: positions as decimal numbers, flags as true or false', async () => {
+  // The globe reports each gesture with where the camera was before and after. If the
+  // schema refused a negative longitude or a 24-key event, every gesture would be lost.
+  const anon = await anonymousUser()
+  const gesture = {kind: 'pinch', target: 'bar', city_id: 'cheyenne', duration_ms: 412, fingers: 2,
+    start_lat: 41.14, start_lon: -104.82, start_zoom: 1.5, start_tilt: 0, start_bearing: -12.25,
+    end_lat: 41.2, end_lon: -104.9, end_zoom: 2.75, end_tilt: 30.5, end_bearing: 0,
+    rubber_band: false, cancelled: false, duel: false, pinch_exit: true, coast: false, panned: false, pinched: true, tilted: false, rotated: false}
+  const budget = {duration_ms: 10000, frames: 1187, over_budget: 9, missed: 2, requested_hz: 120, gpu_ms: 3.4, max_ms: 21.7, thermal: 'fair'}
+  const res = await api.call('POST', '/events', anon.token, {events: [
+    {event_id: '019b0000-0000-7000-8000-0000000005aa', event: 'client.globe.gesture', session_id: 's', properties: gesture},
+    {event_id: '019b0000-0000-7000-8000-0000000005ab', event: 'client.globe.frame_budget', session_id: 's', properties: budget},
+  ]})
+  assert.deepEqual([res.status, res.body], [202, {stored: 2, duplicates: 0}])
+  assert.deepEqual((await api.events()).find(e => e.event_id === '019b0000-0000-7000-8000-0000000005aa')!.properties, gesture)
+})
+
 test('the analytics tool knows who a person is: a profile under the same id as their events', async () => {
   // An event says what happened. To answer "who had this problem" Michael needs the
   // person's email and name beside it, and what they play.

@@ -195,13 +195,32 @@ One place in the app stamps each event (`ApiTracker.track`), at the top level of
 
 ### From the native globe
 
-The native globe view makes these and the app passes them on unchanged (`GlobeController.onTelemetry`, see `app/docs/globe-channel.md`). A test in the app fails when a name here is not in the native code. A gesture on the globe has no event yet: its row comes with the native code that makes it.
+The native globe view makes these and the app passes them on unchanged (`GlobeController.onTelemetry`, see `app/docs/globe-channel.md`). A test in the app fails when a name here is not in the native code.
 
-| Event | When |
-| --- | --- |
-| `client.globe.gpu_reset` | The GPU was reset under the globe. |
-| `client.globe.renderer_recovered` | The globe draws again after a reset. |
-| `client.globe.renderer_failed` | The globe could not draw again. |
+| Event | When | Properties |
+| --- | --- | --- |
+| `client.globe.gpu_reset` | The GPU was reset under the globe. | `gpu_code` |
+| `client.globe.renderer_recovered` | The globe draws again after a reset. | `gpu_code` |
+| `client.globe.renderer_failed` | The globe could not draw again. | `gpu_code` |
+
+#### Agreed, not in the native code yet
+
+Lane globe's contract of December 30. A row moves up into the table above, with its name in code marks, in the commit that adds the native code: the app's test reads only the table above, and fails for a name there that no native code makes.
+
+Rules for these: properties are flat (text, numbers, true/false), at most 30 keys. A number must be finite (degrees for `*_lat`, `*_lon`, `*_tilt`, `*_bearing`; a factor for `*_zoom`); a key with no value is left out, never null. No raw touches, no URLs, no exception text. The same names and keys on iOS and Android.
+
+| Event | When | Properties |
+| --- | --- | --- |
+| client.globe.gesture | Once at the last finger-up or cancel of a gesture on the globe. | `kind` (`tap`, `double_tap`, `pan`, `pinch`, `rotate`, `tilt`), `target` (`bar`, `label`, `marker`, `toy`, `empty`, `controls`, `inset`), `city_id` (when on a city), `duration_ms`, `fingers`, `start_lat`, `start_lon`, `start_zoom`, `start_tilt`, `start_bearing`, `end_lat`, `end_lon`, `end_zoom`, `end_tilt`, `end_bearing`, and true/false: `rubber_band`, `cancelled`, `duel`, `pinch_exit`, `coast`, `panned`, `pinched`, `tilted`, `rotated` |
+| client.globe.flight | The camera starts, ends or stops a flight. | `phase` (`start`, `finish`, `cancel`), `source`, `duration_ms`, `city_id` (when to a city) |
+| client.globe.duel | The two-city view changes. | `phase` (`enter`, `settled`, `exit`, `cleared`), `source` (`button`, `pinch`, `replace`, `reset`), `left_id`, `right_id` |
+| client.globe.sheet_active | The globe learns that the sheet moves or rests. | `active` |
+| client.globe.weather_shown | A weather effect played on a city. | `city_id`, `effect` |
+| client.globe.cast | A character on the globe acts. | `action`, `phase` (`start`, `finish`, `cancel`, `reject`), `model`, and when present `clip`, `cue`, `move`, `duration_ms`. Never a slot value that a person typed. |
+| client.globe.load_failed | Something the globe needs did not load. | `source`, `reason`, `count` |
+| client.globe.quality_changed | The globe changed its drawing quality. | `mode`, `from`, `to`, `requested_hz`, `thermal` |
+| client.globe.thermal_changed | The phone's heat state changed. | `from`, `to` |
+| client.globe.frame_budget | A summary of frames while the globe is in use. At most one every 10 seconds, and none while the globe rests: that is at most 60 in ten minutes, 2% of the account's cap of 3,000 events. | `duration_ms`, `frames`, `over_budget`, `missed`, `requested_hz`, `gpu_ms`, `max_ms`, `thermal` |
 
 ### Controls
 
