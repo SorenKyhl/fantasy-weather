@@ -1,6 +1,6 @@
 # Adaptive rendering on iPhone
 
-Long-press the league mark for the globe controls. Open **Layers → Camera → Rendering quality**. Automatic reserves time for Flutter in a weekly game. In the standalone globe it starts at full detail. Full keeps the device resolution. Efficient uses reduced sky and distant terrain, and restores the ground on approach. The map stays under the same finger in all three modes.
+Open **League → Settings → Look development controls**, then **Layers → Camera → Rendering quality**. Automatic reserves time for Flutter in a weekly game. In the standalone globe it starts at full detail. Full keeps the device resolution. Efficient uses reduced sky and distant terrain, and restores the ground on approach. The map stays under the same finger in all three modes.
 
 ## Game sheet and camera
 
@@ -62,9 +62,38 @@ Use a phone with Low Power Mode off. Run `GLOBE_COOL_START=1 bash tool/measure-d
 
 The CSV records requested refresh, actual presentation time, thermal state, power, camera zoom, quality, both blend weights and actual dimensions. The original `surface_width` and `surface_height` describe the native drawable. `ground_width` and `ground_height` describe the terrain shading grid. The sustained launch copies the app’s finished Metal layer at both endpoints of each reduction. These draws are included in the timings. JPEG encoding and the credit footer happen after the run. Normal launches use framebuffer-only drawables. A run with no quality change has no pair. Compare the recorded thermal and sky events, since the GPU budget can also trigger a switch. The device timing uses presentation timestamps, and the simulator can only measure draw cadence.
 
-### Current status on 29 December
+### iPhone 15 Pro on 30 December 2026
 
-**No five-minute result is claimed for the latest renderer.** The phone had just begun charging from empty. Only the [short routes](performance.md#short-measurements-while-charging) were measured after reconnection. The acceptance study needs a separate run above 80% battery and a nominal thermal start.
+**Automatic missed the strict 60 fps floor.** All five minute averages exceeded 60 fps. The worst rolling second contained 21 presentations and the worst five seconds averaged 50.8 fps. There were 135 display gaps over 17 ms. The first request for 60 Hz came in **minute two, at 89.202 s**.
+
+The single 300 s study used development-signed release `02720a8` on iOS 27.2.1 with all default layers, live network updates and 16 City bars. The route ran with no Flutter game panels. The phone reported 100% battery and nominal temperature immediately beforehand. Low Power Mode was off. The checker reconciled the CSV with the report, including all five minutes, every camera phase, both periods, three metrics and all four quality captures. Every presented frame had at least one city in view. No presentation timestamps were duplicated.
+
+| Minute | Thermal state | Requested Hz | Presented fps | Display mean / p95 / p99 / max, ms | GPU p95, ms | Gaps >17 ms |
+| ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 1 | nominal | 120 | 119.275 | 8.384 / 8.335 / 8.335 / 20.838 | 7.922 | 2 |
+| 2 | nominal → fair | 120 / 80 / 60 | 94.587 | 10.572 / 16.670 / 29.173 / 91.686 | 12.967 | 85 |
+| 3 | fair | 60 / 120 / 80 | 75.355 | 13.270 / 16.670 / 16.670 / 20.838 | 13.283 | 1 |
+| 4 | fair | 60 / 120 | 76.227 | 13.119 / 16.670 / 16.670 / 16.674 | 13.072 | 0 |
+| 5 | fair | 120 / 80 / 60 | 67.881 | 14.732 / 16.670 / 20.838 / 33.340 | 13.850 | 47 |
+
+Intervals compare successive presentations within each minute. The full trace also includes the four minute boundaries. Requested rates are listed in order of first use within each minute.
+
+After 45.005 s of preflight and a 1.5 s warmup, the phone presented 26,000 frames at 86.665 fps across the five minutes. There were 296 skipped submissions, 15 submissions without a presentation timestamp and 2 late commits.
+
+#### What changed on screen
+
+* GPU pressure triggered the first transition while the phone was still nominal. The sky moved from 1179 × 2556 to 786 × 1704 between 5.668 s and 6.035 s. Distant ground followed between 8.044 s and 8.344 s. The full drawable, markers and bars stayed native. The paired captures show the lit coasts and the same depth ordering throughout a moving camera pass.
+* After a cool interval the ground and sky returned to full by 53.736 s. Pressure triggered another reduction at 54.195 s. Both passes were back at 2× by 56.195 s. The thermal state became fair at 66.706 s and stayed there. It never reached serious.
+* The first of eight consecutive display intervals slower than 80 Hz ended at 87.635 s. Automatic first requested 80 Hz at 87.652 s, then 60 Hz at 89.202 s. It tried 120 Hz again four times. The final 60 Hz request began at 248.468 s. The worst second started at 87.802 s and the worst five seconds at 94.695 s.
+* The largest gap, 91.686 ms, occurred on the return from the close view around 95.05 s. Of 296 skipped submissions, 241 coincided with an 80 Hz request. None coincided with a 60 Hz request. The slowdown began before the first 80 Hz request, so the trace alone cannot assign the stall to that request. The season pass accounted for 84 of the 135 intervals over 17 ms.
+
+The [paired layer test](sustained.md) found atmosphere and clouds tied within measurement noise at roughly 1.21 ms each on the earlier full-resolution build. No layer was omitted in this study. **Efficient** starts with a reduced sky and distant ground while retaining sharp terrain on approach. The next change to evaluate is an earlier stable 60 Hz request under fair-state pressure, with a return to high refresh after sustained headroom. The trace provides no guarantee that this will eliminate the drops.
+
+The [media folder](captures/README.md#media-folder) contains `media/globe/acceptance/02720a8/sustained/`. Open `thermal.png` or `thermal.svg` for the timeline, `sky-before.jpg` and `sky-after.jpg` for the sky transition, and `sky-ground-before.jpg` and `sky-ground-after.jpg` for the terrain transition. Use `metrics.json` and `frames.csv` together to rerun the checker above. All times in this section are relative to the first measured frame.
+
+### Earlier exploratory runs
+
+On 29 December, the battery had just been charged from empty. Only the [short routes](performance.md#short-measurements-while-charging) ran on that build after reconnection.
 
 Two earlier exploratory runs preceded the change to distant network detail and the new 80 Hz fallback in `ce80eed`. Neither establishes a 60 fps floor.
 

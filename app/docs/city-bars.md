@@ -2,7 +2,7 @@
 
 Paths starting with `media/` refer to the [media folder](captures/README.md#media-folder) at `~/orchestrate/fantasy-weather/media/` on the host Mac.
 
-The game starts with both teams on the globe. Long-press the league mark to open the globe controls. Use **Layers → Earth → City bars** to show or hide columns, then close the sheet. Switch between **Rain**, **Snow** and **Temp**, or between the scoring **Week** and **Season**. Tap the buildings at the top to see the skyline. The globe button returns to orbit.
+The game starts with both teams on the globe. Open **League → Settings → Look development controls**. Use **Layers → Earth → City bars** to show or hide columns, then close the sheet. Switch between **Rain**, **Snow** and **Temp**, or between the scoring **Week** and **Season**. Tap the buildings at the top to see the skyline. The globe button returns to orbit.
 
 ## Two teams
 

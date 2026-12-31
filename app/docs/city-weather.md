@@ -4,7 +4,7 @@
 
 Select a city with a current report, or bring it near the middle of the screen and zoom in. A quiet city stays clear even if its score records a wet or snowy week. **Layers → Weather → City weather** toggles the effect independently of the radar and Recent lightning maps. The switch labels the measured intensity and the illustrated drops, flakes and bolts.
 
-For a repeatable demonstration, long-press the league mark on **This week** and choose **Look development controls**. In **Layers → Weather** choose **Storm replay**, then close Layers. Tap Bangor, Buffalo or New Orleans on the globe, or open the city list. Use Snow in Buffalo to compare the accumulation on its roof with the weekly result. The replay banner stays visible while exploring. **Latest** or **Back to the game** returns to [current station data](data-sources.md#weather-at-the-bar).
+For a repeatable demonstration, open **League → Settings → Look development controls**. In **Layers → Weather** choose **Storm replay**, then close Layers. Tap Bangor, Buffalo or New Orleans on the globe, or open the city list. Use Snow in Buffalo to compare the accumulation on its roof with the weekly result. The replay banner stays visible while exploring. **Latest** or **Back to the game** returns to [current station data](data-sources.md#weather-at-the-bar).
 
 ## Look study
 

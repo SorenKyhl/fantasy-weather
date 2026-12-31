@@ -17,7 +17,7 @@ On 29 December 2026, `92c1392` ran on the iPhone 15 Pro with iOS 27.2.1. The bat
 | [100× San Francisco and New York](sharpness.md#frame-and-texture-measurement) | serious · 60 Hz | 59.988 each | 16.671 each |
 | [18 s camera study](camera-motion.md#physical-iphone-15-pro) | serious · 60 Hz | 59.988 | 16.670 |
 
-Weather detail reduced during the first set and the hot moving test drew only curtains. **The moving weather test fell below 60 fps.** The latest five-minute [Automatic study](automatic-quality.md#five-minute-hardware-protocol) is deferred until a separate cool start. The charging measurements cannot establish a sustained floor.
+Weather detail reduced during the first set and the hot moving test drew only curtains. **The moving weather test fell below 60 fps.** The separate five-minute [Automatic study](automatic-quality.md#iphone-15-pro-on-30-december-2026) started at 100% and nominal temperature. Minute averages stayed above 60 fps, with brief drops to 21 presentations in a rolling second.
 
 ### Before the 100× extension
 
