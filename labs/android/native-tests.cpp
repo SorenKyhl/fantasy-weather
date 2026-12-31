@@ -201,6 +201,7 @@ void duelMotion() {
     event = drain(scene, "pair");
     EXPECT(!scene.duel && event.size() == 1 && event[0]["state"] == "cleared");
     EXPECT(length(last.view.eye - before.eye) < .0001f && length(last.view.center - before.center) < .001f);
+    scene.touch({{}, 0, 7.11, 0});
     scene.reduced = true;
     scene.command("focusPair", request(7, 2), 8, 0);
     EXPECT(scene.step(8, 0).dissolve < 0);
@@ -212,6 +213,21 @@ void duelMotion() {
     cut["animate"] = false;
     scene.command("focusPair", cut, 9, 0);
     EXPECT(drain(scene, "_haptic").empty());
+    scene.step(9, 0);
+    scene.touch({{201, 430}, 140, 9.01, 2});
+    scene.touch({{201, 430}, 84, 9.02, 2, 0, false, true});
+    scene.step(9.03, 0);
+    EXPECT(!scene.duel);
+    scene.touch({{201, 430}, 80, 9.04, 2, 0, false, true});
+    scene.touch({{201, 430}, 65, 9.05, 2, 0, false, true});
+    scene.touch({{169, 430}, 0, 9.06, 1});
+    EXPECT(!scene.camera.held);
+    scene.touch({{}, 0, 9.07, 0});
+    auto restored = scene.step(9.08, 0).view;
+    EXPECT(length(restored.eye - before.eye) < .0001f);
+    scene.touch({{169, 430}, 0, 9.09, 1});
+    EXPECT(scene.camera.held);
+    scene.touch({{}, 0, 9.10, 0, 0, true});
     std::cout << "Retarget, pinch threshold, twist, pitch, haptics, saved pose "
                  "and 220 ms dissolve passed\n";
 }

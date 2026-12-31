@@ -278,6 +278,10 @@ void Scene::touch(const Touch& sample) {
         if (dismiss) {
             feedback(.48f);
             clearFocus(sample.time);
+            // The duel owns this entire gesture. With an instant return
+            // (or a long hold) trailing MOVE events can arrive on the
+            // restored globe before either pointer has lifted.
+            ignoring = true;
         }
         return;
     }
