@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 import Flutter
 import UIKit
@@ -7,6 +8,17 @@ import Testing
 @testable import Runner
 
 struct RunnerTests {
+    @MainActor @Test func launchLeavesTheRegisteredEngineInAmbientAudio() {
+        // Read the real host session, without setting it up in the test.
+        // A fresh plugin registration must not leave the playback default.
+        let session = AVAudioSession.sharedInstance()
+        #expect(session.category == .ambient)
+        #expect(session.mode == .default)
+        // Ambient mixes by definition. On the simulator that implicit
+        // behavior isn't reflected in the explicit options bitmask.
+        #expect(session.categoryOptions.subtracting(.mixWithOthers).isEmpty)
+    }
+
     @MainActor @Test func engineDeviceChannelOnlyReportsTheFiveContextFields() throws {
         #expect(DeviceContext.channel == "fantasy_weather/device")
         let call = FlutterMethodCall(methodName: "info",arguments: nil)

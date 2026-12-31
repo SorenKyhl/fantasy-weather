@@ -1,3 +1,4 @@
+import AVFAudio
 import Flutter
 import UIKit
 
@@ -12,6 +13,14 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // audioplayers_darwin 6.5.0 selects .playback in its initializer, even
+    // without the lab. Restore silent-mode behavior before Dart can play.
+    // Ambient mixes implicitly. Leave activation to the first actual sound.
+    do {
+      try AVAudioSession.sharedInstance().setCategory(.ambient, options: [])
+    } catch {
+      NSLog("Could not configure ambient sound (%ld)", (error as NSError).code)
+    }
     let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "Earth")!
     registrar.register(EarthFactory(registrar.messenger()), withId: "earth")
     registrar.register(PullDownFactory(registrar.messenger()), withId: "pull-down-menu")
