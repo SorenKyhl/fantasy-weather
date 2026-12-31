@@ -229,14 +229,11 @@ class _GameScreenState extends State<GameScreen> {
           Moment.pick(about['city']! as String, about['strength']! as String),
         );
       case 'friend_arrived':
-        // Not the person's own: the page keeps the screen, and the seat
-        // that fills is its reaction.
-        Haptics.play(Haptic.rest);
-        Telemetry.event('client.moment.finished', {
-          'moment': kind,
-          'shown': false,
-          'why': 'in_place',
-        });
+        // What the person waits for in the lobby: the friend's character
+        // arrives.
+        moments.play(
+          Moment.friend(about['name']! as String, about['model']! as String),
+        );
     }
   }
 
@@ -255,7 +252,7 @@ class _GameScreenState extends State<GameScreen> {
           : (GameController(repository: league, globe: globe)
               ..addListener(_leagueCame)
               ..onBench = ((out, back) =>
-                  moments.play(Moment.lineup(out, back)))
+                  moments.lineup(Moment.lineup(out, back)))
               ..onEvent = (event, properties) =>
                   Telemetry.event(event, properties));
     }
@@ -348,6 +345,11 @@ class _GameScreenState extends State<GameScreen> {
     }
     widget.problems?.where = _where;
     widget.session?.onMoment = _moment;
+    // On the way in the globe is the stage's backdrop: it faces home when
+    // a moment starts. In the game the camera is the game's own.
+    moments.onStage = () {
+      if (_game == null && controller.ready) unawaited(controller.pose('home'));
+    };
     controller
       ..addListener(_globeChanged)
       // What the native globe says about itself: its gestures, a GPU

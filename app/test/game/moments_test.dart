@@ -212,6 +212,56 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a friend arrives in the lobby: their character, short', (
+    tester,
+  ) async {
+    director.play(Moment.friend('Squall Line', 'bearAvatar'));
+    expect(director.now!.lines, ['Squall Line', 'is in.']);
+    await tester.pump(Duration.zero);
+    expect(sent.single['model'], 'bearAvatar');
+    expect(sent.single['cue'], 'arriveBear');
+    await tester.pump(Cues.shortFor);
+    expect(director.now, isNull);
+  });
+
+  testWidgets('two lineup changes close together: only the last plays again', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      director.lineup(Moment.lineup('Denver', 'Seattle'));
+      expect(director.now!.name, 'lineup_changed');
+      director.skip();
+      // Two more, at once: neither plays now, and the last one waits.
+      director
+        ..lineup(Moment.lineup('Seattle', 'Denver'))
+        ..lineup(Moment.lineup('Buffalo', 'Denver'));
+      expect(director.now, isNull);
+      await Future<void>.delayed(
+        Cues.lineupApart + const Duration(milliseconds: 100),
+      );
+      expect(director.now!.name, 'lineup_changed');
+      expect(
+        events.where((e) => e.$1 == 'client.moment.started').last.$2['city'],
+        'Buffalo',
+      );
+      expect(
+        events.where((e) => e.$1 == 'client.moment.started'),
+        hasLength(2),
+      );
+      director.skip();
+    });
+  });
+
+  testWidgets('the globe faces home before a moment of the way in', (
+    tester,
+  ) async {
+    var faced = 0;
+    director.onStage = () => faced++;
+    director.play(Moment.yourTurn());
+    expect(faced, 1);
+    await tester.pump(Cues.turnFor);
+  });
+
   testWidgets('a new moment takes the place of the one that plays', (
     tester,
   ) async {

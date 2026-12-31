@@ -111,7 +111,10 @@ void main() {
       source.changed();
       await pumpEventQueue();
       expect(moments.single.$1, 'friend_arrived');
-      expect(moments.single.$2, {'name': 'Squall Line'});
+      expect(moments.single.$2, {
+        'name': 'Squall Line',
+        'model': 'snowmanAvatar',
+      });
       // The draft starts, and the first turn is mine: one time.
       moments.clear();
       formLeague(status: 'drafting');

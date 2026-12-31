@@ -29,7 +29,6 @@ class MomentStage extends StatelessWidget {
       curve: Motion.ease,
       child: child,
     );
-    final top = Space.top(MediaQuery.paddingOf(context).top);
     // The page is always the first part, in a moment and out of one: it
     // is never built again at a moment's edge, and it keeps its state.
     return Stack(
@@ -42,15 +41,11 @@ class MomentStage extends StatelessWidget {
           TouchWatch(
             id: 'moment.skip',
             onTouch: onSkip,
+            // Close over the actors, which stand in the lower half.
             child: Align(
-              alignment: Alignment.topCenter,
+              alignment: const Alignment(0, -0.42),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  Space.s24,
-                  top + Sizes.underHeader,
-                  Space.s24,
-                  0,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: Space.s24),
                 child: IgnorePointer(child: Headline(lines, center: true)),
               ),
             ),

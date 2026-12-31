@@ -78,6 +78,9 @@ abstract final class Cues {
   static const shortFor = Duration(milliseconds: 520);
   static const stampFor = Duration(milliseconds: 1100);
 
+  /// Two changes of the lineup closer than this play as one: the last.
+  static const lineupApart = Duration(seconds: 2);
+
   /// The toys of a line come in one after the other, this far apart.
   static const stagger = Duration(milliseconds: 60);
 }

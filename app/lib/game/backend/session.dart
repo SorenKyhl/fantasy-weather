@@ -157,8 +157,26 @@ class Session extends ChangeNotifier {
   /// The characters of the league's managers, by team id.
   final characters = <String, CastModel>{};
 
+  // The teams that took a seat while the person waits, and have had no
+  // moment yet.
+  final _arrived = <String>{};
+
+  // A friend took a seat: their character arrives, when it is known. Only
+  // while the lobby is in front and nothing else is going on.
+  void _welcome() {
+    for (final id in _arrived.toList()) {
+      _arrived.remove(id);
+      final team = teams.where((team) => team.id == id).firstOrNull;
+      if (team == null || stage != Stage.lobby || busy) continue;
+      onMoment?.call('friend_arrived', {
+        'name': team.data['name'] as String? ?? '',
+        'model': (characters[id] ?? CastModel.snowmanAvatar).name,
+      });
+    }
+  }
+
   Future<void> _readPhotos() async {
-    if (account == null || account!.anonymous) return;
+    if (account == null || account!.anonymous) return _welcome();
     for (final team in teams) {
       final uid = team.data['owner_uid'];
       if (uid is! String) continue;
@@ -185,6 +203,7 @@ class Session extends ChangeNotifier {
         // No picture for this team: its two letters show.
       }
     }
+    _welcome();
     notifyListeners();
   }
 
@@ -413,9 +432,7 @@ class Session extends ChangeNotifier {
           if (stage == Stage.lobby && before.isNotEmpty) {
             for (final team in teams) {
               if (!before.contains(team.id) && team.id != teamId) {
-                onMoment?.call('friend_arrived', {
-                  'name': team.data['name'] as String? ?? '',
-                });
+                _arrived.add(team.id);
               }
             }
           }

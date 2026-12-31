@@ -82,6 +82,26 @@ class Moment {
           ], Cues.shortFor);
   }
 
+  /// A friend took a seat in the lobby: their character arrives.
+  static Moment? friend(String name, String model) {
+    final found = CastModel.values.where((m) => m.name == model).firstOrNull;
+    return found == null
+        ? null
+        : Moment(
+            'friend_arrived',
+            [name, 'is in.'],
+            [
+              MomentActor(
+                slot: 'hero',
+                model: found,
+                cue: Cues.arrive(model),
+                stand: Cues.centre,
+              ),
+            ],
+            Cues.shortFor,
+          );
+  }
+
   /// The turn came to the person.
   factory Moment.yourTurn() => const Moment(
     'your_turn',
@@ -169,6 +189,11 @@ class MomentDirector extends ChangeNotifier {
     next?.onHit = hit;
   }
 
+  /// Called when a moment takes the screen, before its actors come: the
+  /// app turns the globe to its home view, so a toy lands over its own
+  /// country.
+  VoidCallback? onStage;
+
   /// The phone asks for less motion.
   bool reduced = false;
 
@@ -208,6 +233,7 @@ class MomentDirector extends ChangeNotifier {
       return;
     }
     now = moment;
+    onStage?.call();
     _hits = 0;
     _time
       ..reset()
@@ -245,6 +271,29 @@ class MomentDirector extends ChangeNotifier {
           // The model cannot show: the page comes back.
           .catchError((Object _) => _finish('failed')),
     );
+  }
+
+  DateTime? _lineupAt;
+  Timer? _lineupWaits;
+
+  /// A change of the seven that count. When two come close together only
+  /// the last one plays: the first plays at once, and one that comes
+  /// within [Cues.lineupApart] of it waits for that time to pass, in
+  /// place of any that waited before it.
+  void lineup(Moment? moment) {
+    if (moment == null) return;
+    final last = _lineupAt;
+    final now = DateTime.now();
+    final since = last == null ? Cues.lineupApart : now.difference(last);
+    _lineupWaits?.cancel();
+    if (since >= Cues.lineupApart) {
+      _lineupAt = now;
+      return play(moment);
+    }
+    _lineupWaits = Timer(Cues.lineupApart - since, () {
+      _lineupAt = DateTime.now();
+      play(moment);
+    });
   }
 
   /// A touch: the page is back at once.
@@ -291,6 +340,7 @@ class MomentDirector extends ChangeNotifier {
   @override
   void dispose() {
     _ends?.cancel();
+    _lineupWaits?.cancel();
     _cast?.onHit = null;
     super.dispose();
   }
