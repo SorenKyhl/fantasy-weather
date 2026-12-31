@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fantasy_weather/globe/bar_sample.dart';
 import 'package:fantasy_weather/globe/cast.dart';
@@ -198,6 +200,14 @@ void main() {
         ...shelf.examples(week).map((row) => row.model),
     ];
     expect(items, unorderedEquals(CastModel.values));
+    final catalog = jsonDecode(
+      await rootBundle.loadString('assets/cast/motion-catalog.json'),
+    ) as Map<String, dynamic>;
+    final pieces = catalog['pieces'] as Map<String, dynamic>;
+    expect(
+      CastShelf.pieces.examples(week).map((row) => row.model.name),
+      unorderedEquals(pieces.keys),
+    );
   });
 
   testWidgets('the avatar chooser replaces only the review slot', (

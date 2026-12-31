@@ -78,6 +78,10 @@ enum CastShelf {
       CastModel.stamp: 'Stamp',
       CastModel.crown: 'Crown',
       CastModel.snowPuff: 'Snow puff',
+      CastModel.snowDump: 'Snow dump',
+      CastModel.rainBurst: 'Rain burst',
+      CastModel.heatShimmer: 'Heat shimmer',
+      CastModel.coldSnap: 'Cold snap',
     }),
     cities => _entries({
       for (final city in globeCities) ?CastModel.forCity(city.id): city.name,

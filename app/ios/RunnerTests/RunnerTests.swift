@@ -3683,6 +3683,18 @@ struct CastCueTests {
             let pair = try library.load(request,model:.mascot,joints:hero)
             #expect(pair.companion != nil)
         }
+        // The primary request loads its companion automatically. Only
+        // the primary reports a contact on their shared clock.
+        for (weather,prop,tick) in [("Snow","snowDump",285),("Rain","rainBurst",294),
+                                    ("Heat","heatShimmer",276),("Cold","coldSnap",285)] {
+            for (actor,model,joints) in [("City",CastModel.cityCheyenne,horse),("Hero",.mascot,hero)] {
+                let request = try #require(CastCueRequest(["cue":"big"+weather+actor]))
+                let pair = try library.load(request,model:model,joints:joints)
+                #expect(pair.primary.impacts == [tick])
+                #expect(pair.companion?.name == prop+actor)
+                #expect(pair.companion?.impacts.isEmpty == true)
+            }
+        }
         for bad in [["cue":"drop"],["cue":"unknown"],["cue":"stamp","prop":"crown","propCue":"crownLift"]] {
             let request = try #require(CastCueRequest(bad))
             #expect(throws: CastTake.Failure.self) {

@@ -158,7 +158,8 @@ final class CastPreview {
         let wide = view.size.x > view.size.y
         let foot = wide ? V2(0.30,0.55) : V2(0.50,0.435)
         let height = min(174,view.size.x*0.415,view.size.y*(wide ? 0.25 : 0.196))
-        if model.isCity || model.reveal != nil || [.stamp,.crown,.snowPuff].contains(model) {
+        if model.isCity || model.reveal != nil ||
+            [.stamp,.crown,.snowPuff,.snowDump,.rainBurst,.heatShimmer,.coldSnap].contains(model) {
             if wide { return CastAnchor(plane: .card,coordinate: foot,height: height) }
             // The sample can be unrelated to the bar under the finger. Keep
             // it in the foreground and ease out of the center during focus.
