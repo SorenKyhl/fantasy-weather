@@ -9,6 +9,7 @@ import 'package:fantasy_weather/game/backend/api.dart';
 import 'package:fantasy_weather/game/backend/device.dart';
 import 'package:fantasy_weather/game/backend/problems.dart';
 import 'package:fantasy_weather/game/backend/tracker.dart';
+import 'package:fantasy_weather/game/design/telemetry.dart';
 import 'package:fantasy_weather/game/game_controller.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/league_page.dart';
@@ -137,7 +138,17 @@ Future<Map<String, dynamic>> observe(GameShellState state, String route) async {
 Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
   final events = <Map<String, dynamic>>[];
   final problem = Completer<Map<String, dynamic>>();
+  final previous = Telemetry.sink;
+  final version = info['app_version']!.split('+').first;
+  final sessions = <String?>[];
+  var headers = true;
   final client = MockClient((request) async {
+    sessions.add(request.headers['X-Session-Id']);
+    headers =
+        headers &&
+        request.headers['X-App-Version'] == version &&
+        request.headers['X-App-Build'] == info['app_build'] &&
+        request.headers['X-Platform'] == info['platform'];
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     switch (request.url.path) {
       case '/events':
@@ -158,8 +169,11 @@ Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
     api: api,
     token: () async => 'sample',
     every: null,
+    context: () => {'screen': 'sample', 'week': 4},
   );
+  api.headers = tracker.headers;
   try {
+    final early = tracker.device.platform == info['platform'];
     tracker
       ..identify('sample')
       ..track('client.page.viewed', properties: {'page': 'welcome'});
@@ -168,6 +182,11 @@ Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
       ..device = device
       ..track('client.auth.signed_in')
       ..track('client.page.viewed', properties: {'page': 'week'});
+    // Same control twice. The tracker must keep both distinct actions.
+    Telemetry.sink = (name, properties) =>
+        tracker.track(name, properties: properties);
+    Telemetry.tap('week.row');
+    Telemetry.tap('week.row');
     ProblemReporter(
       api: api,
       tracker: tracker,
@@ -175,24 +194,44 @@ Future<Map<String, bool>> checkTracker(Map<String, String> info) async {
     ).report('sample', null, kind: 'sample');
     await tracker.flush();
     final report = await problem.future.timeout(const Duration(seconds: 2));
+    const extra = ['os_version', 'device_model', 'app_build'];
     bool matches(Map<String, dynamic> row) =>
         row['platform'] == info['platform'] &&
-        row['app_version'] == info['app_version'];
-    const extra = ['os_version', 'device_model', 'app_build'];
+        row['app_version'] == version &&
+        row['screen'] == 'sample' &&
+        row['week'] == 4 &&
+        extra.every(
+          (key) =>
+              row[key] == info[key] &&
+              !(row['properties'] as Map).containsKey(key),
+        );
     final detail = (report['detail'] as String).split('\n');
+    final taps = events.where((e) => e['event'] == 'client.ui.tapped');
     return {
-      'early':
-          events.isNotEmpty && events.first['platform'] == info['platform'],
-      'events': events.length == 4 && events.skip(1).every(matches),
+      'early': early && events.isNotEmpty && matches(events.first),
+      'events': events.length == 6 && events.every(matches),
+      'headers':
+          headers &&
+          sessions.length == 2 &&
+          sessions.first?.isNotEmpty == true &&
+          sessions.first == sessions.last &&
+          events.every((event) => event['session_id'] == sessions.first),
+      'repeatTap':
+          taps.length == 2 &&
+          taps.every((e) => e['properties']['control'] == 'week.row') &&
+          taps.first['event_id'] != taps.last['event_id'] &&
+          taps.last['seq'] == taps.first['seq'] + 1,
       'signIn':
           events.length > 1 &&
           events[1]['event'] == 'client.auth.signed_in' &&
-          extra.every((key) => events[1]['properties'][key] == info[key]),
+          matches(events[1]),
       'problem':
-          matches(report) &&
+          report['platform'] == info['platform'] &&
+          report['app_version'] == info['app_version'] &&
           extra.every((key) => detail.contains('$key: ${info[key]}')),
     };
   } finally {
+    Telemetry.sink = previous;
     tracker.dispose();
     client.close();
   }

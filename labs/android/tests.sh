@@ -32,11 +32,13 @@ fi
 cmake "${args[@]}"
 cmake --build "$out" --target earth-tests rig-trace --parallel 8
 if [[ "$serial" == host ]]; then
-    "$out/earth-tests" "$out/test-data.json"
+    export VK_DRIVER_FILES="${VK_DRIVER_FILES:-$GLOBE_TOOLS/deps/MoltenVK/MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json}"
+    export MVK_CONFIG_LOG_LEVEL=${MVK_CONFIG_LOG_LEVEL:-1}
+    "$out/earth-tests" "$out/test-data.json" app/assets/weather
 else
     target=/data/local/tmp/snowfall-tests
     adb -s "$serial" shell mkdir -p "$target"
-    adb -s "$serial" push "$out/earth-tests" "$out/test-data.json" "$target/"
+    adb -s "$serial" push "$out/earth-tests" "$out/test-data.json" app/assets/weather/{infrared,goes}.jpg "$target/"
     adb -s "$serial" shell chmod 700 "$target/earth-tests"
-    adb -s "$serial" shell "$target/earth-tests" "$target/test-data.json" | tee "$GLOBE_MEDIA/logs/$serial-native.txt"
+    adb -s "$serial" shell "$target/earth-tests" "$target/test-data.json" "$target" | tee "$GLOBE_MEDIA/logs/$serial-native.txt"
 fi

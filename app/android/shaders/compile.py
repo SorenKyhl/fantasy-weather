@@ -240,6 +240,10 @@ def stage_code(name, stage, result, params, body):
             binding = int(re.search(r'texture\((\d+)\)', mark)[1])
             resources.append(f'[[vk::binding({binding})]] {port(decl)};')
         elif mark.startswith('buffer('):
+            if name == 'cloudOptics' and key == 'row':
+                # Vulkan's fragment position already includes the band's
+                # origin. Metal dispatches start at zero for every band.
+                continue
             slot = BUFFERS[key]
             if key in ('mesh', 'deltas'):
                 field = f'ByteAddressBuffer {key};'
@@ -257,7 +261,9 @@ def stage_code(name, stage, result, params, body):
         # even on GPUs without typed storage support for the image format.
         inputs.append('float4 pixel : SV_Position')
         stage, result = 'fragment', 'float4'
-        body = 'uint2 tid = uint2(pixel.xy);\n' + body
+        coords = ('uint2 tileID = uint2(pixel.xy); const uint row = 0;'
+                  if name == 'cloudOptics' else 'uint2 tid = uint2(pixel.xy);')
+        body = coords + '\n' + body
         body = body.replace('float2(out.get_width()-1, out.get_height()-1)', 'float2(383,95)')
         body = re.sub(r'out.write\((.*),tid\);\s*(?:return;)?', r'return \1;\n', body)
     if name == 'buildCloud':

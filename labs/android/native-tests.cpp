@@ -1,4 +1,6 @@
 #include "scene.hpp"
+#include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 
@@ -27,6 +29,28 @@ void failedAllocation() {
     EXPECT(handle == 7);
     EXPECT(createHandle(handle, allocate, VK_ERROR_DEVICE_LOST) == VK_ERROR_DEVICE_LOST);
     EXPECT(handle == 7);
+    checkVk(VK_SUCCESS, "no error");
+    for (auto result : {VK_ERROR_DEVICE_LOST, VK_ERROR_SURFACE_LOST_KHR}) {
+        for (bool test : {false, true}) {
+            try {
+                checkVk(result, "study", test);
+                EXPECT(false);
+            } catch (const GraphicsLoss& loss) {
+                EXPECT(loss.result == result && loss.simulated == test);
+            }
+        }
+    }
+    for (auto result :
+         {VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_OUT_OF_DEVICE_MEMORY, VK_ERROR_FORMAT_NOT_SUPPORTED}) {
+        try {
+            checkVk(result, "other");
+            EXPECT(false);
+        } catch (const GraphicsLoss&) {
+            EXPECT(false);
+        } catch (const std::runtime_error&) {
+            EXPECT(true);
+        }
+    }
 }
 
 Scene makeScene(Json pose = Json::array({25, -73, 1})) {
@@ -40,6 +64,48 @@ Scene makeScene(Json pose = Json::array({25, -73, 1})) {
     EXPECT(config["rosters"]["opponent"].at(6) == 14);
     EXPECT(scene.command("attach", args, 0, 0) == config);
     return scene;
+}
+void recovery() {
+    auto scene = makeScene();
+    auto state = scene.faultContext();
+    EXPECT(state.size() == 4 && state.at("roster_size") == -1);
+    EXPECT(state.at("bars") == 0 && state.at("foreground_cast") == false);
+    scene.command("setBarValues", {{"cities", Json::array()}, {"animate", false}}, 0, 0);
+    EXPECT(scene.faultContext().at("roster_size") == 0);
+
+    cast::Stage first({});
+    Json hero = {{"action", "place"}, {"slot", "lead"},   {"model", "mascot"},
+                 {"clip", "landing"}, {"plane", "globe"}, {"x", .5},
+                 {"y", .625},         {"height", 220},    {"fill", .73}};
+    first.apply(hero, 5.25, false);
+    first.apply({{"action", "score"}, {"slot", "lead"}}, 5.4, false);
+    first.apply({{"action", "interact"}, {"move", "lean"}, {"prop", "snowGauge"}, {"slot", "lead"}}, 5.5,
+                false);
+    first.apply({{"action", "prepare"}, {"model", "cityBuffalo"}}, 5.5, false);
+    auto saved = first.snapshot();
+    EXPECT(saved.actors.size() == 1 && saved.actors[0].pending == cast::Move::lean);
+    saved.resident.insert("mascot");
+    saved.fallback.insert("cityChicago");
+    first.apply({{"action", "clear"}}, 5.7, false);
+    EXPECT(first.snapshot().actors.empty());
+    for (int retry = 0; retry < 2; retry++) {
+        cast::Stage replacement({});
+        replacement.restore(saved);
+        auto copy = replacement.snapshot();
+        EXPECT(copy.resident == saved.resident && copy.fallback == saved.fallback);
+        EXPECT(copy.queued.size() == 3 && copy.queued[0] == "mascot" && copy.queued[1] == "snowGauge");
+        EXPECT(copy.queued.back() == "cityBuffalo" && !replacement.loaded());
+        // Placements survive but no mesh from the lost device can be drawn.
+        EXPECT(copy.actors.size() == 1 && !replacement.hasForeground());
+        EXPECT(replacement.reservedLabelRows(Projection(Pose(0, 0, 1), phone)).size() == 1);
+        const auto& actor = copy.actors[0];
+        EXPECT(actor.slot == "lead" && actor.pending == cast::Move::lean);
+        EXPECT(actor.motion.started == 5.25 && actor.motion.clip == cast::Clip::landing);
+        EXPECT(actor.motion.shine(5.5) == saved.actors[0].motion.shine(5.5));
+        EXPECT(actor.anchor.height == 220 && actor.level.target == .73f);
+        saved = std::move(copy);
+    }
+    std::cout << "Typed device and surface loss, scene context and two cast restorations passed\n";
 }
 void cityPreview() {
     for (auto size : {V2{320, 568}, V2{375, 667}, V2{393, 852}, phone, V2{440, 956}, V2{874, 402}}) {
@@ -71,6 +137,89 @@ void cityPreview() {
         }
     }
     std::cout << "City preview clears the header and skyline on six layouts\n";
+}
+
+// Independent full-screen reference for the 256-row workload. Use the
+// order statistic directly rather than the renderer's histogram loop.
+Texture singleCloudPass(Gpu& gpu, Pixels source, bool regional) {
+    if (!regional) {
+        for (uint32_t y = 0; y < source.height; ++y) {
+            auto row = source.data.data() + y * source.width;
+            int a = row[4094], b = row[1];
+            if (row[4095] >= 245) row[4095] = (2 * a + b) / 3;
+            if (row[0] >= 245) row[0] = (a + 2 * b) / 3;
+        }
+    }
+    std::array<float, 128> clear{};
+    for (int i = 0; i < 128; ++i) {
+        Bytes values;
+        for (int y = i * 16; y < (i + 1) * 16; y += 4) {
+            for (int x = 0; x < 4096; x += 16) {
+                auto v = source.data[y * 4096 + x];
+                if (v < 251) values.push_back(v);
+            }
+        }
+        if (!values.empty()) {
+            std::sort(values.begin(), values.end());
+            clear[i] = values[values.size() / 10];
+        }
+    }
+    std::array<float, 129> bands{};
+    for (int i = 0; i < 128; ++i)
+        bands[i] = (clear[std::max(0, i - 1)] + 2 * clear[i] + clear[std::min(127, i + 1)]) / 1020.f;
+    bands.back() = regional;
+    Bindings bindings;
+    bindings.textures[0] = grayTexture(gpu, source);
+    bindings.buffers[51] = gpu.uniform(bands);
+    auto result = gpu.target(source.width, source.height, VK_FORMAT_R8_UNORM, 13);
+    Targets target{};
+    target.color = result;
+    gpu.pass(target);
+    gpu.draw({"cloudOptics"}, bindings);
+    gpu.endPass();
+    gpu.mipmaps(result);
+    return result;
+}
+
+void cloudMips(const std::string& folder) {
+    Gpu gpu;
+    for (bool regional : {false, true}) {
+        std::string name = regional ? "goes.jpg" : "infrared.jpg";
+        std::ifstream file(folder + "/" + name, std::ios::binary);
+        EXPECT(file.good());
+        Bytes jpeg(std::istreambuf_iterator<char>(file), {});
+        auto p = Pixels::decode(jpeg, 1, 4096, 2048);
+        gpu.begin();
+        auto tiled = clouds(gpu, p, regional);
+        gpu.submit(true);
+        gpu.begin();
+        auto control = singleCloudPass(gpu, p, regional);
+        EXPECT(control->mips == 13 && tiled->mips == 13);
+        std::array<VkBufferImageCopy, 13> copies{};
+        size_t bytes = 0;
+        for (uint32_t level = 0; level < copies.size(); ++level) {
+            auto& copy = copies[level];
+            copy.bufferOffset = (bytes + 3) & ~size_t(3);
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1};
+            copy.imageExtent = {std::max(1u, p.width >> level), std::max(1u, p.height >> level), 1};
+            bytes = copy.bufferOffset + copy.imageExtent.width * copy.imageExtent.height;
+        }
+        auto read = [&](const Texture& texture) {
+            auto data = gpu.buffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            gpu.layout(texture, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            vkCmdCopyImageToBuffer(gpu.cmd, texture->handle, texture->layout, data->handle, copies.size(),
+                                   copies.data());
+            return data;
+        };
+        auto a = read(tiled), b = read(control);
+        gpu.submit(true);
+        for (const auto& c : copies) {
+            size_t size = c.imageExtent.width * c.imageExtent.height;
+            EXPECT(std::memcmp(a->mapped + c.bufferOffset, b->mapped + c.bufferOffset, size) == 0);
+        }
+        EXPECT(*std::max_element(a->mapped, a->mapped + p.width * p.height) > 128);
+        std::cout << name << " matched one full Vulkan pass at all 13 mips\n";
+    }
 }
 void placedActors() {
     // Queue placements without reading assets. The reserve must already hold while a model is loading.
@@ -496,10 +645,12 @@ void probes() {
 } // namespace
 int main(int argc, char** argv) {
     try {
-        EXPECT(argc == 2);
+        EXPECT(argc == 2 || argc == 3);
         input = Json::parse(std::ifstream(argv[1]));
         catalog = append({}, input.at("cities"));
         failedAllocation();
+        recovery();
+        if (argc == 3) cloudMips(argv[2]);
         cityPreview();
         placedActors();
         bars();

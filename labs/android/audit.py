@@ -21,6 +21,8 @@ PLATFORM_CASES={
     'Haptic requests': ('roof','fly-pair','pinch-exit','muted'),
     'Globe taps': ('roof','repeat-roof','miss','clear-selection','double-tap','controls'),
     'Week before reports': ('before-draft','empty-day','empty-night','empty-landing','after-landing'),
+    'Renderer recovery': ('reset-day','surface-night','lost-clock','reset-landing','reset-duel',
+                          'matched-recovery','week-recovery'),
     'Game gestures': ('week-tap','week-pan','matched-city','matched-duel','matched-return'),
 }
 

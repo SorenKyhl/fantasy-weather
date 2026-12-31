@@ -21,6 +21,11 @@ class Display {
   public:
     explicit Display(Gpu& gpu) : g(gpu) {}
     double submitted = 0;
+#ifndef NDEBUG
+    // Private study only. Replace one actual VkResult at a time, without
+    // asking the driver to hang or affecting any other app on the GPU.
+    VkResult injected = VK_SUCCESS;
+#endif
     ~Display() { reset(); }
     void set(ANativeWindow* next) {
         Window incoming(next, ANativeWindow_release);
@@ -42,19 +47,24 @@ class Display {
         g.begin();
         uint32_t id = 0;
         auto wait = acquire[g.frameIndex()];
-        auto result = vkAcquireNextImageKHR(g.device, chain, 16000000, wait, VK_NULL_HANDLE, &id);
+        VkResult result;
+        bool simulated = false;
+#ifndef NDEBUG
+        if (injected == VK_ERROR_SURFACE_LOST_KHR || injected == VK_ERROR_OUT_OF_DATE_KHR) {
+            simulated = true;
+            result = std::exchange(injected, VK_SUCCESS);
+        } else
+#endif
+            result = vkAcquireNextImageKHR(g.device, chain, 16000000, wait, VK_NULL_HANDLE, &id);
         if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
+            if (result == VK_ERROR_DEVICE_LOST) VK_CHECK(result);
             g.submit();
             if (result == VK_TIMEOUT || result == VK_NOT_READY) return false;
             if (result == VK_ERROR_OUT_OF_DATE_KHR) {
                 discard();
                 return false;
             }
-            if (result == VK_ERROR_SURFACE_LOST_KHR) {
-                reset();
-                return false;
-            }
-            VK_CHECK(result);
+            checkVk(result, "vkAcquireNextImageKHR", simulated);
         }
         if (timing) g.startTimer();
         auto image = renderer.draw(frame, size.width, size.height, output);
@@ -89,14 +99,16 @@ class Display {
         p.pSwapchains = &chain;
         p.pImageIndices = &id;
         auto presented = vkQueuePresentKHR(g.queue, &p);
-        if (presented == VK_ERROR_SURFACE_LOST_KHR) {
-            reset();
-            return false;
+#ifndef NDEBUG
+        if (presented == VK_SUCCESS && injected == VK_ERROR_DEVICE_LOST) {
+            simulated = true;
+            presented = std::exchange(injected, VK_SUCCESS);
         }
+#endif
         if (presented == VK_SUBOPTIMAL_KHR || presented == VK_ERROR_OUT_OF_DATE_KHR)
             discard();
         else
-            VK_CHECK(presented);
+            checkVk(presented, "vkQueuePresentKHR", simulated);
         return presented != VK_ERROR_OUT_OF_DATE_KHR;
     }
 
@@ -207,21 +219,59 @@ Reader assets(AAssetManager* manager) {
     };
 }
 
-struct View {
+struct Graphics {
     Gpu gpu;
     Renderer renderer;
     Display display;
+    Graphics(bool portable, const Reader& read) : gpu(portable), renderer(gpu, read), display(gpu) {}
+};
+
+struct View {
+    Reader read;
+    bool portable;
+    std::unique_ptr<Graphics> graphics;
     Scene scene;
+    // Keep the encoded inputs only, one per layer. The CPU scene retains
+    // the current observations and animation clocks across a GPU reset.
+    std::map<std::string, Bytes> maps;
+    struct Label {
+        int key;
+        V4 widths;
+        Bytes pixels;
+    };
+    std::deque<Label> text;
+    std::optional<cast::Stage::Snapshot> savedCast;
+#ifndef NDEBUG
+    VkResult fault = VK_SUCCESS;
+    int remaining = 0, commands = 0, trigger = 0;
+    bool armed = false, loseClock = false;
+#endif
     bool study = false;
     int settled = 0, drops = -1, clouds = -1;
     bool sheet = false, compact = false;
     int rate = 0;
     double pressureUntil = 0, nextFrame = 0;
     View(AAssetManager* a, const Json& draft, const Json& spec)
-        : gpu(spec.value("portableTextures", false)), renderer(gpu, assets(a)), display(gpu),
-          scene(draft, spec, timeNow()) {
-        scene.engine = &renderer;
+        : read(assets(a)), portable(spec.value("portableTextures", false)),
+          graphics(std::make_unique<Graphics>(portable, read)), scene(draft, spec, timeNow()) {
+        scene.engine = &graphics->renderer;
         study = !spec.empty();
+#ifndef NDEBUG
+        if (study && spec.contains("injectLoss")) {
+            auto& injection = spec.at("injectLoss");
+            const auto& kind = injection.at("kind");
+            if (kind == "device")
+                fault = VK_ERROR_DEVICE_LOST;
+            else if (kind == "surface")
+                fault = VK_ERROR_SURFACE_LOST_KHR;
+            else if (kind == "outdated")
+                fault = VK_ERROR_OUT_OF_DATE_KHR;
+            else if (kind == "clock")
+                loseClock = true;
+            trigger = injection.at("commands");
+            remaining = injection.value("count", 1);
+        }
+#endif
         // Match the optional CastReel clock in the simulator. Game builds
         // cannot supply a spec and always use presentation timestamps.
         if (study && spec.contains("env")) {
@@ -233,9 +283,31 @@ struct View {
                                        {}};
                 if (env.contains("CAST_ACTION"))
                     cue.move = cast::Move(choice(env.at("CAST_ACTION"), cast::moves));
-                renderer.stage.study = cue;
+                graphics->renderer.stage.study = cue;
             }
         }
+    }
+    void replaceDevice() {
+        if (!savedCast) savedCast = graphics->renderer.stage.snapshot();
+        scene.engine = nullptr;
+        // Destroy the old swapchain, all device children and the device in
+        // that order. Never keep two sets of full-size textures resident.
+        graphics.reset();
+        graphics = std::make_unique<Graphics>(portable, read);
+        auto& renderer = graphics->renderer;
+        renderer.stage.restore(*savedCast);
+        for (auto& [layer, bytes] : maps)
+            renderer.map(layer, Weather::decode(layer, bytes));
+        for (auto& label : text)
+            renderer.ink(label.key, label.widths, label.pixels);
+        scene.engine = &renderer;
+        savedCast.reset();
+        scene.requestAnchors();
+        rate = settled = 0;
+        nextFrame = 0;
+        if (study)
+            __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Device restored, %zu maps, %zu stamps",
+                                maps.size(), text.size());
     }
 };
 Bytes readBytes(JNIEnv* env, jbyteArray data) {
@@ -254,6 +326,16 @@ jbyteArray reply(JNIEnv* env, const Json& json) {
 template <class F> auto protect(JNIEnv* env, F f) -> decltype(f()) {
     try {
         return f();
+    } catch (const GraphicsLoss& loss) {
+        auto type = env->FindClass("com/mcmackmedia/fantasysnowfall/GraphicsLoss");
+        const bool device = loss.result == VK_ERROR_DEVICE_LOST;
+        if (type) {
+            const char* reason = loss.result == VK_TIMEOUT ? "timeout"
+                                 : loss.simulated          ? (device ? "device_test" : "surface_test")
+                                                           : (device ? "device" : "surface");
+            env->ThrowNew(type, reason);
+        }
+        return decltype(f())();
     } catch (const std::exception& e) {
         __android_log_print(ANDROID_LOG_ERROR, "Snowfall", "%s", e.what());
         env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.what());
@@ -274,18 +356,30 @@ extern "C" JNIEXPORT jlong JNICALL JNI(create)(JNIEnv* env, jobject, jobject man
 extern "C" JNIEXPORT void JNICALL JNI(destroy)(JNIEnv*, jobject, jlong ptr) {
     delete reinterpret_cast<View*>(ptr);
 }
+extern "C" JNIEXPORT void JNICALL JNI(replaceDevice)(JNIEnv* env, jobject, jlong ptr) {
+    protect(env, [&] { reinterpret_cast<View*>(ptr)->replaceDevice(); });
+}
+extern "C" JNIEXPORT jlong JNICALL JNI(completedMs)(JNIEnv*, jobject, jlong ptr) {
+    return reinterpret_cast<View*>(ptr)->graphics->gpu.completedMs;
+}
+extern "C" JNIEXPORT jbyteArray JNICALL JNI(sceneContext)(JNIEnv* env, jobject, jlong ptr) {
+    return protect(env, [&] { return reply(env, reinterpret_cast<View*>(ptr)->scene.faultContext()); });
+}
 extern "C" JNIEXPORT void JNICALL JNI(surface)(JNIEnv* env, jobject, jlong ptr, jobject surface, jfloat w,
                                                jfloat h) {
     protect(env, [&] {
         auto& v = *reinterpret_cast<View*>(ptr);
-        v.display.set(surface ? ANativeWindow_fromSurface(env, surface) : nullptr);
+        if (!surface && !v.graphics) return;
+        auto window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+        if (surface && !window) throw GraphicsLoss(VK_ERROR_SURFACE_LOST_KHR, "No window");
+        v.graphics->display.set(window);
         v.nextFrame = 0;
         v.rate = 0;
         if (surface) v.scene.resize(V2{w, h}, timeNow());
     });
 }
 extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong ptr, jbyteArray packet,
-                                                     jbyteArray data, jboolean reduced) {
+                                                     jbyteArray data, jbyteArray original, jboolean reduced) {
     return protect(env, [&] {
         auto& v = *reinterpret_cast<View*>(ptr);
         v.scene.reduced = reduced;
@@ -294,6 +388,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(command)(JNIEnv* env, jobject, jlong
             v.settled = 0;
             v.nextFrame = 0;
             auto result = v.scene.command(call.at(0), call.at(1), timeNow(), utcNow(), readBytes(env, data));
+            if (original && call.at(0) == "map")
+                v.maps[call.at(1).at("layer").get<std::string>()] = readBytes(env, original);
+#ifndef NDEBUG
+            if (v.study && call.at(0) != "attach") ++v.commands;
+#endif
             return reply(env, {{"value", result}, {"events", v.scene.takeEvents()}});
         } catch (const Error& e) {
             return reply(env, {{"code", e.code}, {"message", e.what()}});
@@ -314,7 +413,7 @@ extern "C" JNIEXPORT void JNICALL JNI(pause)(JNIEnv* env, jobject, jlong ptr) {
 }
 extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong ptr, jdouble time,
                                                    jboolean reduced, jint thermal, jboolean lowPower,
-                                                   jint maxHz) {
+                                                   jint maxHz, jboolean awaitingFrame) {
     return protect(env, [&]() -> jbyteArray {
         auto& v = *reinterpret_cast<View*>(ptr);
         if (time + .0015 < v.nextFrame) return nullptr;
@@ -327,12 +426,29 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         v.scene.weather.critical = thermal >= 3;
         v.scene.weather.pressure = time < v.pressureUntil || clock.pressure();
         auto frame = v.scene.step(time, utcNow());
-        bool shown = v.display.draw(v.renderer, frame, v.scene.probe.has_value() || clock.maximum >= 120);
-        if (v.display.submitted) {
-            clock.observe(v.gpu.elapsedMS, time);
-            if (v.scene.probe) v.scene.probe->submit(time, v.display.submitted, v.gpu.elapsedMS, clock.rate);
+        auto& graphics = *v.graphics;
+#ifndef NDEBUG
+        if (v.remaining > 0 && (v.armed || (v.commands >= v.trigger && v.settled >= 2))) {
+            v.armed = true;
+            --v.remaining;
+            if (v.loseClock) {
+                __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Study inject lost clock");
+                return reply(env, Json::array({Json::array({"_stall", nullptr})}));
+            }
+            graphics.display.injected = v.fault;
+            __android_log_print(ANDROID_LOG_INFO, "Snowfall", "Study inject VkResult %d", int(v.fault));
         }
+#endif
+        bool shown = graphics.display.draw(graphics.renderer, frame,
+                                           v.scene.probe.has_value() || clock.maximum >= 120);
+        if (graphics.display.submitted) {
+            clock.observe(graphics.gpu.elapsedMS, time);
+            if (v.scene.probe)
+                v.scene.probe->submit(time, graphics.display.submitted, graphics.gpu.elapsedMS, clock.rate);
+        }
+        if (shown && awaitingFrame) graphics.gpu.waitForFrame();
         auto events = v.scene.takeEvents();
+        if (shown && awaitingFrame) events.push_back(Json::array({"_presented", nullptr}));
         if (v.rate != clock.rate) {
             v.rate = clock.rate;
             v.nextFrame = 0;
@@ -347,11 +463,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(frame)(JNIEnv* env, jobject, jlong p
         double period = 1. / clock.rate;
         v.nextFrame = std::max(time - period, v.nextFrame) + period;
         if (v.nextFrame <= time) v.nextFrame = time + period;
-        auto& tiles = v.renderer.tiles;
+        auto& tiles = graphics.renderer.tiles;
         for (auto& t : tiles.requests)
             events.push_back(Json::array({"_mapTile", Json::array({t.layer, t.z, t.x, t.y})}));
         tiles.requests.clear();
-        auto& stage = v.renderer.stage;
+        auto& stage = graphics.renderer.stage;
         for (auto& name : stage.requests)
             events.push_back(Json::array({"_poster", name}));
         stage.requests.clear();
@@ -397,16 +513,16 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI(decodeTile)(JNIEnv* env, jobject, ji
 extern "C" JNIEXPORT void JNICALL JNI(tile)(JNIEnv* env, jobject, jlong ptr, jint layer, jint z, jint x,
                                             jint y, jbyteArray pixels) {
     protect(env, [&] {
-        reinterpret_cast<View*>(ptr)->renderer.tiles.receive(MapTile(layer, z, x, y), readBytes(env, pixels),
-                                                             timeNow());
+        reinterpret_cast<View*>(ptr)->graphics->renderer.tiles.receive(MapTile(layer, z, x, y),
+                                                                       readBytes(env, pixels), timeNow());
     });
 }
 extern "C" JNIEXPORT void JNICALL JNI(pressure)(JNIEnv* env, jobject, jlong ptr) {
     protect(env, [&] {
         auto& v = *reinterpret_cast<View*>(ptr);
         v.pressureUntil = timeNow() + 2;
-        v.renderer.tiles.pressure(timeNow());
-        v.renderer.stage.pressure();
+        v.graphics->renderer.tiles.pressure(timeNow());
+        v.graphics->renderer.stage.pressure();
     });
 }
 
@@ -431,7 +547,11 @@ extern "C" JNIEXPORT void JNICALL JNI(ink)(JNIEnv* env, jobject, jlong ptr, jint
         require(env->GetArrayLength(widths) == 4, "Incomplete labels");
         V4 spans{};
         env->GetFloatArrayRegion(widths, 0, 4, reinterpret_cast<float*>(&spans));
-        reinterpret_cast<View*>(ptr)->renderer.ink(key, spans, readBytes(env, pixels));
+        auto& v = *reinterpret_cast<View*>(ptr);
+        auto bytes = readBytes(env, pixels);
+        v.graphics->renderer.ink(key, spans, bytes);
+        v.text.push_back({key, spans, std::move(bytes)});
+        if (v.text.size() > 2) v.text.pop_front();
     });
 }
 
@@ -443,6 +563,6 @@ extern "C" JNIEXPORT void JNICALL JNI(poster)(JNIEnv* env, jobject, jlong ptr, j
         std::string name(raw);
         env->ReleaseStringUTFChars(key, raw);
         auto& v = *reinterpret_cast<View*>(ptr);
-        v.renderer.stage.poster(v.gpu, name, width, height, readBytes(env, data));
+        v.graphics->renderer.stage.poster(v.graphics->gpu, name, width, height, readBytes(env, data));
     });
 }

@@ -140,9 +140,13 @@ class EvidenceTest(unittest.TestCase):
         anchors=[dict(id=str(i),index=i,x=100,y=50,visible=True) for i in range(16)]
         def log(frame):
             return [dict(type=name,args=data) for name,data in [
-                ('weekHeight',320),('gameWeather',frame),('gameWeek',4),
+                ('gameStartup','client.globe.ready'),('weekHeight',320),('gameWeather',frame),('gameWeek',4),
                 ('anchors',anchors)]]
         self.assertEqual(checks.compare_events(log(weather),log(weather),spec),0)
+        ready=log(weather)
+        for missing in (ready[1:],ready[:1]+ready):
+            with self.assertRaises(ValueError):
+                checks.compare_events(missing,missing,spec)
         for other in (dict(weather,goes='new time'),{}):
             with self.assertRaises(ValueError):
                 checks.compare_events(log(weather),log(other),spec)

@@ -13,7 +13,16 @@ namespace earth {
 using Bytes = std::vector<uint8_t>;
 using Data = std::span<const uint8_t>;
 
-void checkVk(VkResult code, const char* what);
+// Distinguish a dead device or surface from a recoverable allocation or
+// decode error. Never continue recording commands on a lost device.
+struct GraphicsLoss final : std::runtime_error {
+    VkResult result;
+    bool simulated;
+    GraphicsLoss(VkResult code, const char* operation, bool test = false)
+        : std::runtime_error(operation), result(code), simulated(test) {}
+};
+
+void checkVk(VkResult code, const char* what, bool simulated = false);
 #define VK_CHECK(expr) ::earth::checkVk((expr), #expr)
 void require(bool ok, const char* what);
 
@@ -109,6 +118,8 @@ class Gpu {
     void startTimer();
     double elapsedMS = 0;
     void submit(bool wait = false, VkSemaphore acquire = VK_NULL_HANDLE, VkSemaphore ready = VK_NULL_HANDLE);
+    void waitForFrame();
+    int64_t completedMs = 0;
     void idle();
     void layout(const Texture& image, VkImageLayout next);
     void write(const Texture& image, Data bytes, uint32_t layer = 0, std::span<const size_t> offsets = {});
@@ -138,6 +149,7 @@ class Gpu {
         VkFence fence{};
         VkDescriptorPool descriptors{};
         VkQueryPool timer{};
+        bool display = false;
         bool timed = false;
         Storage dynamic;
         size_t used{};

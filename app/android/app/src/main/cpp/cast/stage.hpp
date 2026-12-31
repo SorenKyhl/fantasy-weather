@@ -77,13 +77,23 @@ class Stage {
         optional<Move> move;
     };
     optional<Study> study;
+    // The logical cast survives a Vulkan device replacement. No GPU handle
+    // or pointer to a resident mesh may cross the device boundary.
+    struct Snapshot {
+        vector<Actor> actors;
+        std::set<string> resident, fallback;
+        std::deque<string> queued;
+        optional<Study> study;
+    };
+    Snapshot snapshot() const;
+    void restore(Snapshot state);
 
   private:
     Reader read;
     vector<Actor> actors;
     std::map<string, Figure> residents;
     std::map<string, Texture> posters;
-    std::set<string> fallback, pendingPosters;
+    std::set<string> fallback, pendingPosters, resuming;
     vector<Instance> draws;
     vector<std::pair<Texture, V4>> stills;
     std::deque<string> queue;

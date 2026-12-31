@@ -1,6 +1,7 @@
 """System-dispatched gestures for the paired lab, restricted to its own view.
 
-The only system UI action allowed here is cancel on a verified share sheet.
+System actions are cancel on a verified share sheet and, in emulator-only
+recovery tests, backgrounding and bringing back the same study activity.
 There is no target selection, permission handling, account or network access.
 """
 import json
@@ -132,13 +133,42 @@ def android_actions(spec, folder, app, adb, local, until):
     def check_focus():
         if focused() not in (app+'/'+app+'.MainActivity',app+'/.MainActivity'):
             raise RuntimeError('Study not in foreground. No input sent.')
+    def foreground(tag):
+        # Drive only the lab's own emulator, after the native failure event.
+        # Waiting on the actual event avoids racing a slow device rebuild.
+        if adb('shell','getprop','ro.kernel.qemu').strip()!=b'1' or spec['group']!='retry':
+            raise RuntimeError('Emulator recovery study only')
+        if tag=='return-foreground':
+            def failed():
+                records=local('cat','code_cache/earth-events.jsonl').decode().splitlines()
+                return any(json.loads(row).get('type')=='telemetry' and
+                           json.loads(row)['args']['event']=='client.globe.renderer_failed'
+                           for row in records if row.startswith('{'))
+            until(failed,'No renderer failure before resume',24)
+        pid=(folder/'android.pid').read_text().strip().encode()
+        check_focus()
+        adb('shell','input','keyevent','HOME')
+        until(lambda:focused().split('/')[0]=='com.android.launcher3','No emulator launcher',6)
+        time.sleep(2.7) # Longer than the watchdog interval, with no visible surface.
+        if focused().split('/')[0]!='com.android.launcher3':
+            raise RuntimeError('Unexpected foreground window. Study stopped.')
+        adb('shell','am','start','-W','--activity-single-top','-n',app+'/.MainActivity',
+            '--ez','earth.study','true')
+        check_focus()
+        if adb('shell','pidof',app).strip()!=pid:
+            raise RuntimeError('Process restarted during the foreground retry')
     for command in spec['commands']:
         if command[0] == 'touch':
             tag = command[1]
             trace = event('awaitInput',tag)
-            kind,points = gesture(tag,trace)
+            if tag in ('return-foreground','pause-resume'):
+                kind='lifecycle'
+            else:
+                kind,points = gesture(tag,trace)
             check_focus()
-            if kind == 'pinch':
+            if kind == 'lifecycle':
+                foreground(tag)
+            elif kind == 'pinch':
                 x,y,r,scale = points
                 args = f'{3*x} {3*y} {3*r} {scale} 650'.encode()
                 adb('shell','-T','run-as',app,'sh','-c',"'cat > code_cache/earth-pinch.txt'",

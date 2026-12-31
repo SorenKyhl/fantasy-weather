@@ -215,6 +215,8 @@ Json Scene::command(const std::string& name, const Json& args, double now, doubl
             dirty = true;
         } else
             throw Error("unimplemented", "Unknown earth method");
+    } catch (const GraphicsLoss&) {
+        throw;
     } catch (const Error&) {
         throw;
     } catch (const std::exception&) {

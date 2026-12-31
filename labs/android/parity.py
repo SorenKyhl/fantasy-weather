@@ -18,6 +18,7 @@ import signal
 import subprocess as sp
 import time
 import device_log
+import telemetry
 import numpy as np
 from PIL import Image, ImageDraw, ImageCms
 from checks import verify_pair
@@ -57,8 +58,11 @@ def cast_models():
     ids=[key for _,key in models if key]
     pool=[city['id'] for city in catalog()]
     packets={p.stem for p in (ROOT/'app/assets/cast').glob('*.cast')}
-    if (ids!=pool or len(names)!=len(packets) or
-            set(names)!=packets or len(names)-len(ids)!=14):
+    # A companion can ship before its standalone CastModel is exposed.
+    # Only catalogued pieces may exist outside the public model enum.
+    pieces=set(json.loads((ROOT/'app/assets/cast/motion-catalog.json').read_text()).get('pieces',{}))
+    if (ids!=pool or len(set(names))!=len(names) or set(names)|pieces!=packets or
+            len(set(names)-pieces)-len(ids)!=14):
         raise ValueError('CastModel, the city pool and assets disagree')
     return names
 
@@ -257,6 +261,14 @@ def fixtures():
         yield case('matched',label,mode='',quality='automatic',game=True,
                    disable=['network','rotation','detail','radar','lightning','drift','inertia'],
                    commands=[['touch',tag] for tag in tags],settleMs=6500)
+    # Verify the real GlobeController.onTelemetry subscriber through the
+    # game, and an actual city tap after the first replacement frame.
+    for group,key in [('matched','matched-recovery'),('target','week-recovery')]:
+        yield case(group,key,mode='',quality='automatic',game=True,
+                   disable=['network','rotation','detail','radar','lightning','drift','inertia'],
+                   commands=[['touch','game-pick']],env=dict(RECOVERY_STUDY='frame'),
+                   injectLoss=dict(kind='device',commands=1),
+                   recovery=dict(roster_size=16,bars=16,foreground_cast=False,maps=0))
     for label,tags in [('week-menu',['week-chip']),('week-three',['week-chip','previous-week'])]:
         yield case('menu',label,mode='',quality='automatic',game=True,
                    disable=['network','rotation','detail','radar','lightning','drift','inertia'],
@@ -362,6 +374,30 @@ def fixtures():
                roi=[0,510,1206,1730],**first_week)
     yield case('bars','after-landing',commands=[*arrival,['wait',2300],cast('clear')],
                env=landing,skinned=0,roi=land,**first_week)
+    # A debug-only substitution at the real Vulkan result check, paired
+    # with Metal's command failure rehearsal. Lose the scheduled frame on
+    # both for the independent no-frame timer case.
+    def recovery(name,kind,commands,*,env=None,bars=0,maps=5,**options):
+        count=sum(c[0]!='wait' and len(c)<3 for c in commands)
+        injection=dict(kind=kind,commands=count)
+        study=dict(env or {},RECOVERY_STUDY='clock' if kind=='clock' else 'frame')
+        expected=dict(roster_size=16,bars=bars,foreground_cast=bool(env),maps=maps,stamps=int(bars==2))
+        return case('recovery',name,commands=commands,env=study,injectLoss=injection,
+                    recovery=expected,**{**first_week,**options,
+                    'expect':['telemetry',*options.get('expect',['anchors'])]})
+    # Metal rehearses four seconds after attachment. Set up the roster
+    # and actor ahead of the five asynchronous weather uploads so the
+    # fault always samples the intended scene. The ordinary empty-week
+    # cases above retain the slower zero-to-sixteen transition.
+    roster_at_reset=[home,week(animate=False),empty]
+    loaded=[*roster_at_reset,*pages]
+    yield recovery('reset-day','device',loaded,roi=land)
+    yield recovery('surface-night','surface',loaded,utc=night,roi=land)
+    yield recovery('lost-clock','clock',loaded,roi=land)
+    yield recovery('reset-landing','device',[*roster_at_reset,arrival[-1],*pages],
+                   env=landing,skinned=1,roi=[0,510,1206,1730])
+    yield recovery('reset-duel','device',[lineup,['focusPair',small]],bars=2,maps=0,
+                   disable=scoring,enable=[],expect=['pair','moving'],roi=[0,570,1206,2070])
     # Get the first visible sample from an explicit placement too. The
     # camera's first rest event can precede its last subpixel adjustment.
     allowed=cast(**center[1],allowCityOverlap=True)
@@ -503,6 +539,11 @@ def ios(sim, spec, folder):
         verify(log,spec)
         if options['MODE']=='capture':
             until(lambda:'Earth capture settled' in out.read_text(errors='replace'),str(out))
+        if spec.get('recovery',{}).get('maps'):
+            # The first replacement frame is allowed to precede map
+            # restoration. Wait for the replacement's own five updates.
+            until(lambda:telemetry.metal_maps_ready(out.read_text(errors='replace'),spec),
+                  f'Metal weather restoration in {folder}',20)
         time.sleep(.30)
         capture = folder/('ios-return.png' if spec['group']=='share' else 'ios.png')
         ctl('io','screenshot',capture,stderr=sp.DEVNULL)
@@ -761,8 +802,10 @@ def captures(args,cases):
         else:
             (folder/'spec.json').write_text(json.dumps(test,indent=2))
         if not args.read and not reuse:
-            # One test at a time per device, independent app clocks.
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            # The map-replay study uses a fixed clock. Serialize the two
+            # large uploads so they can finish before Metal's timed fault.
+            workers=1 if test.get('recovery',{}).get('maps') else 2
+            with ThreadPoolExecutor(max_workers=workers) as pool:
                 jobs=[]
                 if args.sim:jobs.append(pool.submit(ios,args.sim,test,folder))
                 if args.android:jobs.append(pool.submit(android,args.android,test,folder))

@@ -38,10 +38,14 @@ void Stage::poll(Gpu& gpu, double now) {
                 residents.try_emplace(name, gpu, std::move(package));
                 // Loading on a later frame starts playback at the newest cue.
                 // Recovery from a low-memory still must not repeat landing.
-                if (!fallback.erase(name))
+                bool resume = resuming.erase(name);
+                if (!fallback.erase(name) && !resume)
                     for (auto& actor : actors)
                         if (actor.model == name) actor.begin(now);
             }
+        } catch (const GraphicsLoss&) {
+            if (!name.empty()) queue.push_front(name);
+            throw;
         } catch (const std::exception& error) {
             if (!name.empty()) {
                 fallback.insert(name);
@@ -57,6 +61,31 @@ void Stage::poll(Gpu& gpu, double now) {
     }
 }
 
+Stage::Snapshot Stage::snapshot() const {
+    Snapshot saved{actors, resuming, fallback, queue, study};
+    for (auto& entry : residents)
+        saved.resident.insert(entry.first);
+    if (!ticket.empty()) saved.queued.push_front(ticket);
+    return saved;
+}
+
+void Stage::restore(Snapshot saved) {
+    actors = std::move(saved.actors);
+    fallback = std::move(saved.fallback);
+    resuming = std::move(saved.resident);
+    study = std::move(saved.study);
+    // Restore the actual cast ahead of speculative preparations. The
+    // existing clip clocks and pending interactions remain on each actor.
+    for (const auto& actor : actors) {
+        load(actor.model);
+        if (actor.paired()) load("snowGauge");
+    }
+    for (const auto& name : resuming)
+        load(name, true);
+    for (const auto& name : saved.queued)
+        load(name, true);
+}
+
 void Stage::clearModels() {
     // Invalidate an in-progress read. A subsequent request can enqueue the
     // same name before its first completion without accepting stale data.
@@ -68,6 +97,7 @@ void Stage::clearModels() {
     posters.clear();
     pendingPosters.clear();
     requests.clear();
+    resuming.clear();
 }
 void Stage::pressure() {
     clearModels();

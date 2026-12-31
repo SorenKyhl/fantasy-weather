@@ -1,6 +1,7 @@
 #include "gpu.hpp"
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cstring>
 #include <sstream>
 #if defined(__ANDROID__) && !defined(NDEBUG)
@@ -8,7 +9,9 @@
 #endif
 
 namespace earth {
-void checkVk(VkResult code, const char* what) {
+void checkVk(VkResult code, const char* what, bool simulated) {
+    if (code == VK_ERROR_DEVICE_LOST || code == VK_ERROR_SURFACE_LOST_KHR)
+        throw GraphicsLoss(code, what, simulated);
     if (code != VK_SUCCESS)
         throw std::runtime_error(std::string(what) + " returned Vulkan " + std::to_string(code));
 }
@@ -289,16 +292,34 @@ Texture Gpu::target(uint32_t w, uint32_t h, VkFormat fmt, uint32_t levels) {
     return image(w, h, fmt, levels, 1, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 }
 
+// In the ordinary draw path only wait on the retiring slot. A replacement
+// renderer additionally waits on its first presentation before reporting
+// recovery. Neither a queued frame nor an asset upload counts as success.
+void Gpu::waitForFrame() {
+    auto& slot = frames[current];
+    auto result =
+        vkWaitForFences(device, 1, &slot.fence, VK_TRUE, slot.display ? 2'000'000'000ULL : 5'000'000'000ULL);
+    if (result == VK_TIMEOUT) throw GraphicsLoss(result, "vkWaitForFences");
+    VK_CHECK(result);
+    if (slot.display) {
+        using namespace std::chrono;
+        completedMs = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+        slot.display = false;
+    }
+}
+
 void Gpu::begin() {
     require(!cmd, "Frame already recording");
     current = (current + 1) % frames.size();
     auto& slot = frames[current];
-    VK_CHECK(vkWaitForFences(device, 1, &slot.fence, VK_TRUE, UINT64_MAX));
+    waitForFrame();
     elapsedMS = 0;
     if (slot.timed) {
         uint64_t ticks[2];
-        if (vkGetQueryPoolResults(device, slot.timer, 0, 2, sizeof(ticks), ticks, sizeof(uint64_t),
-                                  VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+        auto timing = vkGetQueryPoolResults(device, slot.timer, 0, 2, sizeof(ticks), ticks, sizeof(uint64_t),
+                                            VK_QUERY_RESULT_64_BIT);
+        if (timing == VK_ERROR_DEVICE_LOST) VK_CHECK(timing);
+        if (timing == VK_SUCCESS) {
             auto mask = UINT64_MAX >> (64 - timestampBits);
             elapsedMS = double((ticks[1] - ticks[0]) & mask) * properties.limits.timestampPeriod / 1e6;
         }
@@ -321,7 +342,9 @@ void Gpu::startTimer() {
         VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         q.queryType = VK_QUERY_TYPE_TIMESTAMP;
         q.queryCount = 2;
-        timerFailed = createHandle(slot.timer, vkCreateQueryPool, device, &q, nullptr) != VK_SUCCESS;
+        auto status = createHandle(slot.timer, vkCreateQueryPool, device, &q, nullptr);
+        if (status == VK_ERROR_DEVICE_LOST) VK_CHECK(status);
+        timerFailed = status != VK_SUCCESS;
     }
     if (!slot.timer) return;
     vkCmdResetQueryPool(cmd, slot.timer, 0, 2);
@@ -350,9 +373,10 @@ void Gpu::submit(bool wait, VkSemaphore acquire, VkSemaphore ready) {
     }
     VK_CHECK(vkResetFences(device, 1, &slot.fence));
     VK_CHECK(vkQueueSubmit(queue, 1, &sub, slot.fence));
+    slot.display = ready != VK_NULL_HANDLE;
     cmd = VK_NULL_HANDLE;
     if (wait) {
-        VK_CHECK(vkWaitForFences(device, 1, &slot.fence, VK_TRUE, UINT64_MAX));
+        waitForFrame();
         slot.release(device);
     }
 }

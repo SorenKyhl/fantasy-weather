@@ -16,6 +16,13 @@ class Scene {
     void pause(double now);
     SceneFrame step(double now, double utc);
     Json takeEvents() { return std::exchange(events, Json::array()); }
+    Json faultContext() const {
+        return {{"roster_size", cities.week ? int(cities.week->rows.size()) : -1},
+                {"bars", visible.size()},
+                {"foreground_cast", engine && engine->stage.hasForeground()},
+                {"motion", camera.moving()}};
+    }
+    void requestAnchors() { dirty = true; }
     bool attached = false, sheetActive = false, reduced = false;
     Camera camera;
     Navigation navigation;

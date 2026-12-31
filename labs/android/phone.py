@@ -123,7 +123,7 @@ def check_device_context(actual,device,manifest):
 
 
 def check_tracker(results):
-    keys={'early','events','signIn','problem'}
+    keys={'early','events','signIn','problem','headers','repeatTap'}
     if not isinstance(results,dict) or set(results)!=keys or any(v is not True for v in results.values()):
         raise ValueError('Tracker or problem reporter did not preserve the Android device context')
 

@@ -1,9 +1,11 @@
 // Separate entry point, copied into an isolated build by build-study.sh.
 // Both devices read exactly the same JSON. No fixture logic in the game.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:fantasy_weather/game/design/telemetry.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/shell.dart';
 import 'package:fantasy_weather/game/week_layer.dart';
@@ -71,6 +73,25 @@ Future<void> main() async {
   final log = <Object>[];
   final reply = File('${root.path}/earth-result.json');
   final events = File('${root.path}/earth-events.jsonl');
+  final injection = spec['injectLoss'];
+  final terminal = injection?['count'] == 3 && spec['foregroundRetry'] != true
+      ? 'client.globe.renderer_failed'
+      : 'client.globe.renderer_recovered';
+  final outcome = Completer<void>();
+
+  Future<void> settle(int fallback) async {
+    if (injection == null || injection['kind'] == 'outdated') {
+      await Future<void>.delayed(
+        Duration(milliseconds: spec['settleMs'] ?? fallback),
+      );
+      return;
+    }
+    // A rebuild can finish much later than a normal frame. Wait for the
+    // public outcome, then allow pending atlas, mesh and map work to land.
+    await outcome.future.timeout(const Duration(seconds: 30));
+    await Future<void>.delayed(const Duration(milliseconds: 2600));
+  }
+
   Future<void> done() async {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     final size = view.physicalSize;
@@ -101,6 +122,11 @@ Future<void> main() async {
     final row = {'type': type, 'args': args};
     log.add(row);
     events.writeAsStringSync('${jsonEncode(row)}\n', mode: FileMode.append);
+    if (type == 'telemetry' &&
+        args['event'] == terminal &&
+        !outcome.isCompleted) {
+      outcome.complete();
+    }
   }
 
   Future<void> input(String tag) async {
@@ -121,17 +147,25 @@ Future<void> main() async {
     // it only through the OS and the ordinary Flutter widget hierarchy.
     VoidCallback? dispose;
     final previous = IOOverrides.current;
+    final previousSink = Telemetry.sink;
     try {
       IOOverrides.global = await GameWeatherFixture.create(root);
+      // Observe the game tracker entry point locally. The sample does not
+      // install an analytics client. Never send an event to a backend.
+      Telemetry.sink = (event, properties) {
+        if (event == 'client.globe.ready' || event == 'client.globe.failed') {
+          record('gameStartup', event);
+        } else if (event.startsWith('client.globe.')) {
+          record('telemetry', {'event': event, 'properties': properties});
+        }
+      };
       final matched = spec['group'] == 'matched';
       if (matched) {
         dispose = await matchedLayout(earthView);
       } else {
         await game.main();
       }
-      await Future<void>.delayed(
-        Duration(milliseconds: spec['settleMs'] ?? 6000),
-      );
+      await settle(6000);
       GameShell? shell;
       WeekLayerState? week;
       void visit(Element node) {
@@ -197,6 +231,7 @@ Future<void> main() async {
     } catch (e, stack) {
       reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));
     } finally {
+      Telemetry.sink = previousSink;
       IOOverrides.global = previous;
       dispose?.call();
     }
@@ -292,9 +327,7 @@ Future<void> main() async {
           record('reject:$method', error.code);
         }
       }
-      await Future<void>.delayed(
-        Duration(milliseconds: spec['settleMs'] ?? 900),
-      );
+      await settle(900);
       await done();
     } catch (e, stack) {
       reply.writeAsStringSync(jsonEncode({'error': '$e', 'stack': '$stack'}));

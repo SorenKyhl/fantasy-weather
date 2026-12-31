@@ -25,10 +25,11 @@ class ReaderTest(unittest.TestCase):
                 phone.check_device_context(bad,device,apk)
 
     def test_tracker_and_problem_reporter_must_keep_the_native_context(self):
-        results=dict(early=True,events=True,signIn=True,problem=True)
+        results=dict(early=True,events=True,signIn=True,problem=True,headers=True,repeatTap=True)
         phone.check_tracker(results)
         for bad in [None,{},dict(results,early=False),dict(results,events=False),dict(results,problem=False),
-                    dict(results,signIn=1),dict(results,extra=True)]:
+                    dict(results,signIn=1),dict(results,headers=False),dict(results,repeatTap=False),
+                    dict(results,extra=True)]:
             with self.subTest(bad=bad),self.assertRaises(ValueError):
                 phone.check_tracker(bad)
 

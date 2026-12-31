@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart' as apple;
 import 'package:fantasy_weather/game/design/design.dart' show Ink;
+import 'package:fantasy_weather/game/design/telemetry.dart';
 import 'package:fantasy_weather/game/game_controller.dart';
 import 'package:fantasy_weather/game/globe_link.dart';
 import 'package:fantasy_weather/game/repository.dart';
@@ -48,6 +49,7 @@ Future<VoidCallback> matchedLayout(
   final controller = GlobeController();
   final globe = NativeGlobe(controller);
   final state = GameController(repository: sample, globe: globe);
+  controller.onTelemetry = Telemetry.event;
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   const padding = EdgeInsets.only(top: 62, bottom: 34);
   runApp(
@@ -63,7 +65,7 @@ Future<VoidCallback> matchedLayout(
         child: child!,
       ),
       // Hold both the navigation clearance and safe area constant in these
-      // four cases. target and menu exercise the unmodified app defaults.
+      // cases. target and menu exercise the unmodified app defaults.
       home: GameShell(
         game: state,
         background: earthView(controller.attach),

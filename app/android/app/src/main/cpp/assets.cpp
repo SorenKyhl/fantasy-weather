@@ -135,11 +135,20 @@ Texture clouds(Gpu& gpu, Pixels p, bool regional) {
     baseline.back() = regional;
     Bindings b;
     b.textures[0] = grayTexture(gpu, p);
-    b.buffers[51] = gpu.uniform(baseline);
     auto texture = gpu.target(p.width, p.height, VK_FORMAT_R8_UNORM, 13);
-    gpu.pass({texture});
-    gpu.draw({"cloudOptics"}, b);
-    gpu.endPass();
+    // Match Metal's bounded 256-row cloud jobs. Fragment positions are
+    // absolute inside the render area. Only the last band builds mips.
+    // Each submission needs a new slice of its own slot's uniform buffer.
+    for (uint32_t row = 0; row < p.height; row += 256) {
+        if (row) {
+            gpu.submit();
+            gpu.begin();
+        }
+        b.buffers[51] = gpu.uniform(baseline);
+        gpu.pass({texture}, {}, row, 256);
+        gpu.draw({"cloudOptics"}, b);
+        gpu.endPass();
+    }
     gpu.mipmaps(texture);
     return texture;
 }

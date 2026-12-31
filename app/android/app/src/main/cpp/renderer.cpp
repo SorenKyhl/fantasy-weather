@@ -98,6 +98,8 @@ void Renderer::map(std::string_view layer, Data pixels) {
             planet.textures[layer == "goes" ? 14 : 5] = next;
         } else
             planet.textures[7] = grayTexture(gpu, Pixels{2048, 1024, Bytes(pixels.begin(), pixels.end())});
+    } catch (const GraphicsLoss&) {
+        throw;
     } catch (...) {
         gpu.submit();
         throw;
@@ -201,6 +203,8 @@ bool Renderer::prepareLight(const SceneFrame& scene, Frame& f, Bindings& world) 
     try {
         while (sky.size() < count)
             sky.push_back(gpu.target(w, h, sky.size() == 2 ? VK_FORMAT_R8G8B8A8_UNORM : hdrFormat));
+    } catch (const GraphicsLoss&) {
+        throw;
     } catch (const std::exception&) {
         // A memory-constrained device can still use inline lighting.
         sky.clear();

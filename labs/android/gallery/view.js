@@ -7,6 +7,7 @@ const labels = {
   placement:'Placement','cast-channel':'Cast controls',preview:'Preview',quality:'Quality modes',
   diagnostics:'Diagnostics',share:'Share sheets',menu:'Week picker',
   ordering:'Cast and city labels',decode:'Texture compatibility',
+  recovery:'Renderer recovery',
 };
 const names = {
   day:'Daylight', night:'Night lights',clouds:'Sunlit clouds','clouds-night':'Night clouds',
@@ -17,6 +18,10 @@ const names = {
   'double-tap':'Double tap to zoom', 'before-draft':'Before the draft',
   'empty-day':'No reports · day', 'empty-night':'No reports · night',
   'empty-landing':'First week · landing', 'after-landing':'First week · return',
+  'reset-day':'Restore maps', 'surface-night':'Night surface',
+  'lost-clock':'Resume drawing', 'reset-landing':'Restore mascot', 'reset-duel':'Restore a duel',
+  'matched-recovery':'Seattle after reset',
+  'week-recovery':'Week after reset',
   'matched-week':'Week 4', 'matched-city':'Tap Seattle', 'matched-duel':'Open a duel', 'matched-return':'Pinch to return',
   'week-menu':'Choose a week', 'week-three':'Select Week 3',
   'draft-front':'Draft · foreground', 'draft-overlap':'Draft · overlap',

@@ -56,6 +56,11 @@ def verify_apk(apk, variant):
     checked = {}
     alignments = {}
     with ZipFile(apk) as package:
+        # JNI constructs this exception by name. A release optimizer must
+        # preserve the class, while simulated result substitution is debug only.
+        loss = b'com/mcmackmedia/fantasysnowfall/GraphicsLoss'
+        if not any(b'L'+loss+b';' in package.read(p) for p in package.namelist() if p.endswith('.dex')):
+            raise ValueError('Vulkan loss class missing or renamed by shrinking')
         notices = app/'android/app/src/main/assets/third_party'
         for name in ('astcenc', 'lzfse', 'nlohmann-json', 'stb'):
             if package.read(f'assets/third_party/{name}.txt') != (notices/f'{name}.txt').read_bytes():
@@ -63,7 +68,13 @@ def verify_apk(apk, variant):
         for path in package.namelist():
             if path.startswith('lib/') and path.endswith('.so'):
                 abi = path.split('/')[1]
-                alignment = page_alignment(package.read(path))
+                library = package.read(path)
+                if path.endswith('/libsnowfall.so'):
+                    if loss not in library or b'Vulkan_completedMs' not in library:
+                        raise ValueError(f'Missing recovery JNI for {abi}')
+                    if variant=='release' and b'Study inject' in library:
+                        raise ValueError(f'Release {abi} includes debug fault substitution')
+                alignment = page_alignment(library)
                 if alignment < (16384 if '64' in abi else 4096):
                     raise ValueError(f'Unexpected alignment {alignment} in {path}')
                 alignments.setdefault(abi, {})[Path(path).name] = alignment

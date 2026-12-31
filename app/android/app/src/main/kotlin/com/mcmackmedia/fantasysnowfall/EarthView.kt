@@ -8,6 +8,8 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
 import android.os.PowerManager
+import android.os.SystemClock
+import androidx.annotation.Keep
 import java.util.concurrent.Executors
 import android.os.HandlerThread
 import android.os.Looper
@@ -27,8 +29,28 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.ArrayDeque
 import kotlin.math.atan2
 import kotlin.math.hypot
+
+// Only fixed categories cross JNI. Preserve the constructor when R8 shrinks
+// the APK. No driver strings, stack traces or device IDs reach the tracker.
+@Keep
+internal class GraphicsLoss(kind: String) : IllegalStateException(kind) {
+    val simulated = kind.endsWith("_test")
+    val surface = kind.startsWith("surface")
+    val reason = when {
+        surface -> "surface_lost"
+        kind.startsWith("device") -> "command_error"
+        else -> "no_frame"
+    }
+    val gpuCode = when {
+        surface -> -1000000000 // VK_ERROR_SURFACE_LOST_KHR
+        kind.startsWith("device") -> -4 // VK_ERROR_DEVICE_LOST
+        kind == "timeout" -> 2 // VK_TIMEOUT on a submission fence
+        else -> 0 // No display callback
+    }
+}
 
 // UTF-8 JSON stays internal to JNI. Each earth/<id> still speaks the Flutter
 // standard codec. Map snapshots travel as bytes without a JSON expansion.
@@ -36,12 +58,16 @@ internal object Vulkan {
     init { System.loadLibrary("snowfall") }
     external fun create(assets: AssetManager, draft: ByteArray, spec: ByteArray): Long
     external fun destroy(handle: Long)
+    external fun replaceDevice(handle: Long)
+    external fun completedMs(handle: Long): Long
+    external fun sceneContext(handle: Long): ByteArray
     external fun surface(handle: Long, surface: Surface?, width: Float, height: Float)
-    external fun command(handle: Long, packet: ByteArray, data: ByteArray?, reduced: Boolean): ByteArray
+    external fun command(handle: Long, packet: ByteArray, data: ByteArray?, original: ByteArray?,
+                         reduced: Boolean): ByteArray
     external fun input(handle: Long, x: Float, y: Float, span: Float, angle: Float,
                        count: Int, seconds: Double, moved: Boolean, cancelled: Boolean)
     external fun frame(handle: Long, seconds: Double, reduced: Boolean, thermal: Int,
-                       lowPower: Boolean, maximum: Int): ByteArray?
+                       lowPower: Boolean, maximum: Int, awaitingFrame: Boolean): ByteArray?
     external fun decodeMap(key: String, bytes: ByteArray): ByteArray?
     external fun decodeTile(layer: Int, z: Int, x: Int, y: Int, bytes: ByteArray): ByteArray?
     external fun tile(handle: Long, layer: Int, z: Int, x: Int, y: Int, pixels: ByteArray?)
@@ -97,16 +123,29 @@ class EarthView(
     private var surfaceReady = false
     private var posted = false
     private var attached = false
+    private var target: Surface? = null
+    private var targetWidth = 0f
+    private var targetHeight = 0f
+    private var needsDevice = false
+    private var exhausted = false
+    private var retryOnSurface = false
+    private var recoveringSince: Long? = null
+    private var simulated = false
+    private var watchSince = 0L
+    private var stalled = false
+    private val attempts = ArrayDeque<Long>()
+    private val pendingEvents = ArrayDeque<Map<String, Any>>()
+    private val assets = context.assets
+    private val create = {
+        Vulkan.create(assets, JSONArray(args as List<*>).toString().toByteArray(),
+                      study?.readBytes() ?: "{}".toByteArray())
+    }
 
     init {
-        val assets = context.assets
         render.post {
             safely {
-                native = Vulkan.create(
-                    assets,
-                    JSONArray(args as List<*>).toString().toByteArray(),
-                    study?.readBytes() ?: "{}".toByteArray()
-                )
+                native = retryUpload("rebuild", create)
+                needsDevice = false
             }
         }
         view.holder.addCallback(this)
@@ -116,10 +155,143 @@ class EarthView(
 
     override fun getView(): View = view
 
+    private fun telemetry(name: String, properties: Map<String, Any>) {
+        val event = mapOf("event" to "client.globe.$name", "properties" to properties)
+        if (attached) main.post { if (!disposed) channel.invokeMethod("telemetry", event) }
+        else pendingEvents.addLast(event)
+    }
+
+    private fun flushTelemetry() {
+        while (pendingEvents.isNotEmpty()) {
+            val event = pendingEvents.removeFirst()
+            main.post { if (!disposed) channel.invokeMethod("telemetry", event) }
+        }
+    }
+
+    private fun bindTarget() {
+        stopWatch()
+        val surface = target?.takeIf { it.isValid }
+        surfaceReady = false
+        Vulkan.surface(native, surface, targetWidth, targetHeight)
+        surfaceReady = surface != null
+    }
+
+    // Native completion timestamps and Android uptime both use CLOCK_MONOTONIC.
+    // The render looper's timer is independent of Choreographer. Arm it only
+    // while a visible, attached view has a surface and can submit frames.
+    private val watch = object : Runnable {
+        override fun run() {
+            if (watchSince == 0L || !canDraw()) return
+            val last = maxOf(watchSince, Vulkan.completedMs(native))
+            if (SystemClock.uptimeMillis() - last >= 2_000L) {
+                recover(GraphicsLoss(if (stalled) "clock_test" else "clock"), "display")
+            } else render.postDelayed(this, 500L)
+        }
+    }
+
+    private fun stopWatch() {
+        watchSince = 0L
+        render.removeCallbacks(watch)
+        stalled = false
+    }
+
+    private fun heat(): Int = when {
+        Build.VERSION.SDK_INT < 29 || power == null || lastThermalCheck == 0L -> -1
+        thermal == 0 -> 0
+        thermal in 1..2 -> 1
+        thermal == 3 -> 2
+        thermal in 4..6 -> 3
+        else -> -1
+    }
+
+    private fun rebuild() {
+        if (native == 0L) native = create()
+        else if (needsDevice) Vulkan.replaceDevice(native)
+        needsDevice = false
+        bindTarget()
+        schedule()
+    }
+
+    // Work stays on the render looper. An invalid Android window waits for
+    // surfaceChanged. A usable one can be rebound without a Flutter rebuild.
+    private fun recover(first: Exception, pass: String): Boolean {
+        stopWatch()
+        if (posted) {
+            Choreographer.getInstance().removeFrameCallback(this)
+            posted = false
+        }
+        var cause: Exception = first
+        var stage = pass
+        while (!disposed) {
+            val now = SystemClock.uptimeMillis()
+            if (recoveringSince == null) recoveringSince = now
+            val loss = cause as? GraphicsLoss
+            if (loss?.surface != true) needsDevice = true
+            simulated = loss?.simulated == true
+            val fault = mapOf(
+                "reason" to (loss?.reason ?: "initialization"),
+                "pass" to if (loss?.surface == true) "surface" else stage,
+                "gpu_code" to (loss?.gpuCode ?: 0),
+                "simulated" to simulated
+            )
+            val state = if (native == 0L) JSONObject() else
+                JSONObject(Vulkan.sceneContext(native).toString(Charsets.UTF_8))
+            while (attempts.isNotEmpty() && now - attempts.first >= 30_000L) attempts.removeFirst()
+            telemetry("gpu_reset", fault + mapOf(
+                "attempt" to attempts.size + 1,
+                "roster_size" to state.optInt("roster_size", -1),
+                "bars" to state.optInt("bars", 0),
+                "foreground_cast" to state.optBoolean("foreground_cast"),
+                "motion" to state.optBoolean("motion"),
+                "active" to active,
+                "thermal" to heat()
+            ))
+            surfaceReady = false
+            if (attempts.size >= 2) {
+                exhausted = true
+                // Drop the old swapchain before SurfaceView recycles its
+                // native window on resume, even during the retry pause.
+                if (native != 0L) Vulkan.surface(native, null, 0f, 0f)
+                telemetry("renderer_failed", fault)
+                finishMeasurement(null)
+                main.post {
+                    if (!disposed) {
+                        preferredHz = 0
+                        updateHint()
+                    }
+                }
+                if (logging) Log.i("Snowfall", "Recovery paused until foreground")
+                return false
+            }
+            attempts.addLast(now)
+            try {
+                // The outer create loop owns retries until we have a view.
+                if (native != 0L) rebuild()
+                return true
+            } catch (next: Exception) {
+                cause = next
+                stage = "rebuild"
+            }
+        }
+        return false
+    }
+
+    private inline fun <T> retryUpload(pass: String, block: () -> T): T {
+        while (true) {
+            try {
+                return block()
+            } catch (loss: GraphicsLoss) {
+                if (!recover(loss, pass)) throw loss
+            }
+        }
+    }
+
     private inline fun safely(action: () -> Unit) {
-        if (disposed || failure != null) return
+        if (disposed || failure != null || exhausted) return
         try {
             action()
+        } catch (loss: GraphicsLoss) {
+            if (!exhausted) recover(loss, "frame")
         } catch (e: Exception) {
             failure = e.message ?: "Vulkan initialization failed"
             Log.e("Snowfall", "Earth display", e)
@@ -163,24 +335,26 @@ class EarthView(
             return
         }
         render.post {
-            if (disposed || failure != null) {
-                result.error("renderer", failure ?: "Earth disposed", null)
+            if (disposed || failure != null || exhausted) {
+                if (call.method == "attach") flushTelemetry()
+                result.error("renderer", failure ?: if (exhausted) "Renderer unavailable" else "Earth disposed", null)
                 return@post
             }
             try {
                 val map = if (call.method == "map") call.arguments as? Map<*, *> else null
                 val args = map?.filterKeys { it != "bytes" } ?: call.arguments
                 val packet = JSONArray().put(call.method).put(JSONObject.wrap(args))
-                val response = Vulkan.command(
-                    native, packet.toString().toByteArray(), pixels,
-                    !ValueAnimator.areAnimatorsEnabled()
-                )
+                val response = retryUpload("texture_upload") {
+                    Vulkan.command(native, packet.toString().toByteArray(), pixels,
+                                   map?.get("bytes") as? ByteArray, !ValueAnimator.areAnimatorsEnabled())
+                }
                 val reply = JSONObject(response.toString(Charsets.UTF_8))
                 when (val code = reply.optString("code")) {
                     "" -> {
                         if (call.method == "attach") {
                             reply.getJSONObject("value").put("name", displayName)
                             attached = true
+                            flushTelemetry()
                             schedule()
                         }
                         events(reply.getJSONArray("events"))
@@ -219,13 +393,23 @@ class EarthView(
         for (i in 0 until events.length()) {
             val event = events.getJSONArray(i)
             if (event.getString(0) == "_report") finishMeasurement(event.optJSONObject(1))
+            if (logging && event.getString(0) == "_stall") stalled = true
+            if (event.getString(0) == "_presented") recoveringSince?.let { since ->
+                recoveringSince = null
+                telemetry("renderer_recovered", mapOf(
+                    "attempt" to attempts.size,
+                    "duration_ms" to SystemClock.uptimeMillis() - since,
+                    "simulated" to simulated
+                ))
+                if (logging) Log.i("Snowfall", "Replacement frame presented")
+            }
         }
         main.post {
             if (disposed) return@post
             for (i in 0 until events.length()) {
                 val event = events.getJSONArray(i)
                 val name = event.getString(0)
-                if (name == "_report") continue
+                if (name == "_report" || name == "_presented" || name == "_stall") continue
                 if (name == "_haptic") {
                     val strength = event.getDouble(1)
                     val effect = if (strength >= .60) HapticFeedbackConstants.CONTEXT_CLICK
@@ -269,7 +453,7 @@ class EarthView(
 
     @Synchronized
     private fun upload(action: () -> Unit) {
-        if (!disposed) render.post { safely(action) }
+        if (!disposed) render.post { safely { retryUpload("texture_upload", action) } }
     }
 
     // The same WebP as the iOS low-memory overlay. Use the platform WebP
@@ -292,8 +476,15 @@ class EarthView(
         }
     }
 
+    private fun canDraw() = active && attached && surfaceReady && !disposed && failure == null && !exhausted
+
     private fun schedule() {
-        if (!active || !attached || !surfaceReady || posted || disposed || failure != null) return
+        if (!canDraw() || stalled) return
+        if (watchSince == 0L) {
+            watchSince = SystemClock.uptimeMillis()
+            render.postDelayed(watch, 500L)
+        }
+        if (posted) return
         posted = true
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -308,7 +499,7 @@ class EarthView(
                 lastThermalCheck = frameTimeNanos
             }
             val batch = Vulkan.frame(native, frameTimeNanos / 1e9, !ValueAnimator.areAnimatorsEnabled(),
-                                     thermal, lowPower, maxHz)
+                                     thermal, lowPower, maxHz, recoveringSince != null)
             if (batch != null) events(JSONArray(batch.toString(Charsets.UTF_8)))
             schedule()
         }
@@ -318,8 +509,44 @@ class EarthView(
         render.post { safely { Vulkan.pressure(native) } }
     }
 
+    private val retryForeground = Runnable {
+        if (!disposed && retryOnSurface && active && exhausted) {
+            retryOnSurface = false
+            exhausted = false
+            attempts.clear()
+            attempts.addLast(SystemClock.uptimeMillis())
+            try {
+                rebuild()
+            } catch (next: Exception) {
+                recover(next, "rebuild")
+            }
+        }
+    }
+
     fun resume(running: Boolean) {
         render.post {
+            if (disposed || failure != null) return@post
+            if (!running) {
+                render.removeCallbacks(retryForeground)
+                retryOnSurface = false
+                stopWatch()
+            }
+            if (exhausted && running && !active) {
+                active = true
+                retryOnSurface = true
+                // Flutter can retire the old virtual display just after
+                // onResume. Its abandoned Surface still claims isValid.
+                // Prefer the next surfaceChanged. Short interruptions may
+                // keep the same window, so also handle no replacement.
+                if (target == null) retryForeground.run()
+                else render.postDelayed(retryForeground, 500L)
+                return@post
+            }
+            if (exhausted && !running) {
+                active = false
+                if (native != 0L) Vulkan.pause(native)
+                return@post
+            }
             safely {
                 active = running
                 if (!running) {
@@ -352,10 +579,16 @@ class EarthView(
         val w = view.width.coerceAtLeast(1) / density
         val h = view.height.coerceAtLeast(1) / density
         render.post {
+            target = surface
+            targetWidth = w
+            targetHeight = h
+            if (retryOnSurface) {
+                render.removeCallbacks(retryForeground)
+                retryForeground.run()
+                return@post
+            }
             safely {
-                if (!surface.isValid) return@safely
-                Vulkan.surface(native, surface, w, h)
-                surfaceReady = true
+                bindTarget()
                 schedule()
             }
         }
@@ -365,7 +598,9 @@ class EarthView(
         showing = false
         updateHint()
         render.post {
+            target = null
             surfaceReady = false
+            stopWatch()
             safely { Vulkan.surface(native, null, 0f, 0f) }
         }
     }
@@ -416,16 +651,15 @@ class EarthView(
         view.setOnTouchListener(null)
         view.holder.removeCallback(this)
         render.post {
+            render.removeCallbacks(watch)
+            render.removeCallbacks(retryForeground)
             finishMeasurement(null)
             if (native != 0L) Vulkan.destroy(native)
             native = 0
             if (logging) Log.i("Snowfall", "View disposed")
-            if (!posted) {
-                thread.quitSafely()
-                return@post
-            }
             // Removing a frame callback cannot retract a requested vsync.
-            // Consume it without rendering before closing the looper. A
+            // Even a removed callback from an earlier renderer can leave
+            // one in flight. Drain it before closing the looper. A
             // sleeping display may never deliver it, so bound the wait.
             val clock = Choreographer.getInstance()
             clock.removeFrameCallback(this)

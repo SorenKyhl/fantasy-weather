@@ -5,6 +5,7 @@ import re
 import numpy as np
 from PIL import Image
 from proof import sources
+import telemetry
 
 # Mean absolute RGB error, 99th percentile channel error, mean error inside
 # the subject rectangle when one is specified. Native font rasterization and
@@ -21,6 +22,7 @@ LIMITS = {
     'matched': (1.5, 24, None),
     'ordering': (.4, 6, .85),
     'decode': (.2, 3, .4),
+    'recovery': (.4, 6, .85),
 }
 # Do not use similarity to claim equivalence of a system sheet, OS chrome
 # or two independent HID sampling clocks. Their raw differences are retained.
@@ -28,6 +30,7 @@ CONTEXT = {
     'share-text': 'native share sheets', 'share-card': 'native share sheets',
     'week': 'platform safe areas and overlays', 'week-tap': 'platform safe areas and overlays',
     'week-pan': 'platform safe areas and independent gesture sampling',
+    'week-recovery': 'platform safe areas and overlays',
     'week-menu': 'native iOS menu and Flutter fallback on Android',
     'week-three': 'platform safe areas and overlays',
     'pan': 'independent OS motion sampling', 'explore': 'independent OS motion sampling',
@@ -67,11 +70,12 @@ def check_terrain(pixels):
 
 
 def compare_events(left, right, spec):
+    telemetry.compare(left,right,spec)
     # Motion can begin before or after the acknowledgement. The event
     # payloads and resulting public state must agree in either ordering.
     for name in sorted({e['type'] for e in left+right}):
         need(not name.startswith('_'), f'Internal event leaked to the controller: {name}')
-        if name in ('moving','anchors','ack:measure'):
+        if name in ('moving','anchors','ack:measure','telemetry'):
             continue
         a,b = (values(x,name) for x in (left,right))
         if name == 'attach':
@@ -90,7 +94,7 @@ def compare_events(left, right, spec):
                  'Stale pair event after redirect')
         if spec['id']=='before-draft':
             need(state(records)==dict(type='anchors',args=[]), 'Expected an empty roster')
-        if spec['id'] in ('empty-day','empty-night','after-landing'):
+        if spec['id'] in ('empty-day','empty-night','after-landing','surface-night','reset-day','lost-clock'):
             last=state(records)
             need(last and last['type']=='anchors' and len(last['args'])==16 and
                  all(p['visible'] for p in last['args']), 'Missing empty-week markers')
@@ -110,6 +114,9 @@ def compare_events(left, right, spec):
             need(values(records,'chooser')==[kind] and values(records,'ack:shareResult')==[None],
                  'Missing share presentation or cancellation')
         if spec['group'] in ('target','matched','menu'):
+            if spec['group']!='matched':
+                need(values(records,'gameStartup')==['client.globe.ready'],
+                     'Expected the game tracker to receive exactly one globe startup')
             need(values(records,'weekHeight')==[320], 'Sample did not start with five rows')
             touches=[cmd[1] for cmd in spec['commands'] if cmd[0]=='touch']
             need(values(records,'awaitInput')==values(records,'ack:touch')==touches,
@@ -125,7 +132,7 @@ def compare_events(left, right, spec):
                  all(v==weather[0] for v in weather), 'Missing or changing weather during sample')
             weeks = [4,4,3] if spec['id']=='week-three' else [4]*len(poses)
             need(values(records,'gameWeek')==weeks, 'Wrong week after input')
-            if spec['id'] in ('week-tap','matched-city'):
+            if spec['id'] in ('week-tap','matched-city','matched-recovery','week-recovery'):
                 need(values(records,'gameCity')==[None,'Seattle'],'Sample tap did not open Seattle')
             if spec['id']=='week-pan':
                 need(len(poses)==2 and poses[0]!=poses[1] and values(records,'gameCity')==[None,None],
@@ -221,11 +228,14 @@ def verify_pair(folder, spec, metrics):
         need(not bad,bad.group(0)[:256] if bad else '')
     if spec.get('portableTextures'):
         need('ASTC 0, SNORM wind 0' in vk, 'Portable texture path was not exercised')
-    if spec['id'] in ('before-draft','empty-day','empty-night','after-landing'):
+    if 'recovery' in spec:
+        telemetry.check_pair(metal,vk,spec)
+    if spec['id'] in ('before-draft','empty-day','empty-night','after-landing',
+                      'surface-night','reset-day','lost-clock'):
         for side in ('ios','android'):
             with Image.open(folder/(side+'.png')) as screen:
                 check_terrain(np.asarray(screen.crop(spec['roi']).convert('RGB')))
-    if spec['id'] in ('empty-landing','after-landing'):
+    if spec['id'] in ('empty-landing','after-landing','reset-landing'):
         model=re.search(r'Cast mascot (\d+) triangles',metal)
         need(model and int(model[1])>0 and f'Cast 1 skinned, 0 still, {model[1]} triangles' in vk,
              'Missing landing mesh before clearing the slot')
