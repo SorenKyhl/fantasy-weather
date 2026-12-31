@@ -7,6 +7,9 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  ...['landing', 'duel'].flatMap(scene =>
+    ['before', 'after'].map(version => 'cast/compositing/' + scene + '-' + version + '.png')),
+  'cast/compositing/bar-opt-in.png', 'cast/compositing/bar-default.png',
   ...['reel.mp4', 'gauge-play.mp4', 'contact-sheet.png', 'poster.png', 'simulator.mp4']
     .map(file => 'cast/polish/' + file),
   'cast/mascot/reel/simulator.mp4', 'cast/mascot/checks/day.png', 'cast/turnaround/mascot.png',

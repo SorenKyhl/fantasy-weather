@@ -22,7 +22,7 @@ await cast.clear(slot: 'hero');
 | Action | Contract |
 | --- | --- |
 | `prepare(model)` | Queue the signed package for that model. No pose or display update. |
-| `place(slot:, model:, anchor:, clip:, fill:)` | Defaults to `hero`, `mascot`, a globe anchor, `wave` and 0. Reusing a slot updates the anchor. Changing model replaces that actor. Up to 16 named slots share a stage. |
+| `place(slot:, model:, anchor:, clip:, fill:, allowCityOverlap:)` | Defaults to `hero`, `mascot`, a globe anchor, `wave`, 0 and false. Reusing a slot updates the anchor and overlap policy. Changing model replaces that actor. Up to 16 named slots share a stage. |
 | `play(clip, slot:)` | Mascot only. Blend from the current pose over 250 ms after releasing any grip. `wave`, `point`, `rain`, `snow`, `heat`, `cheer`, `gauge`, `wait`, `oops`, `dance`, `shuffle`, `welcome` and `landing` are available. |
 | `interact(action:, prop:, fill:, slot:)` | Play a single gesture with the shared snow gauge. Use `nudge` for a portrait and the other gestures for the mascot. |
 | `setFill(fraction, slot:)` | Normalized 0 through 1. The native fill parameter reaches the new value in 1.2 s from its current value. Only a model with a meter reads that parameter. |
@@ -68,7 +68,7 @@ await cast.interact(slot: 'coach', action: CastInteraction.nudge, fill: .62);
 | `slip` | 2.70 | Skid, catch the tipping ruler and find balance. |
 | `nudge` | 3.00 | Any of the eight busts looks at a smaller gauge that tips and settles. |
 
-One slot holds a pair. The prop follows its anchor and has its own transform, skin, lighting and contact shadow. It shares the standalone meter asset and needs no second Flutter placement. Use a card anchor when the gesture needs a clear silhouette. On the globe a close bar can obscure part of a face. Allow room to either side for the spin. Keep the reading and units accessible in Flutter.
+One slot holds a pair. The prop follows its anchor and has its own transform, skin, lighting and contact shadow. It shares the standalone meter asset and needs no second Flutter placement. Actor and prop share the same overlap policy. Allow room to either side for the spin. Keep the reading and units accessible in Flutter.
 
 The `cast` payload for the first interaction is `{"action":"interact","slot":"hero","prop":"snowGauge","move":"measure","fill":0.62}`. Only `action` in the Dart call is required. If omitted, `fill` keeps the previous target except for `hug`, which defaults to 1. Pass a finite fraction from 0 to 1. An unknown slot, wrong actor or unsupported prop fails without changing the stage. `setFill` also works on a paired slot.
 
@@ -144,9 +144,19 @@ Heights are nominal standing heights in logical points, measured from the feet t
 
 The plane and model keys are closed sets. The channel method `cast` takes an action string and the named arguments. `place` uses `plane`, `x`, `y`, `height`, `model`, `clip`, `fill` and `slot`. For `location`, x is latitude and y is longitude. The fill action is `fill` with a numeric `value`. Invalid commands return a `cast` error without changing the scene.
 
+### City annotations
+
+The default puts a placed actor and its props in front of the city bars, weather at the bars, markers, duel arc and lettering. This applies to all three anchor types, including the draft’s `landing` clip. A geographic pin still disappears across the horizon. Flutter controls above the Metal view retain their usual stacking order. Touch routing is unchanged.
+
+Pass `allowCityOverlap: true` to `cast.place` for a model that can sit behind a closer bar and under markers and labels. The option is per placement. Playback keeps it. Replacing the placement without the option restores foreground drawing. The channel accepts a boolean and treats an omitted key as false.
+
+The renderer keeps the actor’s contact shadow on the ground, draws the columns, then resets only depth and draws the foreground meshes into the same linear HDR color. The fresh depth preserves occlusion between hands and props. When a marker, duel label or saved transition frame follows, its shader skips the pixels covered by those meshes, including the contributing texels during a reduced-resolution move. Gaps in the silhouette still show the map. In ordinary play depth stays on the GPU tile.
+
+Flutter chooses label widths and sides after projection. At rest, the globe keeps each city’s ID and coordinates but reports `visible: false` for roofs whose label could intersect the actor’s vertical range. This reserves room for the full motion and may hide a pill to the side. Clearing or replacing the placement refreshes the list. No per-frame channel traffic is needed. See the simulator pairs at `/#cast-order` and in `media/cast/compositing/`. Earlier touch studies below show the original layer order.
+
 ### Rendering and recovery
 
-Normal draws share the planet's sun, analytic sphere depth, night texture, lightning signal, HDR target and bloom. The studio lights point at the actor. The glow follows its moving highlights. A depth-tested shadow darkens the sphere under the feet. The bars can pass in front. [Pipeline and size](cast-pipeline.md) and [route comparison](cast-route.md) describe the assets and choice of renderer.
+Normal draws share the planet's sun, night texture, lightning signal, HDR target and bloom. The studio lights point at the actor. The glow follows its moving highlights. A depth-tested shadow darkens the sphere under the feet. [Pipeline and size](cast-pipeline.md) and [route comparison](cast-route.md) describe the assets and choice of renderer.
 
 A missing or malformed resource, a memory warning or serious/critical thermal pressure switches to the local transparent WebP. The fallback is noninteractive. Normal thermal recovery reuses a loaded model. After a memory warning call `prepare` for each model to reload. The still stays in place until that model is ready, and the animation clock continues through recovery. Clearing the cast also invalidates pending loads, so a late result cannot restore an old screen. Reduce Motion holds one representative pose and suppresses the entrance, dance, confetti and glint. Clear actors before leaving the screen.
 

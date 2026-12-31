@@ -64,6 +64,15 @@ test('only the review, stills and seekable video are available', async t => {
     assert.ok(links.has('/cast/polish/' + file))
   }
   assert.equal((await get('/cast/polish/simulator/measure/on/metrics.json')).status, 404)
+  assert.ok(html.includes('id="cast-order"'))
+  for (const scene of ['landing', 'duel']) {
+    for (const version of ['before', 'after']) {
+      assert.ok(links.has('/cast/compositing/' + scene + '-' + version + '.png'))
+    }
+  }
+  assert.ok(links.has('/cast/compositing/bar-opt-in.png'))
+  assert.ok(links.has('/cast/compositing/bar-default.png'))
+  assert.equal((await get('/cast/compositing/fixture.dart')).status, 404)
   assert.ok(html.includes('id="cast"'))
   assert.equal([...links].filter(url => url.startsWith('/cast/mascot/') && url.endsWith('-pair.png')).length, 9)
   assert.ok(links.has('/cast/mascot/checks/day.png'))

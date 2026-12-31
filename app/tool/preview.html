@@ -151,6 +151,16 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
  #polish video { grid-row:1/6; grid-column:1; width:100% }
  #polish .access { align-self:start }
 }
+#cast-order .pair a { text-align:center }
+#cast-order img { aspect-ratio:4/3; height:auto; object-position:50% 49% }
+#cast-order article:nth-child(2) img { aspect-ratio:1.16; object-position:50% 39% }
+#cast-order article:last-child img { object-position:50% 42% }
+#cast-order .pair a + a { color:#58e6d3 }
+@media (min-width:700px) {
+ #cast-order .pairs { grid-template-columns:1fr 1fr; gap:0 26px }
+ #cast-order article:first-child { grid-column:1 / -1 }
+ #cast-order article:last-child img { aspect-ratio:1.16 }
+}
 #cast .showcase { padding:0 }
 .cast-shelf h2 { margin-top:7px }
 .cast-shelf .in-app { display:inline-flex; align-items:center; min-height:44px; font-weight:650; font-size:.94rem }
@@ -202,7 +212,7 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Find the look controls in League settings. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#cast-order">Draft landing</a><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
@@ -218,6 +228,35 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <a href="/cast/polish/simulator.mp4">On the globe</a>
     </div>
     <p class="access">In the app, open League → Settings → Look development controls → Layers → Camera → Snow gauge moves.</p>
+  </section>
+
+  <section id="cast-order" aria-labelledby="landing-heading">
+    <div class="eyebrow">After the draft · iPhone 18 Pro simulator</div>
+    <h2 id="landing-heading">The mascot lands in front</h2>
+    <p>The dot at the mouth disappears. The one between the boots stays visible. Tap a close-up for the full screen.</p>
+    <div class="pairs">
+      <article>
+        <h3>Draft celebration</h3>
+        <div class="pair">
+          <a href="/cast/compositing/landing-before.png"><img src="/cast/compositing/landing-before.png" loading="lazy" width="1206" height="2622" alt="White and teal markers across the cloud’s face and boots">Before</a>
+          <a href="/cast/compositing/landing-after.png"><img src="/cast/compositing/landing-after.png" loading="lazy" width="1206" height="2622" alt="The mascot lands with a clear smile and city markers around it">After</a>
+        </div>
+      </article>
+      <article>
+        <h3>Duel score check</h3>
+        <div class="pair">
+          <a href="/cast/compositing/duel-before.png"><img src="/cast/compositing/duel-before.png" loading="lazy" width="1206" height="2622" alt="The 16-point score overlaps the mascot’s eye">Before</a>
+          <a href="/cast/compositing/duel-after.png"><img src="/cast/compositing/duel-after.png" loading="lazy" width="1206" height="2622" alt="The cloud covers the left score while Chicago’s score stays visible">After</a>
+        </div>
+      </article>
+      <article>
+        <h3>Chicago bar · same build</h3>
+        <div class="pair">
+          <a href="/cast/compositing/bar-opt-in.png"><img src="/cast/compositing/bar-opt-in.png" loading="lazy" width="1206" height="2622" alt="A blue column cuts through the mascot’s face when the screen allows overlap">Overlap enabled</a>
+          <a href="/cast/compositing/bar-default.png"><img src="/cast/compositing/bar-default.png" loading="lazy" width="1206" height="2622" alt="The cloud stands in front of the blue column, which remains visible between its feet">Default</a>
+        </div>
+      </article>
+    </div>
   </section>
 
   <section id="cast">
