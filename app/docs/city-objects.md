@@ -48,9 +48,9 @@ The six-second motion review caught an error invisible in the stills. Oklahoma C
 
 ## Inventory
 
-The first eight subjects come from the approved D1 reference sheet. Other subject choices are proposals for art review.
+The first eight subjects come from the approved D1 reference sheet. Michael accepted the remaining 64 subjects on December 30, 2026.
 
-| City | City ID | Toy | Basis |
+| City | City ID | Toy | Status |
 |---|---|---|---|
 | Buffalo | `buffalo` | Bison with a snowy hump | D1 reference |
 | Seattle | `seattle` | Space Needle | D1 reference |
@@ -60,68 +60,68 @@ The first eight subjects come from the approved D1 reference sheet. Other subjec
 | Denver | `denver` | Three snowcapped peaks | D1 reference |
 | Chicago | `chicago` | Twin-antenna tower | D1 reference |
 | New Orleans | `new-orleans` | Brass trumpet | D1 reference |
-| Portland | `portland` | Rose | proposal |
-| Orlando | `orlando` | Orange | proposal |
-| Cleveland | `cleveland` | Electric guitar | proposal |
-| Reno | `reno` | Die | proposal |
-| Kansas City | `kansas-city` | Fountain | proposal |
-| Sioux Falls | `sioux-falls` | Split waterfall | proposal |
-| Bangor | `bangor` | Lumberjack axe | proposal |
-| Los Angeles | `los-angeles` | Movie camera | proposal |
-| Boston | `boston` | Lobster | proposal |
-| Minneapolis | `minneapolis` | Snowflake mitten | proposal |
-| Salt Lake City | `salt-lake-city` | Beehive | proposal |
-| Atlanta | `atlanta` | Peach | proposal |
-| Fargo | `fargo` | Fleece trapper hat | proposal |
-| Las Vegas | `las-vegas` | Slot machine | proposal |
-| Pittsburgh | `pittsburgh` | Steelworker’s hard hat | proposal |
-| San Francisco | `san-francisco` | Cable car | proposal |
-| Detroit | `detroit` | Motor City sedan | proposal |
-| Nashville | `nashville` | Stage microphone | proposal |
-| Boise | `boise` | Baked potato | proposal |
-| Albuquerque | `albuquerque` | Hot air balloon | proposal |
-| New York | `new-york` | Liberty torch | proposal |
-| Raleigh | `raleigh` | Acorn | proposal |
-| Houston | `houston` | Space shuttle | proposal |
-| Billings | `billings` | Cowboy hat | proposal |
-| Omaha | `omaha` | T-bone steak | proposal |
-| Spokane | `spokane` | Lilac spray | proposal |
-| Tampa | `tampa` | Bay sloop | proposal |
-| El Paso | `el-paso` | Chile pepper | proposal |
-| Milwaukee | `milwaukee` | Cheese wedge | proposal |
-| Philadelphia | `philadelphia` | Liberty Bell | proposal |
-| Dallas | `dallas` | Lone star | proposal |
-| San Diego | `san-diego` | Striped surfboard | proposal |
-| Burlington | `burlington` | Maple leaf | proposal |
-| Jackson | `jackson` | Ski goggles | proposal |
-| Charleston | `charleston` | Pineapple | proposal |
-| St. Louis | `st-louis` | Gateway Arch | proposal |
-| Syracuse | `syracuse` | Snowplow | proposal |
-| Rochester | `rochester` | Film camera | proposal |
-| Erie | `erie` | Striped lighthouse | proposal |
-| Duluth | `duluth` | Ore freighter | proposal |
-| Indianapolis | `indianapolis` | Checkered flag | proposal |
-| Columbus | `columbus` | Buckeye in its husk | proposal |
-| Washington | `washington` | Capitol dome | proposal |
-| Caribou | `caribou` | Caribou | proposal |
-| Charlotte | `charlotte` | Jeweled crown | proposal |
-| Memphis | `memphis` | Blues record | proposal |
-| Jacksonville | `jacksonville` | Big cat paw | proposal |
-| Mobile | `mobile` | Carnival mask | proposal |
-| Austin | `austin` | Bat | proposal |
-| Oklahoma City | `oklahoma-city` | Tornado | proposal |
-| Tucson | `tucson` | Desert sun | proposal |
-| Sacramento | `sacramento` | Tower Bridge | proposal |
-| Anchorage | `anchorage` | Bush plane | proposal |
-| Fairbanks | `fairbanks` | Snow crystal | proposal |
-| Juneau | `juneau` | Humpback whale | proposal |
-| Honolulu | `honolulu` | Hibiscus | proposal |
-| Savannah | `savannah` | Magnolia blossom | proposal |
-| Richmond | `richmond` | Cardinal | proposal |
-| Birmingham | `birmingham` | Steel anvil | proposal |
-| Tulsa | `tulsa` | Pumpjack | proposal |
-| Madison | `madison` | Dairy barn | proposal |
-| Des Moines | `des-moines` | Sweet corn | proposal |
-| Louisville | `louisville` | Horseshoe | proposal |
-| Cincinnati | `cincinnati` | Flying pig | proposal |
+| Portland | `portland` | Rose | accepted |
+| Orlando | `orlando` | Orange | accepted |
+| Cleveland | `cleveland` | Electric guitar | accepted |
+| Reno | `reno` | Die | accepted |
+| Kansas City | `kansas-city` | Fountain | accepted |
+| Sioux Falls | `sioux-falls` | Split waterfall | accepted |
+| Bangor | `bangor` | Lumberjack axe | accepted |
+| Los Angeles | `los-angeles` | Movie camera | accepted |
+| Boston | `boston` | Lobster | accepted |
+| Minneapolis | `minneapolis` | Snowflake mitten | accepted |
+| Salt Lake City | `salt-lake-city` | Beehive | accepted |
+| Atlanta | `atlanta` | Peach | accepted |
+| Fargo | `fargo` | Fleece trapper hat | accepted |
+| Las Vegas | `las-vegas` | Slot machine | accepted |
+| Pittsburgh | `pittsburgh` | Steelworker’s hard hat | accepted |
+| San Francisco | `san-francisco` | Cable car | accepted |
+| Detroit | `detroit` | Motor City sedan | accepted |
+| Nashville | `nashville` | Stage microphone | accepted |
+| Boise | `boise` | Baked potato | accepted |
+| Albuquerque | `albuquerque` | Hot air balloon | accepted |
+| New York | `new-york` | Liberty torch | accepted |
+| Raleigh | `raleigh` | Acorn | accepted |
+| Houston | `houston` | Space shuttle | accepted |
+| Billings | `billings` | Cowboy hat | accepted |
+| Omaha | `omaha` | T-bone steak | accepted |
+| Spokane | `spokane` | Lilac spray | accepted |
+| Tampa | `tampa` | Bay sloop | accepted |
+| El Paso | `el-paso` | Chile pepper | accepted |
+| Milwaukee | `milwaukee` | Cheese wedge | accepted |
+| Philadelphia | `philadelphia` | Liberty Bell | accepted |
+| Dallas | `dallas` | Lone star | accepted |
+| San Diego | `san-diego` | Striped surfboard | accepted |
+| Burlington | `burlington` | Maple leaf | accepted |
+| Jackson | `jackson` | Ski goggles | accepted |
+| Charleston | `charleston` | Pineapple | accepted |
+| St. Louis | `st-louis` | Gateway Arch | accepted |
+| Syracuse | `syracuse` | Snowplow | accepted |
+| Rochester | `rochester` | Film camera | accepted |
+| Erie | `erie` | Striped lighthouse | accepted |
+| Duluth | `duluth` | Ore freighter | accepted |
+| Indianapolis | `indianapolis` | Checkered flag | accepted |
+| Columbus | `columbus` | Buckeye in its husk | accepted |
+| Washington | `washington` | Capitol dome | accepted |
+| Caribou | `caribou` | Caribou | accepted |
+| Charlotte | `charlotte` | Jeweled crown | accepted |
+| Memphis | `memphis` | Blues record | accepted |
+| Jacksonville | `jacksonville` | Big cat paw | accepted |
+| Mobile | `mobile` | Carnival mask | accepted |
+| Austin | `austin` | Bat | accepted |
+| Oklahoma City | `oklahoma-city` | Tornado | accepted |
+| Tucson | `tucson` | Desert sun | accepted |
+| Sacramento | `sacramento` | Tower Bridge | accepted |
+| Anchorage | `anchorage` | Bush plane | accepted |
+| Fairbanks | `fairbanks` | Snow crystal | accepted |
+| Juneau | `juneau` | Humpback whale | accepted |
+| Honolulu | `honolulu` | Hibiscus | accepted |
+| Savannah | `savannah` | Magnolia blossom | accepted |
+| Richmond | `richmond` | Cardinal | accepted |
+| Birmingham | `birmingham` | Steel anvil | accepted |
+| Tulsa | `tulsa` | Pumpjack | accepted |
+| Madison | `madison` | Dairy barn | accepted |
+| Des Moines | `des-moines` | Sweet corn | accepted |
+| Louisville | `louisville` | Horseshoe | accepted |
+| Cincinnati | `cincinnati` | Flying pig | accepted |
 <!-- End city list -->

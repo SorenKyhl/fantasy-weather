@@ -18,9 +18,10 @@ test('each city has one native model, a stable scorer ID and three row sizes', a
   const names = mobile.map(m => m[1])
   assert.equal(ids.length, 72)
   assert.deepEqual(mobile.map(m => m[2]), ids)
-  const inventory = [...(await text('docs/city-objects.md')).matchAll(/^\| [^|]+ \| `([a-z-]+)` \| [^|]+ \| (D1 reference|proposal) \|$/gm)]
+  const inventory = [...(await text('docs/city-objects.md')).matchAll(/^\| [^|]+ \| `([a-z-]+)` \| [^|]+ \| (D1 reference|accepted) \|$/gm)]
   assert.deepEqual(inventory.map(m => m[1]), ids)
   assert.equal(inventory.filter(m => m[2] === 'D1 reference').length, 8)
+  assert.equal(inventory.filter(m => m[2] === 'accepted').length, 64)
   assert.equal(new Set(names).size, names.length)
   assert.deepEqual(swift.match(/\bcity\w+/g), names)
   const files = await readdir(file('assets/cast'))

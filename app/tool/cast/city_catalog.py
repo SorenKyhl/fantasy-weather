@@ -82,7 +82,7 @@ def sync():
     section("ios/Runner/CastAnchor.swift", "    // City models", "    // End city models", '\n'.join(lines))
     lines = []
     for i, (name, (city, motif, _)) in enumerate(TABLE.items()):
-        status = "D1 reference" if i < 8 else "proposal"
+        status = "D1 reference" if i < 8 else "accepted"
         lines.append(f"| {city} | `{slug(city)}` | {motif} | {status} |")
     section("docs/city-objects.md", "|---|---|---|---|", "<!-- End city list -->", '\n'.join(lines))
 
