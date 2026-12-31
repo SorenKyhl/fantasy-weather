@@ -6,6 +6,7 @@ import 'package:fantasy_weather/game/backend/device.dart';
 import 'package:fantasy_weather/game/backend/session.dart';
 import 'package:fantasy_weather/game/backend/source.dart';
 import 'package:fantasy_weather/game/backend/tracker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -946,8 +947,16 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       // No native side yet (iOS today): the defaults, and no failure.
       final none = await DeviceInfo.read();
-      expect(none.platform, 'ios');
       expect(none.version, isNull);
+      // Before the answer the platform is the one that the app was built
+      // for, never another: Android is not "ios" for its first events.
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(DeviceInfo.fallback().platform, 'android');
+      expect((await DeviceInfo.read()).platform, 'android');
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(DeviceInfo.fallback().platform, 'ios');
+      expect((await DeviceInfo.read()).platform, 'ios');
+      debugDefaultTargetPlatformOverride = null;
       messenger.setMockMethodCallHandler(
         channel,
         (call) async => {
@@ -962,6 +971,17 @@ void main() {
       final device = await DeviceInfo.read();
       expect(device.platform, 'android');
       expect(device.version, '0.1.0+7');
+      // The agreed channel gives the version with its build in it: the
+      // build is not added a second time.
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => {
+          'platform': 'android',
+          'app_version': '0.1.0+1',
+          'app_build': '1',
+        },
+      );
+      expect((await DeviceInfo.read()).version, '0.1.0+1');
       expect(device.properties, {
         'os_version': '16',
         'device_model': 'Pixel 9',

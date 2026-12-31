@@ -11,8 +11,8 @@ class ProblemReporter {
   ProblemReporter({
     required this.api,
     required this.tracker,
-    this.device = const DeviceInfo(),
-  });
+    DeviceInfo? device,
+  }) : device = device ?? DeviceInfo.fallback();
 
   final ApiClient api;
   final Tracker tracker;

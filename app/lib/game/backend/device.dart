@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// What the phone is, for each event and each problem report. The native
@@ -12,16 +13,28 @@ class DeviceInfo {
     this.appBuild,
   });
 
-  /// "ios" or "android". Until the native side answers: "ios".
+  /// What stands until the native side answers: the platform that the app
+  /// was built for, and nothing else. So no event carries a wrong one.
+  factory DeviceInfo.fallback() => DeviceInfo(
+    platform: defaultTargetPlatform == TargetPlatform.android
+        ? 'android'
+        : 'ios',
+  );
+
+  /// "ios" or "android".
   final String platform;
   final String? osVersion, model, appVersion, appBuild;
 
   /// "1.0.0+12", as the backend's records have it. Null when not known.
-  String? get version => appVersion == null
-      ? null
-      : appBuild == null
-      ? appVersion
-      : '$appVersion+$appBuild';
+  /// The native side can give the version with its build already in it:
+  /// a build is added only where there is none.
+  String? get version {
+    final version = appVersion;
+    if (version == null) return null;
+    return appBuild == null || version.contains('+')
+        ? version
+        : '$version+$appBuild';
+  }
 
   /// The fields that have no place of their own in an event.
   Map<String, Object> get properties => {
@@ -43,16 +56,16 @@ class DeviceInfo {
         _ => null,
       };
       return DeviceInfo(
-        platform: text('platform') ?? 'ios',
+        platform: text('platform') ?? DeviceInfo.fallback().platform,
         osVersion: text('os_version'),
         model: text('device_model'),
         appVersion: text('app_version'),
         appBuild: text('app_build'),
       );
     } on MissingPluginException {
-      return const DeviceInfo();
+      return DeviceInfo.fallback();
     } on PlatformException {
-      return const DeviceInfo();
+      return DeviceInfo.fallback();
     }
   }
 }

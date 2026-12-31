@@ -89,10 +89,10 @@ class ApiTracker implements Tracker {
   ApiTracker({
     required this.api,
     required this.token,
-    this.device = const DeviceInfo(),
+    DeviceInfo? device,
     Duration? every = const Duration(seconds: _seconds),
     this.onFailed,
-  }) {
+  }) : device = device ?? DeviceInfo.fallback() {
     if (every != null) {
       _timer = Timer.periodic(every, (_) => unawaited(flush()));
     }
