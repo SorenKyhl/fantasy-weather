@@ -1,0 +1,23 @@
+# One lane and one or more paths per line. A trailing / owns a directory,
+# a trailing * matches a filename prefix. The longest match wins.
+# Any lane may change the shared files. Unknown paths need explicit approval.
+any       app/pubspec.yaml app/pubspec.lock app/lib/main.dart app/analysis_options.yaml
+
+globe     app/ios/ app/lib/globe/ app/lib/weather/ app/tool/ app/docs/
+globe     app/assets/shaders/ app/assets/draft/ app/assets/earth/ app/assets/tiles/ app/assets/weather/
+globe     app/test/bar_controls_test.dart app/test/chrome_test.dart app/test/weather_test.dart app/test/wind_test.dart
+globe     app/README.md app/package.json app/.gitignore app/.metadata
+screens   app/hooks/ app/Makefile app/lib/game/ app/lib/app/ app/test/game/ app/docs/screens/
+screens   app/assets/fonts/ app/assets/ui/
+feel      app/lib/feel/ app/test/feel/ app/assets/ui/feel/ app/assets/ui/sfx/
+cast      app/assets/cast/ app/tool/cast/ app/docs/cast.md
+android   app/android/ labs/android/ app/docs/android-*
+waves     labs/waves/
+backend   backend/ data/ public/cities.js public/us-map.js public/data/ public/scoring/
+backend   docs/cities.js docs/us-map.js docs/data/ test/scoring.test.js
+
+# The client section includes Controls. Other server and general text is
+# under backend. The hook checks the three sections independently.
+backend   backend/docs/events.md#server
+screens   backend/docs/events.md#client
+globe     backend/docs/events.md#native
