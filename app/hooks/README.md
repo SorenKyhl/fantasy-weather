@@ -35,6 +35,11 @@ the commits. For a specific change approved by the orchestrator, prefix
 path and still requires the worktree identity and the normal app checks.
 Keep the override out of shell startup files and shared scripts.
 
+Run `python3 app/hooks/test_copy.py`: it makes the clean copy that the hook
+tests when the pushed commit is not the checked-out one, and fails when the
+copy lacks a file that a test of the app reads (the list is `needs=(…)` in
+`pre-push`: the app, and `backend/docs/events.md`).
+
 Run `python3 app/hooks/test_lanes.py` from the repository root. The tests
 create linked worktrees, a local bare remote and a tiny stand-in Makefile.
 They use file transport only. The real hook runs the app's format, analysis,
