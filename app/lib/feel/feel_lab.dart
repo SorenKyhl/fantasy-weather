@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -51,6 +52,14 @@ class _FeelDoorState extends State<FeelDoor> {
   // A release build has no lab at its root: only a build with the look
   // development controls reads the capture's order.
   static const _lookDev = !kReleaseMode || bool.fromEnvironment('LOOKDEV');
+
+  @override
+  void dispose() {
+    // "Back to the game" takes the door away with the lab still open.
+    if (_open) unawaited(FeelSound.close());
+    super.dispose();
+  }
+
   static List<String> _read(String name) =>
       switch (File('${Directory.systemTemp.path}/$name')) {
         final file when _lookDev && file.existsSync() => file.readAsLinesSync(),
@@ -114,7 +123,10 @@ class _FeelDoorState extends State<FeelDoor> {
             ? Space.top(_inset) + (Sizes.underHeader - 36) / 2
             : null,
         reduced: _order.contains('reduced') ? true : null,
-        onClose: () => setState(() => _open = false),
+        onClose: () {
+          unawaited(FeelSound.close());
+          setState(() => _open = false);
+        },
         onFrames: (moment, frames) =>
             File(
               '${Directory.systemTemp.path}/feel-${moment.name}.json',

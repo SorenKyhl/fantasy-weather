@@ -110,8 +110,47 @@ abstract final class FeelSound {
       ..start();
   }
 
-  /// Loads the players once. Safe to call again.
+  // The lab is open. A close that is still at work sees a new number here
+  // and gives up: the lab was opened again.
+  static int _opened = 0;
+  static bool _closed = false;
+  static final _starts = <Future<void>>{};
+  static const _session = MethodChannel('fantasy_weather/audio');
+
+  /// The lab closed: no new sound starts, the ones on their way are
+  /// stopped, and the iPhone gets its audio session back. The same rule
+  /// holds for any screen that plays sound later: release when it leaves.
+  /// A lab that never opened releases nothing.
+  static Future<void> close() async {
+    if (!_ready || _closed) return;
+    _closed = true;
+    final opened = _opened;
+    // A start that hangs must not hold the session: two seconds, no more.
+    await Future.wait(_starts.toList())
+        .timeout(const Duration(seconds: 2), onTimeout: () => const []);
+    if (opened != _opened) return;
+    for (final player in _players) {
+      try {
+        await player.stop();
+      } on Object {
+        // A player that cannot stop plays nothing.
+      }
+    }
+    if (opened != _opened || _broken || _players.isEmpty) return;
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      await _session.invokeMethod<void>('release');
+    } on MissingPluginException {
+      // No native side in this build: the session stays as it is.
+    } on PlatformException {
+      // The phone refused: other audio is still playing through it.
+    }
+  }
+
+  /// Loads the players once. Safe to call again: each call opens the lab.
   static Future<void> warm() async {
+    _opened++;
+    _closed = false;
     if (_ready || _broken) return;
     _ready = true;
     try {
@@ -154,9 +193,11 @@ abstract final class FeelSound {
   /// Plays [sfx]. [rate] changes its pitch: 1.06 is about a semitone up.
   static void play(Sfx sfx, {double rate = 1}) {
     if (_clock.isRunning) played.add((_clock.elapsed, sfx, rate));
-    if (!on.value || _broken || _players.isEmpty) return;
+    if (!on.value || _broken || _closed || _players.isEmpty) return;
     final player = _players[_next++ % _players.length];
-    unawaited(_start(player, sfx, rate));
+    late final Future<void> start;
+    start = _start(player, sfx, rate).whenComplete(() => _starts.remove(start));
+    _starts.add(start);
   }
 
   static Future<void> _start(AudioPlayer player, Sfx sfx, double rate) async {
