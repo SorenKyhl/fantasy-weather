@@ -1,9 +1,14 @@
 """Update the marked cast.md inventory using the measured package sizes."""
-from pathlib import Path
+import os
 import subprocess as sp
 from catalogue import APP, OUT, WORK, entries
 
 NOTES = {
+    "stamp": "Two-handed lift, hard strike and recoil. Pair with stampStrike.",
+    "stampStrike": "Silent stamp partner. Matched to the two outer grip pads.",
+    "win": "Full turn and a wink, then hold the hero pose. Pair with crownLift.",
+    "crownLift": "Silent partner. The lining settles onto the upturned palm.",
+    "puffBurst": "Six short powder arcs. Optional partner for standalone drop only.",
     "enter": "Tucked drop, closed-eye landing, open wave and wink.",
     "cheerBig": "Final pick. Fists and feet spread at 0.35 s. One landing. The interface owns confetti.",
     "idleBreath": "A light inhale and trailing band. Loop.",
@@ -24,11 +29,50 @@ NOTES = {
 }
 
 
+MODELS = {
+    "stamp": "Brass and teal stamp. Two side grips. See stampModel for its turntable.",
+    "crown": "Five peaks, an enamel jewel and a flat lining for the raised palm.",
+    "snowPuff": "Six independent puffs, each with a trailing grain.",
+}
+
+
+def costs(meshes, motion_bytes):
+    # Count the actual bundled files. For a rebuild of an existing model,
+    # charge the change against the last cast before studio production.
+    catalog = sp.check_output(["git","ls-tree","-l","3dbbcb5:app/assets/cast"],cwd=APP.parent,text=True)
+    original = {row.split()[-1]:int(row.split()[-2]) for row in catalog.splitlines()}
+    change = 0
+    rows = ["| Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |",
+            "|---|---:|---:|---:|---:|---:|---|"]
+    for name, note in MODELS.items():
+        files = [name+ext for ext in (".cast",".webp")]
+        cast, still = [(OUT/f).stat().st_size for f in files]
+        diff = cast+still-sum(original.get(f,0) for f in files)
+        change += diff
+        triangles, joints = meshes[name]
+        rows.append(f"| `{name}` | {cast:,} | {still:,} | {diff:+,} | {triangles:,} | {joints} | {note} |")
+    size = sum(f.stat().st_size for f in OUT.iterdir() if f.is_file() and not f.name.startswith("."))
+    rows += ["",f"Models and fallbacks change the bundle by **{change:+,} bytes** against `3dbbcb5`. "
+             f"Studio adds **{change+motion_bytes:,} bytes** including cues and catalog. "
+             f"The full cast directory is **{size:,} bytes** before store compression. "
+             "Films, large PNGs and Blender files stay outside the app."]
+    for suffix,title,plan in (("Avatar","Portraits","keep all eight characters and test 384 px fallback art first"),
+                              ("city","Cities","keep the playable models and test smaller fallback art for the 96 pt cards")):
+        count = sum(f.stat().st_size for f in OUT.iterdir() if suffix in f.stem and f.suffix in (".cast",".webp"))
+        if count > 3_000_000:
+            rows.append(f"{title} already exceed 3 MB ({count:,} bytes). To trim that set, {plan}.")
+    return rows
+
+
 def inventory():
-    report = sp.check_output([WORK/"audit",OUT],cwd=APP,text=True)
-    measured = {}
+    report = sp.check_output([WORK/"audit",OUT],cwd=APP,text=True,env=dict(os.environ,CAST_INVENTORY="1"))
+    measured, meshes = {}, {}
     for row in report.splitlines():
-        if row.startswith("PASS"):
+        if row.startswith("CST1"):
+            _,name,triangles,joints = row.split("\t")
+            meshes[name] = int(triangles),int(joints)
+            continue
+        if "\t" not in row:
             print(row)
             continue
         name,rig,cost,least,most,count,drift = row.split("\t")
@@ -49,7 +93,7 @@ def inventory():
         hits = ", ".join(f"{k/600:.4g}" for k in item["impacts"]) or "—"
         lines.append(f'| `{key}` | `{item["rig"]}` | {item["seconds"]:g} | {hits} | '
                      f'{cost:,} | {triangles} | {NOTES[key]} |')
-    return "\n".join(lines)
+    return "\n".join(costs(meshes,total+overhead)+[""]+lines)
 
 
 if __name__ == "__main__":

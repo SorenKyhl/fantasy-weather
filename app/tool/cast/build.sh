@@ -10,6 +10,7 @@ out=${CAST_OUTPUT:-assets/cast}
 python=${CAST_PYTHON:-python3}
 blender=${BLENDER:-blender}
 case "${1:-mascot}" in
+  pieces|props|rewards|stamp|crown|snowPuff|*Trophy|*Badge|inviteTicket) exec "$python" tool/cast/build_pieces.py "$@" ;;
   motions) shift; exec tool/cast/studio/build.sh "$@" ;;
   cities|league|city*) exec "$python" tool/cast/build_cities.py "$@" ;;
 esac

@@ -4,7 +4,7 @@ import Foundation
 import MetalKit
 import simd
 
-private struct Sample {
+struct Sample {
     let p: V4
     let first, second: Int
     let weight: Float
@@ -138,6 +138,7 @@ private struct Clearance {
     }
 }
 
+#if !CAST_TAKES
 @main enum Contacts {
     static func main() throws {
         let gpu = MTLCreateSystemDefaultDevice()!
@@ -187,3 +188,4 @@ private struct Clearance {
         if !ok { exit(1) }
     }
 }
+#endif

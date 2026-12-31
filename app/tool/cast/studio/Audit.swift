@@ -48,6 +48,11 @@ import simd
                 precondition(dir.contains(name+".webp"),"Missing fallback for "+name)
             }
         }
+        if ProcessInfo.processInfo.environment["CAST_INVENTORY"] != nil {
+            for key in triangles.keys.sorted() {
+                print(["CST1",key,String(triangles[key]!),String(rigs[key]!.count)].joined(separator:"\t"))
+            }
+        }
         for (name,e) in catalog.cues.sorted(by: { $0.key < $1.key }) {
             let raw = try data("motion-"+name+".cue")
             let cue = try CastTake(data: raw)
@@ -110,6 +115,8 @@ import simd
             let hit = sample("fillPulse"+key,0.1)
             precondition(hit["base"].size.x == 1.08 && hit.detail.x == 0.1)
         }
+        let cloud = try CastAsset(device: device,package: data("mascot.cast")).mesh
+        PairCheck.verify(sources,mesh: cloud)
         print("PASS · \(files.count) CST1 · \(sources.count) motion files · \(total) motion bytes")
     }
 }

@@ -217,6 +217,10 @@ def build(name, source, target):
     if name == 'mascot':
         m = cloud.model(guide)
         size = 1024
+    elif source is None and not name.startswith("city"):
+        import pieces
+        m = pieces.model(name)
+        size = 512
     elif name.startswith("city"):
         import city_catalog
         m = city_catalog.model(name)
@@ -246,7 +250,7 @@ def build(name, source, target):
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index('--')+1:]
-    if args[0] == "cities":
+    if args[0] in ("cities","pieces"):
         for name in args[2:]:
             build(name, None, Path(args[1])/name)
     else:

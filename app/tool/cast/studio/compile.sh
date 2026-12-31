@@ -7,7 +7,7 @@ mkdir -p "$dir"
 rig=(ios/Runner/{GlobeMath,CastAnimation,CastMotion,CastGrip,CastInteraction,CastChoreography,CastPose,CastMesh}.swift)
 case "${1:-all}" in
   all|bake)
-    xcrun swiftc "${OPT:--O}" -whole-module-optimization tool/cast/studio/{Take,Bake,Cloud,Gestures,Toys}.swift "${rig[@]}" -o "$dir/bake"
+    xcrun swiftc "${OPT:--O}" -whole-module-optimization tool/cast/studio/{Take,Bake,Cloud,Gestures,Toys,Paired}.swift "${rig[@]}" -o "$dir/bake"
     ;;
 esac
 case "${1:-all}" in
@@ -18,7 +18,7 @@ case "${1:-all}" in
 esac
 case "${1:-all}" in
   all|audit)
-    xcrun swiftc "${OPT:--O}" -whole-module-optimization tool/cast/studio/{Take,Audit}.swift \
+    xcrun swiftc -D CAST_TAKES "${OPT:--O}" -whole-module-optimization tool/cast/Contacts.swift tool/cast/studio/{Take,Audit,PairCheck}.swift \
       "${rig[@]}" ios/Runner/CastAsset.swift -o "$dir/audit"
     ;;
 esac

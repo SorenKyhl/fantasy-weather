@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_cities import ROOT, font
 from city_catalog import TABLE
+from catalogue import PAIRS
 
 WORK = ROOT / ".cache/cast/studio"
 MEDIA = Path(os.getenv("CAST_MEDIA", Path.home()/"orchestrate/fantasy-weather/media/cast"))/"studio"
@@ -56,6 +57,8 @@ SHOTS = {
     "beckon": Shot("Come on over", "wave", .329),
     "lineupNudge": Shot("One spot left", "wait", .323),
     "idleBreath": Shot("A little breath", "wave", .342),
+    "stamp": Shot("League created", "cheer", .266, (0,.067,.17,.3,.371,.42,.526,.8)),
+    "win": Shot("Week won", "cheer", .264, (0,.094,.311,.512,.724,.9,1.12,1.4),center=.456),
     "drop": Shot("City pick", "idle", .168, (0,.13,.22,.259,.32,.366,.445,.6), pitch=5),
     "lineUp": Shot("All eight cities", "idle", .318, pitch=5),
     "sitOut": Shot("On the bench", "idle", .338, pitch=5),
@@ -67,6 +70,11 @@ SHOTS = {
                            (0,.04,.078,.1,.132,.18,.235,.35),pitch=3)
        for s in ("Heat","Cold","Snow","Rain")},
 }
+COMPANIONS = {mate: k for k,(_,mate) in PAIRS.items()}
+for mate, parent in COMPANIONS.items():
+    linked = SHOTS[parent]
+    SHOTS[mate] = Shot(linked.title,"Solo prop",linked.scale,linked.beats,
+                       linked.foot,linked.pitch,linked.center)
 
 
 def catalog():
@@ -77,7 +85,8 @@ def text(draw, pos, word, size, fill=PAPER, heavy=False, anchor="lm"):
     draw.text(pos, word, font=fonts(size, heavy), fill=fill, anchor=anchor)
 
 
-def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summary=None, extra=None):
+def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summary=None, extra=None,
+           standalone=False, folder=OUT):
     """Read exactly the requested timestamps, including non-video-frame hits."""
     cfg = dict(CENTER=shot.center, FOOT=shot.foot, SCALE=shot.scale, PITCH=shot.pitch,
                GROUND=BG[1:], FRAMES=len(times), STOPS=",".join(f"{t:.7f}" for t in times),
@@ -85,6 +94,14 @@ def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summar
                CLIP="wave", ACTION="", STILL=0, GLIMMER=0, SPIN=0, RISE=0, CYCLE=0)
     if cue:
         cfg["TAKE"] = OUT/cue["file"]
+        if not standalone:
+            if cue["name"] in COMPANIONS:
+                parent = COMPANIONS[cue["name"]]
+                cfg["PROP_TAKE"] = cfg["TAKE"]
+                cfg["TAKE"] = OUT/("motion-"+parent+".cue")
+                model = "cityBuffalo" if parent == "drop" else "mascot"
+            elif cue["name"] in PAIRS and cue["name"] != "drop":
+                cfg["PROP_TAKE"] = OUT/("motion-"+PAIRS[cue["name"]][1]+".cue")
     elif shot.baseline == "empty":
         cfg["FILL"] = 0
     elif shot.baseline != "idle":
@@ -93,9 +110,9 @@ def render(model, shot, times, pixels, cue=None, *, angle=0, alpha=False, summar
         cfg["SUMMARY_PATH"] = summary
     if extra:
         cfg.update(extra)
-    env = {k: v for k,v in os.environ.items() if k not in ("TAKE","SUMMARY_PATH")}
+    env = {k: v for k,v in os.environ.items() if k not in ("TAKE","PROP_TAKE","SUMMARY_PATH")}
     env.update({k: str(v) for k,v in cfg.items()})
-    cmd = [WORK/"render", OUT/(model+".cast"), "-"]
+    cmd = [WORK/"render", folder/(model+".cast"), "-"]
     with sp.Popen(cmd, stdout=sp.PIPE, env=env, cwd=ROOT) as child:
         for t in times:
             buf = child.stdout.read(4*pixels*pixels)
@@ -131,6 +148,9 @@ def plates(path, model, shot, cue, times, *, sizes=None):
         hero, = render(model,shot,[cue["still"]/600],1320,cue,alpha=True)
     else:
         hero = renders[index]
+    if cue["name"] in COMPANIONS:
+        moment = .286 if cue["name"] == "puffBurst" else cue["still"]/600
+        hero, = render(model,shot,[moment],1320,cue,alpha=True,standalone=True,summary=path/"mesh.json")
     x,y,r,b = bounds(hero,(model,cue["name"],"hero"))
     span = round(max(r-x,b-y)/.908)
     left,top = (x+r-span)//2,(y+b-span)//2
@@ -146,7 +166,10 @@ def plates(path, model, shot, cue, times, *, sizes=None):
                 assert check.mode == "RGBA" and check.size == (pt*mult,)*2
                 assert check.getchannel("A").getextrema()[0] == 0
     # These two keep the original camera registration and hit timing.
-    impact, = render(model,shot,[cue["hit"]],1140,cue,alpha=True)
+    moment = cue["hit"] if cue["impacts"] else cue["still"]/600
+    if cue["name"] in COMPANIONS:
+        moment = catalog()[COMPANIONS[cue["name"]]]["hit"]
+    impact, = render(model,shot,[moment],1140,cue,alpha=True)
     bounds(impact,(model,cue["name"],"impact"))
     impact.save(path/"hit.png",optimize=True)
     hero.save(path/"key.png",optimize=True)
@@ -221,7 +244,10 @@ def film(path,model,shot,cue):
         for pace,angle in [(1,0),(2,24)]:
             times = [i/(FPS*pace) for i in range(round(duration*FPS*pace)+1)]
             frame = backdrop(shot,cue,model,"Front   /   1×" if pace==1 else "24°   /   ½×")
-            old = render(model,shot,times,640,angle=angle)
+            if cue["name"] in COMPANIONS:
+                old = render(model,shot,times,640,cue,angle=angle,standalone=True)
+            else:
+                old = render(model,shot,times,640,angle=angle)
             new = render(model,shot,times,640,cue,angle=angle)
             for k,(a,b) in enumerate(zip(old,new,strict=True)):
                 canvas = frame.copy()
@@ -235,7 +261,10 @@ def film(path,model,shot,cue):
                 if x > 54: draw.rounded_rectangle((54,826,x,833),4,MINT)
                 if cue["impacts"]: draw.line((marker,807,marker,851),PAPER,4)
                 draw.ellipse((x-10,819,x+10,839),fill=MINT)
-                if abs(times[k]-cue["hit"]) < .5/(FPS*pace)+.00001 and pace==1:
+                key = cue["hit"] if cue["impacts"] else cue["still"]/600
+                if cue["name"] == "puffBurst":
+                    key = .286
+                if abs(times[k]-key) < .5/(FPS*pace)+.00001 and pace==1:
                     canvas.save(path/"pair.png",optimize=True)
                     canvas.resize((390,320),Image.Resampling.LANCZOS).save(path/"phone.png")
                 yield canvas
@@ -258,6 +287,10 @@ def review(cue, model, path=None):
     info = film(path,model,shot,cue)
     meta = {**cue, **json.loads((path/"mesh.json").read_text()),"bytes":(OUT/cue["file"]).stat().st_size,
             "camera":vars(shot),"trimmed":registration,"film":info,"stops":times}
+    if name in COMPANIONS:
+        meta["pairedWith"] = COMPANIONS[name]
+    if name in PAIRS and name != "drop":
+        meta["prop"], meta["propCue"] = PAIRS[name]
     (path/"review.json").write_text(json.dumps(meta,indent=2,sort_keys=True)+"\n")
     print(name,model,info["nb_frames"],"frames",meta["triangles"],"triangles",meta["bytes"],"bytes",flush=True)
 

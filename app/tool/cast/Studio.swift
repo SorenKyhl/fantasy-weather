@@ -49,6 +49,18 @@ import MetalKit
         #if CAST_TAKES
         let take = try env["TAKE"].map { try CastTake(data: Data(contentsOf: URL(fileURLWithPath: $0))) }
         try take?.check(model: actor,bones: figure.joints)
+        // Both skins are evaluated on one playhead, in exactly the same
+        // space. Never fit the extra object to a second screen anchor.
+        let companion = try env["PROP_TAKE"].map { try CastTake(data: Data(contentsOf: URL(fileURLWithPath: $0))) }
+        var item: CastFigure?
+        if let companion {
+            guard let take, take.duration == companion.duration, take.still == companion.still,
+                  take.loop == companion.loop, companion.impacts.isEmpty else { throw CastTake.Failure.invalidSheet }
+            let other = file.deletingLastPathComponent().appendingPathComponent(companion.rig+".cast")
+            let asset = try CastAsset(device: device,package: Data(contentsOf: other))
+            try companion.check(model: companion.rig,bones: asset.mesh.joints)
+            item = try CastFigure(device: device,library: shader,mesh: asset.mesh,asset: asset)
+        }
         let reduced = env["STILL"] == "1"
         let stops = env["STOPS"]?.split(separator: ",").compactMap { Float($0) }
         precondition(stops == nil || stops?.count == count)
@@ -246,6 +258,18 @@ import MetalKit
                     shade(pose["base"].shift*V3(1,0,1),radius,pose.shadow,feet: actor == "mascot")
                 }
                 e.setDepthStencilState(test)
+                #if CAST_TAKES
+                if let companion, let item {
+                    let prop = companion.sample(time,reduced: reduced)
+                    var frame = CastFrame(model: params.model)
+                    frame.mesh.z = prop.studio ?? time
+                    frame.mesh.w = prop.light
+                    frame.expression = prop.expression
+                    frame.detail = prop.detail
+                    frame.accent = prop.accent
+                    item.encode(e,frame: frame,bones: prop.matrices(item.joints))
+                }
+                #endif
                 #if !ORIGINAL
                 if let staff, let prop = pose.prop {
                     let parts = prop.pose

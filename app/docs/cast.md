@@ -8,8 +8,20 @@ The iOS stage is inside the existing Metal view. Flutter owns placement and send
 
 The local proof for each row is under `media/cast/studio/<cue>/`. Open `film.mp4` for a synchronized Metal comparison, `contact-sheet.png` for the poses or `phone.png` for the 390 px pair. The directory includes transparent renders at the interface sizes and measured costs in `review.json`. These are Mac captures. Phone presentation, loading, compositing, touch and feedback timing require a device pass.
 
+For paired performances, request the primary `cue` and its `prop` and `propCue` together. `stamp` uses `stamp` with `stampStrike`. `win` uses `crown` with `crownLift`. A standalone `drop` may add `snowPuff` with `puffBurst`. Omit the optional pair when the draft already draws its own dust ring. Use a single anchor and playback clock. Only primary impacts send `castHit`. In Reduce Motion the pair holds its matching still ticks and feedback reports `reduced`. The first crown and stamp timings are landing at 0.90 s and strike at 0.42 s.
+
 <!-- Studio index -->
-The 19 motion files use **211,112 bytes**. The catalog adds **2,115 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
+| Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |
+|---|---:|---:|---:|---:|---:|---|
+| `stamp` | 96,611 | 28,702 | +125,313 | 7,992 | 1 | Brass and teal stamp. Two side grips. See stampModel for its turntable. |
+| `crown` | 120,245 | 34,956 | +155,201 | 9,796 | 1 | Five peaks, an enamel jewel and a flat lining for the raised palm. |
+| `snowPuff` | 22,842 | 21,242 | +44,084 | 1,620 | 7 | Six independent puffs, each with a trailing grain. |
+
+Models and fallbacks change the bundle by **+324,598 bytes** against `3dbbcb5`. Studio adds **629,487 bytes** including cues and catalog. The full cast directory is **12,657,295 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
+Portraits already exceed 3 MB (3,077,645 bytes). To trim that set, keep all eight characters and test 384 px fallback art first.
+Cities already exceed 3 MB (5,880,062 bytes). To trim that set, keep the playable models and test smaller fallback art for the 96 pt cards.
+
+The 24 motion files use **301,921 bytes**. The catalog adds **2,968 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -28,6 +40,11 @@ The 19 motion files use **211,112 bytes**. The catalog adds **2,115 bytes**. A m
 | `pickPop` | `city` | 0.45 | 0.17 | 2,374 | 1,372–8,432 | Anticipation, twist and rebound on selection. |
 | `scored` | `city` | 0.55 | 0.135 | 2,096 | 1,372–8,432 | Quick chest pulse and moving highlight. |
 | `idleWobble` | `city` | 2 | — | 1,619 | 1,372–8,432 | Soft turn on a pedestal. Loop. |
+| `stamp` | `mascot` | 0.8 | 0.42 | 46,951 | 27,970 | Two-handed lift, hard strike and recoil. Pair with stampStrike. |
+| `stampStrike` | `stamp` | 0.8 | — | 2,671 | 7,992 | Silent stamp partner. Matched to the two outer grip pads. |
+| `win` | `mascot` | 1.4 | 0.9 | 29,672 | 27,970 | Full turn and a wink, then hold the hero pose. Pair with crownLift. |
+| `crownLift` | `crown` | 1.4 | — | 4,311 | 9,796 | Silent partner. The lining settles onto the upturned palm. |
+| `puffBurst` | `snowPuff` | 0.6 | — | 7,204 | 1,620 | Six short powder arcs. Optional partner for standalone drop only. |
 | `fillPulseRain` | `rainGauge` | 0.35 | 0.1 | 3,052 | 18,784 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseSnow` | `snowGauge` | 0.35 | 0.1 | 2,893 | 23,084 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseHeat` | `heatGauge` | 0.35 | 0.1 | 2,227 | 13,244 | First point on a ten-step scale. The case swells to 108% width. |

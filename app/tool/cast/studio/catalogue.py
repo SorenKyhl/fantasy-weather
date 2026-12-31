@@ -8,6 +8,11 @@ WORK = APP/".cache/cast/studio"
 OUT = Path(os.environ.get("CAST_OUTPUT", APP/"assets/cast"))
 
 
+PAIRS = {"stamp": ("stamp","stampStrike"), "win": ("crown","crownLift"),
+         "drop": ("snowPuff","puffBurst")}
+PIECES = ["stamp","crown","snowPuff"]
+
+
 def entries():
     return json.loads((WORK/"takes.json").read_text())
 
@@ -26,7 +31,15 @@ def catalogue():
             assert not t["impacts"], name
         assert (OUT/t["file"]).is_file(), t["file"]
         cues[name] = {k: t[k] for k in ("rig","seconds","duration","still","loop","hit","impacts")}
-    return {"version":1,"ticksPerSecond":600,"cues":cues}
+    for key, (prop, partner) in PAIRS.items():
+        hero, mate = cues[key], cues[partner]
+        assert mate["rig"] == prop and not mate["impacts"]
+        assert all(mate[k] == hero[k] for k in ("duration","still","loop"))
+        hero.update(prop=prop,propCue=partner)
+    # Optional powder is for standalone toy shots only. Draft has a UI ring.
+    cues["drop"]["optionalProp"] = True
+    return {"version":1,"ticksPerSecond":600,"cues":cues,
+            "pieces":{k:{"center":.5,"foot":.934,"scale":.423,"pitch":5} for k in PIECES}}
 
 
 def main():
