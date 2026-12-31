@@ -79,12 +79,13 @@ The document is created by the API when the person first creates or joins a leag
 
 ## profiles/{uid}
 
-A person's profile picture. Written by api (`PUT /me/photo`, `DELETE /me/photo`). Read by every signed-in account that is not anonymous. It is its own document so that `users/{uid}` stays private. No Cloud Storage: an avatar is a few KB.
+What league mates see of a person: a picture, a character, or both. Written by api (`PUT /me/photo`, `DELETE /me/photo`, `PUT /me/character`). Read by every signed-in account that is not anonymous. It is its own document so that `users/{uid}` stays private. No Cloud Storage: an avatar is a few KB.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `photo` | bytes | A JPEG or PNG, at most 40 KB. The app sends 192 × 192. |
-| `content_type` | string | `image/jpeg` or `image/png`, from the first bytes. |
+| `photo` | bytes | A JPEG or PNG, at most 40 KB. The app sends 192 × 192. Absent = no picture. |
+| `content_type` | string | `image/jpeg` or `image/png`, from the first bytes. Absent with `photo`. |
+| `character` | string | snowman, penguin, sun, drop, bolt, bear, cactus or yeti. Absent = none chosen. |
 | `updated_at` | Timestamp | |
 
 ## leagues/{league_id}
@@ -108,7 +109,7 @@ Written by api and run. Read by members, and by any signed-in account when `is_s
 
 ### members/{uid}
 
-`role` (`owner` \| `member`), `team_id`, `joined_at`. The API reads this document inside each transaction, so access follows it at once. Members only.
+`role` (`owner` \| `member`), `team_id`, `joined_at`, and `last_seen_result_week` (the last final week whose result the person looked at; absent = none; written by `PUT …/seen`). The API reads this document inside each transaction, so access follows it at once. Members only.
 
 ### teams/{team_id}
 

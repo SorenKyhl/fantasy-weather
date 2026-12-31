@@ -71,6 +71,8 @@ export interface MemberDoc {
   role: 'owner' | 'member'
   team_id: string
   joined_at: Timestamp
+  // The last final week whose result this person has looked at, on any phone. Absent = none.
+  last_seen_result_week?: number
 }
 
 export interface TeamDoc {

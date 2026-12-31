@@ -13,7 +13,7 @@ import type {Slots} from './game.ts'
 import {CLIENT_REF_PATTERN, ERROR_REF_PATTERN, newErrorRef, uuidv7} from './ids.ts'
 import {runIngest} from './ingest.ts'
 import type {CreateLeagueInput} from './leagues.ts'
-import {createLeague, draftPick, joinLeague, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setPhoto, startDraft, swapCity} from './leagues.ts'
+import {createLeague, draftPick, joinLeague, markResultSeen, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setCharacter, setPhoto, startDraft, swapCity} from './leagues.ts'
 import {runScore} from './score.ts'
 import {runWeekClose} from './week_close.ts'
 
@@ -135,8 +135,10 @@ export function buildApp(deps: Deps): FastifyInstance {
   action('PUT', `${league}/lineup`, 200, body({slots: lineup}), (actor, input: {slots: Slots}, id) => saveLineup(deps, actor, id, input.slots))
   action('POST', `${league}/swaps`, 200, body({drop_city_id: str(64), add_city_id: str(64), undo: {type: 'boolean'}}, ['drop_city_id', 'add_city_id']),
     (actor, input: {drop_city_id: string; add_city_id: string; undo?: boolean}, id) => swapCity(deps, actor, id, input))
+  action('PUT', `${league}/seen`, 200, body({week: {type: 'integer', minimum: 1}}), (actor, input: {week: number}, id) => markResultSeen(deps, actor, id, input.week))
   action('PUT', `${league}/team`, 200, body({name: str(64)}), (actor, input: {name: string}, id) => renameTeam(deps, actor, id, input))
   action('PUT', '/me', 200, body({display_name: str(64)}), (actor, input: {display_name: string}) => renameUser(deps, actor, input))
+  action('PUT', '/me/character', 200, body({character: str(32)}), (actor, input: {character: string}) => setCharacter(deps, actor, input.character))
   // The schema allows more than the limit, so that a large picture gets its own answer.
   action('PUT', '/me/photo', 200, body({image_base64: str(4 * PHOTO_MAX_BYTES)}), (actor, input: {image_base64: string}) => setPhoto(deps, actor, input))
   action('DELETE', '/me/photo', 200, {}, actor => removePhoto(deps, actor))

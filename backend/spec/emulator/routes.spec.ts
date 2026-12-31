@@ -462,8 +462,35 @@ test('a profile picture goes through the API, which keeps it small and a real im
   await assertRefused(await put(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(41 * 1024)])), 413, 'photo/too_large')
   assert.equal(Buffer.compare((await profile())!.photo, jpeg), 0) // the refused ones changed nothing
 
+  // The character a person chose is theirs with or without a picture.
+  const chosen = await api.call('PUT', '/me/character', friend.token, {character: 'yeti'})
+  assert.deepEqual([chosen.status, chosen.body, (await profile())!.character], [200, {character: 'yeti'}, 'yeti'])
+  await assertRefused(await api.call('PUT', '/me/character', friend.token, {character: 'dragon'}), 400, 'profile/invalid_character')
+
   assert.equal((await api.call('DELETE', '/me/photo', friend.token)).status, 200)
-  assert.equal(await profile(), undefined)
+  const removed = (await profile())!
+  assert.deepEqual([removed.photo, removed.content_type, removed.character], [undefined, undefined, 'yeti'])
+})
+
+test('a result that a person has looked at stays looked at, on every phone', async () => {
+  // The app shows "your result is in" once. The mark lives with the membership, so a
+  // second phone or a reinstall does not show it again.
+  const l = await league()
+  const seen = (week: number) => api.call('PUT', `/leagues/${l.id}/seen`, owner.token, {week})
+  const stored = async () => (await api.deps.db.doc(`leagues/${l.id}/members/${owner.uid}`).get()).data()!.last_seen_result_week
+  // No week is final before the season begins.
+  await assertRefused(await seen(1), 400, 'seen/week_not_final')
+
+  await api.deps.db.doc(`leagues/${l.id}`).update({current_week: 3})
+  assert.deepEqual((await seen(2)).body, {league_id: l.id, week: 2, last_seen_result_week: 2})
+  // An old phone that reports week 1 later does not move the mark back.
+  assert.deepEqual((await seen(1)).body, {league_id: l.id, week: 1, last_seen_result_week: 2})
+  assert.equal(await stored(), 2)
+  await assertRefused(await seen(3), 400, 'seen/week_not_final') // week 3 is in play
+  const event = (await api.events()).filter(e => e.event === 'server.result.seen' && e.league_id === l.id).at(-1)!
+  assert.deepEqual([event.user_id, event.week, event.properties.last_seen_result_week], [owner.uid, 1, 2])
+  // This league was moved to week 3 by hand and has no lineups there: take it back, so a later score run does not fail on it.
+  await api.deps.db.doc(`leagues/${l.id}`).update({current_week: 0})
 })
 
 test('next week has its projection at once after the draft, a lineup save and a swap', async () => {

@@ -2,6 +2,7 @@
 // once cannot both take a seat, a pick or a free city. Each goes through act(), which
 // records it: no action exists without its event and its log line.
 
+import {FieldValue} from 'firebase-admin/firestore'
 import type {DocumentReference, QueryDocumentSnapshot, Timestamp, Transaction} from 'firebase-admin/firestore'
 import type {Actor, Deps} from './deps.ts'
 import {AppError} from './errors.ts'
@@ -294,6 +295,30 @@ export function renameUser(deps: Deps, actor: Actor, input: {display_name: strin
   })
 }
 
+// The figure a person shows where they have no picture. League mates read it in
+// profiles/{uid}, because nobody reads another person's users/{uid}.
+export const CHARACTERS = ['snowman', 'penguin', 'sun', 'drop', 'bolt', 'bear', 'cactus', 'yeti']
+
+export function setCharacter(deps: Deps, actor: Actor, character: string) {
+  if (!CHARACTERS.includes(character)) throw new AppError(400, 'profile/invalid_character', 'Choose one of the characters.', {character})
+  return act(deps, actor, 'server.user.character_set', {}, async (tx, now) => {
+    tx.set(refs(deps.db).profile(actor.uid), {character, updated_at: now}, {merge: true})
+    return {character}
+  })
+}
+
+// Remembers that the person looked at a final week's result, so a second phone does not
+// show it as new. It only moves forward.
+export function markResultSeen(deps: Deps, actor: Actor, leagueId: string, week: number) {
+  return inLeague(deps, actor, 'server.result.seen', leagueId, async ({tx, r, league, member}) => {
+    const lastFinal = league.status === 'complete' ? league.current_week : league.current_week - 1
+    if (week > lastFinal) throw new AppError(400, 'seen/week_not_final', 'That week has no final result yet.', {week, last_final_week: lastFinal})
+    const last_seen_result_week = Math.max(week, member.last_seen_result_week ?? 0)
+    tx.update(r.member(actor.uid), {last_seen_result_week})
+    return {week, last_seen_result_week}
+  })
+}
+
 // A profile picture is an avatar: the app shrinks it to 192 x 192, which is a few KB.
 // The first bytes decide the type, not a name or a header the sender chose.
 export const PHOTO_MAX_BYTES = 40 * 1024
@@ -309,14 +334,15 @@ export function setPhoto(deps: Deps, actor: Actor, input: {image_base64: string}
   if (photo.length > PHOTO_MAX_BYTES) throw new AppError(413, 'photo/too_large', 'That picture is too large.', {bytes: photo.length, max_bytes: PHOTO_MAX_BYTES})
   // The event says that a picture was set, never the picture.
   return act(deps, actor, 'server.user.photo_set', {}, async (tx, now) => {
-    tx.set(refs(deps.db).profile(actor.uid), {photo, content_type, updated_at: now})
+    tx.set(refs(deps.db).profile(actor.uid), {photo, content_type, updated_at: now}, {merge: true})
     return {content_type, bytes: photo.length}
   })
 }
 
 export function removePhoto(deps: Deps, actor: Actor) {
-  return act(deps, actor, 'server.user.photo_removed', {}, async tx => {
-    tx.delete(refs(deps.db).profile(actor.uid))
+  return act(deps, actor, 'server.user.photo_removed', {}, async (tx, now) => {
+    // The character, if the person chose one, stays.
+    tx.set(refs(deps.db).profile(actor.uid), {photo: FieldValue.delete(), content_type: FieldValue.delete(), updated_at: now}, {merge: true})
     return {}
   })
 }

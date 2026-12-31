@@ -87,6 +87,8 @@ JSON in, JSON out. A body must match exactly: an unknown field or a wrong type i
 | `PUT /me` | `{display_name}` · 1–32 characters | 200 `{}` |
 | `PUT /me/photo` | `{image_base64}` · a JPEG or PNG of at most 40 KB (40,960 bytes), base64 without a `data:` prefix | 200 `{content_type, bytes}` |
 | `DELETE /me/photo` | | 200 `{}` |
+| `PUT /me/character` | `{character}` · one of snowman, penguin, sun, drop, bolt, bear, cactus, yeti | 200 `{character}` |
+| `PUT /leagues/{id}/seen` | `{week}` · a week that is final | 200 `{league_id, week, last_seen_result_week}` |
 | `POST /client-problems` | `{ref, kind, message, league_id?, screen?, app_version?, platform?, api_error_ref?, detail?}` | 202 `{ref}` |
 | `GET /health` | | 200 `{ok: true}` · no token |
 
@@ -98,6 +100,8 @@ Notes:
 - **Free-city swap.** Trades one of the team's cities for a city no team holds. A city is free when it is in `leagues/{id}.city_ids` and in no lineup of next week. It applies from next week on: the current week keeps scoring its locked lineup. The added city takes the dropped city's slot.
 - **Undo.** There is no undo route and no swap record. To undo, send the same swap with the two cities reversed and `undo: true`. The same rules apply: the city to drop must still be on the team and the city to add must still be free, or the answer is `swap/not_on_team` or `swap/city_taken`. `undo` only names the record (`server.swap.undone`). After the week locks, the locked week keeps the swap and the reverse swap changes the week after.
 - **Profile picture.** Crop to a square and shrink to 192 × 192 before upload (JPEG quality about 80 is 5 to 15 KB). The server stores it in `profiles/{uid}`: `{photo: Blob, content_type, updated_at}`. Read that document for the owner of each team (`teams/{id}.owner_uid`); no document = no picture, so show the Google account picture or initials. Listen to it, or cache by `updated_at`. Only accounts that are not anonymous may read a profile: in the anonymous look-around do not ask, and show the sample's characters. A person finishes onboarding without a picture.
+- **Character.** `PUT /me/character` stores it in `profiles/{uid}.character`, beside the picture. Show the picture if `photo` is there, else the character, else initials. Removing the picture keeps the character.
+- **Seen results.** When the person has looked at a final week's result, send `PUT /leagues/{id}/seen`. Read `leagues/{id}/members/{own uid}.last_seen_result_week` (absent = none): a final week above it is new. It only moves forward, so a late call from another phone is harmless.
 - **Renames.** `PUT …/team` and `PUT /me`. The rules refuse a direct write. A person's document is created by the first `PUT /me` if it does not exist yet.
 - **Client problems.** Mint the ref in the app: `C-` and 8 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. Show the same ref to the person. `message` is at most 2000 characters and `detail` 8000. An anonymous account may call it.
 
@@ -137,6 +141,8 @@ Every failure answers with a 4xx or 5xx and this body:
 | `draft/not_open` | 409 | Not started, or over. |
 | `draft/not_your_turn` | 409 | |
 | `league/too_many_attempts` | 429 | Five wrong invite codes from this account in ten minutes. The next join works when the oldest is ten minutes old. |
+| `profile/invalid_character` | 400 | Not one of the eight characters. |
+| `seen/week_not_final` | 400 | That week is not final yet. |
 | `photo/invalid_type` | 400 | The bytes are not a JPEG or a PNG. |
 | `photo/too_large` | 413 | More than 40 KB. Shrink it and send again. |
 | `request/busy` | 409 | Several people changed the same league at the same instant and Firestore gave up, also after the server's own three tries. Nothing was written. Send the same request again. |
