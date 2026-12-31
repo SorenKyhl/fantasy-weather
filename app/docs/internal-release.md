@@ -16,13 +16,70 @@ The [app manifest](../ios/Runner/PrivacyInfo.xcprivacy) declares [C617.1](https:
 
 The player profile uses [image_picker](https://pub.dev/packages/image_picker#ios) with the system gallery. Keep `NSPhotoLibraryUsageDescription` in the built app even when [`requestFullMetadata`](https://pub.dev/documentation/image_picker/latest/image_picker/ImagePicker/pickImage.html) is false. Confirm that cancellation returns to the profile and that choosing a photo needs no broad library access. The profile does not use a camera, record audio or save images to Photos.
 
+## Game feel audio after the dry run
+
+The sound lab is gated in Release. Flutter still registers
+[audioplayers_darwin 6.5.0](https://pub.dev/packages/audioplayers_darwin/versions/6.5.0)
+when the engine starts. Its initializer selects playback. Immediately after
+registration [AppDelegate](../ios/Runner/AppDelegate.swift) restores
+[ambient](https://developer.apple.com/documentation/AVFAudio/AVAudioSession/Category-swift.struct/ambient)
+without activating the session. This respects Silent Mode and shares output
+with a music app. Keep the options empty in Swift and Dart. Apple makes
+[mixing implicit for ambient](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/mixwithothers).
+The iOS channel `fantasy_weather/audio` accepts only `release` with null
+arguments. Call it after the lab has stopped its players. It deactivates the
+session without changing the category. A successful call returns null.
+
+Before releasing a new player version, start another audio source, cold
+launch the game and visit the globe without opening the lab. Check for
+`AVAudioSession` category and activation calls from before engine registration.
+Expect ambient and zero activations. In a look development build, play the
+same effects with the ringer off and on. Verify that only the effects mute.
+Close during playback, reopen quickly, play again and close. Check that the
+last session call deactivates and no delayed callback reactivates it.
+
+### Release size and privacy
+
+Compared unsigned arm64 device Release builds with identical development
+defines, Flutter 3.50.4 and no lab override. These are file bytes in Runner.app
+before signing, compression or App Thinning. The change includes the lab UI.
+
+| Content | Before `478c6f1` | After `c10664c` | Increase |
+| --- | ---: | ---: | ---: |
+| 13 WAVs | 0 | 407,614 | 407,614 |
+| Lab art | 0 | 166,095 | 166,095 |
+| App.framework executable | 6,340,944 | 6,720,720 | 379,776 |
+| Runner executable | 16,275,488 | 16,330,688 | 55,200 |
+| objective_c.framework | 0 | 190,269 | 190,269 |
+| Other files | 55,569,156 | 55,574,303 | 5,147 |
+| **Total** | **78,185,588** | **79,389,689** | **1,204,101** |
+
+Both builds contain the same 34 privacy manifests. Five declare data
+collection across Firebase Auth, Installations, Firestore, Firestore Internal
+and Google Sign-In. None declares tracking or tracking domains. The only
+purpose string is for photo library access. Neither build requests microphone
+access or background audio. Review the actual app data flows for the App Store
+privacy answers as well as the SDK disclosures.
+
+**Check before submission.** [Apple lists path_provider and path_provider_ios](https://developer.apple.com/support/third-party-SDK-requirements/)
+among SDKs requiring manifests. The sound cache adds path_provider 2.1.7.
+Its [Foundation implementation](https://pub.dev/packages/path_provider_foundation/changelog)
+2.6.1 uses direct FFI. The build has no separate path_provider plug-in,
+framework or manifest. Confirm coverage in the named archive and Xcode
+privacy report before uploading. If unresolved, test a compatible
+implementation that includes its own SDK manifest with the dependency owner.
+
 ## Local checks
 
 A device build without signing is enough to inspect the compiled settings, architectures, icons and manifests.
+Use the approved local Google configuration through the same helper as the
+game. Run in Bash with shell tracing off. Omit the optional test account and
+all look development flags for the archive.
 
-```sh
+```bash
 FLUTTER="$HOME/fvm/versions/3.50.4/bin/flutter"
-"$FLUTTER" --suppress-analytics build ios --release --no-codesign --no-pub --build-name=0.1.0 --build-number=1
+read -r -a config <<< "$(test/game/tool/dev-defines.sh "$PLIST")"
+"$FLUTTER" --suppress-analytics build ios --release --no-codesign --no-pub --build-name=0.1.0 --build-number=1 "${config[@]}"
 python3 tool/check-release.py build/ios/iphoneos/Runner.app --version 0.1.0 --build 1
 ```
 

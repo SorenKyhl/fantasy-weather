@@ -24,6 +24,24 @@ def plist(path):
     return plistlib.loads(path.read_bytes())
 
 
+def check_audio_and_sdks(bundle, info):
+    require("NSMicrophoneUsageDescription" not in info, "review new microphone access")
+    require("audio" not in info.get("UIBackgroundModes", []), "review background audio")
+    manifests = sorted(bundle.rglob("*.xcprivacy"))
+    collecting = 0
+    for path in manifests:
+        manifest = plist(path)
+        require(not (manifest.get("NSPrivacyTracking") or manifest.get("NSPrivacyTrackingDomains")),
+                f"review tracking in {path.relative_to(bundle)}")
+        if manifest.get("NSPrivacyCollectedDataTypes"):
+            collecting += 1
+    effects = bundle / "Frameworks/App.framework/flutter_assets/assets/ui/sfx"
+    wavs = list(effects.glob("*.wav"))
+    print(f"Checked {len(manifests)} privacy manifest(s), {collecting} declaring collected data, no tracking declared")
+    print(f"Lab WAV count {len(wavs)}, {sum(w.stat().st_size for w in wavs):,} bytes, "
+          "no microphone usage description or background audio mode")
+
+
 def check_bundle(bundle, identity, version, build):
     info = plist(bundle / "Info.plist")
     for field, value in {
@@ -45,6 +63,7 @@ def check_bundle(bundle, identity, version, build):
         require(run("xcrun", "lipo", "-archs", path).split() == [b"arm64"], "arm64 " + path.name)
     print(f"{info['CFBundleDisplayName']} {version} ({build}), iPhoneOS, arm64, minimum iOS {info['MinimumOSVersion']}")
     print("Usage descriptions:", sorted(k for k in info if k.endswith("UsageDescription")))
+    check_audio_and_sdks(bundle, info)
     entries = json.loads(run("xcrun", "assetutil", "--info", bundle / "Assets.car"))
     icons = [i for i in entries if i.get("Name") == "AppIcon" and i.get("AssetType") == "Icon Image"]
     require(any(i["PixelWidth"] == i["PixelHeight"] == 1024 for i in icons), "1024 px marketing icon")
