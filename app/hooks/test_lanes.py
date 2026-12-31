@@ -216,7 +216,9 @@ class PushTest(unittest.TestCase):
             self.put(EVENTS,s)
             self.commit()
             self.push()
-        self.assertFalse(self.log.exists())
+        # A change to the catalog alone runs the rule tests, and no other
+        # step: they compare the catalog with the app's code.
+        self.assertEqual(self.log.read_text().split(), ["rules"] * 3)
         self.put(EVENTS,s.replace("controls changed","bad").replace("server changed","bad"))
         self.commit()
         result = self.push(ok=False)

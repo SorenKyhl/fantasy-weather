@@ -35,6 +35,10 @@ the commits. For a specific change approved by the orchestrator, prefix
 path and still requires the worktree identity and the normal app checks.
 Keep the override out of shell startup files and shared scripts.
 
+A push that changes the app runs format, analysis, the rule tests and the
+tests. A push that changes only `backend/docs/events.md` runs the rule tests
+(`make rules`, a few seconds): they compare that page with the app's code.
+
 Run `python3 app/hooks/test_copy.py`: it makes the clean copy that the hook
 tests when the pushed commit is not the checked-out one, and fails when the
 copy lacks a file that a test of the app reads (the list is `needs=(…)` in

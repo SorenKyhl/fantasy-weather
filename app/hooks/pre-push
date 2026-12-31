@@ -5,15 +5,18 @@ set -uo pipefail
 root=$(git rev-parse --show-toplevel)
 # What a clean copy for `make check` must hold: the app, and the one page
 # outside it that a rule test of the app compares with the code (see
-# hooks/test_copy.py). Only a change to the app starts the check.
+# hooks/test_copy.py). A change to the app starts every step, and a change to
+# that page alone starts the rule tests.
 needs=(app backend/docs/events.md)
 export GIT_PAGER=cat
 
-# Runs each step of `make check` in [1] and names the first one that fails.
+# Runs the steps [2…] of `make check` in [1] and names the first one that
+# fails.
 check() {
   local app=$1 log step
+  shift
   log=$(mktemp)
-  for step in format analyze rules test; do
+  for step in "$@"; do
     # Without git's own variables for this push: Flutter reads its version
     # from its own checkout with git, and they would point it at this one.
     if ! (
@@ -39,18 +42,23 @@ while read -r _ sha _ remote_sha; do
     exit 1
   fi
   [[ $sha =~ ^0+$ ]] && continue # a deleted ref introduces no commits
+  # A change to the app runs every step. A change to the event catalog
+  # alone runs the rule tests, which compare it with the app's code: so an
+  # edit of the catalog cannot break the next push of another lane.
+  steps=(format analyze rules test)
   if [[ ! $remote_sha =~ ^0+$ ]] && git diff --quiet "$remote_sha...$sha" -- app; then
-    continue
+    git diff --quiet "$remote_sha...$sha" -- "${needs[@]}" && continue
+    steps=(rules)
   fi
   if [[ $sha == "$(git rev-parse HEAD)" ]] &&
-    [[ -z $(git status --porcelain -- app) ]]; then
+    [[ -z $(git status --porcelain -- "${needs[@]}") ]]; then
     # The working tree is the pushed commit: test it where it is.
-    check "$root/app" || status=1
+    check "$root/app" "${steps[@]}" || status=1
   else
     # Another commit, or uncommitted changes: test a clean copy.
     copy=$(mktemp -d)
     git archive "$sha" "${needs[@]}" | tar -x -C "$copy"
-    check "$copy/app" || status=1
+    check "$copy/app" "${steps[@]}" || status=1
     rm -r "$copy"
   fi
 done
