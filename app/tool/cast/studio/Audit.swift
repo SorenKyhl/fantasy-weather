@@ -60,6 +60,15 @@ import simd
             precondition(name == cue.name && cue.rig == e.rig && cue.duration == e.duration)
             precondition(cue.still == e.still && cue.impacts == e.impacts && cue.loop == e.loop)
             precondition(cue.hit == e.hit && Double(cue.duration)/600 == e.seconds)
+            if cue.loop {
+                // Inspect the actual final keys. Sampling at duration would
+                // already have wrapped and could hide a discontinuity.
+                for curve in cue.curves {
+                    let a = curve.read(0), b = curve.read(Float(cue.duration))
+                    let error = curve.kind == "q" ? min(length(a+b),length(a-b)) : length(a-b)
+                    precondition(error < 0.0002,"Loop seam \(name) \(curve.name).\(curve.kind)")
+                }
+            }
             if let prop = e.prop, let propCue = e.propCue {
                 guard let item = catalog.cues[propCue], item.rig == prop,
                       item.duration == e.duration, item.loop == e.loop,
@@ -141,7 +150,44 @@ import simd
             }
         }
         let cloud = try CastAsset(device: device,package: data("mascot.cast")).mesh
+        verifySettle(sources,cloud)
         PairCheck.verify(sources,mesh: cloud)
         print("PASS · \(files.count) CST1 · \(sources.count) motion files · \(total) motion bytes")
+    }
+
+    static func verifySettle(_ takes: [String:CastTake], _ mesh: CastMesh) {
+        let rest = takes["idleBreath"]!.sample(0)
+        let list = takes.values.filter { $0.rig == "mascot" && $0.loop }
+        precondition(list.count >= 4)
+        let oneShots = ["enter","cheerBig","thumbsUp","yourTurn","pointAtYou","beckon","lineupNudge",
+                        "pickSmall","pickGood","pickGreat","loss","weatherRain","weatherHeat","weatherCold","weatherSnow"]
+        var worst: Float = 0
+        for key in list.map(\.name) + oneShots {
+            let take = takes[key]!
+            let p = take.sample(take.loop ? 0 : Float(take.duration)/600)
+            let a = p.matrices(mesh.joints), b = rest.matrices(mesh.joints)
+            for (i,joint) in mesh.joints.enumerated() {
+                if CastPose.attachments.contains(joint.name) {
+                    precondition(p[joint.name].size == .zero, "Visible \(key) \(joint.name)")
+                    continue
+                }
+                let delta = (0...3).map { distance(a[i][$0],b[i][$0]) }.max()!
+                if delta > 0.001 { print("End pose offset",key,joint.name,delta) }
+                worst = max(worst,delta)
+            }
+            worst = max(worst,distance(p.expression,rest.expression),distance(p.detail,rest.detail),
+                        distance(p.accent,rest.accent),abs(p.light),abs(p.shadow-1),abs(p.shadowWidth-1))
+        }
+        let hands = CastHands(mesh)!
+        let clap = takes["pickSmall"]!
+        let pose = clap.sample(Float(clap.hit))
+        func palm(_ side: Float) -> V3 {
+            let arm = pose[side < 0 ? "handL" : "handR"]
+            let bind = V3(0.54*side,0.414,0.094)
+            return arm.matrix(at: bind).point(bind+hands.contact(.clasp,side))
+        }
+        let gap = distance(palm(-1),palm(1))
+        print("Common rest · \(list.count) loops, \(oneShots.count) one-shots · delta \(worst) · clap error \(gap)")
+        precondition(worst < 0.001 && gap < 0.001,"Cloud settle or contact")
     }
 }

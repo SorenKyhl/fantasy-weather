@@ -12,6 +12,8 @@ For paired performances, request the primary `cue` and its `prop` and `propCue` 
 
 The portrait cues append a character to the action name. Use `pickedBear` or `arriveBear` on `bearAvatar`, for example. The choosing pose stretches to 115% with arms out at 0.18 s, the hit comes on landing at 0.32 s, and the wave peaks at 0.20 s for a new arrival. The application draws the seat rim. Hold `happy`, `smug`, `worried`, `shocked` or `sad` until the game state changes. Only `taunt`, `cheer`, `arrive` and `picked` have feedback marks.
 
+For ambient life, start with `idleBreath`, then vary the pause with `idleLook`, `idleTap` or `idleStretch`. Switch on a loop boundary. These four idles share their visible neutral pose with the end of all 15 unpaired mascot reactions. Only the hero holds its trophy pose after `win`. The three pick strengths have different silhouettes and contact times. Keep `cheerBig` for the last city. `weatherSnow` catches the first flakes, while `weatherCold` huddles against the wind.
+
 <!-- Studio index -->
 | Model | CST1 bytes | WebP bytes | Net bytes | Triangles | Joints | Design |
 |---|---:|---:|---:|---:|---:|---|
@@ -27,11 +29,11 @@ The portrait cues append a character to the action name. Use `pickedBear` or `ar
 | `sunAvatar` | 348,403 | 35,696 | +71,619 | 23,242 | 21 | Sunglasses lift to reveal a second set of eye inserts. |
 | `yetiAvatar` | 500,809 | 35,874 | +7,320 | 29,240 | 20 | Raised brows, icy paws, shaggy crest and tusks. |
 
-Models and fallbacks change the bundle by **+729,435 bytes** against `3dbbcb5`. Studio adds **1,654,308 bytes** including cues and catalog. The full cast directory is **13,779,332 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
+Models and fallbacks change the bundle by **+729,435 bytes** against `3dbbcb5`. Studio adds **2,056,742 bytes** including cues and catalog. The full cast directory is **14,181,766 bytes** before store compression. Films, large PNGs and Blender files stay outside the app.
 Portraits already exceed 3 MB (3,482,482 bytes). To trim that set, keep all eight characters and test 384 px fallback art first.
 Cities already exceed 3 MB (5,977,278 bytes). To trim that set, keep the playable models and test smaller fallback art for the 96 pt cards.
 
-The 96 motion files use **913,747 bytes**. The catalog adds **11,126 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
+The 107 motion files use **1,314,960 bytes**. The catalog adds **12,347 bytes**. A motion adds zero triangles. The triangle column counts the skinned model. Each city gesture shares one file across all 72 toys.
 
 | Cue | Rig | Seconds | Hit (s) | Cue bytes | Triangles | Pose |
 |---|---|---:|---:|---:|---:|---|
@@ -55,6 +57,17 @@ The 96 motion files use **913,747 bytes**. The catalog adds **11,126 bytes**. A 
 | `win` | `mascot` | 1.4 | 0.9 | 29,672 | 27,970 | Full turn and a wink, then hold the hero pose. Pair with crownLift. |
 | `crownLift` | `crown` | 1.4 | — | 4,311 | 9,796 | Silent partner. The lining settles onto the upturned palm. |
 | `puffBurst` | `snowPuff` | 0.6 | — | 7,204 | 1,620 | Six short powder arcs. Optional partner for standalone drop only. |
+| `pickSmall` | `mascot` | 0.55 | 0.215 | 34,527 | 27,970 | One quiet clap, both mitts meet in front of the chest. |
+| `pickGood` | `mascot` | 0.8 | 0.305 | 24,968 | 27,970 | A fist pump, single kick and wink. |
+| `pickGreat` | `mascot` | 1.25 | 0.44 | 49,544 | 27,970 | A split kick, open hand, star eyes and paper burst. |
+| `loss` | `mascot` | 1.75 | 0.435 | 29,297 | 27,970 | A slump, one rolling tear and a reassuring pat with a wink. |
+| `idleLook` | `mascot` | 2.85 | — | 16,578 | 27,970 | The eyes lead two changes of direction. Loop. |
+| `idleStretch` | `mascot` | 3.6 | — | 33,549 | 27,970 | Staggered overhead stretch, yawn and exhale. Loop. |
+| `idleTap` | `mascot` | 2.25 | — | 28,384 | 27,970 | Lean onto the left foot and tap a syncopated beat. Loop. |
+| `weatherSnow` | `mascot` | 1.65 | 0.475 | 37,334 | 27,970 | Spots a flake, catches a capful and checks both palms. |
+| `weatherRain` | `mascot` | 1.4 | 0.4267 | 58,309 | 27,970 | Jumps into a puddle, splashes and shakes dry. |
+| `weatherHeat` | `mascot` | 1.8 | 0.46 | 40,764 | 27,970 | Wilts, snaps out the folding fan and sighs with relief. |
+| `weatherCold` | `mascot` | 1.55 | 0.275 | 47,959 | 27,970 | Tucks the mitts in, shivers and shakes off the frost. |
 | `fillPulseRain` | `rainGauge` | 0.35 | 0.1 | 3,052 | 18,784 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseSnow` | `snowGauge` | 0.35 | 0.1 | 2,893 | 23,084 | First point on a ten-step scale. The case swells to 108% width. |
 | `fillPulseHeat` | `heatGauge` | 0.35 | 0.1 | 2,227 | 13,244 | First point on a ten-step scale. The case swells to 108% width. |

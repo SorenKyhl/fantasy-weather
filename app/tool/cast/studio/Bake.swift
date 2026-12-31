@@ -114,7 +114,11 @@ struct TakeSource {
     static func main() throws {
         let target = URL(fileURLWithPath: CommandLine.arguments[1])
         let chosen = CommandLine.arguments.dropFirst(2)
-        var sources = Cloud.takes + Cloud.gestures + Toys.takes + Paired.takes(CastHands(try mesh("mascot"))!)
+        let hands = CastHands(try mesh("mascot"))!
+        var sources = Cloud.takes + Cloud.gestures + Toys.takes + Paired.takes(hands)
+        sources += Cloud.picks(hands)
+        sources += Cloud.idles
+        sources += Cloud.seasons
         for style in ["rain","snow","heat","cold"] {
             let model = style+"Gauge"
             let rig = try mesh(model).joints
