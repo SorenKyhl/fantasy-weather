@@ -1,0 +1,2 @@
+# Pictures that a failed golden test writes. Never for commit.
+failures/
