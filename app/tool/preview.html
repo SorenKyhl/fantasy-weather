@@ -169,7 +169,9 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 .cast-shelf article > a { display:block; border-radius:14px }
 .cast-shelf .film-links { margin:0 }
 #cast-cues img { height:auto; aspect-ratio:1; object-position:50% 45% }
-#cast-cues h3 { margin-block:20px 10px }
+#cast-cues h3, #weather-props h3 { margin-block:20px 10px }
+#weather-props img { height:auto; aspect-ratio:1; object-position:50% 43% }
+#weather-props .pair a + a img { object-position:50% 32% }
 #cheyenne { display:grid; gap:16px 36px; justify-items:center }
 #cheyenne video { width:min(100%,30svh,286px); aspect-ratio:1; border-radius:18px; background:#0f1522 }
 #cheyenne figure { width:100%; background:#0f1522; border-radius:18px; padding:6px 2px }
@@ -224,10 +226,46 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Find the look controls in League settings. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#cast-cues">New moves</a><a href="#cast-order">Draft landing</a><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#weather-props">Weather rewards</a><a href="#cast-cues">New moves</a><a href="#cast-order">Draft landing</a><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
+
+  <section id="weather-props" aria-labelledby="weather-heading">
+    <div class="eyebrow">Cast · iPhone 18 Pro simulator</div>
+    <h2 id="weather-heading">Weather rewards</h2>
+    <p>Each prop can appear on its own, with the mascot or with any city. Tap a frame to see the full view.</p>
+    <div class="pairs">
+      <article>
+        <h3>Snow dump</h3>
+        <div class="pair">
+          <a href="/globe/cues/prop-snowDump.png"><img src="/globe/cues/prop-snowDump.png" loading="lazy" width="1206" height="2622" alt="Smiling cloud surrounded by snowflakes">On its own</a>
+          <a href="/globe/cues/weather-snow.png"><img src="/globe/cues/weather-snow.png" loading="lazy" width="1206" height="2622" alt="Snow piles up on the blue bison’s back">With Buffalo</a>
+        </div>
+      </article>
+      <article>
+        <h3>Rain burst</h3>
+        <div class="pair">
+          <a href="/globe/cues/prop-rainBurst.png"><img src="/globe/cues/prop-rainBurst.png" loading="lazy" width="1206" height="2622" alt="Blue cloud dropping six raindrops">On its own</a>
+          <a href="/globe/cues/weather-rain.png"><img src="/globe/cues/weather-rain.png" loading="lazy" width="1206" height="2622" alt="The mascot raises its hands in a downpour">With the mascot</a>
+        </div>
+      </article>
+      <article>
+        <h3>Heat shimmer</h3>
+        <div class="pair">
+          <a href="/globe/cues/prop-heatShimmer.png"><img src="/globe/cues/prop-heatShimmer.png" loading="lazy" width="1206" height="2622" alt="Sun in sunglasses above three heat waves">On its own</a>
+          <a href="/globe/cues/weather-heat.png"><img src="/globe/cues/weather-heat.png" loading="lazy" width="1206" height="2622" alt="The sun leans toward the flower on the green cactus">With Phoenix</a>
+        </div>
+      </article>
+      <article>
+        <h3>Cold snap</h3>
+        <div class="pair">
+          <a href="/globe/cues/prop-coldSnap.png"><img src="/globe/cues/prop-coldSnap.png" loading="lazy" width="1206" height="2622" alt="Shivering ice cube among blue crystals">On its own</a>
+          <a href="/globe/cues/weather-cold.png"><img src="/globe/cues/weather-cold.png" loading="lazy" width="1206" height="2622" alt="The mascot looks down at the ice cube in a snowbank">With the mascot</a>
+        </div>
+      </article>
+    </div>
+  </section>
 
   <section id="cast-cues" aria-labelledby="cues-heading">
     <div class="eyebrow">Cast · iPhone 18 Pro simulator</div>

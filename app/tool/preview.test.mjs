@@ -61,7 +61,12 @@ test('only the review, stills and seekable video are available', async t => {
   }
   assert.ok(html.includes('id="cast-cues"') && html.includes('href="#cast-cues"'))
   const cues = [...links].filter(url => url.startsWith('/globe/cues/'))
-  assert.equal(cues.length, 10)
+  assert.equal(cues.length, 18)
+  assert.ok(html.includes('id="weather-props"') && html.includes('href="#weather-props"'))
+  for (const name of ['prop-snowDump','prop-rainBurst','prop-heatShimmer','prop-coldSnap',
+    'weather-snow','weather-rain','weather-heat','weather-cold']) {
+    assert.ok(links.has('/globe/cues/' + name + '.png'))
+  }
   for (const name of ['stamp-start','stamp-hit','crown','snow','meter','spin','reduced']) {
     assert.ok(links.has('/globe/cues/' + name + '.png'))
   }
