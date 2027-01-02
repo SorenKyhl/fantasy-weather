@@ -29,6 +29,16 @@ node tool/testflight.mjs --upload "$BUILD_NUMBER"
 
 The command runs `make check`, builds a tracked copy of the selected commit, checks the dev settings and exports locally. It verifies the signatures, privacy declarations, login strings, embedded assets and iPhone 15 Pro size estimate before sending that exact IPA once. The dev settings leave LOOKDEV off and NOAA fallback at its default. When onboarding changes, also walk the normal sign-in path on the simulator.
 
+### Invite links and photos
+
+Runner uses [the same entitlement file](../ios/Runner/Runner.entitlements) in Debug, Profile and Release. The release command checks both the archive and the exported app. The signature must claim exactly `applinks:fantasy-snowfall-dev.web.app`. The embedded profile must authorize that claim. Apple’s [provisioning profile allowlist](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) can grant `*` while the signed app names the specific domain. A missing grant, a wildcard in the app, or a developer-mode suffix stops the release.
+
+The [invite host](../../backend/docs/invite-links.md) limits universal links to `/j/*`. Flutter handles the incoming link. The page’s “Open the app” button uses `fantasysnowfall://j/<code>`, where `j` is the host. Keep the Google callback scheme separate. Test joining with a synthetic code and keep real invites out of logs.
+
+The photo prompt reads “Choose a photo for your avatar.” The [privacy manifest](../ios/Runner/PrivacyInfo.xcprivacy) includes linked photos or videos for app functionality and analytics. The checker verifies both the purpose text and the declared data types.
+
+On January 2 the local 0.1.0 (1) signing rehearsal used automatic provisioning and the API key. The development archive and App Store distribution export both signed `["applinks:fantasy-snowfall-dev.web.app"]`. Both embedded profiles granted `"*"` for `com.apple.developer.associated-domains`. The [origin](https://fantasy-snowfall-dev.web.app/.well-known/apple-app-site-association) and [Apple CDN](https://app-site-association.cdn-apple.com/a/v1/fantasy-snowfall-dev.web.app) served identical association files. The release checker rejected the previous build 3 IPA for lacking this entitlement. The rehearsal stayed local.
+
 After processing, the command creates or updates only the build’s `en-US` What to Test entry in App Store Connect. It reports success only after a separate read returns the exact file text with line endings normalized and outer whitespace removed.
 
 ### Recover a missing note without uploading again
@@ -52,9 +62,9 @@ The app's use of system HTTPS supports setting [ITSAppUsesNonExemptEncryption](h
 
 The [app manifest](../ios/Runner/PrivacyInfo.xcprivacy) declares [C617.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) for timestamps in the app container. Weather refresh limits and the tile cache use those times locally. Flutter supplies its own manifest. The initial build has no tracking SDK or permission prompts. Sharing an app-generated image uses the system share sheet. If profile photos ship, check how the picker accesses photos and add purpose strings for the APIs actually requested.
 
-## Profile picker added after the dry run
+## Photo picker in builds 2 and 3
 
-The player profile uses [image_picker](https://pub.dev/packages/image_picker#ios) with the system gallery. Keep `NSPhotoLibraryUsageDescription` in the built app even when [`requestFullMetadata`](https://pub.dev/documentation/image_picker/latest/image_picker/ImagePicker/pickImage.html) is false. Confirm that cancellation returns to the profile and that choosing a photo needs no broad library access. The profile does not use a camera, record audio or save images to Photos.
+These builds used [image_picker](https://pub.dev/packages/image_picker#ios) with the system gallery. They predate invite links and the new photo prompt, so the current release checker will flag their missing invite entitlement.
 
 ## Game feel audio after the dry run
 

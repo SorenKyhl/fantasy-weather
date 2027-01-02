@@ -20,6 +20,27 @@ app_manifest = plistlib.loads(
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_invite_domain_needs_both_exact_claim_and_profile_grant(self):
+        key = "com.apple.developer.associated-domains"
+        link = "applinks:fantasy-snowfall-dev.web.app"
+        root = Path(__file__).resolve().parents[1] / "ios/Runner"
+        signed = plistlib.loads((root / "Runner.entitlements").read_bytes())
+        info = plistlib.loads((root / "Info.plist").read_bytes())
+        check_invites = release["check_invites"]
+        with redirect_stdout(io.StringIO()):
+            for grant in ("*", ["*"], [link], link):
+                check_invites(info, signed, {key: grant}, link)
+        for grant in (None, False, [], ["applinks:example.org"]):
+            with self.subTest(grant=grant), self.assertRaisesRegex(SystemExit, "profile"):
+                check_invites(info, signed, {key: grant}, link)
+        for claim in (None, "*", ["*"], [link + "?mode=developer"], [link, "applinks:example.org"]):
+            with self.subTest(claim=claim), self.assertRaisesRegex(SystemExit, "signed invite"):
+                check_invites(info, {key: claim}, {key: "*"}, link)
+        for change in ({"FlutterDeepLinkingEnabled": False}, {"CFBundleURLTypes": []},
+                       {"NSPhotoLibraryUsageDescription": "Choose a photo."}):
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                check_invites({**info, **change}, signed, {key: "*"}, link)
+
     def test_private_controls_and_lab_are_detected_in_packaged_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
             secrets = Path(folder)
