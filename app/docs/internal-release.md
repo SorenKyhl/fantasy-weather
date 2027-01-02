@@ -10,14 +10,18 @@ The [release command](../tool/testflight.mjs) uses the App Store Connect API key
 - `SECRETS_DIR` points to the private folder containing `GoogleService-Info.plist`, `dev-phone-account.txt` and `mixpanel-token-dev.txt`. Only the plist goes to `dev-defines.sh`. The checker searches for the account and server token to reject accidental inclusion.
 - `TESTFLIGHT_TESTER` is the approved sole tester's full name as it appears in App Store Connect. The comparison is local.
 
-Export the variables in the shell. These commands inspect an existing build or a local release directory without uploading.
+Export the variables in the shell. These commands inspect an existing build or a local release directory without uploading. `--status` reads the English notes and reports whether they match the local file.
 
 ```sh
 node tool/testflight.mjs --status 3
 node tool/testflight.mjs --verify "$RELEASE_DIR"
 ```
 
-After explicit approval of the next build, run one command from the clean shared branch tip. Supply the approved integer as `BUILD_NUMBER`. The command refuses a used number or an unexpected audience.
+### What to Test is required for every build
+
+Commit `app/docs/release-notes/<build number>.md` with the release. Use [build 2](release-notes/2.md) and [build 3](release-notes/3.md) as examples. The file contains the exact plain text players will see. Start with what changed for them since the last build. Omit commit IDs, signing details and internal terms. Put `Please test` on its own line, followed by two to four short actions, one per line starting with a hyphen or bullet and a space. The limit is 4,000 characters.
+
+After explicit approval of the next build, run one command from the clean shared branch tip. Supply the approved integer as `BUILD_NUMBER`. The command checks the numbered file before connecting to Apple or building. It refuses missing, empty, oversized or malformed notes, a used number or an unexpected audience.
 
 ```sh
 node tool/testflight.mjs --upload "$BUILD_NUMBER"
@@ -25,7 +29,18 @@ node tool/testflight.mjs --upload "$BUILD_NUMBER"
 
 The command runs `make check`, builds a tracked copy of the selected commit, checks the dev settings and exports locally. It verifies the signatures, privacy declarations, login strings, embedded assets and iPhone 15 Pro size estimate before sending that exact IPA once. The dev settings leave LOOKDEV off and NOAA fallback at its default. When onboarding changes, also walk the normal sign-in path on the simulator.
 
-The archive, symbols, packages, source revision and transfer checksum stay under `.cache/testflight/`. Cloud signing can reserve a build number during local export. If transport stops or processing takes longer than expected, run `--status` against that number and inspect the receipt before considering another upload. The tool reads group membership and build status. It never creates or edits groups, sends invitations or submits for review.
+After processing, the command creates or updates only the build’s `en-US` What to Test entry in App Store Connect. It reports success only after a separate read returns the exact file text with line endings normalized and outer whitespace removed.
+
+### Recover a missing note without uploading again
+
+The archive, symbols, packages, source revision and transfer checksum stay under `.cache/testflight/`. Cloud signing can reserve a build number during local export. If transport stops or processing takes longer than expected, run `--status` against that number and inspect the receipt. Once the build is valid and in internal testing, use the notes command to finish an interrupted release or make an approved correction.
+
+```sh
+node tool/testflight.mjs --notes "$BUILD_NUMBER"
+node tool/testflight.mjs --status "$BUILD_NUMBER"
+```
+
+The notes command needs `ASC_ENV_FILE` and `TESTFLIGHT_TESTER`. It skips a write when the text already matches. Check for `matchesFile: true`. It never uploads a binary, changes another language, edits testers or groups, or submits anything for review.
 
 ## Findings for the 0.1.0 (1) dry run at `e201e80`
 

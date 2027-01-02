@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Internal TestFlight only. See docs/internal-release.md. A release always
-// names the approved build explicitly. --status and --verify never upload.
+// names the approved build explicitly. --notes only updates What to Test.
+// --status and --verify never write to Apple.
 import {createHash, createPrivateKey, sign} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+import {existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
         rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
@@ -16,6 +17,8 @@ const bundle = 'com.mcmackmedia.fantasysnowfall';
 const branch = 'michael/feature/flutter-globe';
 const team = '7JTEG44RSW';
 const version = '0.1.0';
+const locale = 'en-US';
+const notesPath = build => `docs/release-notes/${build}.md`;
 const common = {destination: 'export', manageAppVersionAndBuildNumber: false,
   signingStyle: 'automatic', teamID: team, uploadSymbols: false};
 const distribution = {...common, method: 'app-store-connect', testFlightInternalTestingOnly: true};
@@ -31,14 +34,18 @@ function need(ok, why) {
   if (!ok) throw new Error(why);
 }
 
+function redact(message) {
+  for (const v of sensitive) message = message.replaceAll(v, '[redacted]');
+  return message;
+}
+
 // Never stringify a child-process exception: the argv includes credentials.
 function run(cmd, args, cwd = app, input) {
   const r = spawnSync(cmd, args, {cwd, input, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024});
   if (r.status !== 0) {
-    let reason = [r.stderr, r.stdout].join('\n').split('\n')
+    const reason = [r.stderr, r.stdout].join('\n').split('\n')
       .filter(s => /error:|^error |^Release check failed:|^fatal:/i.test(s)).slice(-3).join('\n');
-    for (const v of sensitive) reason = reason.replaceAll(v, '[redacted]');
-    throw new Error(`${cmd} failed (${r.status ?? r.error?.code ?? r.signal}) ${reason}`);
+    throw new Error(`${cmd} failed (${r.status ?? r.error?.code ?? r.signal}) ${redact(reason)}`);
   }
   return r.stdout.trim();
 }
@@ -64,9 +71,9 @@ function credentials() {
       '-authenticationKeyID', kid, '-authenticationKeyIssuerID', issuer]};
 }
 
-// GET only. Read buildUploads too: a local cloud-signed export can reserve
-// a number before a build appears in /builds. Never create a group or tester.
-async function status({kid, issuer, key}, build) {
+// One short-lived token per operation. The only metadata we can change
+// is the selected build's What to Test localization.
+function apple({kid, issuer, key}) {
   const now = Math.floor(Date.now() / 1000);
   const enc = o => Buffer.from(JSON.stringify(o)).toString('base64url');
   const jwt = enc({alg: 'ES256', kid, typ: 'JWT'}) + '.' +
@@ -74,16 +81,79 @@ async function status({kid, issuer, key}, build) {
   const token = jwt + '.' + sign('sha256', Buffer.from(jwt), {
     key: createPrivateKey(readFileSync(key)), dsaEncoding: 'ieee-p1363',
   }).toString('base64url');
-  async function get(route, params = {}) {
+  return async function request(method, route, {params = {}, data} = {}) {
+    need(method === 'GET' || (method === 'POST' && route === 'betaBuildLocalizations') ||
+      (method === 'PATCH' && /^betaBuildLocalizations\/[\w-]+$/.test(route)),
+      'Unexpected App Store Connect write');
     const url = new URL('https://api.appstoreconnect.apple.com/v1/' + route);
     url.search = new URLSearchParams(params);
-    const response = await fetch(url, {redirect: 'error', signal: AbortSignal.timeout(30000),
-      headers: {Authorization: 'Bearer ' + token, 'User-Agent': 'ReleaseClient/1.0'}});
-    need(response.ok, `App Store Connect GET failed (${response.status})`);
+    const response = await fetch(url, {method, redirect: 'error', signal: AbortSignal.timeout(30000),
+      headers: {Authorization: 'Bearer ' + token, 'User-Agent': 'ReleaseClient/1.0',
+        ...(data && {'Content-Type': 'application/json'})},
+      body: data && JSON.stringify({data})});
+    need(response.ok, `App Store Connect ${method} failed (${response.status})`);
+    if (method !== 'GET') {
+      // Only a separate GET confirms the saved text.
+      await response.body?.cancel();
+      return;
+    }
     const result = await response.json();
     need(!result.links?.next, 'Incomplete App Store Connect page. Inspect before continuing.');
     return result.data;
+  };
+}
+
+export function readNotes(build, root = app) {
+  const file = join(root, notesPath(build));
+  need(lstatSync(file, {throwIfNoEntry: false})?.isFile(), `Missing ${notesPath(build)}`);
+  const text = read(file).replace(/\r\n?/g, '\n');
+  need(text && text.length <= 4000, 'What to Test must contain 1–4000 characters');
+  const [changes, tests, ...extra] = text.split('\nPlease test\n');
+  const items = tests?.split('\n').filter(s => s.trim()) ?? [];
+  need(changes.trim() && extra.length === 0 && items.length >= 2 && items.length <= 4 &&
+    items.every(s => /^[-•] +\S/.test(s)),
+    `Write the changes, then “Please test” and 2–4 bullets in ${notesPath(build)}`);
+  return text;
+}
+
+async function localization(request, id) {
+  const rows = await request('GET', `builds/${id}/betaBuildLocalizations`, {
+    params: {'fields[betaBuildLocalizations]': 'locale,whatsNew', limit: 200},
+  });
+  const matching = rows.filter(row => row.attributes.locale === locale);
+  need(matching.length <= 1, `More than one ${locale} localization`);
+  return matching[0];
+}
+
+// Retry reads only. A repeat run after an interrupted write checks the existing
+// row first, so it never blindly posts a second localization.
+export async function publishNotes(request, id, text, pause = delay) {
+  const row = await localization(request, id);
+  if (row?.attributes.whatsNew === text) return;
+  const type = 'betaBuildLocalizations';
+  if (row) {
+    await request('PATCH', `${type}/${row.id}`, {
+      data: {type, id: row.id, attributes: {whatsNew: text}},
+    });
+  } else {
+    await request('POST', type, {
+      data: {type, attributes: {locale, whatsNew: text},
+        relationships: {build: {data: {type: 'builds', id}}}},
+    });
   }
+  for (const ms of [0, 1000, 2000, 4000]) {
+    if (ms) await pause(ms);
+    const saved = await localization(request, id);
+    if (saved?.attributes.whatsNew === text) return;
+  }
+  throw new Error(`${locale} What to Test read-back differs from the file`);
+}
+
+// GET only. Read buildUploads too: a local cloud-signed export can reserve
+// a number before a build appears in /builds. Never create a group or tester.
+async function status(auth, build) {
+  const request = apple(auth);
+  const get = (route, params) => request('GET', route, {params});
   const apps = await get('apps', {'filter[bundleId]': bundle, limit: 2});
   const a = apps[0]?.attributes;
   need(apps.length === 1 && a.bundleId === bundle && a.sku === 'fantasysnowfall' &&
@@ -109,7 +179,9 @@ async function status({kid, issuer, key}, build) {
   }
   const numbers = [...builds.map(b => b.attributes.version), ...uploads.map(u => u.attributes.cfBundleVersion)];
   need(numbers.every(n => /^\d+$/.test(n)), 'Review build numbering');
-  const found = builds.find(b => b.attributes.version === build);
+  const matching = builds.filter(b => b.attributes.version === build);
+  need(matching.length <= 1, 'Ambiguous build number');
+  const [found] = matching;
   const receipt = uploads.find(u => u.attributes.cfBundleVersion === build)?.attributes;
   const state = found?.attributes.processingState;
   const stage = receipt?.state?.state ?? receipt?.state;
@@ -259,7 +331,17 @@ export function checkNumber(build, snapshot, window) {
     created >= window.start - 1000 && created <= window.end, 'Unexpected upload receipt');
 }
 
-async function upload(auth, build) {
+async function finishNotes(auth, build, result, text) {
+  need(result.ready, `Build ${build} is not ready for internal testing`);
+  try {
+    await publishNotes(apple(auth), result.found.id, text);
+  } catch (e) {
+    throw new Error(`${e.message}. Build ${build} is already on TestFlight. Retry --notes ${build} only.`);
+  }
+  console.log(`Build ${build}: verified ${locale} What to Test (${text.length} characters)`);
+}
+
+async function upload(auth, build, text) {
   need(secrets && process.env.TESTFLIGHT_TESTER, 'Set SECRETS_DIR and TESTFLIGHT_TESTER');
   process.env.PATH = dirname(flutter) + ':' + process.env.PATH;
   run('git', ['fetch', 'origin', branch]);
@@ -268,6 +350,8 @@ async function upload(auth, build) {
       git('rev-parse', 'HEAD') === commit && !git('status', '--porcelain'), 'Expected clean shared head');
   clean();
   need(git('rev-parse', 'FETCH_HEAD') === commit, 'Update to the shared head first');
+  need(git('show', `HEAD:app/${notesPath(build)}`).replace(/\r\n?/g, '\n') === text,
+    'Commit What to Test for this build before uploading');
   const initial = await status(auth, build);
   checkNumber(build, initial);
   console.log('Running make check and release tests');
@@ -296,19 +380,24 @@ async function upload(auth, build) {
   for (let i = 0; i < 40; i++) {
     const result = await status(auth, build);
     need(result.tester === initial.tester, 'Review internal tester');
-    if (result.ready) return console.log('Internal build available', version, build, commit, hash);
+    if (result.ready) {
+      await finishNotes(auth, build, result, text);
+      return console.log('Internal build available', version, build, commit, hash);
+    }
     await delay(30000);
   }
-  throw new Error('Processing pending. Use --status, do not upload again.');
+  throw new Error(`Processing pending. Check --status ${build}, then run --notes ${build}. Do not upload again.`);
 }
 
 async function main() {
   process.umask(0o077);
   const [mode, value, ...extra] = process.argv.slice(2);
   need(value && !extra.length && (mode === '--verify' ||
-       (['--upload', '--status'].includes(mode) && /^[1-9]\d*$/.test(value))),
-       'Usage: node tool/testflight.mjs --status NUMBER | --verify DIR | --upload NUMBER');
+       (['--upload', '--status', '--notes'].includes(mode) && /^[1-9]\d*$/.test(value))),
+       'Usage: node tool/testflight.mjs --status NUMBER | --verify DIR | --notes NUMBER | --upload NUMBER');
   if (mode === '--verify') return verify(resolve(value));
+  // Refuse missing or malformed notes before credentials, network or signing.
+  const text = mode === '--status' ? undefined : readNotes(value);
   if (!process.env.FW_ASC_LOADED) {
     need(process.env.ASC_ENV_FILE, 'Set ASC_ENV_FILE to the trusted shell file');
     const r = spawnSync('/bin/bash', ['-c',
@@ -318,13 +407,26 @@ async function main() {
     return;
   }
   const auth = credentials();
-  if (mode === '--status') return status(auth, value);
-  return upload(auth, value);
+  if (mode === '--status') {
+    const result = await status(auth, value);
+    if (result.found) {
+      const row = await localization(apple(auth), result.found.id);
+      const expected = existsSync(join(app, notesPath(value))) ? readNotes(value) : undefined;
+      console.log({locale, characters: row?.attributes.whatsNew?.length ?? 0,
+        matchesFile: expected && row?.attributes.whatsNew === expected});
+    }
+    return;
+  }
+  if (mode === '--notes') {
+    need(process.env.TESTFLIGHT_TESTER, 'Set TESTFLIGHT_TESTER');
+    return finishNotes(auth, value, await status(auth, value), text);
+  }
+  return upload(auth, value, text);
 }
 
 if (process.argv[1] === script) {
   main().catch(e => {
-    console.error('TestFlight stopped.', e.message);
+    console.error('TestFlight stopped.', redact(e.message));
     process.exitCode = 1;
   });
 }
