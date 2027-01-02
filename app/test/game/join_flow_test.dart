@@ -161,6 +161,39 @@ void main() {
     },
   );
 
+  test('a link that starts the app for a signed-in person says so', () async {
+    // In a league: the record waits for the start, then says both facts.
+    final member = make(who: signedIn);
+    source.docs['users/u1'] = {
+      'leagues': {
+        'fisher-hall': {'team_id': 'team-1'},
+      },
+    };
+    member.openLink('/j/K7M2QX', cold: true);
+    expect(tracker.events, isEmpty);
+    await member.begin();
+    await pumpEventQueue();
+    expect(
+      tracker.events
+          .singleWhere((e) => e.event == 'client.invite.link_opened')
+          .properties,
+      {'cold': true, 'signed_in': true, 'valid': true, 'in_league': true},
+    );
+    expect(member.invited, '');
+    expect(member.leagueId, 'fisher-hall');
+    // Signed in, no league: to the name page, with the code kept.
+    final free = make(who: signedIn)..openLink('/j/K7M2QX', cold: true);
+    await free.begin();
+    expect(
+      tracker.events
+          .singleWhere((e) => e.event == 'client.invite.link_opened')
+          .properties,
+      {'cold': true, 'signed_in': true, 'valid': true, 'in_league': false},
+    );
+    expect(free.stage, Stage.you);
+    expect(free.invited, 'K7M2QX');
+  });
+
   test('a link for a person who is in a league does nothing', () async {
     final session = make(who: signedIn);
     source.docs['users/u1'] = {

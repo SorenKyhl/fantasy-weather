@@ -304,7 +304,21 @@ class Session extends ChangeNotifier {
   void openLink(String link, {required bool cold}) {
     if (!RegExp(r'(^|/)j/').hasMatch(link)) return;
     final code = codeIn(link.replaceFirst(RegExp(r'^[a-z]+://j/'), '/j/'));
-    final inLeague = leagueId != null && !looking;
+    // Before the backend's first answer nobody knows who the person is or
+    // whether they have a league: the link waits, and the start goes on
+    // from it (see [_begin]).
+    if (stage == Stage.loading || stage == Stage.stalled) {
+      _waiting = (code: code, cold: cold);
+      return;
+    }
+    _take(code, cold: cold, inLeague: leagueId != null && !looking);
+    notifyListeners();
+  }
+
+  // The link that came before the start was done.
+  ({String code, bool cold})? _waiting;
+
+  void _take(String code, {required bool cold, required bool inLeague}) {
     tracker.track(
       'client.invite.link_opened',
       properties: {
@@ -317,15 +331,12 @@ class Session extends ChangeNotifier {
     if (inLeague) return;
     invited = code;
     intent = Goal.join;
-    // Before the first answer of the backend: the start goes on from here.
-    if (stage == Stage.loading || stage == Stage.stalled) return;
     if (looking) {
       looking = false;
       _close();
       leagueId = teamId = null;
     }
     _toJoin();
-    notifyListeners();
   }
 
   void _toJoin() {
@@ -439,12 +450,16 @@ class Session extends ChangeNotifier {
       }, onError: (Object _) {}),
     );
     final mine = await _myLeague();
+    // An invite link that came before this moment: now its record can say
+    // who the person is and whether they have a league.
+    final link = _waiting;
+    _waiting = null;
     if (mine != null) {
+      if (link != null) _take(link.code, cold: link.cold, inLeague: true);
       _open(mine.$1, mine.$2);
     } else {
       stage = Stage.welcome;
-      // An invite link started the app: straight to the join flow.
-      if (invited.isNotEmpty) _toJoin();
+      if (link != null) _take(link.code, cold: link.cold, inLeague: false);
       notifyListeners();
     }
   }
