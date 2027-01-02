@@ -55,13 +55,27 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     onTelemetry?.call(event, Map.unmodifiable(properties));
   }
 
-  late final GlobeCast cast = GlobeCast((payload) async {
-    final channel = _channel;
-    if (_disposed || !ready || channel == null) {
-      throw StateError('Globe is not ready');
-    }
-    await channel.invokeMethod<void>('cast', payload);
-  }, onMood: mood);
+  late final GlobeCast cast = GlobeCast(
+    (payload) async {
+      final channel = _channel;
+      if (_disposed || !ready || channel == null) {
+        throw StateError('Globe is not ready');
+      }
+      await channel.invokeMethod<void>('cast', payload);
+    },
+    onMood: mood,
+    onFirstFrame: () => firstFrame,
+  );
+
+  Completer<bool> _firstFrame = Completer<bool>();
+
+  /// A visible textured globe, distinct from [ready] for issuing commands.
+  /// Cached per view. A pending wait ends with false if that view goes away.
+  Future<bool> get firstFrame => _firstFrame.future;
+
+  void _finishFirstFrame(bool shown) {
+    if (!_firstFrame.isCompleted) _firstFrame.complete(shown);
+  }
 
   /// Stage weather on the welcome globe without changing the real layers.
   /// The call acknowledges the selection, not the end of the blend.
@@ -474,6 +488,8 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     // UIKit can replace the platform view while the controller stays alive.
     // Never retain a second listener, or deliver the old view's maps to it.
     if (_channel != null) {
+      _finishFirstFrame(false);
+      _firstFrame = Completer<bool>();
       _channel!.setMethodCallHandler(null);
       _stopWeather();
       stationReports = const {};
@@ -484,8 +500,14 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
     final channel = MethodChannel('earth/$id');
     _sheetActive = false;
     _channel = channel;
+    var presented = false;
     channel.setMethodCallHandler((call) async {
-      if (_disposed || _channel != channel) return;
+      if (_disposed || !identical(_channel, channel)) return;
+      if (call.method == 'firstFrame' && call.arguments == null) {
+        presented = true;
+        if (ready) _finishFirstFrame(true);
+        return;
+      }
       if (call.method == 'castHit') {
         final contact = CastHit.tryParse(call.arguments);
         if (contact != null) cast.onHit?.call(contact);
@@ -587,6 +609,11 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       if (_disposed) return;
       if (mode == 'capture') _systemBars(false);
       ready = true;
+      // A fast display may win the race with the attach reply. Views
+      // predating the presentation signal keep their original timing.
+      if (presented || configuration?['firstFrameEvent'] != true) {
+        _finishFirstFrame(true);
+      }
       notifyListeners();
       if (_disposed || !identical(channel, _channel)) return;
       if (mode == 'capture' ||
@@ -623,6 +650,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       _activate();
     } on PlatformException {
       if (_disposed || !identical(channel, _channel)) return;
+      _finishFirstFrame(false);
       error = "Couldn't load the globe on this device.";
       notifyListeners();
     }
@@ -753,6 +781,7 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     if (clean || mode == 'capture') _systemBars(true);
     _disposed = true;
+    _finishFirstFrame(false);
     _stopWeather();
     onTelemetry = null;
     cast.onHit = null;

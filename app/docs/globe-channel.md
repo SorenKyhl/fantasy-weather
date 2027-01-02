@@ -24,7 +24,7 @@ The [draft](../lib/globe/city.dart) concatenates `myDraft` and `opponentDraft` i
 | Method | Argument | Result |
 | --- | --- | --- |
 | `map` | `{layer, bytes, observed?, encoding?}` | Replace a weather texture after decoding. `observed` is UTC epoch seconds, omitted for samples. On iOS, only prepared radar sends `encoding: "r8_png"` for an 8-bit grayscale 2048 × 1024 PNG. The native replay after GPU recovery retains this field. Other inputs remain unchanged, including the original NOAA color radar PNG when `encoding` is absent. |
-| `attach` | `{sample, extraCities}` from `controller.attach` | Appends the other 56 stations once and returns the initial configuration and `rosters`. The view creation parameters still hold the original 16. |
+| `attach` | `{sample, extraCities}` from `controller.attach` | Appends the other 56 stations once and returns the initial configuration and `rosters`. Views that signal [first presentation](#first-textured-frame) include `firstFrameEvent: true`. The view creation parameters still hold the original 16. |
 | `setBarValues` | One full weekly snapshot, below | Applies atomically. Acknowledges acceptance before the animation settles. |
 | `mood` | Raw string `"snow"`, `"rain"`, `"heat"`, `"cold"` or null | Stage [welcome weather](#welcome-weather) or clear it. Returns null on acceptance. |
 | `focusPair` | Two IDs with scores, metrics, optional rings and destination insets | Enter or retarget the [duel](#two-city-duel). |
@@ -101,6 +101,20 @@ await controller.clearFocus();
 - The remaining options are `elevation: 13` in degrees (0–45 requested, lifted above the horizon as necessary), `aid: DuelAid.arc` and `animate: true`. The leader’s altitude arc fades for a projected gap under 16 pt and disappears at 2 pt or closer. The mutually exclusive `plain` and `weather` settings are look-study alternatives. The two cities retain their actual radial axes. Both feet have identical camera depth, and radial lengths are corrected for the projection. [Geometry, examples and measurements](duel.md).
 - Native owns the single light haptic for an animated row request. `animate: false` applies a cut without haptics. iOS Reduce Motion replaces flight with a 220 ms dissolve. Horizontal paging belongs on the Flutter caption. A vertical map drag changes elevation. Pinching either way or twisting both fingers gives a small, elastic camera response. Reducing the starting span to 60% commits the exit with one light haptic. All smaller gestures spring back silently. The underlying camera stays parked. During the duel, refrain from sending map offsets or focus/pose commands for the caption.
 - Completion of the method acknowledges acceptance. Listen for a **new** `controller.pair` object (compare by identity). `PairState.settled` means the camera has arrived. `PairState.cleared` covers both the command and a pinch exit. A superseded flight never emits a stale completion. The normal `moving` event hides all map labels until fresh `anchors` arrive after exit. No per-frame messages.
+
+## First textured frame
+
+`controller.ready` means you can send commands, including `cast.prepare`. To time the welcome mascot's entrance, wait for the first visible Earth on the same view.
+
+```dart
+final shown = await cast.firstFrame;
+if (!shown || !mounted) return;
+// Recheck the welcome page and current actor, then place the mascot.
+```
+
+The `firstFrame` event on `earth/<viewId>` has a null payload. Native sends it once after a successful attach and the first presented textured globe. It includes the bundled maps and never waits for live feeds. On iPhone the renderer requires successful GPU completion and a positive Metal presentation timestamp. A skipped drawable reports zero. Simulator Metal lacks presentation callbacks, so the proxy is the next visible display tick after GPU completion. A GPU rebuild can finish an outstanding wait but cannot repeat the event.
+
+`GlobeController.firstFrame` and `GlobeCast.firstFrame` share a cached `Future<bool>`. Late listeners see the result immediately. Replacement, disposal or an attach error resolves a pending wait with `false`. Native views without `firstFrameEvent: true` keep the previous behavior and resolve `true` at attach. Standalone cast test doubles resolve `true`. The signal is independent of the `client.globe.ready` telemetry and never rebuilds the widget tree.
 
 ## Welcome weather
 
@@ -261,6 +275,7 @@ Raw channel `fantasy_weather/share`, method `shareResult`, arguments `{text: Str
 
 | Event | Payload | Controller |
 | --- | --- | --- |
+| `firstFrame` | null, once per attached view after [first presentation](#first-textured-frame) | `await controller.firstFrame` or `await cast.firstFrame` |
 | `city` | `{id: String, index: int, roster: "mine" / "opponent" / "none"}`. Clearing sends `{index: -1, roster: null}`. | `selected`, `selectedRoster` and `city` are nullable. |
 | `moving` | null, once on motion start, including idle rotation or a change in game bar heights | `moving == true` |
 | `pair` | `{state: "settled" / "cleared", left: String, right: String}` | `pair` of type `PairEvent?` |

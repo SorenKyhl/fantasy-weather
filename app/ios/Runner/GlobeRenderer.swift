@@ -80,6 +80,7 @@ final class GlobeRenderer {
     private let gpuWindow = GPUWindow()
     func drainCosts() -> GlobeGPUCosts { gpuWindow.drain() }
     var gpuLoad: ((Double,Int) -> Void)?
+    var onPresentation: ((Double) -> Void)?
     #if targetEnvironment(simulator)
     private var announcedCapture = false
     private var castStudy: CastStudy?
@@ -108,6 +109,7 @@ final class GlobeRenderer {
             return buffer
         }
         store = TextureStore(device: device, queue: queue, assets: assets)
+        let surface = SurfaceLoad(store)
         cast = CastStage(store: store,display: display)
         duelInk = DuelInk(device: device,assets: assets,display: display)
         var source = try ["Earth", "CityBars", "CityWeather", "Welcome"].map {
@@ -247,19 +249,14 @@ final class GlobeRenderer {
         guard let sampler = device.makeSamplerState(descriptor: spec)
         else { throw EarthError.gpu("sampler") }
         self.sampler = sampler
-        day = try store.astc("day", format: .astc_4x4_srgb)
-        tiles = DetailTiles(store: store, fallback: day, display: display)
-        stream = try SurfaceStream(store: store, display: display)
-        relief = try store.astc("relief", format: .astc_4x4_ldr)
-        depth = try store.load("depth", .r8Unorm)
-        night = try store.load("night", .r8Unorm)
-        variation = try store.load("variation", .r8Unorm)
-        cloudRelief = try store.load("cloud-relief", .r8Unorm)
         weatherMaps = try WeatherMaps(store: store, library: library)
         cover = try weatherMaps.clouds(assets.load("weather/infrared.jpg"))
         regional = try weatherMaps.clouds(assets.load("weather/goes.jpg"), regional: true)
         radar = try weatherMaps.radar(assets.load("weather/radar.png"))
         lightning = try weatherMaps.lightning(assets.load("weather/lightning.png"))
+        (day,relief,depth,night,variation,cloudRelief) = try surface.finish()
+        tiles = DetailTiles(store: store, fallback: day, display: display)
+        stream = try SurfaceStream(store: store, display: display)
     }
 
     // A reusable 576 KiB scalar field. Creation and shader compilation
@@ -830,6 +827,9 @@ final class GlobeRenderer {
             }
         }
         #else
+        if let presented = onPresentation {
+            output.addPresentedHandler { presented($0.presentedTime) }
+        }
         if let sample {
             output.addPresentedHandler { drawable in
                 let time = drawable.presentedTime

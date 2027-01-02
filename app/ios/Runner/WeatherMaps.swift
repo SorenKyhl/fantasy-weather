@@ -147,10 +147,16 @@ extension WeatherMaps {
         var gray = Pixels(grayWidth: image.width, height: image.height)
         var palette = [Int: UInt8]()
         image.bytes.withUnsafeBufferPointer { p in
-            for i in 0..<(image.width * image.height) where p[4*i+3] > 160 {
-                let key = Int(p[4*i]) << 16 | Int(p[4*i+1]) << 8 | Int(p[4*i+2])
-                if palette[key] == nil { palette[key] = Self.intensity(key) }
-                gray.bytes[i] = palette[key] ?? 0
+            // Index directly here and in lightning. Iterating a filtered
+            // range for two million mostly empty pixels dominates Debug.
+            var i = 0
+            while i < image.width * image.height {
+                if p[4*i+3] > 160 {
+                    let key = Int(p[4*i]) << 16 | Int(p[4*i+1]) << 8 | Int(p[4*i+2])
+                    if palette[key] == nil { palette[key] = Self.intensity(key) }
+                    gray.bytes[i] = palette[key] ?? 0
+                }
+                i += 1
             }
         }
         return gray
@@ -182,13 +188,17 @@ extension WeatherMaps {
         let image = try Pixels(data: data, format: .rgba8Unorm, expected: (2048,1024))
         var active = [V3]()
         image.bytes.withUnsafeBufferPointer { p in
-            for i in 0..<(image.width * image.height) where p[4*i+3] > 192 {
-                let lat = 0.5 - (Float(i/image.width)+0.5)/Float(image.height)
-                let lon = (Float(i%image.width)+0.5)/Float(image.width)-0.5
-                let direction = radial(latitude: .pi*lat, longitude: 2 * .pi*lon)
-                active.append(direction)
-                if p[4*i+1] < 180 { active.append(direction) }
-                if active.count >= 32768 { break }
+            var i = 0
+            while i < image.width * image.height {
+                if p[4*i+3] > 192 {
+                    let lat = 0.5 - (Float(i/image.width)+0.5)/Float(image.height)
+                    let lon = (Float(i%image.width)+0.5)/Float(image.width)-0.5
+                    let direction = radial(latitude: .pi*lat, longitude: 2 * .pi*lon)
+                    active.append(direction)
+                    if p[4*i+1] < 180 { active.append(direction) }
+                    if active.count >= 32768 { break }
+                }
+                i += 1
             }
         }
         return active

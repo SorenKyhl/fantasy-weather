@@ -3416,6 +3416,24 @@ struct CastInteractionTests {
 }
 
 struct WeatherTransportTests {
+    @Test func bundledLightningKeepsWeightedCellsInRasterOrder() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(device.makeCommandQueue())
+        let store = TextureStore(device:device,queue:queue,assets:.bundled)
+        let source = try Assets.bundled.load("shaders/Earth.metal")
+        let library = try device.makeLibrary(source:String(decoding:source,as:UTF8.self),options:nil)
+        let maps = try WeatherMaps(store:store,library:library)
+        let cells = try maps.lightning(Assets.bundled.load("weather/lightning.png"))
+        func direction(_ pixel: Int) -> V3 {
+            radial(latitude: .pi * (0.5 - (Float(pixel/2048)+0.5)/1024),
+                   longitude: 2 * .pi * ((Float(pixel%2048)+0.5)/2048 - 0.5))
+        }
+        // 3,110 active pixels, with an extra entry for 675 stronger cells.
+        #expect(cells.count == 3785)
+        #expect(cells.first == direction(628568))
+        #expect(cells.last == direction(1338088))
+    }
+
     @Test func preparedRadarIsTheSameIntensityPlaneAsTheNOAAImage() throws {
         let raw = try Assets.bundled.load("weather/radar.png")
         let original = try WeatherMaps.radarPixels(raw)
@@ -3517,6 +3535,51 @@ struct WeatherTransportTests {
 }
 
 struct RenderHealthTests {
+    @Test func missingSurfacePropagatesInsteadOfShowingAnEmptyEarth() throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let queue = try #require(gpu.makeCommandQueue())
+        let missing = Assets(root:Assets.bundled.url("absent"))
+        let load = SurfaceLoad(TextureStore(device:gpu,queue:queue,assets:missing))
+        #expect(throws: EarthError.self) { _ = try load.finish() }
+    }
+
+    @Test func firstFrameWaitsForBothPresentationAndGPURegardlessOfAttachOrder() {
+        var early = FirstGlobeFrame()
+        early.presented(at:1)
+        #expect(!early.take(attached:true,visible:true))
+        early.gpuCompleted()
+        #expect(!early.take(attached:false,visible:true))
+        #expect(early.take(attached:true,visible:true))
+        #expect(!early.take(attached:true,visible:true))
+        early.newRenderer()
+        early.gpuCompleted()
+        early.presented(at:2)
+        #expect(!early.take(attached:true,visible:true))
+
+        var late = FirstGlobeFrame()
+        late.gpuCompleted()
+        late.presented(at:0)
+        #expect(!late.take(attached:true,visible:true))
+        late.presented(at:1)
+        #expect(!late.take(attached:true,visible:false))
+        #expect(!late.take(attached:true,visible:true))
+        late.presented(at:2)
+        #expect(late.take(attached:true,visible:true))
+    }
+
+    @Test func retiredRendererCannotSupplyHalfTheProof() {
+        var frame = FirstGlobeFrame()
+        frame.gpuCompleted()
+        frame.newRenderer()
+        frame.presented(at:1)
+        #expect(!frame.take(attached:true,visible:true))
+        frame.newRenderer()
+        frame.gpuCompleted()
+        #expect(!frame.take(attached:true,visible:true))
+        frame.presented(at:2)
+        #expect(frame.take(attached:true,visible:true))
+    }
+
     @Test func recoveryMapCountCannotArmAStudyOrShortenItsDelay() {
         var disabled = RecoveryStudy(environment: ["GLOBE_RECOVERY_MAPS":"5"])
         #expect(disabled.take(at: 0, acceptedMaps: 5) == nil)
@@ -3690,7 +3753,9 @@ struct RenderHealthTests {
         var castRows = [[String:Any]]()
         var loadRows = [[String:Any]]()
         var failedRows = [[String:Any]]()
+        var firstFrames = [Bool]()
         scene.emit = { name, data in
+            if name == "firstFrame" { firstFrames.append(data == nil) }
             if name == "castHit", let value = data as? [String:Any],
                let cue = value["cue"] as? String { contacts.append(cue) }
             if name == "telemetry", let value = data as? [String:Any],
@@ -3727,10 +3792,16 @@ struct RenderHealthTests {
             return false
         }
         await perform {
-            scene.resize(V2(128,160),pixels: size,maximum: 60,visible: true)
+            scene.resize(V2(128,160),pixels: size,maximum: 60,visible: false)
             scene.load(device: device,assets: .bundled)
         }
         try #require(await call("attach",[:]))
+        #expect(await perform { firstFrames.isEmpty })
+        await perform { scene.resize(V2(128,160),pixels: size,maximum: 60,visible: true) }
+        #if targetEnvironment(simulator)
+        // A test layer has no real screen to acknowledge hardware presentation.
+        try #require(await eventually { firstFrames == [true] })
+        #endif
         try #require(await call("pose","home"))
         let empty: [String:Any] = ["cities":[],"animate":false,"liveWeather":false,"bottomInset":0]
         let rows = cities.enumerated().map { i,city -> [String:Any] in
@@ -3834,6 +3905,9 @@ struct RenderHealthTests {
             $0.contains("renderer") || $0.contains("gpu_reset")
         }.suffix(2) }
         #expect(suffix == ["client.globe.gpu_reset","client.globe.renderer_failed"])
+        #if targetEnvironment(simulator)
+        #expect(await perform { firstFrames == [true] })
+        #endif
     }
 }
 

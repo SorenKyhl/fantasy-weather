@@ -63,6 +63,39 @@ struct Pixels {
     }
 }
 
+/// Load the fixed surface alongside pipeline creation and the sample
+/// weather maps. One worker bounds the extra decoding memory. No image
+/// becomes visible until every texture, including its mips, is ready.
+final class SurfaceLoad {
+    typealias Maps = (day: MTLTexture, relief: MTLTexture, depth: MTLTexture,
+                      night: MTLTexture, variation: MTLTexture, cloudRelief: MTLTexture)
+    private let group = DispatchGroup()
+    private var result: Result<Maps,Error>?
+
+    init(_ store: TextureStore) {
+        DispatchQueue.global(qos: .userInteractive).async(group: group) { [self] in
+            result = Result {
+                try (store.astc("day",format: .astc_4x4_srgb),
+                     store.astc("relief",format: .astc_4x4_ldr),
+                     store.load("depth",.r8Unorm),
+                     store.load("night",.r8Unorm),
+                     store.load("variation",.r8Unorm),
+                     store.load("cloud-relief",.r8Unorm))
+            }
+        }
+    }
+
+    // Only the renderer initializer joins this worker, never UIKit or a
+    // running display clock. The group publishes the worker's single write.
+    func finish() throws -> Maps {
+        guard group.wait(timeout: .now()+5) == .success else {
+            throw RenderFault("no_frame","texture_upload")
+        }
+        guard let result else { throw EarthError.gpu("surface textures") }
+        return try result.get()
+    }
+}
+
 struct TextureStore {
     let device: MTLDevice
     let queue: MTLCommandQueue

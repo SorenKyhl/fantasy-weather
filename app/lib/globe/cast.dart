@@ -282,13 +282,18 @@ final class CastHit {
 
 /// The native display link owns the pose and playback clock.
 final class GlobeCast {
-  GlobeCast(this._send, {this._onMood});
+  GlobeCast(this._send, {this._onMood, this._onFirstFrame});
 
   /// Optional synchronous feedback, independent of widget rebuilds.
   void Function(CastHit hit)? onHit;
 
   final Future<void> Function(Map<String, Object>) _send;
   final Future<void> Function(String?)? _onMood;
+  final Future<bool> Function()? _onFirstFrame;
+
+  /// Wait before the welcome entrance. Recheck the active page afterwards.
+  /// Standalone test actors have no platform image to wait for.
+  Future<bool> get firstFrame => _onFirstFrame?.call() ?? Future.value(true);
 
   /// Welcome only. Pair a weather cue with snow, rain, heat or cold.
   /// Clear with null on exit. The renderer owns the transition clock.

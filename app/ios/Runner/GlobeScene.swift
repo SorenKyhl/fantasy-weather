@@ -39,6 +39,7 @@ final class GlobeScene {
     private var velocity = DuelVelocity()
     private var anchorEvents = AnchorEvents()
     private var attached = false
+    private var firstFrame = FirstGlobeFrame()
     #if targetEnvironment(simulator)
     private let traceLabels = ProcessInfo.processInfo.environment["GLOBE_TRACE_LABELS"] == "1"
     private let traceTelemetry = ProcessInfo.processInfo.environment["GLOBE_TRACE_TELEMETRY"] == "1"
@@ -163,8 +164,26 @@ final class GlobeScene {
         for row in loadFailures.flush(at:now) { telemetry("load_failed",row) }
     }
 
+    private func notifyFirstFrame() {
+        guard firstFrame.take(attached: attached,visible: active && visible) else { return }
+        renderer?.onPresentation = nil
+        emit?("firstFrame",nil)
+    }
+
     private func connect(_ engine: GlobeRenderer) {
         renderer = engine
+        firstFrame.newRenderer()
+        #if !targetEnvironment(simulator)
+        if !firstFrame.sent {
+            engine.onPresentation = { [weak self,weak engine,display] time in
+                display.post {
+                    guard let self, let engine, self.renderer === engine else { return }
+                    self.firstFrame.presented(at:time)
+                    self.notifyFirstFrame()
+                }
+            }
+        }
+        #endif
         engine.stream.loadFailed = { [weak self,weak engine] source,reason in
             guard let self, let engine, self.renderer === engine else { return }
             self.loadFailed(source,reason)
@@ -194,8 +213,10 @@ final class GlobeScene {
             }
         },firstFrame: { [weak self, weak engine, display] in
             display.post {
-                guard let self, let engine, self.renderer === engine,
-                      let since = self.recoveringSince else { return }
+                guard let self, let engine, self.renderer === engine else { return }
+                self.firstFrame.gpuCompleted()
+                self.notifyFirstFrame()
+                guard let since = self.recoveringSince else { return }
                 let ms = Int((CACurrentMediaTime()-since)*1000)
                 self.recoveringSince = nil
                 let simulated = self.pendingReset?.simulated ?? false
@@ -216,6 +237,7 @@ final class GlobeScene {
         }
         renderer?.health.active(run && waitingForCool == nil)
         if !run || renderer == nil {
+            firstFrame.hide()
             wasInteracting = false
             pacing.clearHeadroom()
             budget.pause()
@@ -313,6 +335,7 @@ final class GlobeScene {
 
     private var configuration: [String: Any] {
         ["mode": look.mode,
+         "firstFrameEvent": true,
          "nearRadar": nearRadar,
          "weatherFixture": look.weatherStudy.isFixture,
          "quality": look.quality.rawValue,
@@ -933,6 +956,7 @@ final class GlobeScene {
                 }
                 renderer?.cast.begin(at: probe?.start ?? CACurrentMediaTime())
                 reply(configuration)
+                notifyFirstFrame()
                 print("Earth ready on \(display.source)")
             }
         case "mood":
@@ -1230,6 +1254,14 @@ final class GlobeScene {
 
     func draw() {
         guard active, visible, let renderer else { return }
+        #if targetEnvironment(simulator)
+        // Simulator Metal omits addPresentedHandler. Wait for a visible
+        // display tick *after* the first complete, error-free Earth draw.
+        if !firstFrame.sent && firstFrame.completed {
+            firstFrame.presented(at:display.callback)
+            notifyFirstFrame()
+        }
+        #endif
         if look.weatherStudy.isFixture && !attached { return }
         let now = CACurrentMediaTime()
         flushLoads(at:now)

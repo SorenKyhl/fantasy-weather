@@ -2,6 +2,34 @@ import Foundation
 import Metal
 import QuartzCore
 
+/// Display-loop state for a platform view. GPU success and presentation
+/// can arrive in either order, and both can precede Flutter's attach.
+struct FirstGlobeFrame {
+    private(set) var sent = false
+    private(set) var completed = false
+    private var shown = false
+
+    mutating func newRenderer() {
+        completed = false
+        shown = false
+    }
+
+    mutating func gpuCompleted() { completed = true }
+
+    mutating func presented(at time: Double) {
+        if time > 0 { shown = true } // A skipped drawable reports zero.
+    }
+
+    mutating func hide() { shown = false }
+
+    mutating func take(attached: Bool, visible: Bool) -> Bool {
+        guard visible else { hide(); return false }
+        guard !sent, attached, completed, shown else { return false }
+        sent = true
+        return true
+    }
+}
+
 /// Only app-defined categories leave the device. Never forward Metal's
 /// localizedDescription, encoder debug strings, file paths or trace ids.
 struct RenderFault: Error {

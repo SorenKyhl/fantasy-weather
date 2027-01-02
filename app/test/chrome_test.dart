@@ -66,6 +66,99 @@ void main() {
     );
   });
 
+  group('first textured frame', () {
+    const channel = MethodChannel('earth/320');
+    const other = MethodChannel('earth/321');
+    const config = {'mode': 'offline', 'firstFrameEvent': true};
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late GlobeController globe;
+    Future<void> frame(MethodChannel view, [Object? payload]) async {
+      await messenger.handlePlatformMessage(
+        view.name,
+        view.codec.encodeMethodCall(MethodCall('firstFrame', payload)),
+        null,
+      );
+    }
+
+    setUp(() {
+      globe = GlobeController();
+      for (final view in [channel, other]) {
+        messenger.setMockMethodCallHandler(view, (_) async => config);
+      }
+    });
+    tearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(other, null);
+    });
+
+    test(
+      'ready allows preparation before the entrance, late listeners see it',
+      () async {
+        final pending = globe.firstFrame;
+        await globe.attach(320);
+        expect(globe.ready, isTrue);
+        expect(globe.cast.firstFrame, same(pending));
+        final answers = <bool>[];
+        unawaited(pending.then(answers.add));
+        await frame(channel, 1);
+        await pumpEventQueue();
+        expect(answers, isEmpty);
+        await frame(channel);
+        await frame(channel);
+        expect(await globe.cast.firstFrame, isTrue);
+        expect(answers, [true]);
+        globe.dispose();
+      },
+    );
+
+    test(
+      'an early presentation waits for the successful attach reply',
+      () async {
+        final reply = Completer<Object?>();
+        final requested = Completer<void>();
+        messenger.setMockMethodCallHandler(channel, (_) {
+          requested.complete();
+          return reply.future;
+        });
+        final pending = globe.attach(320);
+        await requested.future;
+        final answers = <bool>[];
+        unawaited(globe.firstFrame.then(answers.add));
+        await frame(channel);
+        await pumpEventQueue();
+        expect(answers, isEmpty);
+        reply.complete(config);
+        await pending;
+        expect(await globe.firstFrame, isTrue);
+        globe.dispose();
+      },
+    );
+
+    test('replacement and disposal cancel only the outstanding wait', () async {
+      await globe.attach(320);
+      final retired = globe.cast.firstFrame;
+      await globe.attach(321);
+      expect(await retired, isFalse);
+      await frame(channel);
+      final current = globe.cast.firstFrame;
+      expect(current, isNot(same(retired)));
+      globe.dispose();
+      expect(await current, isFalse);
+    });
+
+    test('legacy views and standalone actors keep working', () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {'mode': 'offline'},
+      );
+      await globe.attach(320);
+      expect(await globe.cast.firstFrame, isTrue);
+      expect(await GlobeCast((_) async {}).firstFrame, isTrue);
+      globe.dispose();
+    });
+  });
+
   test('a replaced globe cannot start a second weather listener', () async {
     final globe = GlobeController();
     const old = MethodChannel('earth/312');
@@ -593,6 +686,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     addTearDown(globe.dispose);
     await globe.attach(325);
+    expect(await globe.firstFrame, isFalse);
     expect(globe.error, "Couldn't load the globe on this device.");
   });
 
