@@ -25,8 +25,8 @@ export const TEAM_NAME_MAX = 20
 
 // The voice of the names: Michael's direction of January 2, 2027. Change the tone here;
 // the generator's lists below follow the same voice.
-const TONE = `Gen Z absurdist humour: unhinged, deadpan, a little cursed. The league is a group of adult friends who roast each other, so crude adult jokes are welcome about half of the time: innuendo and size jokes. Do not reuse the same joke words every time.`
-const TONE_EXAMPLES = 'Big Dew Energy; Rizzard of Oz; Sleet Me Daddy; 8 Inches by Noon; Chad of Rain; Kyle Came Early; Moist Von Hail; Not Now Cirrus; Rawdog Blizzard; Doug\'s Wet Front'
+const TONE = `Gen Z absurdist humour: unhinged, deadpan, a little cursed, brainrot welcome. The league is a group of adult men who roast each other, so go crude: most names should be a dirty joke at the person's expense (innuendo, size jokes, how fast they finish, how wet or hard the weather is). Vary the joke; never the same words twice.`
+const TONE_EXAMPLES = "Big Dew Energy; Rizzard of Oz; Sleet Me Daddy; 8 Inches by Noon; Chad of Rain; Kyle Came Early; Moist Von Hail; Not Now Cirrus; Rawdog Blizzard; Doug's Wet Front; Greg's 2 Inch Gust; Hung Like Hail"
 
 const SYSTEM = `You name a team in a fantasy league about weather.
 Write ONE team name for the person below.
