@@ -29,7 +29,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a photo for your player profile on this device.</string>
+	<string>Choose a photo for your avatar.</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -38,6 +40,16 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>$(GOOGLE_URL_SCHEME)</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).invite</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fantasysnowfall</string>
 			</array>
 		</dict>
 	</array>

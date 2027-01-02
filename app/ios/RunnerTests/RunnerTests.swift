@@ -79,12 +79,14 @@ struct RunnerTests {
         let types = try #require(app.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])
         let schemes = types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
         #expect(schemes.contains { $0.hasPrefix("com.googleusercontent.apps.") })
+        #expect(schemes.contains("fantasysnowfall"))
+        #expect(app.object(forInfoDictionaryKey: "FlutterDeepLinkingEnabled") as? Bool == true)
     }
 
     @Test func profilePhotoPickerHasAPurposeInTheBuiltApp() {
         let key = "NSPhotoLibraryUsageDescription"
         let purpose = Bundle.main.object(forInfoDictionaryKey: key) as? String
-        #expect(purpose?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+        #expect(purpose == "Choose a photo for your avatar.")
     }
 
     private func sun(_ utc: String) -> V3 {
