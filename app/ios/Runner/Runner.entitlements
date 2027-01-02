@@ -5,6 +5,8 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:fantasy-snowfall-dev.web.app</string>
+		<string>applinks:fantasysnow.com</string>
+		<string>applinks:www.fantasysnow.com</string>
 	</array>
 </dict>
 </plist>

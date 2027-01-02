@@ -138,25 +138,28 @@ def check_bundle(bundle, identity, version, build):
     return bundle / info["CFBundleExecutable"]
 
 
-def check_invites(info, signed, allowed, domain):
+def check_invites(info, signed, allowed, domains):
     key = "com.apple.developer.associated-domains"
-    # The signature claims the actual host. Apple's profile is an allowlist,
-    # commonly "*" for this entitlement, never a substitute for that claim.
-    require(signed.get(key) == [domain], "signed invite domain")
+    # Ordering can change when Xcode re-signs the archive. Require one claim
+    # per host and reject omissions, duplicates, wildcards and extra domains.
+    claims = signed.get(key)
+    require(isinstance(claims, list) and domains
+            and len(claims) == len(domains) == len(set(domains))
+            and all(domain in claims for domain in domains), "signed invite domains")
     grant = allowed.get(key)
     grants = [grant] if isinstance(grant, str) else grant
-    require(isinstance(grants, list) and (domain in grants or "*" in grants),
+    require(isinstance(grants, list) and ("*" in grants or all(d in grants for d in domains)),
             "Associated Domains missing from provisioning profile")
     require(info.get("FlutterDeepLinkingEnabled") is True, "Flutter invite handoff")
     require(sum("fantasysnowfall" in t.get("CFBundleURLSchemes", [])
                 for t in info.get("CFBundleURLTypes", [])) == 1, "invite page fallback scheme")
     require(info.get("NSPhotoLibraryUsageDescription") == "Choose a photo for your avatar.",
             "avatar photo purpose")
-    print(f"Signed {domain}, profile authorizes {'*' if '*' in grants else domain}, "
+    print(f"Signed {', '.join(domains)}, profile authorizes {'*' if '*' in grants else 'each host'}, "
           "Flutter link handling, invite fallback and avatar photo purpose verified")
 
 
-def check_signing(bundle, identity, distribution, invite_domain):
+def check_signing(bundle, identity, distribution, invite_domains):
     run("codesign", "--verify", "--deep", "--strict", bundle)
     signed = plistlib.loads(run("codesign", "-d", "--entitlements", ":-", bundle))
     profile = plistlib.loads(run("security", "cms", "-D", "-i", bundle / "embedded.mobileprovision"))
@@ -174,8 +177,7 @@ def check_signing(bundle, identity, distribution, invite_domain):
             require(entitlements.get("beta-reports-active") is True, "beta entitlement")
     if distribution:
         print("Deep signature, distribution profile, app and team entitlements, beta reports, no debugger")
-    if invite_domain:
-        check_invites(plist(bundle / "Info.plist"), signed, profile["Entitlements"], invite_domain)
+    check_invites(plist(bundle / "Info.plist"), signed, profile["Entitlements"], invite_domains)
 
 
 def uuids(executable):
@@ -268,7 +270,8 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--build", required=True)
     parser.add_argument("--distribution", action="store_true", help="require a verified App Store signature")
-    parser.add_argument("--invite-domain", help="check the signed applinks entry and its provisioning grant")
+    parser.add_argument("--invite-domain", action="append", dest="invite_domains",
+                        help="repeat once per required signed applinks entry and provisioning grant")
     parser.add_argument("--archive", type=Path, help="check the matching Runner dSYM in this xcarchive")
     parser.add_argument("--dev-secrets", type=Path, help="verify dev Google login and production strings")
     parser.add_argument("--ipa", type=Path, help="scan this exported package against local negative controls")
@@ -288,8 +291,12 @@ def main():
         for entry in ("Runner", "Frameworks/App.framework/App", "Frameworks/Flutter.framework/Flutter"):
             ids = uuids(archived / entry)
             require(ids and ids == uuids(args.bundle / entry), "changed executable after export")
-    if args.distribution or args.invite_domain:
-        check_signing(args.bundle, identity, args.distribution, args.invite_domain)
+    if args.distribution or args.invite_domains:
+        # The release command pins its own list. A standalone distribution
+        # audit still checks the IPA against the checked-out Runner target.
+        domains = args.invite_domains or plist(config.parents[1] / "Runner/Runner.entitlements").get(
+            "com.apple.developer.associated-domains")
+        check_signing(args.bundle, identity, args.distribution, domains)
     if args.archive:
         symbols = args.archive / "dSYMs/Runner.app.dSYM"
         ids = uuids(binary)

@@ -31,13 +31,19 @@ The command runs `make check`, builds a tracked copy of the selected commit, che
 
 ### Invite links and photos
 
-Runner uses [the same entitlement file](../ios/Runner/Runner.entitlements) in Debug, Profile and Release. The release command checks both the archive and the exported app. The signature must claim exactly `applinks:fantasy-snowfall-dev.web.app`. The embedded profile must authorize that claim. Apple’s [provisioning profile allowlist](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) can grant `*` while the signed app names the specific domain. A missing grant, a wildcard in the app, or a developer-mode suffix stops the release.
+Runner uses [the same entitlement file](../ios/Runner/Runner.entitlements) in Debug, Profile and Release. The release command checks the archive and the exported app. Both signatures must claim each of these entries exactly once, in any order.
 
-The [invite host](../../backend/docs/invite-links.md) limits universal links to `/j/*`. Flutter handles the incoming link. The page’s “Open the app” button uses `fantasysnowfall://j/<code>`, where `j` is the host. Keep the Google callback scheme separate. Test joining with a synthetic code and keep real invites out of logs.
+- `applinks:fantasy-snowfall-dev.web.app`
+- `applinks:fantasysnow.com`
+- `applinks:www.fantasysnow.com`
+
+Apple’s [provisioning profile allowlist](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) can grant `*` or authorize each entry explicitly. A missing grant, a wildcard in the signed app, a developer-mode suffix or an extra domain stops the release.
+
+Check each [invite host](../../backend/docs/invite-links.md) before sending links from it. Over HTTPS, `/.well-known/apple-app-site-association` must return JSON without a redirect and authorize `7JTEG44RSW.com.mcmackmedia.fantasysnowfall` for `/j/*`. Flutter handles the incoming link. The page’s “Open the app” button uses `fantasysnowfall://j/<code>`, where `j` is the host. Keep the Google callback scheme separate. Test joining with a synthetic code and keep real invites out of logs.
 
 The photo prompt reads “Choose a photo for your avatar.” The [privacy manifest](../ios/Runner/PrivacyInfo.xcprivacy) includes linked photos or videos for app functionality and analytics. The checker verifies both the purpose text and the declared data types.
 
-On January 2 the local 0.1.0 (1) signing rehearsal used automatic provisioning and the API key. The development archive and App Store distribution export both signed `["applinks:fantasy-snowfall-dev.web.app"]`. Both embedded profiles granted `"*"` for `com.apple.developer.associated-domains`. The [origin](https://fantasy-snowfall-dev.web.app/.well-known/apple-app-site-association) and [Apple CDN](https://app-site-association.cdn-apple.com/a/v1/fantasy-snowfall-dev.web.app) served identical association files. The release checker rejected the previous build 3 IPA for lacking this entitlement. The rehearsal stayed local.
+The first January 2 local signing rehearsal used only the dev host. The [origin](https://fantasy-snowfall-dev.web.app/.well-known/apple-app-site-association) and [Apple CDN](https://app-site-association.cdn-apple.com/a/v1/fantasy-snowfall-dev.web.app) served identical association files. The three-host release check rejects that earlier single-host IPA even though its embedded profile grants `*`.
 
 After processing, the command creates or updates only the build’s `en-US` What to Test entry in App Store Connect. It reports success only after a separate read returns the exact file text with line endings normalized and outer whitespace removed.
 

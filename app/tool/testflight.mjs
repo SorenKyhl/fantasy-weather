@@ -14,7 +14,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 const script = fileURLToPath(import.meta.url);
 const app = resolve(dirname(script), '..');
 const bundle = 'com.mcmackmedia.fantasysnowfall';
-const inviteDomain = 'applinks:fantasy-snowfall-dev.web.app';
+const inviteDomains = ['applinks:fantasy-snowfall-dev.web.app',
+  'applinks:fantasysnow.com', 'applinks:www.fantasysnow.com'];
 const branch = 'michael/feature/flutter-globe';
 const team = '7JTEG44RSW';
 const version = '0.1.0';
@@ -243,7 +244,8 @@ function devConfig(root, build, generated = false) {
 
 function checkApp(out, build, bundlePath, ipa) {
   const args = ['tool/check-release.py', bundlePath, '--archive', join(out, 'FantasySnowfall.xcarchive'),
-    '--version', version, '--build', build, '--dev-secrets', secrets, '--invite-domain', inviteDomain];
+    '--version', version, '--build', build, '--dev-secrets', secrets,
+    ...inviteDomains.flatMap(domain => ['--invite-domain', domain])];
   if (ipa) args.push('--distribution', '--ipa', ipa, '--thinned-ipa', oneIpa(join(out, 'thin')));
   console.log(run('python3', args));
 }

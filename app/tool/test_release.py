@@ -20,26 +20,31 @@ app_manifest = plistlib.loads(
 
 
 class ReleaseChecks(unittest.TestCase):
-    def test_invite_domain_needs_both_exact_claim_and_profile_grant(self):
+    def test_every_invite_domain_needs_both_exact_claim_and_profile_grant(self):
         key = "com.apple.developer.associated-domains"
-        link = "applinks:fantasy-snowfall-dev.web.app"
+        links = ["applinks:fantasy-snowfall-dev.web.app",
+                 "applinks:fantasysnow.com", "applinks:www.fantasysnow.com"]
         root = Path(__file__).resolve().parents[1] / "ios/Runner"
         signed = plistlib.loads((root / "Runner.entitlements").read_bytes())
         info = plistlib.loads((root / "Info.plist").read_bytes())
         check_invites = release["check_invites"]
         with redirect_stdout(io.StringIO()):
-            for grant in ("*", ["*"], [link], link):
-                check_invites(info, signed, {key: grant}, link)
-        for grant in (None, False, [], ["applinks:example.org"]):
+            for grant in ("*", ["*"], links, list(reversed(links))):
+                check_invites(info, signed, {key: grant}, links)
+            check_invites(info, {key: list(reversed(links))}, {key: links}, links)
+        incomplete = [links[:i] + links[i + 1:] for i in range(len(links))]
+        for grant in (None, False, [], links[0], [links[0]], ["applinks:example.org"], *incomplete):
             with self.subTest(grant=grant), self.assertRaisesRegex(SystemExit, "profile"):
-                check_invites(info, signed, {key: grant}, link)
-        for claim in (None, "*", ["*"], [link + "?mode=developer"], [link, "applinks:example.org"]):
+                check_invites(info, signed, {key: grant}, links)
+        for claim in (None, "*", ["*"], [links[0]], *incomplete, links + [links[1]],
+                      [links[0], links[0], links[2]], [*links[:2], "applinks:*.fantasysnow.com"],
+                      links[:2] + [links[2] + "?mode=developer"], links + ["applinks:example.org"]):
             with self.subTest(claim=claim), self.assertRaisesRegex(SystemExit, "signed invite"):
-                check_invites(info, {key: claim}, {key: "*"}, link)
+                check_invites(info, {key: claim}, {key: "*"}, links)
         for change in ({"FlutterDeepLinkingEnabled": False}, {"CFBundleURLTypes": []},
                        {"NSPhotoLibraryUsageDescription": "Choose a photo."}):
             with self.subTest(change=change), self.assertRaises(SystemExit):
-                check_invites({**info, **change}, signed, {key: "*"}, link)
+                check_invites({**info, **change}, signed, {key: "*"}, links)
 
     def test_private_controls_and_lab_are_detected_in_packaged_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
