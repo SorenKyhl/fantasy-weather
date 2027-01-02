@@ -78,6 +78,7 @@ export 'components/wave_reveal.dart';
 export 'components/week_menu.dart';
 export 'components/week_row.dart';
 export 'components/week_rows.dart';
+export 'components/week_side.dart';
 export 'components/worked_example.dart';
 export 'cues.dart';
 export 'effects.dart';

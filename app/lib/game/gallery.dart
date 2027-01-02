@@ -1004,6 +1004,26 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'WeekSide',
+    'my side ahead, and theirs',
+    (_) => Column(
+      children: [
+        WeekSide(
+          'Oklahoma City',
+          left: true,
+          bright: true,
+          score: Text('36.5', style: Txt.numRowWin.tint(Ink.accentBright)),
+        ),
+        WeekSide(
+          'Salt Lake City',
+          left: false,
+          bright: false,
+          score: Text('0.5', style: Txt.numRow.tint(Ink.dim)),
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
     'CodeBoxes',
     'a full code, and one that a person types',
     (_) => const Column(

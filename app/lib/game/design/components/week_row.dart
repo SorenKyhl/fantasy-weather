@@ -30,9 +30,8 @@ class WeekRow extends StatelessWidget {
 
   static const height = 60.0;
 
-  /// The size of a city's toy beside its name, and the narrowest screen
-  /// that has room for it: on a narrower one a long name would be cut.
-  static const toy = 28.0, toyFrom = 420.0;
+  /// The width of the tag's column, between the two scores.
+  static const tagWidth = 66.0;
 
   @override
   Widget build(BuildContext context) {
@@ -76,27 +75,16 @@ class WeekRow extends StatelessWidget {
             onScores == null ? null : () => onCity(city.name),
             SizedBox(
               height: height,
-              // The city's toy at the outer edge, then its name.
-              child: Row(
-                textDirection: left ? TextDirection.ltr : TextDirection.rtl,
-                children: [
-                  if (MediaQuery.sizeOf(context).width >= toyFrom) ...[
-                    CityToy(city.name, size: toy),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(
-                    child: Text(
-                      city.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: left ? TextAlign.left : TextAlign.right,
-                      textDirection: TextDirection.ltr,
-                      style: Txt.body.tint(
-                        wins || (left && !behind) ? Ink.text : Ink.soft,
-                      ),
-                    ),
+              child: Align(
+                alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+                child: Text(
+                  city.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Txt.body.tint(
+                    wins || (left && !behind) ? Ink.text : Ink.soft,
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -119,7 +107,7 @@ class WeekRow extends StatelessWidget {
         );
 
     final tag = SizedBox(
-      width: 66,
+      width: tagWidth,
       child: Center(child: SlotTag(mine.slot, short: true)),
     );
 
@@ -147,30 +135,46 @@ class WeekRow extends StatelessWidget {
         name(theirs, left: false, wins: behind),
       ];
     } else {
+      // In the list each side has two lines (see [WeekSide]).
       Widget half(RosterCity city, {required bool left, required bool wins}) {
         final value = left ? a : b;
-        final cells = [
-          name(city, left: left, wins: wins),
-          score(value, left: left, wins: wins),
-        ];
         return Expanded(
           child: target(
             id: 'week.city',
             about: city,
             '${city.name}, ${started ? spoken(value) : '0.0 points'}',
             onRow == null ? () => onCity(city.name) : null,
-            SizedBox(
-              height: height,
-              child: Row(children: left ? cells : cells.reversed.toList()),
+            WeekSide(
+              city.name,
+              left: left,
+              bright: wins || (left && !behind),
+              score: score(value, left: left, wins: wins),
             ),
           ),
         );
       }
 
       parts = [
-        half(mine, left: true, wins: ahead),
-        tag,
-        half(theirs, left: false, wins: behind),
+        Expanded(
+          child: Stack(
+            children: [
+              Row(
+                children: [
+                  half(mine, left: true, wins: ahead),
+                  half(theirs, left: false, wins: behind),
+                ],
+              ),
+              // On the line of the scores, between them.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: (height - 2 * WeekSide.line) / 2,
+                height: WeekSide.line,
+                child: IgnorePointer(child: Center(child: tag)),
+              ),
+            ],
+          ),
+        ),
       ];
     }
 

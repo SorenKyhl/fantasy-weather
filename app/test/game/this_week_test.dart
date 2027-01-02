@@ -1,4 +1,5 @@
 import 'package:fantasy_weather/game/design/design.dart';
+import 'package:fantasy_weather/game/model.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,5 +146,53 @@ void main() {
     // The scores roll there.
     await tester.pumpAndSettle();
     expect(find.text('0.0'), findsNWidgets(2));
+  });
+
+  testWidgets('a row keeps the longest names whole, with each city’s toy', (
+    tester,
+  ) async {
+    final league = sampleLeague();
+    final (a, b) = league.rows.first;
+    RosterCity named(RosterCity city, String name) => RosterCity(
+      name: name,
+      state: city.state,
+      slot: city.slot,
+      readings: city.readings,
+    );
+    // The list has 16 points at each side of a screen.
+    for (final screen in [375.0, 390.0, 393.0, 430.0]) {
+      await tester.pumpWidget(
+        inApp(
+          SizedBox(
+            width: screen - 2 * Space.screen,
+            child: WeekRow(
+              mine: named(a, 'Oklahoma City'),
+              theirs: named(b, 'Salt Lake City'),
+              started: true,
+              onCity: (_) {},
+              onRow: _none,
+            ),
+          ),
+        ),
+      );
+      for (final name in ['Oklahoma City', 'Salt Lake City']) {
+        final line = tester.renderObject<RenderParagraph>(find.text(name));
+        expect(line.didExceedMaxLines, isFalse, reason: '$name at $screen');
+        expect(
+          line.size.width,
+          greaterThanOrEqualTo(
+            line.getMaxIntrinsicWidth(double.infinity) - 0.5,
+          ),
+          reason: '$name at $screen',
+        );
+      }
+      expect(find.byType(CityToy), findsNWidgets(2), reason: '$screen');
+      expect(tester.takeException(), isNull, reason: '$screen');
+      // The toys are at the outer edges, and the scores meet at the tag.
+      final row = tester.getRect(find.byType(WeekRow));
+      final toys = tester.widgetList<CityToy>(find.byType(CityToy)).toList();
+      expect(tester.getRect(find.byWidget(toys.first)).left, row.left);
+      expect(tester.getRect(find.byWidget(toys.last)).right, row.right);
+    }
   });
 }
