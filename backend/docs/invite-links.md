@@ -56,4 +56,13 @@ The page never asks a server about the code, so it cannot confirm that a code ex
 
 The page has Open Graph and Twitter tags: title, description, a picture (`/og.png`, 1200 × 630) and a 6-second video (`/og.mp4`). The two files and the tag texts are lane cast's; they show a sample matchup and no invite code. The preview is the same for every code, and a preview fetch joins nothing: the page runs no server code. There is no `og:url` and no canonical link, because the page is one static file for every code; without them a client keeps the address that was shared, so a tap on the card opens the invite. The addresses in the tags name the host: a custom domain later must change them too.
 
+### Change the domain later
+
+The name is "Fantasy Snowfall" everywhere on the page ("Fantasy Snow" is only the label under the app icon). For a custom domain (Michael names `fantasysnow.com`; not set up):
+
+1. Add the domain to the Hosting site and wait for its certificate. The two association files have no host inside: they work as they are.
+2. Replace `fantasy-snowfall-dev.web.app` in `hosting/public/j.html` (the preview tags; a test names the one host allowed there) and run `make hosting-dev`.
+3. Release `fs-api` with `INVITE_URL_BASE=https://<domain>/j/`. New links use it at once; `app_config/mobile.invite_url_base` changes with the release.
+4. The app adds the domain to its associated domains (iOS) and its intent filter (Android). Keep the old host there and on Hosting, so links that were already sent still open.
+
 Apple caches the association file on its own servers, for up to a day or more. A change of the app id or the path reaches phones late. In a development build, `applinks:fantasy-snowfall-dev.web.app?mode=developer` reads the file directly.
