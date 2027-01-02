@@ -21,6 +21,7 @@ final class GlobeScene {
     private var cities: [CityPoint]
     private let draft: [Int]
     private var week: BarWeek?
+    private(set) var mood = WelcomeMood()
     var bottomInset: CGFloat { week?.bottomInset ?? 0 }
     private var lineup: [Int] { week?.ids ?? draft }
     private var bars = CityBars()
@@ -688,7 +689,8 @@ final class GlobeScene {
         let previous = wasInteracting
         if moving && !previous { pacing.resetWorkload() }
         wasInteracting = moving
-        let request = cooling ? 15 : pacing.rate(maximum:maximumHz,interacting:moving)
+        let ceiling = mood.visible ? min(60,maximumHz) : maximumHz
+        let request = cooling ? 15 : pacing.rate(maximum:ceiling,interacting:moving)
         let old = display.rate
         guard old != request else { return }
         display.rate = request
@@ -701,6 +703,7 @@ final class GlobeScene {
         else if pacing.heat != .nominal { reason = "thermal" }
         else if pacing.lowPower { reason = "low_power" }
         else if maximumHz < 120 { reason = "display" }
+        else if mood.visible { reason = "welcome" }
         else if request == 60 { reason = previous ? "gpu_pressure" : "recovery" }
         else { reason = previous && old == 60 ? "headroom" : "active" }
         telemetry("rate_changed",["from_hz":old,"to_hz":request,"reason":reason,
@@ -932,6 +935,15 @@ final class GlobeScene {
                 reply(configuration)
                 print("Earth ready on \(display.source)")
             }
+        case "mood":
+            let now = CACurrentMediaTime()
+            guard attached, mood.select(call.arguments,at: now,reduced: reducedMotion,
+                                        hasRoster: week?.ids.isEmpty == false) else {
+                reply(FlutterError(code: "mood",message: "Unknown welcome weather",details: nil))
+                return
+            }
+            if mood.visible && !reducedMotion { refreshRate(interacting: true) }
+            reply(nil)
         case "cast":
             guard let operation = CastCommand.read(call.arguments), let stage = renderer?.cast ?? heldCast else {
                 telemetry("cast",["action":"unknown","model":"unknown","phase":"reject"])
@@ -1006,6 +1018,7 @@ final class GlobeScene {
                 print("Earth study roster \(next.ids.count), missing \(empty), pinned \(pinned), liveWeather \(live)")
             }
             week = next
+            if !next.ids.isEmpty { mood = WelcomeMood() }
             sources.week = next.conditions
             if next.ids.isEmpty { look.flags.remove("cityBars") }
             else { look.flags.insert("cityBars") }
@@ -1351,8 +1364,9 @@ final class GlobeScene {
                      variant: treatment,pair: pair?.weather)
         if local.feedback && look.on("haptics") { haptic?(0.62) }
         let cast = renderer.cast.sample(now: animationTime,view: p,hot: pacing.hot,reduced: reducedMotion)
+        let welcome = mood.sample(at: animationTime,reduced: reducedMotion,fixed: look.frame)
         let animating = quality.fading || !ready || local.needsMotion || duel?.animating == true
-            || renderer.castTrial || renderer.cast.moving
+            || renderer.castTrial || renderer.cast.moving || (mood.visible && !reducedMotion && look.frame == nil)
         let moving = interaction.active(at: now, moving: camera.moving, animating: animating,
                                         scripted: probe?.manual == false)
         let sheetOnly = sheetActive && !camera.moving && !animating
@@ -1390,7 +1404,7 @@ final class GlobeScene {
                       arc: pair?.arc,labels: lastLabels,segment: lastSegment,
                       comparison: 1-lastDots,dissolve: pair?.dissolve ?? .none,
                       local: local,sample: sample,probe: probe,shared: shared,viewport: viewport,
-                      measuring:measuring)
+                      measuring:measuring,welcome:welcome)
         if submission == nil && !pacing.boost { pacing.clearHeadroom() }
         if budget.frame(at:now,hz:display.rate,submitted:submission != nil,active:measuring) {
             telemetry("frame_budget",budget.report(gpu:renderer.drainCosts(),thermal:pacing.heat.rawValue))

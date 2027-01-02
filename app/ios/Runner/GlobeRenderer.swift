@@ -46,6 +46,7 @@ final class GlobeRenderer {
     private let globeDepth, windDepth, solid, reference, skyPipeline: MTLRenderPipelineState
     private let landscapePipeline, transitionPipeline: MTLRenderPipelineState
     private let prepareScenery, scenery, sceneryDepth: MTLRenderPipelineState
+    private let welcomeSky, welcomeSkyDepth, welcomeMarks, welcomeMarksDepth: MTLRenderPipelineState
     private let weatherPatch, drops, splashes, frost, lightningBolt: MTLRenderPipelineState
     private let cloudLight, level: MTLRenderPipelineState
     private var savedPicture: MTLTexture?
@@ -109,7 +110,7 @@ final class GlobeRenderer {
         store = TextureStore(device: device, queue: queue, assets: assets)
         cast = CastStage(store: store,display: display)
         duelInk = DuelInk(device: device,assets: assets,display: display)
-        var source = try ["Earth", "CityBars", "CityWeather"].map {
+        var source = try ["Earth", "CityBars", "CityWeather", "Welcome"].map {
             String(decoding: try assets.load("shaders/\($0).metal"), as: UTF8.self)
         }.joined(separator: "\n")
         #if targetEnvironment(simulator)
@@ -129,7 +130,7 @@ final class GlobeRenderer {
             spec.label = fading ? "Ground transition" : (landscape ? "Distant landscape" : fragment)
             spec.vertexFunction = library.makeFunction(name: vertex)
             if geometry { spec.depthAttachmentPixelFormat = .depth32Float }
-            if vertex != "fullscreen" || fragment == "previousView",
+            if vertex != "fullscreen" || fragment == "previousView" || fragment == "welcomeFront",
                vertex != "cloudRayVertex", fragment != "barSolid", let blend = spec.colorAttachments[0] {
                 blend.isBlendingEnabled = true
                 if vertex != "cityVertex" && vertex != "boltVertex" {
@@ -178,6 +179,10 @@ final class GlobeRenderer {
         prepareScenery = try pipeline("planet",.rgba16Float,prepare: true)
         scenery = try pipeline("scenery",.rgba16Float)
         sceneryDepth = try pipeline("scenery",.rgba16Float,geometry: true)
+        welcomeSky = try pipeline("welcomeFront",.rgba16Float)
+        welcomeSkyDepth = try pipeline("welcomeFront",.rgba16Float,geometry: true)
+        welcomeMarks = try pipeline("welcomeMark",.rgba16Float,vertex: "welcomeSeed")
+        welcomeMarksDepth = try pipeline("welcomeMark",.rgba16Float,vertex: "welcomeSeed",geometry: true)
         planet = try pipeline("planet", .rgba16Float)
         globeDepth = try pipeline("planet", .rgba16Float, geometry: true)
         windDepth = try pipeline("windFragment", .rgba16Float, vertex: "windVertex", geometry: true)
@@ -477,7 +482,7 @@ final class GlobeRenderer {
               markers: [Marker], bars: [CityBar], arc: DuelLine?, labels: DuelLabelFrame?, segment: V4,
               comparison: Float, dissolve: DuelDissolve,
               local: CityWeather, sample: FrameSample?, probe: FrameProbe?, shared: Bool, viewport: Float,
-              measuring: Bool = false) -> GlobeSubmission? {
+              measuring: Bool = false, welcome: WelcomeMood.Frame? = nil) -> GlobeSubmission? {
         guard slots.wait(timeout: .now()) == .success else { return nil }
         sample?.drawableRequest = CACurrentMediaTime()
         guard let output = drawable ?? layer.nextDrawable() else { slots.signal(); return nil }
@@ -642,6 +647,23 @@ final class GlobeRenderer {
                 }
             }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            // Blend on the current tile before any character or label is drawn.
+            // No second image, render pass or edits to the cached landscape.
+            if earth, var mood = welcome {
+                if geometry { encoder.setDepthStencilState(readDepth) }
+                let bytes = MemoryLayout<WelcomeMood.Frame>.stride
+                encoder.setRenderPipelineState(geometry ? welcomeSkyDepth : welcomeSky)
+                encoder.setFragmentBytes(&mood,length: bytes,index: 1)
+                if prepared { encoder.setFragmentTexture(relief,index: 1) }
+                encoder.setFragmentTexture(cloudRelief,index: 20)
+                encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 3)
+                if mood.weights.x + mood.weights.y + mood.weights.w > 0 {
+                    encoder.setRenderPipelineState(geometry ? welcomeMarksDepth : welcomeMarks)
+                    encoder.setVertexBytes(&frame,length: MemoryLayout<FrameUniforms>.stride,index: 0)
+                    encoder.setVertexBytes(&mood,length: bytes,index: 1)
+                    encoder.drawPrimitives(type: .triangleStrip,vertexStart: 0,vertexCount: 4,instanceCount: 480)
+                }
+            }
             if earth && look.on("wind", since: 5), let wind {
                 // Wind vertices are already projected at z = 0. Let them pass
                 // the test but preserve the Earth's depth for the bars below.

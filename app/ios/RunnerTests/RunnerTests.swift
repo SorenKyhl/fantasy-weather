@@ -2124,6 +2124,116 @@ struct SatelliteTests {
     }
 }
 
+struct WelcomeMoodTests {
+    @Test func interruptedFadesKeepTheirWeightsAndDoNotRestartTheStorm() throws {
+        var mood = WelcomeMood()
+        #expect(MemoryLayout<WelcomeMood.Frame>.stride == 32)
+        #expect(mood.sample(at: 10,reduced: false) == nil)
+        _ = mood.select("snow",at: 10,reduced: false,hasRoster: false)
+        #expect(mood.sample(at: 10.2,reduced: false)?.weights == V4(0.5,0,0,0))
+        _ = mood.select("rain",at: 10.2,reduced: false,hasRoster: false)
+        #expect(mood.sample(at: 10.2,reduced: false)?.weights == V4(0.5,0,0,0))
+        #expect(mood.sample(at: 10.4,reduced: false)?.weights == V4(0.25,0.5,0,0))
+        _ = mood.select("rain",at: 10.4,reduced: false,hasRoster: false)
+        #expect(mood.sample(at: 10.65,reduced: false)?.timing.y == 1)
+        #expect(mood.sample(at: 11.2,reduced: false)?.timing.y == 0)
+        _ = mood.select(nil,at: 12,reduced: false,hasRoster: false)
+        #expect(mood.sample(at: 12.2,reduced: false)?.weights == V4(0,0.5,0,0))
+        #expect(mood.sample(at: 12.4,reduced: false) == nil)
+        #expect(!mood.visible)
+    }
+
+    @Test func reduceMotionShowsOneStablePoseForEachWeatherCue() {
+        var mood = WelcomeMood()
+        for (index, name) in ["snow","rain","heat","cold"].enumerated() {
+            _ = mood.select(name,at: 1,reduced: true,hasRoster: false)
+            let first = mood.sample(at: 1,reduced: true)
+            #expect(first?.weights[index] == 1)
+            #expect(mood.sample(at: 58,reduced: true) == first)
+        }
+        _ = mood.select(NSNull(),at: 60,reduced: true,hasRoster: false)
+        #expect(mood.sample(at: 60,reduced: true) == nil)
+    }
+
+    @MainActor @Test func channelProtectsTheLeagueAndUsesTheWelcomeClockOnlyOnStage() throws {
+        let display = DisplayLoop()
+        let city = try #require(CityPoint(["name":"Seattle","id":"seattle","latitude":47,"longitude":-122]))
+        let scene = GlobeScene(cities:[city],display:display,layer:CAMetalLayer(),look:Look(),
+                               pacing:FramePacing(heat:.nominal,lowPower:false))
+        scene.resize(V2(402,874),pixels:CGSize(width:1206,height:2622),maximum:120,visible:true)
+        func error(_ method: String,_ value: Any?) -> String? {
+            var code: String? = "no reply"
+            scene.command(FlutterMethodCall(methodName:method,arguments:value)) { reply in
+                code = (reply as? FlutterError)?.code
+            }
+            return code
+        }
+        #expect(error("attach",[:]) == nil)
+        #expect(error("setBarValues",["cities":[]]) == nil)
+        #expect(error("mood","heat") == nil)
+        #expect(display.rate == 60 && scene.mood.visible)
+        #expect(error("mood","fog") == "mood")
+        #expect(error("mood",["snow"]) == "mood")
+        #expect(error("setBarValues",["cities":[["id":"bad"]]]) == "bar_values")
+        #expect(scene.mood.visible)
+        let cityRow: [String:Any] = ["id":"seattle","readings":["rain":NSNull()]]
+        #expect(error("setBarValues",["cities":[cityRow]]) == nil)
+        #expect(!scene.mood.visible && display.rate == 120)
+        #expect(error("mood","cold") == nil)
+        #expect(!scene.mood.visible)
+        #expect(error("mood",nil) == nil)
+    }
+
+    // Exercise HDR blending and the particle pipeline on the real
+    // bundled maps. Read only initialized rows of a 256-byte aligned image.
+    @MainActor @Test func welcomeCoversThePlanetAndClearsToIdenticalMetalPixels() async throws {
+        let gpu = try #require(MTLCreateSystemDefaultDevice())
+        let renderer = try GlobeRenderer(device:gpu,assets:.bundled,display:DisplayLoop())
+        let layer = CAMetalLayer()
+        layer.device = gpu
+        layer.pixelFormat = GlobeRenderer.outputFormat
+        layer.framebufferOnly = false
+        layer.drawableSize = CGSize(width:256,height:512)
+        let pose = Pose(25,-73)
+        let view = Projection(pose:pose,size:V2(128,256),tilt:false)
+        let local = CityWeather(cities:[],study:WeatherStudy())
+        var look = Look()
+        look.mode = "offline"
+        look.flags = ["atmosphere","clouds","night","stars","tone","bloom"]
+        func render(_ weather: WelcomeMood.Frame?) async throws -> Data {
+            let sample = FrameSample(tick:1,phase:"welcome",target:60,input:nil)
+            let probe = FrameProbe(now:0,home:pose,manual:false,mode:"sustained")
+            probe.captured(.before)
+            renderer.draw(to:layer,drawable:nil,rate:60,look:look,quality:AdaptiveQuality(.efficient),
+                          view:view,pose:pose,now:Date(timeIntervalSince1970:0),seconds:1,
+                          markers:[],bars:[],arc:nil,labels:nil,segment:.zero,comparison:0,
+                          dissolve:.none,local:local,sample:sample,probe:probe,shared:true,viewport:1,
+                          welcome:weather)
+            try #require(sample.submitted != nil)
+            for _ in 0..<200 where sample.photo == nil {
+                try await Task.sleep(nanoseconds:10_000_000)
+            }
+            let image = try #require(sample.photo?.image())
+            let data = try #require(image.dataProvider?.data)
+            return data as Data
+        }
+        let before = try await render(nil)
+        var mood = WelcomeMood()
+        var outcomes = Set<Data>()
+        for name in ["snow","rain","heat","cold"] {
+            _ = mood.select(name,at:0,reduced:true,hasRoster:false)
+            let shot = try await render(mood.sample(at:1,reduced:true))
+            #expect(shot.prefix(96*1024) == before.prefix(96*1024))
+            #expect(shot != before)
+            outcomes.insert(shot)
+        }
+        #expect(outcomes.count == 4)
+        _ = mood.select(nil,at:1,reduced:false,hasRoster:false)
+        let after = try await render(mood.sample(at:1.5,reduced:false))
+        #expect(before == after)
+    }
+}
+
 struct CityWeatherTests {
     private let cities = [
         CityPoint(["name":"One","latitude":37,"longitude":-90])!,

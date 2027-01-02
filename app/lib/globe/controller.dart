@@ -61,7 +61,20 @@ class GlobeController extends ChangeNotifier with WidgetsBindingObserver {
       throw StateError('Globe is not ready');
     }
     await channel.invokeMethod<void>('cast', payload);
-  });
+  }, onMood: mood);
+
+  /// Stage weather on the welcome globe without changing the real layers.
+  /// The call acknowledges the selection, not the end of the blend.
+  Future<void> mood(String? value) async {
+    final channel = _channel;
+    if (_disposed || !ready || channel == null) return;
+    try {
+      await channel.invokeMethod<void>('mood', value);
+    } on MissingPluginException {
+      // Older Vulkan views can still play the character's weather cue.
+      if (defaultTargetPlatform != TargetPlatform.android) rethrow;
+    }
+  }
 
   WeatherRepository? _repository;
   StationWeather? _stations;

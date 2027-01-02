@@ -282,12 +282,18 @@ final class CastHit {
 
 /// The native display link owns the pose and playback clock.
 final class GlobeCast {
-  GlobeCast(this._send);
+  GlobeCast(this._send, {Future<void> Function(String?)? onMood})
+    : _onMood = onMood;
 
   /// Optional synchronous feedback, independent of widget rebuilds.
   void Function(CastHit hit)? onHit;
 
   final Future<void> Function(Map<String, Object>) _send;
+  final Future<void> Function(String?)? _onMood;
+
+  /// Welcome only. Pair a weather cue with snow, rain, heat or cold.
+  /// Clear with null on exit. The renderer owns the transition clock.
+  Future<void> mood(String? value) async => _onMood?.call(value);
 
   Map<String, String> _cue(String? cue, String? prop, String? propCue) {
     if (cue == null && prop == null && propCue == null) return const {};

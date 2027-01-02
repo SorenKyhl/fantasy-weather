@@ -65,6 +65,7 @@
 		AA1700AB0000B0000000002E /* FramePacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F0000000002E /* FramePacing.swift */; };
 		AA1700AB0000B00000000033 /* DisplayLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000033 /* DisplayLoop.swift */; };
 		AA1700AB0000B00000000038 /* GlobeScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F00000000038 /* GlobeScene.swift */; };
+		AA1700AB0000B000000000A4 /* WelcomeMood.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1700AB0000F000000000A4 /* WelcomeMood.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -159,6 +160,7 @@
 		AA1700AB0000F0000000002E /* FramePacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramePacing.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000033 /* DisplayLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayLoop.swift; sourceTree = "<group>"; };
 		AA1700AB0000F00000000038 /* GlobeScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeScene.swift; sourceTree = "<group>"; };
+		AA1700AB0000F000000000A4 /* WelcomeMood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeMood.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -226,6 +228,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				AA1700AB0000F00000000038 /* GlobeScene.swift */,
+				AA1700AB0000F000000000A4 /* WelcomeMood.swift */,
 				AA1700AB0000F00000000033 /* DisplayLoop.swift */,
 				AA1700AB0000F0000000002E /* FramePacing.swift */,
 				AA1700AB0000F00000000029 /* FrameProbe.swift */,
@@ -442,6 +445,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				AA1700AB0000B00000000038 /* GlobeScene.swift in Sources */,
+				AA1700AB0000B000000000A4 /* WelcomeMood.swift in Sources */,
 				AA1700AB0000B00000000033 /* DisplayLoop.swift in Sources */,
 				AA1700AB0000B0000000002E /* FramePacing.swift in Sources */,
 				AA1700AB0000B00000000029 /* FrameProbe.swift in Sources */,

@@ -14,6 +14,7 @@ import 'package:fantasy_weather/globe/duel.dart'
     show DuelAid, DuelBar, DuelSegment, PairState;
 import 'package:fantasy_weather/globe/effect.dart';
 import 'package:fantasy_weather/globe/share.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -170,6 +171,38 @@ void main() {
     tearDown(() {
       globe.dispose();
       messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    test(
+      'the welcome cast sends one raw mood per cue without editing layers',
+      () async {
+        final effects = globe.effects.toSet();
+        const sequence = ['snow', 'rain', 'heat', 'cold'];
+        for (final cue in sequence) {
+          await globe.cast.mood(cue);
+        }
+        await globe.mood(null);
+        expect(calls.map((c) => c.method), List.filled(5, 'mood'));
+        expect(calls.map((c) => c.arguments), [...sequence, null]);
+        expect(globe.effects, effects);
+      },
+    );
+
+    test('only a missing Android mood handler is optional', () async {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await globe.cast.mood('snow');
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await expectLater(
+        globe.mood('snow'),
+        throwsA(isA<MissingPluginException>()),
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'mood');
+      });
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await expectLater(globe.mood('fog'), throwsA(isA<PlatformException>()));
     });
 
     Future<void> sendTelemetry(String name, Object properties) =>
