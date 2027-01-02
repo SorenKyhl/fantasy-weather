@@ -282,8 +282,7 @@ final class CastHit {
 
 /// The native display link owns the pose and playback clock.
 final class GlobeCast {
-  GlobeCast(this._send, {Future<void> Function(String?)? onMood})
-    : _onMood = onMood;
+  GlobeCast(this._send, {this._onMood});
 
   /// Optional synchronous feedback, independent of widget rebuilds.
   void Function(CastHit hit)? onHit;
