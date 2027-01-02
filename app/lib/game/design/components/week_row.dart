@@ -30,6 +30,10 @@ class WeekRow extends StatelessWidget {
 
   static const height = 60.0;
 
+  /// The size of a city's toy beside its name, and the narrowest screen
+  /// that has room for it: on a narrower one a long name would be cut.
+  static const toy = 28.0, toyFrom = 420.0;
+
   @override
   Widget build(BuildContext context) {
     final a = mine.scored?.points, b = theirs.scored?.points;
@@ -72,16 +76,27 @@ class WeekRow extends StatelessWidget {
             onScores == null ? null : () => onCity(city.name),
             SizedBox(
               height: height,
-              child: Align(
-                alignment: left ? Alignment.centerLeft : Alignment.centerRight,
-                child: Text(
-                  city.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Txt.body.tint(
-                    wins || (left && !behind) ? Ink.text : Ink.soft,
+              // The city's toy at the outer edge, then its name.
+              child: Row(
+                textDirection: left ? TextDirection.ltr : TextDirection.rtl,
+                children: [
+                  if (MediaQuery.sizeOf(context).width >= toyFrom) ...[
+                    CityToy(city.name, size: toy),
+                    const SizedBox(width: 4),
+                  ],
+                  Expanded(
+                    child: Text(
+                      city.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: left ? TextAlign.left : TextAlign.right,
+                      textDirection: TextDirection.ltr,
+                      style: Txt.body.tint(
+                        wins || (left && !behind) ? Ink.text : Ink.soft,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),

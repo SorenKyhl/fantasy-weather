@@ -834,7 +834,14 @@ void main() {
     // The globe is told to rest, once, and no touch gets through to it.
     expect(globe.sheetEdges, [true]);
     expect(find.byType(GlobeVeil), findsOneWidget);
-    expect(find.byType(Image), findsNothing);
+    // No still picture of the globe. The cities' own toys are pictures of
+    // the build.
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is! AssetImage,
+      ),
+      findsNothing,
+    );
     await tester.tapAt(const Offset(195, 700));
     await tester.tapAt(const Offset(20, 400));
     expect(globeTaps, 0);

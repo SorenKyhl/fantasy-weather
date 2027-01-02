@@ -34,6 +34,10 @@ class FreeRow extends StatelessWidget {
     ),
     child: Row(
       children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: CityToy(name),
+        ),
         Expanded(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,

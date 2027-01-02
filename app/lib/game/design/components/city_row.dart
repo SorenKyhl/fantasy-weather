@@ -58,6 +58,10 @@ class CityRow extends StatelessWidget {
                 child: SlotTag(slot),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: CityToy(name, size: 36),
+            ),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,

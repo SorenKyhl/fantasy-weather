@@ -354,7 +354,7 @@ class Session extends ChangeNotifier {
 
   /// What a person sends to a friend: the link, and the code to type.
   String get inviteText =>
-      'Join my Fantasy Snow league “${league?['name'] ?? ''}”: $inviteLink\n'
+      'Join my Fantasy Snowfall league “${league?['name'] ?? ''}”: $inviteLink\n'
       'Invite code: $inviteCode';
 
   /// The sizes a league can have.

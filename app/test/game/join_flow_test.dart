@@ -89,7 +89,7 @@ void main() {
     expect(Session.codeIn('K0M1QO'), 'KMQ');
     expect(
       Session.codeIn(
-        'Join my Fantasy Snow league “Porch”: https://x.web.app/j/K7M2QX\n'
+        'Join my Fantasy Snowfall league “Porch”: https://x.web.app/j/K7M2QX\n'
         'Invite code: K7M2QX',
       ),
       'K7M2QX',
