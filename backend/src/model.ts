@@ -115,7 +115,10 @@ export interface BenchSlot {
 export interface MatchupDoc {
   week: number
   home_team_id: string
-  away_team_id: string
+  // null in a bye week: the home team sits out, and only the home fields are filled.
+  away_team_id: string | null
+  // Only on the bye document of an odd league (its id is `bye`). A real game has no such field.
+  bye?: true
   // Whether these scores can still change. The score run writes it.
   status: 'upcoming' | 'live' | 'final'
   home_points: number | null
@@ -141,6 +144,9 @@ export interface StandingsRow {
   wins: number
   losses: number
   ties: number
+  // Includes the points of bye weeks: every team's lineup is scored every week.
   points_for: number
   points_against: number
+  // Weeks the team sat out so far. Always 0 in a league of even size.
+  byes: number
 }

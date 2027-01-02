@@ -101,7 +101,7 @@ Written by api and run. Read by members, and by any signed-in account when `is_s
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | string | |
-| `size` | number | 2, 4, 6 or 8 teams. |
+| `size` | number | 2 to 8 teams. The owner can change it while the league is `forming` (`PUT /leagues/{id}/size`). An odd size gives one team a bye each week. |
 | `status` | string | `forming` → `drafting` → `active` → `complete` |
 | `is_sample` | bool | True only for Fisher Hall. |
 | `invite_code` | string | 6 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no 0/O, no 1/I/L), unique. Anyone signed in with Google who has it can take an open seat. Show it as it is; the join route accepts any case, spaces and hyphens. |
@@ -164,7 +164,8 @@ Week 1's lineup is the draft order. When week *n* begins, each team's lineup for
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `week`, `home_team_id`, `away_team_id` | | |
+| `week`, `home_team_id`, `away_team_id` | | `away_team_id` is null on a bye document. |
+| `bye` | true, or absent | Only in a league of odd size, on the document with the id `bye`: the home team sits out this week. Its `home_*` fields are filled as in a game (the lineup is scored), `away_slots` is `[]`, and every other `away_*` field and `home_win_chance` are null. A real game (`m1`, `m2`, …) has no such field. |
 | `status` | string | `upcoming`, `live` (scored to date), `final`. Says whether these scores can still change. The score run writes it with the scores. Once `final`, the document is never written again. |
 | `home_points`, `away_points` | number \| null | Sum of the seven starters that have points. |
 | `home_projected_points`, `away_projected_points` | number \| null | Sum of the starters' `projected_points`. Fixed once the week begins, because the lineup is locked. |
@@ -201,7 +202,7 @@ Rebuilt by the score run from closed weeks only.
 | --- | --- | --- |
 | `through_week` | number | The last closed week. |
 | `margin_error` | number | How far projected margins were from real ones in this league's final games (root mean square, points). 30 until a final game has a projection. It sets the width of the win chance. |
-| `rows` | array | `{team_id, wins, losses, ties, points_for, points_against}`, best first: wins, then ties, then points for. |
+| `rows` | array | `{team_id, wins, losses, ties, points_for, points_against, byes}`, best first: the share of games won (wins / games played), then the share tied, then points for. With equal games played (every league of even size) that is wins, then ties, then points for. `byes` is the number of weeks the team sat out; a bye week's points are in `points_for`. |
 | `updated_at` | Timestamp | |
 
 ## invite_codes/{code}

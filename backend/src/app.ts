@@ -19,7 +19,7 @@ import {CLIENT_REF_PATTERN, ERROR_REF_PATTERN, newErrorRef, uuidv7} from './ids.
 import {runIngest} from './ingest.ts'
 import {LAYERS, runWeatherMaps} from './weather_maps.ts'
 import type {CreateLeagueInput} from './leagues.ts'
-import {createLeague, draftPick, joinLeague, leaveLeague, markResultSeen, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setCharacter, setPhoto, startDraft, swapCity} from './leagues.ts'
+import {createLeague, draftPick, joinLeague, leaveLeague, markResultSeen, resizeLeague, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setCharacter, setPhoto, startDraft, swapCity} from './leagues.ts'
 import {refreshProfile} from './profile.ts'
 import {runScore} from './score.ts'
 import {suggestTeamName} from './team_names.ts'
@@ -187,6 +187,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   action('POST', '/leagues', 201, body({name: str(64), team_name: str(64), size: {type: 'integer'}, season_start_date: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}}, ['name', 'team_name', 'size']),
     (actor, input: CreateLeagueInput) => createLeague(deps, actor, input))
   action('POST', '/leagues/join', 200, body({invite_code: str(64), team_name: str(64)}), (actor, input: {invite_code: string; team_name: string}) => joinLeague(deps, actor, input))
+  action('PUT', `${league}/size`, 200, body({size: {type: 'integer'}}), (actor, input: {size: number}, id) => resizeLeague(deps, actor, id, input.size))
   action('POST', `${league}/draft/start`, 200, {}, (actor, _: unknown, id) => startDraft(deps, actor, id))
   action('POST', `${league}/draft/picks`, 200, body({city_id: str(64)}), (actor, input: {city_id: string}, id) => draftPick(deps, actor, id, input.city_id))
   action('PUT', `${league}/lineup`, 200, body({slots: lineup}), (actor, input: {slots: Slots}, id) => saveLineup(deps, actor, id, input.slots))

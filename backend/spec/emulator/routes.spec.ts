@@ -168,7 +168,7 @@ test('outside the emulator the scheduler routes are closed without a Cloud Sched
 test('a request that does not fit its schema is refused, not trimmed or converted', async () => {
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: '2'}), 400, 'request/invalid')
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, is_sample: true}), 400, 'request/invalid')
-  await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 3}), 400, 'league/invalid_size')
+  await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 9}), 400, 'league/invalid_size')
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, season_start_date: '2026-12-08'}), 400, 'league/invalid_start')
   // A season cannot start in the past: its weather would be known at the draft.
   await assertRefused(await api.call('POST', '/leagues', owner.token, {name: 'A', team_name: 'B', size: 2, season_start_date: '2026-11-30'}), 400, 'league/invalid_start')
@@ -815,6 +815,7 @@ test('every route leaves an event and a log line, when it works and when it refu
       before: () => api.call('DELETE', `/leagues/${spare.id}/membership`, friend.token)},
     'DELETE /leagues/:league_id/membership': {ok: () => api.call('DELETE', `/leagues/${spare.id}/membership`, outsider.token), event: 'server.league.left', ...notMember('DELETE', `${at}/membership`)},
     'PUT /leagues/:league_id/team': {ok: () => api.call('PUT', `${at}/team`, owner.token, {name: 'Cover One'}), event: 'server.team.renamed', ...invalid('PUT', `${at}/team`)},
+    'PUT /leagues/:league_id/size': {ok: () => api.call('PUT', `${at}/size`, owner.token, {size: 2}), event: 'server.league.resized', ...invalid('PUT', `${at}/size`)},
     'POST /leagues/:league_id/draft/start': {ok: () => api.call('POST', `${at}/draft/start`, owner.token), event: 'server.draft.started', ...notMember('POST', `${at}/draft/start`)},
     'POST /leagues/:league_id/draft/picks': {ok: () => api.call('POST', `${at}/draft/picks`, owner.token, {city_id: l.pool[0]}), event: 'server.draft.picked', ...invalid('POST', `${at}/draft/picks`),
       after: async () => { for (let i = 1; i < 16; i++) await api.call('POST', `${at}/draft/picks`, [owner, friend, friend, owner][i % 4]!.token, {city_id: l.pool[i]}) }},

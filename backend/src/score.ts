@@ -57,37 +57,55 @@ function benchOf(lineup: LineupDoc, weekStart: string): BenchSlot {
 
 // One week's game, as the score run and the routes both write it.
 function gameContent(before: MatchupDoc, status: GameStatus, lineups: LineupDoc[], weekStart: string, readings: ReadingsByCity, error: number) {
-  const [home, away] = [before.home_team_id, before.away_team_id].map(id => lineups.find(l => l.team_id === id))
-  if (!home || !away) throw Error(`Week ${before.week} has no lineup for ${before.home_team_id} or ${before.away_team_id}`)
-  const home_slots = scoreTeam(home, weekStart, readings, status), away_slots = scoreTeam(away, weekStart, readings, status)
+  const lineupOf = (id: string) => {
+    const lineup = lineups.find(l => l.team_id === id)
+    if (!lineup) throw Error(`Week ${before.week} has no lineup for ${id}`)
+    return lineup
+  }
+  const home = lineupOf(before.home_team_id), away = before.away_team_id == null ? null : lineupOf(before.away_team_id)
+  const home_slots = scoreTeam(home, weekStart, readings, status), away_slots = away ? scoreTeam(away, weekStart, readings, status) : []
   const {updated_at: _, ...rest} = before
-  return {...rest, status, ...outlook(status, home_slots, away_slots, error), home_slots, away_slots, home_bench: benchOf(home, weekStart), away_bench: benchOf(away, weekStart)}
+  return {...rest, status, ...outlook(status, home_slots, away && away_slots, error), home_slots, away_slots, home_bench: benchOf(home, weekStart), away_bench: away && benchOf(away, weekStart)}
+}
+
+// One team's totals for the week. A starter with no expected points would count as zero,
+// so the week in play gives no expected total instead.
+function totals(status: GameStatus, slots: MatchupSlot[]) {
+  const points = teamTotal(slots), projected = teamTotal(slots.map(s => ({points: s.projected_points})))
+  const expected = status === 'final' ? points : status === 'upcoming' ? projected
+    : slots.every(s => s.expected_points != null) ? teamTotal(slots.map(s => ({points: s.expected_points}))) : null
+  return {points, projected, expected}
 }
 
 // The numbers of one game that both people must see alike. `error` is the league's own
 // projection error so far.
-function outlook(status: GameStatus, home: MatchupSlot[], away: MatchupSlot[], error: number) {
-  const points = [teamTotal(home), teamTotal(away)] as const
-  const projected = [home, away].map(slots => teamTotal(slots.map(s => ({points: s.projected_points})))) as [number | null, number | null]
-  // A starter with no expected points would count as zero, so the week in play gives no
-  // total and no odds instead.
-  const expected = (status === 'final' ? points : status === 'upcoming' ? projected : [home, away].map(slots =>
-    slots.every(s => s.expected_points != null) ? teamTotal(slots.map(s => ({points: s.expected_points}))) : null)) as readonly [number | null, number | null]
-  const daysReported = Math.max(...[...home, ...away].map(s => s.days_reported))
-  const [mine, theirs] = expected
-  const home_win_chance = mine == null || theirs == null ? null
-    : status === 'final' ? Math.sign(mine - theirs) * 50 + 50
-    : winChance(mine - theirs, error, status === 'live' ? (7 - daysReported) / 7 : 1)
+// `away` is null in a bye week: the team's own numbers, no opponent and no odds.
+function outlook(status: GameStatus, home: MatchupSlot[], away: MatchupSlot[] | null, error: number) {
+  const mine = totals(status, home), theirs = away ? totals(status, away) : {points: null, projected: null, expected: null}
+  const daysReported = Math.max(...[...home, ...(away ?? [])].map(s => s.days_reported))
+  const home_win_chance = mine.expected == null || theirs.expected == null ? null
+    : status === 'final' ? Math.sign(mine.expected - theirs.expected) * 50 + 50
+    : winChance(mine.expected - theirs.expected, error, status === 'live' ? (7 - daysReported) / 7 : 1)
   return {
-    home_points: points[0], away_points: points[1], home_projected_points: projected[0], away_projected_points: projected[1],
-    home_expected_points: expected[0], away_expected_points: expected[1], home_win_chance,
+    home_points: mine.points, away_points: theirs.points, home_projected_points: mine.projected, away_projected_points: theirs.projected,
+    home_expected_points: mine.expected, away_expected_points: theirs.expected, home_win_chance,
   }
 }
 
 // Standings count closed weeks only, and skip a game where a team has no scored starter.
+// Teams of an odd league have played different numbers of games, so the order is by the
+// share of games won, then tied, then by points. With equal games that is the order by
+// wins, as before byes existed.
 export function standingsFrom(teamIds: string[], games: Pick<MatchupDoc, 'home_team_id' | 'away_team_id' | 'home_points' | 'away_points'>[]): StandingsRow[] {
-  const rows = new Map(teamIds.map(team_id => [team_id, {team_id, wins: 0, losses: 0, ties: 0, points_for: 0, points_against: 0}]))
+  const rows = new Map(teamIds.map(team_id => [team_id, {team_id, wins: 0, losses: 0, ties: 0, points_for: 0, points_against: 0, byes: 0}]))
   for (const g of games) {
+    if (g.away_team_id == null) {
+      // A bye: no result, but the week's points are the team's own.
+      const row = rows.get(g.home_team_id)!
+      row.byes++
+      row.points_for = round(row.points_for + (g.home_points ?? 0), 2)
+      continue
+    }
     if (g.home_points == null || g.away_points == null) continue
     for (const [mine, theirs, id] of [[g.home_points, g.away_points, g.home_team_id], [g.away_points, g.home_points, g.away_team_id]] as const) {
       const row = rows.get(id)!
@@ -96,7 +114,8 @@ export function standingsFrom(teamIds: string[], games: Pick<MatchupDoc, 'home_t
       row.points_against = round(row.points_against + theirs, 2)
     }
   }
-  return [...rows.values()].sort((a, b) => b.wins - a.wins || b.ties - a.ties || b.points_for - a.points_for || a.team_id.localeCompare(b.team_id))
+  const share = (row: StandingsRow, of: 'wins' | 'ties') => row[of] / (row.wins + row.losses + row.ties || 1)
+  return [...rows.values()].sort((a, b) => share(b, 'wins') - share(a, 'wins') || share(b, 'ties') - share(a, 'ties') || b.points_for - a.points_for || a.team_id.localeCompare(b.team_id))
 }
 
 const NOTHING = {weeks_scored: 0, documents_written: 0, documents_unchanged: 0}

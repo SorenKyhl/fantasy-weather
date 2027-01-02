@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {CITIES} from '../../src/cities.ts'
-import {draftTurn, pairings, poolCityIds} from '../../src/game.ts'
+import {draftTurn, pairings, poolCityIds, schedule} from '../../src/game.ts'
+import {standingsFrom} from '../../src/score.ts'
 import {EVENT_NAME} from '../../src/track.ts'
 import {isoWeek, nextSeasonStart, noonCentral, seasonEnd, weeksStarted} from '../../src/time.ts'
 import {newErrorRef, uuidv7, CLIENT_REF_PATTERN} from '../../src/ids.ts'
@@ -21,6 +22,48 @@ test('each week every team plays once, and eight teams meet everyone in seven we
   const met = new Set<string>()
   for (let week = 1; week <= 7; week++) for (const [a, b] of pairings(8, week)) met.add([a, b].sort().join('-'))
   assert.equal(met.size, 28)
+})
+
+test('a league of even size plays exactly the schedule it had before byes existed', () => {
+  // Leagues in play were scheduled by pairings(). A change here would move their later weeks.
+  for (const size of [2, 4, 6, 8]) for (let week = 1; week <= 7; week++)
+    assert.deepEqual(schedule(size, week), {games: pairings(size, week), bye: null}, `size ${size} week ${week}`)
+})
+
+test('in a league of odd size one team sits out each week, and everyone else plays once', () => {
+  const byes = (size: number) => {
+    const count = Array<number>(size).fill(0)
+    for (let week = 1; week <= 7; week++) {
+      const {games, bye} = schedule(size, week)
+      assert.equal(games.length, (size - 1) / 2, `size ${size} week ${week}`)
+      assert.deepEqual([...games.flat(), bye!].sort(), Array.from({length: size}, (_, i) => i), `size ${size} week ${week}`)
+      count[bye!]!++
+    }
+    return count.sort()
+  }
+  // Seven weeks: seven teams get one bye each. Fewer teams cannot share seven byes evenly,
+  // which is why the standings go by the share of games won.
+  assert.deepEqual(byes(7), [1, 1, 1, 1, 1, 1, 1])
+  assert.deepEqual(byes(5), [1, 1, 1, 2, 2])
+  assert.deepEqual(byes(3), [2, 2, 3])
+  // Seven teams meet everyone once.
+  const met = new Set<string>()
+  for (let week = 1; week <= 7; week++) for (const [a, b] of schedule(7, week).games) met.add([a, b].sort().join('-'))
+  assert.equal(met.size, 21)
+})
+
+test('standings go by the share of games won, so a bye is not a loss', () => {
+  const game = (home: string, away: string | null, home_points: number, away_points: number | null) => ({home_team_id: home, away_team_id: away, home_points, away_points})
+  // a: 1 win of 1 game and a bye. b: 1 win of 2 games. c: 0 wins of 1 game and a bye.
+  const rows = standingsFrom(['a', 'b', 'c'], [game('a', 'b', 50, 40), game('c', null, 30, null), game('b', 'c', 60, 20), game('a', null, 45, null)])
+  assert.deepEqual(rows.map(r => r.team_id), ['a', 'b', 'c'])
+  assert.deepEqual(rows[0], {team_id: 'a', wins: 1, losses: 0, ties: 0, points_for: 95, points_against: 40, byes: 1})
+  // The bye week's points count for the team, and against nobody.
+  assert.deepEqual([rows[2]!.points_for, rows[2]!.points_against, rows[2]!.byes], [50, 60, 1])
+  // With equal games the order is by wins, then ties, then points: as before byes existed.
+  const even = standingsFrom(['a', 'b', 'c', 'd'], [game('a', 'b', 10, 10), game('c', 'd', 30, 20), game('a', 'c', 5, 9), game('b', 'd', 7, 7)])
+  assert.deepEqual(even.map(r => `${r.team_id} ${r.wins}-${r.losses}-${r.ties}`), ['c 2-0-0', 'b 0-0-2', 'd 0-1-1', 'a 0-1-1'])
+  assert.ok(even.every(r => r.byes === 0))
 })
 
 test('pairings match the prototype: in week 4 seat 0 plays seat 4', () => {

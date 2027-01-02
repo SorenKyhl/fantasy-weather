@@ -6,7 +6,9 @@ import {CITIES} from './cities.ts'
 import type {SlotPosition} from './scoring.ts'
 import {randomInt} from 'node:crypto'
 
-export const LEAGUE_SIZES = [2, 4, 6, 8]
+// 72 cities hold eight teams of eight, with a roster's worth left for swaps.
+export const LEAGUE_SIZE_MIN = 2, LEAGUE_SIZE_MAX = 8
+export const isLeagueSize = (size: number) => Number.isInteger(size) && size >= LEAGUE_SIZE_MIN && size <= LEAGUE_SIZE_MAX
 export const WEEKS_COUNT = 7
 
 // A roster in slot order. The draft fills the slots in this order.
@@ -45,12 +47,22 @@ export function draftTurn(size: number, picksMade: number): number | null {
   return round % 2 ? size - 1 - index : index
 }
 
-// [home seat, away seat] for each game of a week: seat 0 stays, the others rotate. With
-// eight teams and seven weeks everyone meets everyone once.
+// [home seat, away seat] for each game of a week, for an even number of seats: seat 0
+// stays, the others rotate. With eight teams and seven weeks everyone meets everyone once.
 export function pairings(size: number, week: number): [number, number][] {
   const others = size - 1
   const ring = [0, ...Array.from({length: others}, (_, i) => 1 + ((((i + size - week) % others) + others) % others))]
   return ring.slice(0, size / 2).map((seat, i) => [seat, ring[size - 1 - i]!])
+}
+
+// A week of a league of any size. An odd league plays the schedule of the next even size
+// with an empty last seat: whoever would meet that seat has a bye. An even league is
+// exactly pairings().
+export function schedule(size: number, week: number): {games: [number, number][]; bye: number | null} {
+  if (size % 2 === 0) return {games: pairings(size, week), bye: null}
+  const all = pairings(size + 1, week), empty = size
+  const withEmpty = all.find(game => game.includes(empty))!
+  return {games: all.filter(game => game !== withEmpty), bye: withEmpty.find(seat => seat !== empty)!}
 }
 
 export function slotsFromRoster(cityIds: string[]): Slots {

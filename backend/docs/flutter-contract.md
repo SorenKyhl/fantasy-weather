@@ -90,8 +90,9 @@ Each is at most 64 characters of letters, digits, `.`, `_`, `+`, `-`. A value th
 
 | Call | Body | Answer |
 | --- | --- | --- |
-| `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, size, season_start_date, invite_code, share_url}` · `share_url` is the invite link ([invite-links.md](invite-links.md)) |
+| `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2 to 8, odd sizes too · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, size, season_start_date, invite_code, share_url}` · `share_url` is the invite link ([invite-links.md](invite-links.md)) |
 | `POST /leagues/join` | `{invite_code, team_name}` · the code is 6 characters (`leagues/{id}.invite_code`, also in the answer of `POST /leagues`); send what the person typed: any case, spaces and hyphens are accepted | 200 `{league_id, team_id}` |
+| `PUT /leagues/{league_id}/size` | `{size}` · 2 to 8 · owner only, while the league is `forming`, never below the people who are in | 200 `{league_id, size, previous_size, teams_joined, teams_moved}` |
 | `POST /leagues/{league_id}/draft/start` | none | 200 `{league_id, status: "drafting"}` · owner only, when every seat is taken |
 | `POST /leagues/{league_id}/draft/picks` | `{city_id}` | 200 `{league_id, team_id, city_id, pick_number, complete, season_start_date}` |
 | `PUT /leagues/{league_id}/lineup` | `{slots: {rain_1, rain_2, snow_1, snow_2, temperature_1, temperature_2, flex, bench}}` · each value a `city_id`, together exactly the team's eight cities | 200 `{league_id, week, team_id}` · `week` is the week that was edited |
@@ -119,6 +120,8 @@ Notes:
 - **Seen results.** When the person has looked at a final week's result, send `PUT /leagues/{id}/seen`. Read `leagues/{id}/members/{own uid}.last_seen_result_week` (absent = none): a final week above it is new. It only moves forward, so a late call from another phone is harmless.
 - **Problem reports.** A report from any account, an anonymous one too, leaves the log line and an event. The cap is 20 in ten minutes for one account.
 - **Debug sign-in.** Email and password is for agents and debugging. In dev it may be limited to accounts that backend made (`make debug-account-dev`); another account then gets `403 auth/google_required` on every route that changes something. Ask lane backend for an account.
+- **Change the size (the stepper).** `PUT /leagues/{id}/size` changes `leagues/{id}.size` and `city_ids` under a listener. If a person left and a seat in the middle is free, a smaller size moves the team in the last seat into it: that team gets a new `team_id` (`teams/{team_id}`, `members/{uid}.team_id`, `users/{uid}.leagues[id].team_id`). While a league is `forming`, read `team_id` from the listener and do not keep the one from the join answer.
+- **Bye weeks.** A league of odd size has one team that sits out each week. That week's `matchups` collection holds one more document, with the id `bye`: `bye: true`, `home_team_id` is the team, `away_team_id` is null, the `home_*` fields are filled as in a game, `away_slots` is `[]`, every other `away_*` field and `home_win_chance` are null. A real game has no `bye` field. The team sets its lineup as in any week and its points count in `points_for`. Show "Bye week" in place of the opponent, and no win chance. Seven teams: one bye each in seven weeks. Five teams: two teams have two byes. Three teams: byes of 3, 2 and 2. A league of even size never has a `bye` document.
 - **Leave a league.** `DELETE /leagues/{id}/membership` works while the league is `forming` (the lobby). The seat is free again and the invite code works for it. If the owner leaves, the member who joined first becomes owner (`new_owner_uid`; their `members` document and `users/{uid}.leagues` entry change, so a listener sees it). The last person to leave removes the league and its code (`league_deleted: true`): expect the league document to disappear under a listener. After the draft starts the answer is `409 league/leave_after_draft`.
 - **More than one league.** A person may be in many leagues. Each entry of `users/{uid}.leagues` has `joined_at` (entries made before December 30 have none: treat as oldest). Open the newest, or offer a choice.
 - **Renames.** `PUT …/team` and `PUT /me`. The rules refuse a direct write. A person's document is created by the first `PUT /me` if it does not exist yet.
@@ -145,7 +148,10 @@ Every failure answers with a 4xx or 5xx and this body:
 | `request/invalid` | 400, or another 4xx such as 413 or 415 | The body does not match the table above, is too large, or is not JSON. A bug in the app. |
 | `request/invalid_name` | 400 | A league, team or display name is empty or longer than 32 characters. |
 | `request/not_found` | 404 | No such route. |
-| `league/invalid_size` | 400 | Size is not 2, 4, 6 or 8. |
+| `league/invalid_size` | 400 | Size is not a whole number from 2 to 8. |
+| `league/owner_only` | 403 | Only the owner changes the size. |
+| `league/size_locked` | 409 | The draft has started: the size is fixed. |
+| `league/size_below_joined` | 409 | Fewer seats than people who are in. `userMessage` says how many are in. |
 | `league/invalid_start` | 400 | `season_start_date` is not a Monday, or its noon Central has passed. |
 | `league/exists` | 409 | Seed only. |
 | `league/not_found` | 404 | |

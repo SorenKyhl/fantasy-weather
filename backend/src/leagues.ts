@@ -6,7 +6,7 @@ import {FieldValue} from 'firebase-admin/firestore'
 import type {DocumentReference, QueryDocumentSnapshot, Timestamp, Transaction} from 'firebase-admin/firestore'
 import type {Actor, Deps} from './deps.ts'
 import {AppError} from './errors.ts'
-import {LEAGUE_SIZES, ROSTER_SIZE, SLOT_KEYS, WEEKS_COUNT, cleanName, draftTurn, newInviteCode, pairings, poolCityIds, readInviteCode, slotsFromRoster, teamId} from './game.ts'
+import {LEAGUE_SIZE_MAX, LEAGUE_SIZE_MIN, ROSTER_SIZE, SLOT_KEYS, WEEKS_COUNT, cleanName, draftTurn, isLeagueSize, newInviteCode, poolCityIds, schedule, readInviteCode, slotsFromRoster, teamId} from './game.ts'
 import type {Slots} from './game.ts'
 import {newLineup, refs} from './model.ts'
 import type {LeagueDoc, LeagueRefs, LineupDoc, MemberDoc, TeamDoc} from './model.ts'
@@ -114,6 +114,10 @@ function assertNameFree(others: QueryDocumentSnapshot[], name: string): void {
     throw new AppError(409, 'league/team_name_taken', 'That team name is taken.')
 }
 
+function assertLeagueSize(size: number): void {
+  if (!isLeagueSize(size)) throw new AppError(400, 'league/invalid_size', `Choose ${LEAGUE_SIZE_MIN} to ${LEAGUE_SIZE_MAX} players.`, {size})
+}
+
 export interface CreateLeagueInput {
   name: string
   team_name: string
@@ -126,7 +130,7 @@ export interface CreateLeagueInput {
 
 export async function createLeague(deps: Deps, actor: Actor, input: CreateLeagueInput) {
   const name = cleanName(input.name, 'league'), teamName = cleanName(input.team_name, 'team')
-  if (!LEAGUE_SIZES.includes(input.size)) throw new AppError(400, 'league/invalid_size', 'Choose 2, 4, 6 or 8 managers.')
+  assertLeagueSize(input.size)
   const season_start_date = input.season_start_date ?? nextSeasonStart(deps.now())
   if (!isMonday(season_start_date) || noonCentral(season_start_date) <= deps.now())
     throw new AppError(400, 'league/invalid_start', 'A season starts on a Monday that is still ahead.', {season_start_date})
@@ -223,12 +227,37 @@ export function leaveLeague(deps: Deps, actor: Actor, leagueId: string) {
   })
 }
 
+// The owner changes how many people play, before the draft. Never below the number who
+// are in: nobody loses a seat. A seat above the new size moves to a free one below it,
+// so the seats are 0 to size-1 again: the draft order and the schedule go by seat.
+export function resizeLeague(deps: Deps, actor: Actor, leagueId: string, size: number) {
+  return inLeague(deps, actor, 'server.league.resized', leagueId, async ({tx, now, r, league, member}) => {
+    if (member.role !== 'owner') throw new AppError(403, 'league/owner_only', 'Only the person who made the league can change its size.')
+    if (league.status !== 'forming') throw new AppError(409, 'league/size_locked', 'The size cannot change after the draft starts.', {league_status: league.status})
+    assertLeagueSize(size)
+    const teams = (await tx.get(r.teams)).docs.map(d => ({ref: d.ref, ...(d.data() as TeamDoc)})).sort((a, b) => a.seat - b.seat)
+    if (size < teams.length) throw new AppError(409, 'league/size_below_joined', `${teams.length} players are in this league. Choose ${teams.length} or more.`, {size, teams_joined: teams.length})
+    const free = Array.from({length: size}, (_, seat) => seat).filter(seat => !teams.some(t => t.seat === seat))
+    const moved = teams.filter(t => t.seat >= size)
+    for (const {ref, ...team} of moved) {
+      const seat = free.shift()!, team_id = teamId(seat)
+      tx.delete(ref)
+      tx.create(r.team(team_id), {...team, seat, updated_at: now})
+      tx.update(r.member(team.owner_uid), {team_id})
+      tx.set(refs(deps.db).user(team.owner_uid), {leagues: {[leagueId]: {team_id}}, updated_at: now}, {merge: true})
+    }
+    // The pool of cities to draft from goes by the size.
+    tx.update(r.league, {size, city_ids: poolCityIds(size), updated_at: now})
+    return {size, previous_size: league.size, teams_joined: teams.length, teams_moved: moved.length}
+  })
+}
+
 export function startDraft(deps: Deps, actor: Actor, leagueId: string) {
   return inLeague(deps, actor, 'server.draft.started', leagueId, async ({tx, now, r, league, member}) => {
     if (member.role !== 'owner') throw new AppError(403, 'draft/owner_only', 'Only the person who made the league can start the draft.')
     if (league.status !== 'forming') throw new AppError(409, 'draft/already_started', 'The draft has already started.')
     const teams_joined = (await tx.get(r.teams)).size
-    if (teams_joined < league.size) throw new AppError(409, 'draft/league_not_full', `The draft starts when all ${league.size} managers have joined.`, {teams_joined})
+    if (teams_joined < league.size) throw new AppError(409, 'draft/league_not_full', `The draft starts when all ${league.size} players have joined.`, {teams_joined})
     tx.update(r.league, {status: 'drafting', updated_at: now})
     return {status: 'drafting'}
   })
@@ -253,11 +282,15 @@ export async function draftPick(deps: Deps, actor: Actor, leagueId: string, city
       // for week 1 in draft order. Scores arrive from the score run.
       for (let week = 1; week <= league.weeks_count; week++) {
         tx.create(r.week(week), {week, start_date: weekStartDate(season_start_date, week), locks_at: weekLocksAt(season_start_date, week), ends_at: weekLocksAt(season_start_date, week + 1)})
-        pairings(league.size, week).forEach(([home, away], i) => tx.create(r.matchup(week, `m${i + 1}`), {
-          week, home_team_id: teamId(home), away_team_id: teamId(away), status: 'upcoming',
+        const {games, bye} = schedule(league.size, week)
+        const game = (home: number, away: number | null) => ({
+          week, home_team_id: teamId(home), away_team_id: away == null ? null : teamId(away), status: 'upcoming',
           home_points: null, away_points: null, home_projected_points: null, away_projected_points: null,
           home_expected_points: null, away_expected_points: null, home_win_chance: null, home_slots: [], away_slots: [], home_bench: null, away_bench: null, updated_at: now,
-        }))
+        })
+        games.forEach(([home, away], i) => tx.create(r.matchup(week, `m${i + 1}`), game(home, away)))
+        // The team that sits out in a league of odd size: scored like a game with one side.
+        if (bye != null) tx.create(r.matchup(week, 'bye'), {...game(bye, null), bye: true})
       }
       for (let seat = 0; seat < league.size; seat++) {
         const id = teamId(seat)
