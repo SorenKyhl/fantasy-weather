@@ -19,8 +19,10 @@ function everyName(name: string | null, notThese: string[] = []): string[] {
 
 test('the built-in generator plays on the name, with a weather word for its first letter', () => {
   const names = everyName('Michael McRoskey')
-  for (const expected of ["Michael's Monsoon", 'Hurricane Michael', 'Partly Michael', 'Chance of McRoskey', 'McRoskey Pressure System', 'Snow Problem'])
+  for (const expected of ["Michael's Monsoon", 'Hurricane Michael', 'Partly Michael', 'Chance of McRoskey', 'Polar McRoskey', 'Snow Problem'])
     assert.ok(names.includes(expected), `${expected} is missing from ${names.join(', ')}`)
+  // The app's field takes 20 characters: a pattern that is longer with this name is left out.
+  assert.ok(!names.includes('McRoskey Pressure System'))
   for (const name of names) assert.ok(name.length <= TEAM_NAME_MAX, name)
 })
 

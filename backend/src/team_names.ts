@@ -20,9 +20,10 @@ export interface PunModel {
 
 // The app shows its own name at once and swaps this one in, so a slow answer has no worth.
 const MODEL_TIMEOUT_MS = 1200
-export const TEAM_NAME_MAX = 28
+// The app's own limit for a team name.
+export const TEAM_NAME_MAX = 20
 
-const SYSTEM = `You name a team in a fantasy league about weather. Write ONE team name: a short, funny weather pun that plays on the person's first or last name when that works, and a plain weather pun when it does not. Family friendly. At most 24 characters. Letters, digits, spaces and ' & ! - only. Answer with the name and nothing else.`
+const SYSTEM = `You name a team in a fantasy league about weather. Write ONE team name: a short, funny weather pun that plays on the person's first or last name when that works, and a plain weather pun when it does not. Family friendly. At most 18 characters. Letters, digits, spaces and ' & ! - only. Answer with the name and nothing else.`
 
 // Standalone puns, for a person with no usable name and as variety for everyone else.
 const PUNS = [
@@ -64,6 +65,7 @@ export function fallbackName(name: string | null | undefined, notThese: string[]
   const all = [...(parts ? withName(parts.first, parts.last) : []), ...PUNS]
   const fresh = all.flatMap(c => acceptable(c, notThese) ?? [])
   // The app sends at most 20 names to avoid and there are 24 plain puns, so one is always new.
+  // A pattern that is too long for a long name drops out here.
   if (!fresh.length) throw Error('No team name is left to suggest.')
   return fresh[pick(fresh.length)]!
 }

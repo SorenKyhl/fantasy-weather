@@ -172,7 +172,7 @@ export async function joinLeague(deps: Deps, actor: Actor, input: {invite_code: 
     return {wrong_codes: recent.length + 1}
   })
   if (found.retry_after_s !== undefined) throw new AppError(429, 'league/too_many_attempts', 'Too many wrong codes. Wait a few minutes, then try again.', {retry_after_s: found.retry_after_s})
-  if (!found.leagueId) throw new AppError(404, 'league/invite_not_found', 'That invite code is not valid.', {wrong_codes: found.wrong_codes})
+  if (!found.leagueId) throw new AppError(404, 'league/invite_not_found', 'That code did not work. Check it and try again.', {wrong_codes: found.wrong_codes})
   const leagueId = found.leagueId
   const r = all.league(leagueId)
   return act(deps, actor, 'server.league.joined', {league_id: leagueId}, async (tx, now) => {

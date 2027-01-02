@@ -12,7 +12,7 @@ Contract version 1 (January 2, 2027). For lane screens: the team name field at s
 | `name` | The person's name as the app shows it, 1–64 characters. Without it the server uses the name in the sign-in token (Google gives one; a debug account has none). |
 | `not_these` | Names the person already saw, at most 20, each 1–64 characters. Send them on regenerate: the answer is never one of them (case does not matter). |
 | Answer | 200 `{team_name, source}` |
-| `team_name` | 3–28 characters: letters, digits, spaces and `' & ! -`. It always fits `PUT /leagues/{id}/team`, `POST /leagues` and `POST /leagues/join`. |
+| `team_name` | 3–20 characters (the app's limit): letters, digits, spaces and `' & ! -`. It always fits `PUT /leagues/{id}/team`, `POST /leagues` and `POST /leagues/join`. |
 | `source` | `model` or `fallback`. For telemetry only; show both the same way. |
 
 Who may call: an account that may play (Google, or a debug account). An anonymous account gets 403 `auth/google_required`: each call can cost money and an anonymous account is free to make.
@@ -29,8 +29,8 @@ Limit: 20 calls in ten minutes for each account, then 429 `team_name/too_many`.
 ## How the server answers
 
 1. With a key, it asks a small model through OpenRouter (`PUN_MODEL`, now `google/gemini-2.5-flash-lite`) for one name, with the first name, the last name and `not_these`. It waits 1.2 seconds at most.
-2. The model's text is used only if it passes the filter: one line, 3–28 characters, the characters above, no word from the blocked list (`BLOCKED` in `src/team_names.ts`), not in `not_these`.
-3. In every other case (no key, slow, error, filtered out) the built-in generator answers: ten patterns around the name ("Michael's Monsoon", "Hurricane Michael", "Chance of McRoskey") and 24 plain puns ("Snow Problem", "Flake News"). Its names pass the same filter, so a person whose name holds a blocked word gets a plain pun.
+2. The model's text is used only if it passes the filter: one line, 3–20 characters, the characters above, no word from the blocked list (`BLOCKED` in `src/team_names.ts`), not in `not_these`.
+3. In every other case (no key, slow, error, filtered out) the built-in generator answers: ten patterns around the name ("Michael's Monsoon", "Hurricane Michael", "Chance of McRoskey"; a pattern that passes 20 characters with a long name is left out) and 24 plain puns ("Snow Problem", "Flake News"). Its names pass the same filter, so a person whose name holds a blocked word gets a plain pun.
 
 The feature works with no key. Dev has no key today, so every answer is `fallback` until Michael gives an OpenRouter key.
 
