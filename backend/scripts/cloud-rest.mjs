@@ -6,6 +6,7 @@
 //   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app|debug-account|hosting> <project id>
 import {createHash, randomBytes} from 'node:crypto'
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
+import {join, relative} from 'node:path'
 import {gzipSync} from 'node:zlib'
 
 const [step, project] = process.argv.slice(2)
@@ -123,11 +124,11 @@ steps.hosting = async () => {
   const files = {}, bodies = {}
   for (const entry of readdirSync(root, {recursive: true, withFileTypes: true})) {
     if (!entry.isFile() || entry.name === '.DS_Store') continue
-    const path = `${entry.parentPath}/${entry.name}`
+    const path = join(entry.parentPath, entry.name)
     // Hosting takes each file gzipped, and knows it by the hash of those bytes.
     const zipped = gzipSync(readFileSync(path), {level: 9})
     const hash = createHash('sha256').update(zipped).digest('hex')
-    files[path.slice(root.pathname.length - 1)] = hash
+    files[`/${relative(root.pathname, path)}`] = hash
     bodies[hash] = zipped
   }
   const version = (await call('POST', `${api}/${site}/versions`, {config: JSON.parse(readFileSync(here('hosting/config.json'), 'utf8'))})).body.name
