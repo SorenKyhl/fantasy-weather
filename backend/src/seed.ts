@@ -58,7 +58,7 @@ export async function seed(deps: Deps, setNow: (at: Date) => void): Promise<'see
 
   // Reference data the app reads.
   setNow(new Date('2026-11-23T15:00:00Z'))
-  await writeReference(deps.db, deps.now())
+  await writeReference(deps.db, deps.now(), deps.config.inviteUrlBase)
 
   // Eight debug accounts, then the league through the same services as the API.
   const actors: Actor[] = []

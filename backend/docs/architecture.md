@@ -39,6 +39,7 @@ All of it is in `backend/src`.
 | `run.ts` | What the three scheduler runs share: `run()` records a run, `eachLeague()` keeps one bad league from stopping the rest. |
 | `ingest.ts` | Reads NWS daily climate reports and stores raw readings. |
 | `weather_maps.ts` | The weather maps run: fetches each NOAA map once, stores the picture, writes `weather_maps/{layer}`. `png.ts` reads and writes the PNGs for the radar conversion. |
+| `team_names.ts` | A funny team name for a person: a small model through OpenRouter when there is a key, a built-in generator in every other case ([team-names.md](team-names.md)). |
 | `scoring.ts` | The pure scoring function, ported from the prototype. No database, no clock. |
 | `projection.ts` | Projected points, expected final points and the win chance, ported from the prototype. Pure. Reads `data/prior-weeks.json` (each city's weekly weather of the last five years). |
 | `score.ts` | The score run: lineups + readings → matchups and standings. |
@@ -47,6 +48,8 @@ All of it is in `backend/src`.
 | `log.ts`, `track.ts`, `errors.ts`, `ids.ts` | Log lines, events, error refs, UUIDv7. |
 | `problems.ts`, `profile.ts`, `limit.ts` | A failure that does not end a request or a run, as a log line and an event. The person's profile for the analytics tool. The caps for each account. |
 | `seed.ts` | The sample league "Fisher Hall" on the emulator. |
+
+Outside `src`: `backend/hosting/` holds the static invite link host ([invite-links.md](invite-links.md)). No code of `fs-api` runs there.
 
 ## A week
 

@@ -147,8 +147,8 @@ export async function createLeague(deps: Deps, actor: Actor, input: CreateLeague
     })
     return {team_id: takeSeat(tx, r, actor, now, writeUser, 0, teamName, 'owner'), size: input.size, season_start_date}
   })
-  // The invite code is not in the event: whoever holds it can join.
-  return {...answer, invite_code}
+  // The invite code and the link that carries it are not in the event: whoever holds one can join.
+  return {...answer, invite_code, share_url: deps.config.inviteUrlBase + invite_code}
 }
 
 // Wrong invite codes one account may send in ten minutes.

@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["7JTEG44RSW.com.mcmackmedia.fantasysnowfall"],
+        "components": [{"/": "/j/*", "comment": "An invite link: /j/<invite code>"}]
+      }
+    ]
+  }
+}

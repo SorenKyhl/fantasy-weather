@@ -12,11 +12,11 @@ import type {EventRecord} from '../../src/track.ts'
 
 const emulator = {
   RUNTIME_ENV: 'emulator', GCLOUD_PROJECT: 'demo-fantasy-snowfall', PORT: '8090', INGEST_SOURCE: 'fixtures',
-  FIRESTORE_EMULATOR_HOST: '127.0.0.1:8188', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9199', EVENT_SINK_PATH: '.local/mixpanel.jsonl',
+  FIRESTORE_EMULATOR_HOST: '127.0.0.1:8188', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9199', EVENT_SINK_PATH: '.local/mixpanel.jsonl', INVITE_URL_BASE: 'https://invite.example/j/',
 }
 const dev = {
   RUNTIME_ENV: 'dev', GCLOUD_PROJECT: 'some-real-project', PORT: '8080', INGEST_SOURCE: 'live', MIXPANEL_TOKEN: 'token',
-  SCHEDULER_AUDIENCE: 'https://fs-api.example', SCHEDULER_SERVICE_ACCOUNT: 'fs-scheduler@some-real-project.iam.gserviceaccount.com', WEATHER_MAPS_BUCKET: 'some-real-project-weather-maps',
+  SCHEDULER_AUDIENCE: 'https://fs-api.example', SCHEDULER_SERVICE_ACCOUNT: 'fs-scheduler@some-real-project.iam.gserviceaccount.com', WEATHER_MAPS_BUCKET: 'some-real-project-weather-maps', INVITE_URL_BASE: 'https://invite.example/j/',
 }
 
 test('the emulator config has no scheduler identity and no Mixpanel token', () => {
@@ -29,6 +29,19 @@ test('the emulator refuses a real project id, a missing emulator host and a Mixp
   assert.throws(() => loadConfig({...emulator, FIRESTORE_EMULATOR_HOST: ''}), /FIRESTORE_EMULATOR_HOST/)
   assert.throws(() => loadConfig({...emulator, FIREBASE_AUTH_EMULATOR_HOST: undefined}), /FIREBASE_AUTH_EMULATOR_HOST/)
   assert.throws(() => loadConfig({...emulator, MIXPANEL_TOKEN: 'token'}), /never send events to Mixpanel/)
+})
+
+test('an invite link starts with a setting, and a paid model is never called from a laptop', () => {
+  // The app joins this text and an invite code. Without the last "/" or with http, every
+  // link the app shares is broken, so the process must not start.
+  assert.equal(loadConfig(dev).inviteUrlBase, 'https://invite.example/j/')
+  for (const bad of ['', 'https://invite.example/j', 'http://invite.example/j/', 'invite.example/j/'])
+    assert.throws(() => loadConfig({...dev, INVITE_URL_BASE: bad}), /INVITE_URL_BASE/, bad)
+  // No key: names come from the built-in generator. A key needs the model's name with it.
+  assert.equal(loadConfig(dev).punModel, null)
+  assert.deepEqual(loadConfig({...dev, OPENROUTER_API_KEY: 'key', PUN_MODEL: 'some/model'}).punModel, {key: 'key', model: 'some/model'})
+  assert.throws(() => loadConfig({...dev, OPENROUTER_API_KEY: 'key'}), /PUN_MODEL/)
+  assert.throws(() => loadConfig({...emulator, OPENROUTER_API_KEY: 'key'}), /paid model/)
 })
 
 test('dev refuses emulator hosts and needs the scheduler identity and the Mixpanel token', () => {

@@ -827,6 +827,8 @@ test('every route leaves an event and a log line, when it works and when it refu
     'PUT /me/character': {ok: () => api.call('PUT', '/me/character', owner.token, {character: 'yeti'}), event: 'server.user.character_set', ...invalid('PUT', '/me/character')},
     'PUT /me/photo': {ok: () => api.call('PUT', '/me/photo', owner.token, {image_base64: jpeg}), event: 'server.user.photo_set', ...invalid('PUT', '/me/photo')},
     'DELETE /me/photo': {ok: () => api.call('DELETE', '/me/photo', owner.token), event: 'server.user.photo_removed', refused: () => api.call('DELETE', '/me/photo', 'not-a-token'), refusal: [401, 'auth/invalid_token']},
+    'POST /team-names/suggest': {ok: () => api.call('POST', '/team-names/suggest', owner.token, {}), event: 'server.team_name.suggested',
+      refused: () => api.call('POST', '/team-names/suggest', owner.token, {name: 7}), refusal: [400, 'request/invalid']},
     'POST /client-problems': {ok: () => api.call('POST', '/client-problems', owner.token, {ref: 'C-CQVR2345', kind: 'crash', message: 'It stopped'}), event: 'server.client_problem.received', ...invalid('POST', '/client-problems')},
     'POST /events': {ok: () => api.call('POST', '/events', owner.token, {events: [clientEvent]}), event: 'client.ui.tapped', ...invalid('POST', '/events')},
     'POST /internal/ingest': {...scheduler('/internal/ingest', 'server.ingest.completed'), before: async () => api.setNow('2026-12-10T15:00:00Z')},

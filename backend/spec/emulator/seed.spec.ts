@@ -77,6 +77,8 @@ test('the seed plays Fisher Hall to day 6 of week 4, with the numbers the app sh
   assert.equal(config.kill_switch, false)
   // The app builds "1 point for each 0.1 in" from these, not from its own copy.
   assert.deepEqual(config.scoring_rates.rain, {points: 1, per: 0.1})
+  // A member's app builds the invite link of its league from this and the invite code.
+  assert.equal(config.invite_url_base, deps.config.inviteUrlBase)
   assert.deepEqual(logs.filter(l => l.severity === 'ERROR'), [])
 })
 

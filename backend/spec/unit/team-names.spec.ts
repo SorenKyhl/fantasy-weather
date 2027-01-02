@@ -1,0 +1,55 @@
+// The team name a person is offered at sign-up. It is the first funny thing the app says
+// to them, and it carries their name: it must always come, and never be something we
+// would not show a child.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {TEAM_NAME_MAX, acceptable, fallbackName} from '../../src/team_names.ts'
+
+// Every candidate the generator can give, by choosing each in turn.
+function everyName(name: string | null, notThese: string[] = []): string[] {
+  const all: string[] = []
+  for (let i = 0; i < 100; i++) {
+    let count = 0
+    const one = fallbackName(name, notThese, n => { count = n; return i % n })
+    if (i >= count) break
+    all.push(one)
+  }
+  return all
+}
+
+test('the built-in generator plays on the name, with a weather word for its first letter', () => {
+  const names = everyName('Michael McRoskey')
+  for (const expected of ["Michael's Monsoon", 'Hurricane Michael', 'Partly Michael', 'Chance of McRoskey', 'McRoskey Pressure System', 'Snow Problem'])
+    assert.ok(names.includes(expected), `${expected} is missing from ${names.join(', ')}`)
+  for (const name of names) assert.ok(name.length <= TEAM_NAME_MAX, name)
+})
+
+test('a person with no name, or a name we cannot print, still gets a pun', () => {
+  for (const name of [null, '', '12345', '🙂']) {
+    const names = everyName(name)
+    assert.equal(names.length, 24, String(name))
+    assert.ok(names.includes('Flake News'))
+  }
+  // Symbols in a name never reach the team name.
+  for (const name of everyName('<b>Ann</b> O\'Neil; DROP')) assert.match(name, /^[\p{L} '&!-]+$/u)
+})
+
+test('regenerate never repeats a name the person passed over', () => {
+  const first = everyName('Ann Lee')
+  const passed = first.slice(0, 20)
+  const next = everyName('Ann Lee', passed.map(n => n.toUpperCase() + ' '))
+  assert.equal(next.length, first.length - 20)
+  assert.deepEqual(next.filter(n => passed.includes(n)), [])
+})
+
+test('a name that is too long, has odd characters or a word we do not show is refused', () => {
+  assert.equal(acceptable('  "Snow Problem."  '), 'Snow Problem') // models like quotes and a full stop
+  assert.equal(acceptable('Ice Ice\nMaybe'), 'Ice Ice Maybe')
+  for (const bad of ['', 'ab', 'x'.repeat(TEAM_NAME_MAX + 1), 'Snow <script>', 'Visit http://x.io', 'Holy Shit Storm', 'Rain of Hell', 'The Ass Clouds', 'KILL the Sun'])
+    assert.equal(acceptable(bad), null, bad)
+  // Whole words only: a real last name or a cloud must pass.
+  for (const fine of ['Dickinson Drizzle', 'Cumulus Kings', 'Hitchcock Hail', 'Skillful Squalls', "Nor'easter & Sons", 'Go Sleet!'])
+    assert.equal(acceptable(fine), fine)
+  // A person whose own name holds such a word gets a pun without the name.
+  assert.deepEqual(everyName('Dick Hell').length, 24)
+})

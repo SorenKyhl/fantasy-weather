@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mcmackmedia.fantasysnowfall",
+      "sha256_cert_fingerprints": [
+        "36:87:02:CA:15:52:56:F7:E7:C1:E8:18:76:C9:7F:B3:82:B8:32:9D:BE:36:2D:00:0A:13:CF:04:F3:1E:BC:63"
+      ]
+    }
+  }
+]

@@ -22,6 +22,8 @@ import type {CreateLeagueInput} from './leagues.ts'
 import {createLeague, draftPick, joinLeague, leaveLeague, markResultSeen, PHOTO_MAX_BYTES, removePhoto, renameTeam, renameUser, saveLineup, setCharacter, setPhoto, startDraft, swapCity} from './leagues.ts'
 import {refreshProfile} from './profile.ts'
 import {runScore} from './score.ts'
+import {suggestTeamName} from './team_names.ts'
+import type {SuggestInput} from './team_names.ts'
 import {runWeekClose} from './week_close.ts'
 
 // What the request's log line and events carry. Routes add to it as they learn more.
@@ -142,6 +144,8 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   // For each account, in ten minutes.
   const problemAllowed = limiter(20, 600_000, deps.now), photoAllowed = limiter(10, 600_000, deps.now)
+  // Each suggestion can be a paid model call. 20 is far more than a person asks for.
+  const teamNameAllowed = limiter(20, 600_000, deps.now)
   // 3,000 events in ten minutes is five a second without a pause: far above a person in
   // the app, far below a loop. It counts events, so a timer that sends small batches often
   // never reaches it.
@@ -199,6 +203,11 @@ export function buildApp(deps: Deps): FastifyInstance {
     return setPhoto(deps, actor, input)
   })
   action('DELETE', '/me/photo', 200, {}, actor => removePhoto(deps, actor))
+  // A funny team name for the person: docs/team-names.md.
+  action('POST', '/team-names/suggest', 200, body({name: str(64), not_these: {type: 'array', maxItems: 20, items: str(64)}}, []), (actor, input: SuggestInput) => {
+    if (!teamNameAllowed(actor.uid)) throw new AppError(429, 'team_name/too_many', 'Too many name ideas. Try again later.')
+    return suggestTeamName(deps, actor, input)
+  })
 
   // A problem the app met (a crash, a failed call, a screen that would not load). The app
   // mints the C- ref and shows it to the person; the same ref is on this log line and event.

@@ -13,6 +13,7 @@ import {fixtureSource, liveSource} from './ingest.ts'
 import {createLogger, stdoutWriter} from './log.ts'
 import {createClientEventRecorder, createProfiler, createTracker, fileSink, mixpanelSink} from './track.ts'
 import type {EventSink} from './track.ts'
+import {openRouterModel} from './team_names.ts'
 import {bucketStore, folderStore, liveMapSource, sampleMapSource} from './weather_maps.ts'
 
 export const FIXTURES_DIR = new URL('../fixtures/cli/', import.meta.url)
@@ -34,8 +35,10 @@ export function createDeps(overrides: {config?: Config; now?: () => Date; write?
     sink = {async send() {}, async profile() {}}
     log.warn('api.mixpanel.off', {reason: 'MIXPANEL_TOKEN is not set. Events go to Firestore /events and to the log only.'})
   }
+  if (config.runtimeEnv === 'dev' && !config.punModel) log.warn('api.team_names.model_off', {reason: 'OPENROUTER_API_KEY is not set. Team names come from the built-in generator.'})
   return {
     config, db, auth: getAuth(firebase), log, now,
+    punModel: config.punModel && openRouterModel(config.punModel.key, config.punModel.model),
     track: createTracker(db, sink, log, now),
     recordClientEvents: createClientEventRecorder(db, sink, log, now),
     sendProfile: createProfiler(sink, log),

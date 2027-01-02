@@ -37,7 +37,7 @@ Listen to these documents. All are in [data-model.md](data-model.md).
 
 | For | Listen to |
 | --- | --- |
-| Kill switch, minimum build | `app_config/mobile` (readable before sign-in) |
+| Kill switch, minimum build, the start of an invite link | `app_config/mobile` (readable before sign-in) |
 | The person's leagues | `users/{uid}` → `leagues` map. The document does not exist until they create or join one. |
 | A league | `leagues/{league_id}` → `current_week`, `status`, `draft_picks` |
 | Teams (name, seat, owner) | `leagues/{league_id}/teams` |
@@ -90,7 +90,7 @@ Each is at most 64 characters of letters, digits, `.`, `_`, `+`, `-`. A value th
 
 | Call | Body | Answer |
 | --- | --- | --- |
-| `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, size, season_start_date, invite_code}` |
+| `POST /leagues` | `{name, team_name, size, season_start_date?}` · `size` is 2, 4, 6 or 8 · the date is a Monday; default is the next Monday whose noon Central is ahead | 201 `{league_id, team_id, size, season_start_date, invite_code, share_url}` · `share_url` is the invite link ([invite-links.md](invite-links.md)) |
 | `POST /leagues/join` | `{invite_code, team_name}` · the code is 6 characters (`leagues/{id}.invite_code`, also in the answer of `POST /leagues`); send what the person typed: any case, spaces and hyphens are accepted | 200 `{league_id, team_id}` |
 | `POST /leagues/{league_id}/draft/start` | none | 200 `{league_id, status: "drafting"}` · owner only, when every seat is taken |
 | `POST /leagues/{league_id}/draft/picks` | `{city_id}` | 200 `{league_id, team_id, city_id, pick_number, complete, season_start_date}` |
@@ -98,6 +98,7 @@ Each is at most 64 characters of letters, digits, `.`, `_`, `+`, `-`. A value th
 | `POST /leagues/{league_id}/swaps` | `{drop_city_id, add_city_id, undo?}` · `undo: true` when this reverses an earlier swap | 200 `{league_id, week, team_id, drop_city_id, add_city_id}` |
 | `PUT /leagues/{league_id}/team` | `{name}` · 1–32 characters, not the name of another team in the league | 200 `{league_id, team_id}` |
 | `PUT /me` | `{display_name}` · 1–32 characters | 200 `{}` |
+| `POST /team-names/suggest` | `{name?, not_these?}` · a funny team name for the field at sign-up; `not_these` on regenerate ([team-names.md](team-names.md)) | 200 `{team_name, source}` |
 | `PUT /me/photo` | `{image_base64}` · a JPEG or PNG of at most 40 KB (40,960 bytes), base64 without a `data:` prefix | 200 `{content_type, bytes}` |
 | `DELETE /me/photo` | | 200 `{}` |
 | `PUT /me/character` | `{character}` · one of snowman, penguin, sun, drop, bolt, bear, cactus, yeti | 200 `{character}` |
@@ -165,6 +166,7 @@ Every failure answers with a 4xx or 5xx and this body:
 | `photo/too_large` | 413 | More than 40 KB. Shrink it and send again. |
 | `league/too_many_leagues` | 409 | The person is in 5 leagues already (made or joined). Leaving one makes room. |
 | `photo/too_many` | 429 | More than 10 picture changes in ten minutes. |
+| `team_name/too_many` | 429 | More than 20 team name ideas in ten minutes. Keep the name that is in the field and show no error. |
 | `events/too_many` | 429 | More than 3,000 events in ten minutes from one account. Keep the batch and send it again after 60 seconds. |
 | `problem/too_many` | 429 | More than 20 problem reports in ten minutes from one account. Drop the report; do not retry in a loop. |
 | `league/leave_after_draft` | 409 | The draft has started; a team is part of the schedule. |

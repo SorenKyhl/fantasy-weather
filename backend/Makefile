@@ -17,8 +17,10 @@ export FIREBASE_AUTH_EMULATOR_HOST := 127.0.0.1:9199
 export INGEST_SOURCE ?= fixtures
 export EVENT_SINK_PATH := $(LOCAL)/mixpanel.jsonl
 export PORT := $(API_PORT)
+# Only a text on the emulator: the link is made, nothing is sent to that host.
+export INVITE_URL_BASE ?= https://fantasy-snowfall-dev.web.app/j/
 
-.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev sample-dev ios-app-dev debug-account-dev weather-maps-dev
+.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev sample-dev ios-app-dev debug-account-dev weather-maps-dev hosting-dev pun-key-dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -99,6 +101,12 @@ debug-account-dev: ## Make or mark the email account EMAIL as ours; a new passwo
 
 weather-maps-dev: ## Make the weather maps bucket and its 5-minute job in a project set up before them (dry run unless RUN=1 CONFIRM=<project id>)
 	@$(CLOUD) weather-maps
+
+hosting-dev: ## Publish the invite link host (backend/hosting) to Firebase Hosting (dry run unless RUN=1 CONFIRM=<project id>)
+	@$(CLOUD) hosting
+
+pun-key-dev: ## Store the OpenRouter key of OPENROUTER_KEY_FILE as a secret for fs-api (dry run unless RUN=1 CONFIRM=<project id>)
+	@OPENROUTER_KEY_FILE=$(OPENROUTER_KEY_FILE) $(CLOUD) pun-key
 
 deploy-dev: ## Release fs-api and the Firestore rules to the dev project (dry run unless RUN=1 CONFIRM=<project id>)
 	@$(CLOUD) release

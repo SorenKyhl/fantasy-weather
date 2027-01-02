@@ -59,6 +59,8 @@ The iOS app is registered (`make ios-app-dev`, December 30). Its plist is fetche
 | 13 | 3 Cloud Scheduler jobs, hourly | `fs-week-close-dev` (:00), `fs-ingest-dev` (:05), `fs-score-dev` (:20) | Yes |
 | 14 | Storage bucket of weather map pictures (approved December 31) | `fantasy-snowfall-dev-weather-maps`, `us-central1`. **Public read** for everyone (`allUsers`: object viewer) on this bucket only; `fs-api` is object admin on this bucket only; objects older than 7 days are deleted | Yes |
 | 15 | A fourth Cloud Scheduler job, every 5 minutes | `fs-weather-maps-dev` → `POST /internal/weather-maps` | Yes |
+| 16 | Firebase Hosting, default site (approved January 2): the invite link host, static files of `backend/hosting/` only | `https://fantasy-snowfall-dev.web.app` · API `firebasehosting.googleapis.com` | Yes (`make hosting-dev`) |
+| 17 | Secret (only when an OpenRouter key is given): the key of the model that writes team names, readable by `fs-api` only | `openrouter-api-key` | Not yet: waits for Michael's key (`make pun-key-dev`) |
 
 Two role bindings that Google adds by itself were removed on December 30, after an IAM read-out: `roles/editor` on the default compute service account, and the builder role on the old Cloud Build account (`<project number>@cloudbuild.gserviceaccount.com`). Nothing of ours runs as either. In a new project, remove them after `setup-dev`:
 
@@ -131,6 +133,12 @@ Week-close runs at :00, ingest at :05 and score at :20, each hour. All three are
 - Cloud Run's front end keeps the path `/healthz` and answers 404 itself. The health route is `/health`.
 - A scheduler job started by hand in a new project took about two minutes to make its first call.
 - Email and password sign-in is on but has not been tried in the cloud: that needs the web API key of a Firebase app, which the console step for the iOS app creates.
+
+## Invite links and team names
+
+- `make hosting-dev …` publishes `backend/hosting/` and checks the three addresses that matter. Run it after any change there. It is not part of `make deploy-dev`.
+- `make pun-key-dev OPENROUTER_KEY_FILE=<file outside the repo> …` stores the key as the secret `openrouter-api-key` (a new version if the secret exists). Then `make deploy-dev …`: the release gives `fs-api` the secret exactly when it exists, like Mixpanel. The key must be a personal one with a spend limit, never a work key.
+- `INVITE_URL_BASE` (default `https://<project>.web.app/j/`) and `PUN_MODEL` (default `google/gemini-2.5-flash-lite`) are optional variables of `make deploy-dev`. A custom domain later: add the domain to the Hosting site, add it to the app's associated domains, release with the new `INVITE_URL_BASE`.
 
 ## Not covered
 

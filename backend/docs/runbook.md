@@ -159,6 +159,14 @@ Two people cannot take the same seat, pick or free city: each action is one Fire
 
 Read `weather_maps/<layer>`: `observed_at` is the weather's time, `last_error` and `failing_since` say whether the feed fails now. In the log, `weather_maps.layer.failed` has the cause and a ref for each failed try, and `weather_maps.layer.read` shows each look (`unchanged` means NOAA had nothing newer: the delay is theirs). The last good picture stays in the bucket while a feed fails.
 
+## Find out why team names are not from the model
+
+Read the events `server.team_name.suggested`: `fallback_reason` says why (`no_key`: the secret `openrouter-api-key` is missing or `fs-api` was not released after it; `timeout`, `error`: see the log line `team_name.model.failed`, whose `error_message` has the model's answer, for example no credit; `rejected`: see `team_name.model.rejected`, whose `model_text` shows what the filter refused). Many `timeout` = the model is too slow for the 1.2 s limit: try another `PUN_MODEL`.
+
+## An invite link opens the browser, not the app
+
+Check in this order. The app build has the domain (iOS: Associated Domains; Android: the intent filter). `curl -i https://fantasy-snowfall-dev.web.app/.well-known/apple-app-site-association` answers 200 with `application/json` and the right app id. On Android, the build's signing key is in `assetlinks.json` ([invite-links.md](invite-links.md)). Apple caches its file for a day or more. A link that is typed or pasted into the browser's address bar never opens the app: tap it in Messages or Notes.
+
 ## Find out why a week did not close
 
 `grep 'server.week' .local/api.log`. Each run leaves `server.week_close.completed` with `leagues_checked`, `weeks_closed`, `weeks_opened`. A league moves only when its `status` is `active` and the Monday noon of its next week has passed. The run is safe to repeat: `curl -X POST …/internal/week-close`.

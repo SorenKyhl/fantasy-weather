@@ -8,6 +8,9 @@
 #                                  run it again after Google sign-in is on, for a plist with the client id
 #   scripts/cloud-dev.sh debug-account   make (or mark) the email and password account EMAIL as ours; its
 #                                  password goes to PASSWORD_OUT, a new file outside the repository
+#   scripts/cloud-dev.sh hosting   the invite link host (backend/hosting) on Firebase Hosting; safe to repeat
+#   scripts/cloud-dev.sh pun-key   once: the OpenRouter key of OPENROUTER_KEY_FILE as the secret openrouter-api-key;
+#                                  with the secret there already, a new version of it. Release after it.
 #   scripts/cloud-dev.sh release   a new version of fs-api, the Firestore rules and the reference data
 #
 # Inputs (environment): PROJECT_ID, BILLING_ACCOUNT (its id), ACCOUNT, REGION.
@@ -23,7 +26,7 @@
 set -euo pipefail
 
 MODE=${1:-}
-[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app || $MODE == debug-account || $MODE == weather-maps ]] || { echo "Usage: $0 <setup|release|sample|ios-app|debug-account|weather-maps>   (see the header of this file)" >&2; exit 2; }
+[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app || $MODE == debug-account || $MODE == weather-maps || $MODE == hosting || $MODE == pun-key ]] || { echo "Usage: $0 <setup|release|sample|ios-app|debug-account|weather-maps|hosting|pun-key>   (see the header of this file)" >&2; exit 2; }
 for name in PROJECT_ID BILLING_ACCOUNT ACCOUNT REGION; do
   [[ -n ${!name:-} ]] || { echo "$name is not set." >&2; exit 2; }
 done
@@ -40,6 +43,10 @@ BUILD_SA=fs-build@$PROJECT_ID.iam.gserviceaccount.com
 SCHEDULER_SA=fs-scheduler@$PROJECT_ID.iam.gserviceaccount.com
 # The public weather map pictures (docs/weather-maps.md).
 MAPS_BUCKET=$PROJECT_ID-weather-maps
+# What an invite link starts with (backend/hosting). A custom domain later: set this and release.
+INVITE_URL_BASE=${INVITE_URL_BASE:-https://$PROJECT_ID.web.app/j/}
+# The small model that writes team names (docs/team-names.md), used when the secret openrouter-api-key exists.
+PUN_MODEL=${PUN_MODEL:-google/gemini-2.5-flash-lite}
 BACKEND=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(git -C "$BACKEND" rev-parse --short HEAD)
 IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/$REPO/$SERVICE:$VERSION
@@ -99,7 +106,7 @@ project_and_apis() {
   g services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
     firestore.googleapis.com firebase.googleapis.com firebaserules.googleapis.com identitytoolkit.googleapis.com \
     cloudscheduler.googleapis.com secretmanager.googleapis.com logging.googleapis.com \
-    iam.googleapis.com iamcredentials.googleapis.com billingbudgets.googleapis.com
+    iam.googleapis.com iamcredentials.googleapis.com billingbudgets.googleapis.com firebasehosting.googleapis.com
   local budgets=
   [[ $DRY || $BUDGET_USD == 0 ]] || budgets=$(names billing budgets list --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_ID" --filter 'displayName="Fantasy Snowfall dev"')
   if [[ $BUDGET_USD != 0 && -z $budgets ]]; then
@@ -155,6 +162,35 @@ weather_maps_bucket() {
   g storage buckets add-iam-policy-binding "gs://$MAPS_BUCKET" --member "serviceAccount:$API_SA" --role roles/storage.objectAdmin --format none
 }
 
+invite_host() {
+  say "The invite link host: backend/hosting on Firebase Hosting (https://$PROJECT_ID.web.app)"
+  g services enable firebasehosting.googleapis.com
+  with_token node "$BACKEND/scripts/cloud-rest.mjs" hosting "$PROJECT_ID"
+  say "Check: what Apple and Google fetch, and the page of a code"
+  if [[ $DRY ]]; then
+    echo "+ curl https://$PROJECT_ID.web.app/.well-known/apple-app-site-association   expect 200 application/json, no redirect"
+    echo "+ curl https://$PROJECT_ID.web.app/.well-known/assetlinks.json             expect 200 application/json"
+    echo "+ curl https://$PROJECT_ID.web.app/j/ABC234                                expect 200 text/html"
+  else
+    local path want got
+    for path in /.well-known/apple-app-site-association:application/json /.well-known/assetlinks.json:application/json /j/ABC234:text/html; do
+      want=${path#*:} path=${path%:*}
+      got=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "https://$PROJECT_ID.web.app$path")
+      [[ $got == "200 $want"* ]] || { echo "$path answered \"$got\", expected 200 $want" >&2; exit 1; }
+    done
+    echo "ok: https://$PROJECT_ID.web.app"
+  fi
+}
+
+pun_key() {
+  [[ -s ${OPENROUTER_KEY_FILE:-} ]] || { echo "OPENROUTER_KEY_FILE is not set, or the file is missing or empty." >&2; exit 2; }
+  say "The OpenRouter key as the secret openrouter-api-key, readable by fs-api only"
+  if exists gq secrets describe openrouter-api-key; then g secrets versions add openrouter-api-key --data-file "$OPENROUTER_KEY_FILE"
+  else g secrets create openrouter-api-key --replication-policy automatic --data-file "$OPENROUTER_KEY_FILE"; fi
+  g secrets add-iam-policy-binding openrouter-api-key --member "serviceAccount:$API_SA" --role roles/secretmanager.secretAccessor --format none
+  echo "Then: make deploy-dev, so that fs-api starts with the key."
+}
+
 weather_maps_scheduler() {
   say "The weather maps job, every 5 minutes"
   local verb=create
@@ -170,16 +206,22 @@ release() {
   # The service checks that a scheduler token was made for its own URL, and the URL exists
   # only after the first deploy. So the first deploy has a placeholder, corrected just below.
   local url
-  # Mixpanel is on when the secret exists. A dry run cannot look, so it goes by the token file.
-  local -a mixpanel=(--clear-secrets)
-  local secret=${MIXPANEL_TOKEN_FILE:-}
-  [[ $DRY ]] || secret=$(names secrets list --filter 'name~/secrets/mixpanel-token$')
-  [[ -z $secret ]] || mixpanel=(--set-secrets MIXPANEL_TOKEN=mixpanel-token:latest)
+  # Mixpanel and the pun model are on when their secrets exist. A dry run cannot look, so
+  # it goes by the files.
+  local mixpanel=${MIXPANEL_TOKEN_FILE:-} pun=${OPENROUTER_KEY_FILE:-} list=
+  if [[ -z $DRY ]]; then
+    mixpanel=$(names secrets list --filter 'name~/secrets/mixpanel-token$')
+    pun=$(names secrets list --filter 'name~/secrets/openrouter-api-key$')
+  fi
+  [[ -z $mixpanel ]] || list=MIXPANEL_TOKEN=mixpanel-token:latest
+  [[ -z $pun ]] || list=${list:+$list,}OPENROUTER_API_KEY=openrouter-api-key:latest
+  local -a secrets=(--clear-secrets)
+  [[ -z $list ]] || secrets=(--set-secrets "$list")
   url=$([[ $DRY ]] || gq run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2> /dev/null || true)
   g run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --service-account "$API_SA" --allow-unauthenticated \
     --min-instances 0 --max-instances 2 --memory 512Mi --cpu 1 --timeout 300 \
-    --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,PASSWORD_SIGN_IN=$PASSWORD_SIGN_IN,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA,WEATHER_MAPS_BUCKET=$MAPS_BUCKET" \
-    "${mixpanel[@]}"
+    --set-env-vars "RUNTIME_ENV=dev,GCLOUD_PROJECT=$PROJECT_ID,INGEST_SOURCE=live,PASSWORD_SIGN_IN=$PASSWORD_SIGN_IN,SCHEDULER_AUDIENCE=${url:-https://placeholder.invalid},SCHEDULER_SERVICE_ACCOUNT=$SCHEDULER_SA,WEATHER_MAPS_BUCKET=$MAPS_BUCKET,INVITE_URL_BASE=$INVITE_URL_BASE,PUN_MODEL=$PUN_MODEL" \
+    "${secrets[@]}"
   if [[ $DRY ]]; then
     SERVICE_URL="<SERVICE_URL>"
     echo "+ SERVICE_URL=\$(gcloud run services describe $SERVICE --region $REGION --format 'value(status.url)')"
@@ -193,7 +235,7 @@ release() {
   with_token node "$BACKEND/scripts/cloud-rest.mjs" rules "$PROJECT_ID"
 
   say "The 72 cities and app_config/mobile (the kill switch of an existing app_config/mobile is left alone)"
-  (cd "$BACKEND" && with_token env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST "GCLOUD_PROJECT=$PROJECT_ID" npm run -s seed:reference)
+  (cd "$BACKEND" && with_token env -u FIRESTORE_EMULATOR_HOST -u FIREBASE_AUTH_EMULATOR_HOST "GCLOUD_PROJECT=$PROJECT_ID" "INVITE_URL_BASE=$INVITE_URL_BASE" npm run -s seed:reference)
 
   say "Check: the service answers, and the scheduler routes are closed to the public"
   if [[ $DRY ]]; then
@@ -228,7 +270,7 @@ sample_league() {
   mkdir -p "$BACKEND/.local"
   # These run on this Mac only, so a dry run runs them too. Nothing here reaches the cloud.
   (cd "$BACKEND" && env RUNTIME_ENV=emulator GCLOUD_PROJECT=demo-fantasy-snowfall FIRESTORE_EMULATOR_HOST=127.0.0.1:8288 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9299 \
-    INGEST_SOURCE=fixtures EVENT_SINK_PATH=.local/sample-events.jsonl PORT=8090 \
+    INGEST_SOURCE=fixtures EVENT_SINK_PATH=.local/sample-events.jsonl PORT=8090 "INVITE_URL_BASE=$INVITE_URL_BASE" \
     npx firebase --project demo-fantasy-snowfall --config firebase.test.json emulators:exec --only auth,firestore \
     "npm run -s seed > /dev/null && npm run -s sample -- export $file" | grep -E 'Exported|rror')
   say "Copy it to $PROJECT_ID (refused if the league is already there)"
@@ -243,6 +285,7 @@ if [[ $MODE == setup ]]; then
   say "4. First release"
   release
   schedulers
+  invite_host
 elif [[ $MODE == weather-maps ]]; then
   # For a project that was set up before the weather maps existed. Release first: the job
   # calls a route of the new code. Safe to repeat.
@@ -251,6 +294,10 @@ elif [[ $MODE == weather-maps ]]; then
   weather_maps_scheduler
   say "Check: one run, started by hand"
   g scheduler jobs run fs-weather-maps-dev --location "$REGION"
+elif [[ $MODE == hosting ]]; then
+  invite_host
+elif [[ $MODE == pun-key ]]; then
+  pun_key
 elif [[ $MODE == ios-app ]]; then
   [[ -n ${PLIST_OUT:-} ]] || { echo "PLIST_OUT is not set: the file to write, outside the repository." >&2; exit 2; }
   [[ $PLIST_OUT != "$(git -C "$BACKEND" rev-parse --show-toplevel)"/* ]] || { echo "PLIST_OUT must be outside the repository." >&2; exit 2; }

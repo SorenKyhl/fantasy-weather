@@ -36,6 +36,7 @@ Readable before sign-in. Written by the seed, and by hand in the console later.
 | `minimum_build` | number | The app asks for an update below this build. |
 | `kill_switch` | bool | The app shows a maintenance screen when true. |
 | `scoring_rates` | map | `{rain: {points: 1, per: 0.1}, snow: {points: 0.5, per: 0.1}, temperature: {points: 0.2, per: 0.1}}`: `points` for every `per` inches, or °F away from normal. The same for every league. Written by the reference seed from `src/scoring.ts`, so the app's rate text cannot go stale. |
+| `invite_url_base` | string | What an invite link starts with, for example `https://fantasy-snowfall-dev.web.app/j/`. The link of a league is this plus its `invite_code` ([invite-links.md](invite-links.md)). Written by the reference seed from the setting `INVITE_URL_BASE`. |
 | `updated_at` | Timestamp | |
 
 ## weather_maps/{layer}

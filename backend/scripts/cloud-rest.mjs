@@ -3,9 +3,10 @@
 // call with the access token cloud-dev.sh hands over, so the firebase CLI and its own
 // login are never used. Every step is safe to repeat.
 //
-//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app|debug-account> <project id>
-import {randomBytes} from 'node:crypto'
-import {readFileSync, writeFileSync} from 'node:fs'
+//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app|debug-account|hosting> <project id>
+import {createHash, randomBytes} from 'node:crypto'
+import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
+import {gzipSync} from 'node:zlib'
 
 const [step, project] = process.argv.slice(2)
 const token = process.env.GOOGLE_OAUTH_ACCESS_TOKEN
@@ -109,6 +110,35 @@ steps['debug-account'] = async () => {
   // The claim's name is DEBUG_ACCOUNT_CLAIM in src/auth.ts.
   await call('POST', `${accounts}:update`, {localId, customAttributes: JSON.stringify({debug_account: true})})
   console.error(`${email} (${localId}) is marked as ours. It must sign in again to get a token with the mark.`)
+}
+
+// Publishes backend/hosting/public to the project's default Firebase Hosting site, with the
+// rewrites and headers of backend/hosting/config.json: the invite link host (hosting/README.md).
+// The site is made when it is missing. Each run is one new version that replaces the last.
+steps.hosting = async () => {
+  const api = 'https://firebasehosting.googleapis.com/v1beta1'
+  const site = `sites/${project}`
+  if ((await call('GET', `${api}/projects/${project}/${site}`, undefined, [404])).status === 404) await call('POST', `${api}/projects/${project}/sites?siteId=${project}`, {})
+  const root = here('hosting/public/')
+  const files = {}, bodies = {}
+  for (const entry of readdirSync(root, {recursive: true, withFileTypes: true})) {
+    if (!entry.isFile() || entry.name === '.DS_Store') continue
+    const path = `${entry.parentPath}/${entry.name}`
+    // Hosting takes each file gzipped, and knows it by the hash of those bytes.
+    const zipped = gzipSync(readFileSync(path), {level: 9})
+    const hash = createHash('sha256').update(zipped).digest('hex')
+    files[path.slice(root.pathname.length - 1)] = hash
+    bodies[hash] = zipped
+  }
+  const version = (await call('POST', `${api}/${site}/versions`, {config: JSON.parse(readFileSync(here('hosting/config.json'), 'utf8'))})).body.name
+  const {uploadRequiredHashes = [], uploadUrl} = (await call('POST', `${api}/${version}:populateFiles`, {files})).body
+  for (const hash of uploadRequiredHashes) {
+    const res = await fetch(`${uploadUrl}/${hash}`, {method: 'POST', signal: AbortSignal.timeout(60000), body: bodies[hash], headers: {authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream'}})
+    if (!res.ok) throw Error(`Upload of ${hash} → HTTP ${res.status}: ${await res.text()}`)
+  }
+  await call('PATCH', `${api}/${version}?update_mask=status`, {status: 'FINALIZED'})
+  await call('POST', `${api}/${site}/releases?versionName=${version}`, {})
+  console.error(`Released ${Object.keys(files).length} files (${uploadRequiredHashes.length} new) to https://${project}.web.app: ${Object.keys(files).sort().join(' ')}`)
 }
 
 if (!steps[step]) throw Error(`Unknown step "${step}". One of: ${Object.keys(steps).join(', ')}`)
