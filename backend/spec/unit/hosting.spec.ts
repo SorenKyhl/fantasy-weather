@@ -3,7 +3,7 @@
 // type there fails in silence: the link just opens the browser.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
 import {newInviteCode} from '../../src/game.ts'
 
 const read = (path: string) => readFileSync(new URL(`../../hosting/${path}`, import.meta.url), 'utf8')
@@ -29,9 +29,13 @@ test('the invite page shows the code and asks no server about it', () => {
   // A page that looked a code up would tell anyone which codes are real.
   const page = read('public/j.html'), script = read('public/j.js')
   assert.doesNotMatch(script, /fetch|XMLHttpRequest|WebSocket|sendBeacon|import\(/)
-  assert.doesNotMatch(page + script, /https?:\/\//) // nothing is loaded from another host
+  // Nothing is loaded from another host: the only addresses are the preview tags, on our own host.
+  assert.doesNotMatch(script, /https?:\/\//)
+  assert.deepEqual([...new Set(page.match(/https?:\/\/[^"/]+/g))], ['https://fantasy-snowfall-dev.web.app'])
   assert.doesNotMatch(script, /innerHTML|document\.write|eval\(/) // the code comes from the address: text only
-  for (const tag of ['og:title', 'og:description', 'og:type', 'twitter:card', 'twitter:title']) assert.ok(page.includes(`"${tag}"`), tag)
+  for (const tag of ['og:title', 'og:description', 'og:type', 'og:image', 'og:video', 'twitter:card', 'twitter:image']) assert.ok(page.includes(`"${tag}"`), tag)
+  // A preview client reads the tags without running the script, and fetches these two files.
+  for (const file of ['og.png', 'og.mp4']) assert.ok(page.includes(`https://fantasy-snowfall-dev.web.app/${file}`) && existsSync(new URL(`../../hosting/public/${file}`, import.meta.url)), file)
   // The page accepts exactly the codes the API makes.
   const shape = new RegExp(/test\(typed\)/.test(script) ? script.match(/const code = \/(.+?)\/\.test/)![1]! : 'no pattern found')
   for (let i = 0; i < 200; i++) assert.match(newInviteCode(), shape)

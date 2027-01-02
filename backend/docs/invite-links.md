@@ -54,6 +54,6 @@ The page never asks a server about the code, so it cannot confirm that a code ex
 
 ### Preview in messages
 
-The page has Open Graph and Twitter tags for the title and the description. The picture and the video come from lane cast: files go to `hosting/public/og/`, and the tags replace the line `og:picture-and-video` in `hosting/public/j.html`. Picture addresses in the tags must be absolute (`https://fantasy-snowfall-dev.web.app/og/…`). The preview is the same for every code.
+The page has Open Graph and Twitter tags: title, description, a picture (`/og.png`, 1200 × 630) and a 6-second video (`/og.mp4`). The two files and the tag texts are lane cast's; they show a sample matchup and no invite code. The preview is the same for every code, and a preview fetch joins nothing: the page runs no server code. There is no `og:url` and no canonical link, because the page is one static file for every code; without them a client keeps the address that was shared, so a tap on the card opens the invite. The addresses in the tags name the host: a custom domain later must change them too.
 
 Apple caches the association file on its own servers, for up to a day or more. A change of the app id or the path reaches phones late. In a development build, `applinks:fantasy-snowfall-dev.web.app?mode=developer` reads the file directly.

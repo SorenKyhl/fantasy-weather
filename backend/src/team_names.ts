@@ -23,13 +23,26 @@ const MODEL_TIMEOUT_MS = 1200
 // The app's own limit for a team name.
 export const TEAM_NAME_MAX = 20
 
-const SYSTEM = `You name a team in a fantasy league about weather. Write ONE team name: a short, funny weather pun that plays on the person's first or last name when that works, and a plain weather pun when it does not. Family friendly. At most 18 characters. Letters, digits, spaces and ' & ! - only. Answer with the name and nothing else.`
+// The voice of the names: Michael's direction of January 2, 2027. Change the tone here;
+// the generator's lists below follow the same voice.
+const TONE = `Gen Z absurdist humour: unhinged, deadpan, a little cursed. The league is a group of adult friends who roast each other, so crude adult jokes are welcome about half of the time: innuendo and size jokes. Do not reuse the same joke words every time.`
+const TONE_EXAMPLES = 'Big Dew Energy; Rizzard of Oz; Sleet Me Daddy; 8 Inches by Noon; Chad of Rain; Kyle Came Early; Moist Von Hail; Not Now Cirrus; Rawdog Blizzard; Doug\'s Wet Front'
+
+const SYSTEM = `You name a team in a fantasy league about weather.
+Write ONE team name for the person below.
+- It is a pun: it plays on the SOUND of their first or last name, or drops the name into a weather phrase or a meme. If the last name is long, use the first name.
+- Weather must be in it: snow, rain, hail, sleet, fog, dew, storms, heat, wind, fronts, forecasts.
+- Tone: ${TONE}
+- Never: slurs, hate toward any group, anything about minors, threats.
+- At most 18 characters, counted with spaces. Only letters, digits, spaces and ' & ! -. No emoji, no quotes.
+Examples of the tone, for other people: ${TONE_EXAMPLES}.
+Answer with the name and nothing else.`
 
 // Standalone puns, for a person with no usable name and as variety for everyone else.
 const PUNS = [
-  'Snow Problem', 'Flake News', 'Ice Ice Maybe', 'Sleet Dreams', 'Mist Opportunity', 'Cirrus Business', 'Hail Yeah', 'Frost and Furious',
-  'No Chill', 'Powder to the People', 'Thunder Buddies', 'Rain Check', 'Snow Big Deal', 'Fog Get About It', 'Hail Mary', 'Dew Process',
-  'Reign of Rain', 'Cloud Nine', 'High Pressure Sales', 'Snow Way Out', 'Gust Kidding', 'Partly Rowdy', 'Mostly Sunny Side Up', 'The Drizzlers',
+  'Big Dew Energy', 'Rizzard of Oz', 'Sleet Me Daddy', '8 Inches by Noon', 'Rawdog Blizzard', 'Moist Von Hail', 'Not Now Cirrus', 'Cumulonimbussy',
+  'Gust the Tip', 'Low Pressure Kink', 'Its Giving Drizzle', 'Delulu Cumulus', 'Certified Wet Front', 'Hard Freeze Warning', 'Blow Me Away', 'No Cap Ice Cap',
+  'Skibidi Drizzle', 'Snow Problem', 'Flake News', 'Ice Ice Maybe', 'Mist Opportunity', 'Hail Yeah', 'Sleet Dreams', 'Fog Get About It',
 ]
 // One weather word for each first letter: "Michael's Monsoon".
 const ALLITERATION: Record<string, string> = {
@@ -38,17 +51,20 @@ const ALLITERATION: Record<string, string> = {
   t: 'Thundersnow', u: 'Updraft', v: 'Vortex', w: 'Whiteout', x: 'Wind Chill', y: 'Heat Wave', z: 'Zephyrs',
 }
 const withName = (first: string, last: string): string[] => [
-  `${first}'s ${ALLITERATION[first[0]!.toLowerCase()] ?? 'Flurries'}`, `Hurricane ${first}`, `Tropical Storm ${first}`, `Partly ${first}`, `The ${first} Front`,
-  `Chance of ${last}`, `${last} Effect Snow`, `${last} Pressure System`, `Polar ${last}`, `${last} Advisory`,
+  `${first}'s ${ALLITERATION[first[0]!.toLowerCase()] ?? 'Flurries'}`, `Hurricane ${first}`, `Partly ${first}`, `${first}'s 8 Inches`, `${first}'s Wet Front`,
+  `${first} Came Early`, `Big ${last} Energy`, `Moist ${last}`, `${last} Blows Hard`, `Chance of ${last}`,
 ]
 
-// Never shown, whoever wrote it. Whole words, because "Dickinson" and "cumulus" are fine.
-const BLOCKED = /\b(fuck\w*|shit\w*|bitch\w*|cunt\w*|dicks?|cocks?|puss(y|ies)|nigg\w*|fag\w*|retard\w*|rap(e|ed|ist)s?|nazis?|hitler|sluts?|whores?|porn\w*|sex\w*|cum|tits?|ass(hole)?s?|damn\w*|hell|kill\w*|suicid\w*)\b/i
+// Never shown, whoever wrote it: slurs, hate toward a group, anything about minors, threats
+// and violence. Crude and sexual jokes are allowed on purpose (see TONE). Whole words, so
+// that a name like "Killian" passes.
+const BLOCKED = /\b(nigg\w*|fagg?\w*|retard\w*|kikes?|spics?|chinks?|trann\w*|dykes?|coons?|wetbacks?|gooks?|nazis?|hitler\w*|kkk|jews?|muslims?|child\w*|kids?|kiddie\w*|teens?|teenage\w*|preteen\w*|underage\w*|minors?|toddler\w*|pedo\w*|lolis?|school(girl|boy)s?|rap(e|ed|es|ist|ists|ing)|molest\w*|kill(s|ed|er|ers|ing)?|murder\w*|suicid\w*|shoot\w*|lynch\w*)\b/i
 
 // The name as we may show it, or null: one line, short, plain characters, nothing blocked,
 // and not one the person already passed over.
 export function acceptable(text: string, notThese: string[] = []): string | null {
-  const name = text.trim().replace(/^["'“”]+|["'“”.]+$/g, '').replace(/\s+/g, ' ')
+  // Models like quotes, a full stop, a curly apostrophe and an emoji at the end: those go.
+  const name = text.replace(/[‘’]/g, "'").replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').trim().replace(/^["'“”]+|["'“”.]+$/g, '').replace(/\s+/g, ' ')
   if (name.length < 3 || name.length > TEAM_NAME_MAX || !/^[\p{L}\p{N} '&!-]+$/u.test(name) || BLOCKED.test(name)) return null
   return notThese.some(n => n.trim().toLowerCase() === name.toLowerCase()) ? null : name
 }

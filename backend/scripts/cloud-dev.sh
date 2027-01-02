@@ -46,7 +46,7 @@ MAPS_BUCKET=$PROJECT_ID-weather-maps
 # What an invite link starts with (backend/hosting). A custom domain later: set this and release.
 INVITE_URL_BASE=${INVITE_URL_BASE:-https://$PROJECT_ID.web.app/j/}
 # The small model that writes team names (docs/team-names.md), used when the secret openrouter-api-key exists.
-PUN_MODEL=${PUN_MODEL:-google/gemini-2.5-flash-lite}
+PUN_MODEL=${PUN_MODEL:-google/gemini-3.1-flash-lite}
 BACKEND=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(git -C "$BACKEND" rev-parse --short HEAD)
 IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/$REPO/$SERVICE:$VERSION

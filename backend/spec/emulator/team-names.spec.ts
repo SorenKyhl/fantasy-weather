@@ -1,5 +1,5 @@
 // POST /team-names/suggest: the team name a person is offered. The model is an outside
-// service that can be slow, down or rude. The person must get a good name in every case,
+// service that can be slow, down or hateful. The person must get a good name in every case,
 // and the records must say which case it was.
 import {test, before, after} from 'node:test'
 import assert from 'node:assert/strict'
@@ -47,12 +47,12 @@ test('with a key the model writes the name, from the first and last name and the
   assert.deepEqual([properties.source, properties.fallback_reason, properties.model, properties.regenerate], ['model', null, 'test/model', true])
 })
 
-test('a model that is slow, down or rude never reaches the person: the generator answers and the log says why', async () => {
+test('a model that is slow, down or hateful never reaches the person: the generator answers and the log says why', async () => {
   const timeout = Object.assign(Error('The operation was aborted due to timeout'), {name: 'TimeoutError'})
   const cases: [PunModel, string, string][] = [
     [model(() => Promise.reject(timeout)), 'timeout', 'team_name.model.failed'],
     [model(() => Promise.reject(Error('OpenRouter answered HTTP 402: no credit'))), 'error', 'team_name.model.failed'],
-    [model(async () => 'Holy Shit Storm'), 'rejected', 'team_name.model.rejected'],
+    [model(async () => 'Nazi Snow Squall'), 'rejected', 'team_name.model.rejected'],
     [model(async () => 'Here are five great ideas for your team name: 1. Snow'), 'rejected', 'team_name.model.rejected'],
     [model(async () => 'Partly Ann'), 'rejected', 'team_name.model.rejected'], // the person passed over it
   ]
