@@ -244,8 +244,6 @@ class _GameScreenState extends State<GameScreen> {
     switch (kind) {
       case 'league_created':
         moments.play(Moment.leagueCreated(about['name']! as String));
-      case 'character_picked':
-        moments.play(Moment.character(about['model']! as String));
       case 'your_turn':
         moments.play(Moment.yourTurn());
       case 'picked':
@@ -301,6 +299,27 @@ class _GameScreenState extends State<GameScreen> {
 
   String? _viewed;
 
+  // What the first pages of the way in ask of the globe: its place, and
+  // a weather on its map.
+  late final _stageGlobe = GlobeStage(
+    edge: (share) {
+      if (!controller.ready) return;
+      // The shift counts from the home pose: the globe takes it first.
+      if (!_stagePosed) {
+        _stagePosed = true;
+        unawaited(controller.pose('home'));
+      }
+      final shift = share == null ? null : Offset(0, share - GlobeStage.home);
+      _stageShift = shift;
+      controller.center(shift ?? Offset.zero);
+    },
+    // The globe stages the weather itself, and leaves its real layers.
+    weather: (weather) =>
+        unawaited(controller.mood(weather?.name).catchError((Object _) {})),
+  );
+  bool _stagePosed = false;
+  Offset? _stageShift;
+
   Stage? _faced;
 
   // On the way in the pages cover the globe. At each new page it turns to
@@ -311,6 +330,10 @@ class _GameScreenState extends State<GameScreen> {
     if (stage == _faced || _game != null || !controller.ready) return;
     _faced = stage;
     unawaited(controller.pose('home'));
+    // The home pose forgets the shift that the page gave the globe: say
+    // it again in the same turn, so that no frame shows the globe back
+    // up.
+    if (_stageShift case final shift?) controller.center(shift);
   }
 
   // A page on the stage that a moment of the cast can take.
@@ -489,6 +512,7 @@ class _GameScreenState extends State<GameScreen> {
                         OnboardingPage(
                           session: session,
                           cast: controller.ready ? controller.cast : null,
+                          globe: _stageGlobe,
                           share: (text) => unawaited(
                             shareResult(text: text).then(
                               (outcome) => Telemetry.event(

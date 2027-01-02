@@ -81,21 +81,6 @@ class Moment {
     top: Cues.stampTop,
   );
 
-  /// The person chose a character.
-  static Moment? character(String model) {
-    final found = CastModel.values.where((m) => m.name == model).firstOrNull;
-    return found == null
-        ? null
-        : Moment('character_picked', const [], [
-            MomentActor(
-              slot: 'hero',
-              model: found,
-              cue: Cues.picked(model),
-              stand: Cues.centre,
-            ),
-          ], Cues.shortFor);
-  }
-
   /// A friend took a seat in the lobby: their character arrives.
   static Moment? friend(String name, String model) {
     final found = CastModel.values.where((m) => m.name == model).firstOrNull;
@@ -382,6 +367,7 @@ class MomentDirector extends ChangeNotifier {
     final matched = staged || inPlace;
     if (staged) _hits++;
     if (matched && !hit.reduced) Haptics.play(Cues.feel(hit.cue));
+    if (inPlace && !hit.reduced) Takes.hit(hit.slot);
     Telemetry.event('client.moment.hit', {
       'cue': hit.cue,
       'slot': hit.slot,

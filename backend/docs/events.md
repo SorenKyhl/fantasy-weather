@@ -128,7 +128,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.ui.dragged` | A finger dragged a sheet or a caption and lifted. One at finger-up, none while it moves. | `control`, `dx`, `dy`, `ms`, `outcome` (a detent, `stayed`, `closed`, `next`, `previous`, `none`) |
 | `client.ui.scrolled` | A list came to rest at another place. One at the end of a scroll, none while it moves. | `control`, `from`, `to` (points), `percent` |
 | `client.ui.touched` | A finger came down while a moment had the screen: the moment ends at once, and the touch goes on to the control under it. | `control` |
-| `client.moment.started` | A moment of the cast started: an authored 3D take over the globe. `staged` is true when the page gave it the whole screen. | `moment` (`league_created`, `character_picked`, `friend_arrived`, `your_turn`, `pick`, `lineup_changed`, or the cue of a take that plays in place), `cue`, `staged` |
+| `client.moment.started` | A moment of the cast started: an authored 3D take over the globe. `staged` is true when the page gave it the whole screen. | `moment` (`league_created`, `friend_arrived`, `your_turn`, `pick`, `lineup_changed`, or the cue of a take that plays in place), `cue`, `staged` |
 | `client.moment.hit` | A take made its contact, on the frame that shows it. The haptic plays here, and only when `matched` is true: the slot and the cue are of the moment that has the screen, or of a take that a page plays in place. A contact that came late (after its moment ended, after a skip, for a cleared slot) has `matched` false, gets no haptic and is not in the moment's `hits`. | `cue`, `slot`, `index`, `ms`, `reduced`, `matched`, `moment` (when matched), `after` and `after_ms` (when not matched: the moment that ended last, and how long before) |
 | `client.moment.finished` | A moment ended, or could not take the screen (`shown` false). | `moment`, `shown`, `how` (`ended`, `skipped`, `replaced`, `failed`), `ms`, `hits`, `why` (`no_cues`, `globe_not_ready`, `globe_recovering`, `reduce_motion`, `no_model`) |
 | `client.field.edited` | A text field was edited: when the cursor leaves it, when the keyboard's action sends it, and when its page goes on. The text itself only for a name that the league sees (name, team name, league name), never a code. | `field`, `length`, `changed`, `by` (`blur`, `submit`, `leave`), `value` |
@@ -241,6 +241,7 @@ The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged` and `
 | `stalled.retry` | "Try again" with no connection. |
 | `step.back` | Back on a step of the way in. `screen` says which. |
 | `rules.continue` | |
+| `rules.gauge` | A gauge on the rules page: it fills by one point again. `metric`. |
 | `sign_in.google`, `sign_in.look_around`, `sign_in.test_account` | The last one is in dev builds only. |
 | `you.photo`, `you.choose_photo`, `you.character`, `you.name`, `you.team`, `you.team_again`, `you.continue` | "Who's playing?" `you.team_again` asks for another team name. |
 | `start.league_name`, `start.name_idea`, `start.players_info`, `start.size`, `start.create` | `start.name_idea` (`index`) puts a suggested league name in the field. `start.size` is the minus and the plus of the count (`step`, `to`). |

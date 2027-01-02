@@ -38,6 +38,17 @@ abstract final class Motion {
   /// grows into a list.
   static const grow = Duration(milliseconds: 220);
 
+  /// The mascot on the welcome: how long its entrance takes, each weather
+  /// that it plays, and its rest between two.
+  static const castEnter = Duration(milliseconds: 1600);
+  static const castPlay = Duration(milliseconds: 1900);
+  static const castRest = Duration(milliseconds: 1500);
+
+  /// The gauges of the rules fill one after the other: the wait for the
+  /// first, and from one to the next.
+  static const fillFirst = Duration(milliseconds: 320);
+  static const fillApart = Duration(milliseconds: 460);
+
   /// What a popover and a banner start from: almost their full size.
   static const small = 0.94;
 
@@ -77,6 +88,15 @@ abstract final class Motion {
   static final pop = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 520,
+    ratio: 1,
+  );
+
+  /// A page of the way in that gives its place to the next, and the
+  /// ground and the action that go to their new place: at rest in about a
+  /// third of a second, and never past its place.
+  static final flow = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 380,
     ratio: 1,
   );
 

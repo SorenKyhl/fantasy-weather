@@ -81,9 +81,10 @@ void main() {
       session.onMoment = (kind, about) => moments.add((kind, about));
       await session.begin();
       await session.google();
+      // A choice of character is no moment: the character answers in
+      // its own circle.
       session.choose(CastModel.penguinAvatar);
-      expect(moments.last.$1, 'character_picked');
-      expect(moments.last.$2, {'model': 'penguinAvatar'});
+      expect(moments, isEmpty);
       formLeague();
       source.docs['users/anonymous-1'] = {
         'leagues': {

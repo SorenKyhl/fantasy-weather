@@ -101,7 +101,6 @@ class Session extends ChangeNotifier {
       },
     );
     character = next;
-    onMoment?.call('character_picked', {'model': next.name});
     // A character takes the place of a photo.
     var had = false;
     try {
@@ -155,7 +154,7 @@ class Session extends ChangeNotifier {
   final photos = <String, Uint8List>{};
 
   /// A moment of the person's own, for the screen to play: `league_created`,
-  /// `character_picked`, `your_turn`, `picked`, `friend_arrived`. Each with
+  /// `your_turn`, `picked`, `friend_arrived`. Each with
   /// what the screen needs to show it.
   void Function(String kind, Map<String, Object> about)? onMoment;
 

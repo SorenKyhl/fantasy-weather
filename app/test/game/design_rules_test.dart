@@ -174,6 +174,7 @@ const pressables = [
   'ChipButton',
   'LinkRow',
   'AvatarDot',
+  'LiveAvatar',
   'Scrim',
   'ActionBanner',
   'InputField',

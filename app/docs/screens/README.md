@@ -320,7 +320,7 @@ Michael's words: "there weren't enough beautiful stunning animations / haptics /
 | Moment | What plays | How |
 | --- | --- | --- |
 | Welcome | The mascot's `enter` | In place: the globe shows there. |
-| A character is chosen | The character's `picked…` take | Stage, at most 0.52 s |
+| A character is chosen | The character's `picked…` take | In its circle on the page, 0.5 s |
 | The league is created | The mascot's `stamp`, with the stamp in its hand, and the league's name | Stage, at most 1.1 s |
 | A friend takes a seat | The seat fills on the page, with a light haptic | In place: not the person's own moment |
 | The turn comes | The mascot's `yourTurn` and "Your turn" | Stage, at most 0.48 s |

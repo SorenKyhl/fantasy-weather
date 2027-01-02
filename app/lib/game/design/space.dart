@@ -49,6 +49,21 @@ abstract final class Sizes {
   static const mascotSmall = 132.0;
   static const toy = 64.0;
 
+  /// A rule's line: the column that its gauge stands in, and how high a
+  /// gauge is at most and at least.
+  static const gaugeColumn = 96.0;
+  static const gauge = 100.0;
+  static const gaugeSmall = 48.0;
+
+  /// How much of the globe shows over the sheet of the rules, as a
+  /// horizon. None on a screen that is shorter than [shortScreen].
+  static const horizon = 44.0;
+  static const shortScreen = 640.0;
+
+  /// A city's toy in a tray of eight.
+  static const trayToy = 40.0;
+  static const tray = 60.0;
+
   /// The mascot when it plays an authored take: small enough that the
   /// take's reach (a stamp, a crown, a jump) stays on the screen. Smaller
   /// on a narrow phone.

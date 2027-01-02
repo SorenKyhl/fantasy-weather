@@ -66,8 +66,25 @@ abstract final class Cues {
     stamp || cheerBig => Haptic.impact,
     'pickGreat' => Haptic.confirm,
     lineUp => Haptic.select,
+    // A character that the person chose lands in its circle.
+    _ when cue.startsWith('picked') => Haptic.confirm,
     _ => Haptic.rest,
   };
+
+  /// A gauge that fills by one point: 0.2 in of snow, and so on.
+  static String fill(String gauge) => switch (gauge) {
+    'snowGauge' => 'fillPulseSnow',
+    'rainGauge' => 'fillPulseRain',
+    'coldGauge' => 'fillPulseCold',
+    _ => 'fillPulseHeat',
+  };
+
+  /// The mascot in each weather, and at rest between two of them.
+  static const weatherSnow = 'weatherSnow';
+  static const weatherRain = 'weatherRain';
+  static const weatherHeat = 'weatherHeat';
+  static const weatherCold = 'weatherCold';
+  static const breath = 'idleBreath';
 
   // Where the actors stand, by the width of the screen in points, so that
   // a take's reach (confetti, a puff, a jump) stays on a narrow phone. The
@@ -154,16 +171,34 @@ abstract final class Cues {
 abstract final class Takes {
   static final _now = <String, String>{};
 
-  /// The take [cue] starts to play in [slot].
-  static void enter(String slot, String cue) => _now[slot] = cue;
+  static final _heard = <String, void Function()>{};
+
+  /// The take [cue] starts to play in [slot]. [onHit] hears its contact,
+  /// on the frame that shows it: for what the page shows with the haptic.
+  static void enter(String slot, String cue, {void Function()? onHit}) {
+    _now[slot] = cue;
+    if (onHit == null) {
+      _heard.remove(slot);
+    } else {
+      _heard[slot] = onHit;
+    }
+  }
 
   /// The part that played [cue] in [slot] left.
   static void leave(String slot, String cue) {
-    if (_now[slot] == cue) _now.remove(slot);
+    if (_now[slot] != cue) return;
+    _now.remove(slot);
+    _heard.remove(slot);
   }
+
+  /// The take in [slot] made its contact: its page hears it.
+  static void hit(String slot) => _heard[slot]?.call();
 
   static bool plays(String slot, String cue) => _now[slot] == cue;
 
   /// For a test: nothing plays.
-  static void reset() => _now.clear();
+  static void reset() {
+    _now.clear();
+    _heard.clear();
+  }
 }

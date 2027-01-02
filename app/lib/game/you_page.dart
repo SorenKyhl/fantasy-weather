@@ -103,9 +103,8 @@ class _YouPageState extends State<YouPage> {
         const Headline(['Who’s', 'playing?']),
         const Gap.h(Space.s20),
         Center(
-          child: AvatarDot(
+          child: LiveAvatar(
             session.character,
-            size: Sizes.mascotSmall,
             // A new photo in the same file is a new picture.
             photo: switch (session.photo) {
               final file? => MemoryImage(file.readAsBytesSync()),

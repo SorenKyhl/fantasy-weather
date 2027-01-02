@@ -1093,6 +1093,114 @@ final galleryEntries = <GalleryEntry>[
     (_) => _row(const [LiveMascot(cast: null, size: Sizes.mascotSmall)]),
   ),
   GalleryEntry(
+    'LiveAvatar',
+    'the character in its circle: its picture, where no globe is',
+    (_) => _row(const [
+      LiveAvatar(CastModel.snowmanAvatar, id: _id, onTap: _none),
+      LiveAvatar(CastModel.bearAvatar, id: _id, onTap: _none),
+    ]),
+  ),
+  GalleryEntry(
+    'LiveModel',
+    'a gauge: its picture, where no globe is',
+    (_) => _row(const [
+      LiveModel(
+        CastModel.snowGauge,
+        slot: 'gallery',
+        size: Sizes.gauge,
+        child: CastArt(CastModel.snowGauge, size: Sizes.gauge),
+      ),
+    ]),
+  ),
+  GalleryEntry(
+    'WeatherMascot',
+    'its picture, where no globe is',
+    (_) => _row([
+      WeatherMascot(
+        size: Sizes.mascotSmall,
+        feet: 0,
+        onWeather: null,
+        weather: ValueNotifier(null),
+      ),
+    ]),
+  ),
+  GalleryEntry(
+    'ScoreLine',
+    'the word of the weather that plays takes its colour',
+    (_) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ScoreLine(weather: ValueNotifier(null)),
+        ScoreLine(weather: ValueNotifier(IntroWeather.snow)),
+        ScoreLine(weather: ValueNotifier(IntroWeather.heat)),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'RuleLine',
+    'a rate on one line, with a note and without',
+    (_) => const Column(
+      children: [
+        RuleLine(
+          metric: Metric.snow,
+          model: CastModel.snowGauge,
+          amount: '0.2 in',
+          note: null,
+          size: Sizes.gauge,
+          play: 0,
+          pop: kAlwaysDismissedAnimation,
+          onTap: _none,
+        ),
+        RuleLine(
+          metric: Metric.temperature,
+          model: CastModel.heatGauge,
+          amount: '0.5°F',
+          note: 'above or below normal',
+          size: Sizes.gauge,
+          play: 0,
+          pop: kAlwaysDismissedAnimation,
+          onTap: _none,
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'CityTray',
+    'eight toys, seven count',
+    (_) => const CityTray([
+      'Buffalo',
+      'Seattle',
+      'Phoenix',
+      'Denver',
+      'Miami',
+      'Chicago',
+      'Boston',
+      'Reno',
+    ]),
+  ),
+  GalleryEntry(
+    'StepFlow',
+    'a page of a flow: StepHeader, a FlowPart and the FlowAction',
+    (_) => const SizedBox(
+      height: Sizes.mascot,
+      child: StepFlow(
+        page: 0,
+        order: 0,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            StepHeader(onBack: _none, step: 2),
+            FlowPart(child: Headline(['Weather', 'makes points.'])),
+            Spacer(),
+            FlowAction(
+              child: PillButton('Continue', id: _id, onTap: _none),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+  GalleryEntry(
     'WorkedExample',
     'a snow city’s week as a sum',
     (_) => const WorkedExample(

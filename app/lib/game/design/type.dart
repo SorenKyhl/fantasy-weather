@@ -529,6 +529,17 @@ abstract final class Txt {
     leadingDistribution: TextLeadingDistribution.even,
   );
 
+  /// A scoring rule on one line: "0.2 in = 1 point".
+  static const rule = TextStyle(
+    fontFamily: 'Nunito',
+    fontSize: 30,
+    height: 36 / 30,
+    fontVariations: [FontVariation.weight(900)],
+    letterSpacing: -0.01 * 30,
+    color: Ink.text,
+    decoration: TextDecoration.none,
+  );
+
   /// The amount on a rule card: "0.2 in". And an invite code.
   static const amount = TextStyle(
     fontFamily: 'Nunito',
