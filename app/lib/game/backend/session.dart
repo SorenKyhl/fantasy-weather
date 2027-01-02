@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../globe/cast.dart';
 import '../model.dart';
+import '../photos.dart';
 import '../repository.dart';
 import 'api.dart';
 import 'backend_repository.dart';
@@ -60,6 +61,7 @@ class Session extends ChangeNotifier {
     required this.api,
     this.seen,
     this.pickPhoto,
+    this.library,
     this.photoFile,
     this.testAccount,
     this.onProblem,
@@ -222,44 +224,62 @@ class Session extends ChangeNotifier {
   /// The person's photo, or null.
   File? get photo => photoFile?.existsSync() ?? false ? photoFile : null;
 
-  Future<void> choosePhoto() async {
-    tracker.track('client.photo.picker_opened');
+  /// The person's photo library, for the app's own gallery. Null where
+  /// the phone has none for the app: the system's picker is the way then.
+  final PhotoLibrary? library;
+
+  /// Opens the system's own picker, which asks for no permission, and
+  /// gives the bytes of the chosen photo. Null when the person closed it
+  /// or the photo cannot be read: the character stays.
+  Future<Uint8List?> pickSystemPhoto() async {
+    tracker.track(
+      'client.photo.picker_opened',
+      properties: {'source': 'system'},
+    );
     final String? picked;
     try {
       picked = await pickPhoto?.call();
     } on Exception catch (error, stack) {
-      // The system's picker refused. The character stays.
       tracker.track(
         'client.photo.failed',
         properties: {'reason': 'picker', 'ref': ?onProblem?.call(error, stack)},
       );
-      return;
+      return null;
     }
-    final keep = photoFile;
-    if (picked == null || keep == null) {
-      tracker.track('client.photo.cancelled');
-      return;
+    if (picked == null) {
+      tracker.track('client.photo.cancelled', properties: {'stage': 'system'});
+      return null;
     }
     try {
-      keep.parent.createSync(recursive: true);
-      File(picked).copySync(keep.path);
+      return File(picked).readAsBytesSync();
     } on FileSystemException {
-      // No photo: the character stays.
+      tracker.track('client.photo.failed', properties: {'reason': 'file'});
+      return null;
+    }
+  }
+
+  /// The person's new photo, as the small JPEG that the backend takes.
+  /// It shows at once from this phone, and goes to the backend for the
+  /// other players. A refusal shows its sentence, and the photo stays on
+  /// this phone.
+  Future<void> setPhoto(Uint8List jpeg, {required String source}) async {
+    final keep = photoFile;
+    if (keep == null) return;
+    try {
+      keep.parent.createSync(recursive: true);
+      keep.writeAsBytesSync(jpeg, flush: true);
+    } on FileSystemException {
       tracker.track('client.photo.failed', properties: {'reason': 'file'});
       return;
     }
     tracker.track(
       'client.photo.chosen',
-      properties: {'bytes': keep.lengthSync()},
+      properties: {'bytes': jpeg.length, 'source': source},
     );
     notifyListeners();
-    // The other managers see it from the backend. A refusal shows its
-    // sentence, and the photo stays on this phone.
     if (account?.anonymous == false) {
       await _run(
-        () => api.put('/me/photo', {
-          'image_base64': base64Encode(keep.readAsBytesSync()),
-        }),
+        () => api.put('/me/photo', {'image_base64': base64Encode(jpeg)}),
       );
     }
   }

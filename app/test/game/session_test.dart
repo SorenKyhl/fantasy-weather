@@ -388,7 +388,9 @@ void main() {
     await session.begin();
     session.want(Goal.start);
     await session.google();
-    await session.choosePhoto();
+    // The system's picker gives the bytes, and the crop page a picture.
+    expect(await session.pickSystemPhoto(), [1, 2, 3, 4]);
+    await session.setPhoto(Uint8List.fromList([1, 2, 3, 4]), source: 'system');
     expect(session.photo!.readAsBytesSync(), [1, 2, 3, 4]);
     expect(calls.single.method, 'PUT');
     expect(calls.single.url.path, '/me/photo');
@@ -418,7 +420,7 @@ void main() {
       '"ref":"R-33333333"}',
       413,
     );
-    await session.choosePhoto();
+    await session.setPhoto(Uint8List.fromList([1, 2]), source: 'library');
     expect(session.failure!.userMessage, 'Use a smaller picture.');
   });
 

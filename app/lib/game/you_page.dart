@@ -1,15 +1,26 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'backend/session.dart';
 import 'design/design.dart';
 import 'forms.dart';
+import 'photo_page.dart';
+import 'photos.dart';
 import 'team_names.dart';
 
 /// The person's name, a character for their picture, and their team's name.
 class YouPage extends StatefulWidget {
-  const YouPage({super.key, required this.session, required this.padding});
+  const YouPage({
+    super.key,
+    required this.session,
+    required this.padding,
+    this.cropper,
+  });
+
+  /// For a test: see [PhotoPage.cropper].
+  final Future<Uint8List?> Function(Uint8List photo, PhotoCrop crop)? cropper;
 
   final Session session;
   final EdgeInsets padding;
@@ -29,6 +40,26 @@ class _YouPageState extends State<YouPage> {
   final _offered = <String>[];
   int _asked = 0;
   double _turns = 0;
+
+  // The photo page is over this one. Its photo lands in the avatar.
+  bool _choosing = false;
+  final _avatar = GlobalKey();
+
+  void _choose() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _choosing = true);
+  }
+
+  Rect? _landing() {
+    final box = _avatar.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached) return null;
+    // The circle in the middle of the avatar's part.
+    return Rect.fromCenter(
+      center: box.localToGlobal(box.size.center(Offset.zero)),
+      width: Sizes.mascotSmall,
+      height: Sizes.mascotSmall,
+    );
+  }
 
   @override
   void initState() {
@@ -90,7 +121,7 @@ class _YouPageState extends State<YouPage> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    return StepPage(
+    final page = StepPage(
       padding: widget.padding,
       onBack: session.back,
       step: 3,
@@ -102,16 +133,19 @@ class _YouPageState extends State<YouPage> {
       children: [
         const Headline(['Who’s', 'playing?']),
         const Gap.h(Space.s20),
-        Center(
-          child: LiveAvatar(
-            session.character,
-            // A new photo in the same file is a new picture.
-            photo: switch (session.photo) {
-              final file? => MemoryImage(file.readAsBytesSync()),
-              null => null,
-            },
-            id: 'you.photo',
-            onTap: session.pickPhoto == null ? null : session.choosePhoto,
+        KeyedSubtree(
+          key: _avatar,
+          child: Center(
+            child: LiveAvatar(
+              session.character,
+              // A new photo in the same file is a new picture.
+              photo: switch (session.photo) {
+                final file? => MemoryImage(file.readAsBytesSync()),
+                null => null,
+              },
+              id: 'you.photo',
+              onTap: session.pickPhoto == null ? null : _choose,
+            ),
           ),
         ),
         if (session.pickPhoto != null)
@@ -119,7 +153,7 @@ class _YouPageState extends State<YouPage> {
             child: TextLink(
               'Choose a photo',
               id: 'you.choose_photo',
-              onTap: session.choosePhoto,
+              onTap: _choose,
             ),
           ),
         const Gap.h(Space.s6),
@@ -180,6 +214,25 @@ class _YouPageState extends State<YouPage> {
           onChanged: (_) => setState(() => _teamError = null),
           onSubmitted: (_) => _continue(),
         ),
+      ],
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        page,
+        if (_choosing)
+          PhotoPage(
+            padding: widget.padding,
+            library: session.library,
+            pickSystem: session.pickPhoto == null
+                ? null
+                : session.pickSystemPhoto,
+            landing: _landing,
+            onUse: (jpeg, source) =>
+                unawaited(session.setPhoto(jpeg, source: source)),
+            onClose: () => setState(() => _choosing = false),
+            cropper: widget.cropper ?? PhotoPage.offFrame,
+          ),
       ],
     );
   }

@@ -16,6 +16,7 @@ class SignInPage extends StatelessWidget {
     padding: padding,
     onBack: session.back,
     step: 2,
+    center: true,
     action: PillButton(
       'Continue with Google',
       id: 'sign_in.google',

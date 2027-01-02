@@ -711,7 +711,7 @@ void main() {
     test('a photo picker that closes with no photo', () async {
       final session = session0(pickPhoto: () async => null);
       await session.begin();
-      await session.choosePhoto();
+      expect(await session.pickSystemPhoto(), isNull);
       expect(
         made(),
         containsAllInOrder([

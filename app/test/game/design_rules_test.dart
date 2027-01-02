@@ -180,6 +180,9 @@ const pressables = [
   'InputField',
   'CodeEntry',
   'CountStepper',
+  'PhotoTile',
+  'Pinch',
+  'CropView',
   // WeekRow's own helper: it gives each of the row's targets its name.
   'target',
 ];
@@ -425,6 +428,7 @@ void main() {
     bool door(Source source) =>
         source.path.endsWith('components/tap.dart') ||
         source.path.endsWith('components/drag.dart') ||
+        source.path.endsWith('components/pinch.dart') ||
         source.path.endsWith('components/watch.dart');
 
     // What each other file may use, and why.

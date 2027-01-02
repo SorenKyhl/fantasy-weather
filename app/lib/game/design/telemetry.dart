@@ -41,6 +41,22 @@ abstract final class Telemetry {
     'outcome': ?outcome,
   });
 
+  /// Fingers moved and zoomed the control [id] and lifted: how far it
+  /// went, and how much larger it is.
+  static void pinched(
+    String id, {
+    required double dx,
+    required double dy,
+    required double scale,
+    required int ms,
+  }) => event('client.ui.pinched', {
+    'control': id,
+    'dx': dx.round(),
+    'dy': dy.round(),
+    'scale': (scale * 100).round() / 100,
+    'ms': ms,
+  });
+
   /// Something that is not a tap, a hold or a drag.
   static void event(String name, [Map<String, Object> properties = const {}]) {
     assert(name.startsWith('client.'), name);

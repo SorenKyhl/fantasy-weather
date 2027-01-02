@@ -89,6 +89,7 @@ class _JoinLeaguePageState extends State<JoinLeaguePage> {
       padding: widget.padding,
       onBack: session.back,
       step: 4,
+      center: true,
       action: PillButton(
         'Join league',
         id: 'join.join',

@@ -100,6 +100,14 @@ abstract final class Motion {
     ratio: 1,
   );
 
+  /// A picture that flies from one place to another and changes its
+  /// shape on the way: quick, with no bounce.
+  static final fly = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 400,
+    ratio: 1,
+  );
+
   /// The settle of a released sheet.
   static final settle = SpringDescription.withDampingRatio(
     mass: 1,

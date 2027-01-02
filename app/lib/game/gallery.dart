@@ -5,6 +5,7 @@ import 'design/design.dart';
 import 'format.dart';
 import 'game_controller.dart';
 import 'model.dart';
+import 'photos.dart';
 import 'week_picker.dart';
 
 /// One component in one state, as the gallery and its golden test show it.
@@ -1022,6 +1023,49 @@ final galleryEntries = <GalleryEntry>[
         ),
       ],
     ),
+  ),
+  GalleryEntry(
+    'PhotoTile',
+    'a photo, and one that is on its way',
+    (_) => SizedBox(
+      height: Sizes.toy,
+      child: _row([
+        SizedBox.square(
+          dimension: Sizes.toy,
+          child: PhotoTile(
+            id: _id,
+            index: 0,
+            picture: AssetImage(CastModel.mascot.art()),
+            onTap: _none,
+          ),
+        ),
+        const SizedBox.square(
+          dimension: Sizes.toy,
+          child: PhotoTile(id: _id, index: 1, picture: null, onTap: null),
+        ),
+      ]),
+    ),
+  ),
+  GalleryEntry(
+    'CropView',
+    'a photo under the round window, zoomed in',
+    (_) => SizedBox(
+      height: Sizes.mascot,
+      child: CropView(
+        id: _id,
+        picture: AssetImage(CastModel.mascot.art()),
+        aspect: 1,
+        crop: const PhotoCrop(zoom: 1.5),
+        window: Sizes.mascotSmall,
+        onChanged: (_) {},
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'Pinch',
+    'a part that fingers move and zoom',
+    (_) =>
+        Pinch(id: _id, onChange: (_, _, _) {}, child: const CapsPill('Pinch')),
   ),
   GalleryEntry(
     'CodeBoxes',

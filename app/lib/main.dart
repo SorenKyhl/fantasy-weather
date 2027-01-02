@@ -14,6 +14,7 @@ import 'game/backend/problems.dart';
 import 'game/backend/session.dart';
 import 'game/backend/tracker.dart';
 import 'game/design/design.dart';
+import 'game/device_photos.dart';
 import 'game/draft.dart';
 import 'feel/feel_lab.dart';
 import 'game/format.dart';
@@ -33,8 +34,8 @@ import 'globe/city.dart';
 import 'globe/controller.dart';
 import 'globe/share.dart';
 
-// What the backend asks of a profile picture: small, a JPEG.
-const _photoEdge = 192.0;
+// What the crop page wants from the system's picker: enough for a zoom.
+const _photoEdge = 1024.0;
 const _photoQuality = 80;
 
 bool _reduced() => WidgetsBinding
@@ -157,6 +158,9 @@ Future<void> main() async {
       ))?.path,
       onProblem: (error, stack) =>
           problems.report(error, stack, kind: 'action_failed'),
+      // The app's own gallery asks the system only when the person taps
+      // "Choose a photo".
+      library: DevicePhotos(),
       testAccount: Session.testAccountBuild && config.emulatorHost == null
           ? testAccount
           : null,

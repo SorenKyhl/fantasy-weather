@@ -125,6 +125,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | --- | --- | --- |
 | `client.ui.tapped` | A finger tapped a control. One for each tap, from the one tap door of the app. | `control` (see Controls below), and what the control adds (`city_id`, `size`, `chosen_week`, `closed`) |
 | `client.ui.held` | A finger stayed on a control and lifted. | `control`, `ms`, `metric`, `days_seen` |
+| `client.ui.pinched` | Fingers moved and zoomed a picture and lifted. One when they lift, none while they move. | `control`, `dx`, `dy`, `scale` (1 is no zoom), `ms` |
 | `client.ui.dragged` | A finger dragged a sheet or a caption and lifted. One at finger-up, none while it moves. | `control`, `dx`, `dy`, `ms`, `outcome` (a detent, `stayed`, `closed`, `next`, `previous`, `none`) |
 | `client.ui.scrolled` | A list came to rest at another place. One at the end of a scroll, none while it moves. | `control`, `from`, `to` (points), `percent` |
 | `client.ui.touched` | A finger came down while a moment had the screen: the moment ends at once, and the touch goes on to the control under it. | `control` |
@@ -146,10 +147,12 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.sample.opened` | A look around the sample league started. | `from` (`welcome`, `sign_in`) |
 | `client.sample.left` | "Start or join a league" in a look around. | |
 | `client.character.chosen` | One of the characters was tapped. | `character`, `replaced_photo` |
-| `client.photo.picker_opened` | The system's photo picker opened. | |
-| `client.photo.chosen` | A photo was chosen. | `bytes` |
-| `client.photo.cancelled` | The picker closed with no photo. | |
-| `client.photo.failed` | The picker or the file failed. | `reason` (`picker`, `file`), `ref` |
+| `client.photo.access` | "Choose a photo" asked the system for the photo library, and the system answered. | `access` (`all`, `limited`, `denied`), `count` (photos the app may see) |
+| `client.photo.picker_opened` | The system's own photo picker opened: the library is denied or empty, or "All photos" with limited access. | `source` (`system`) |
+| `client.photo.cropped` | "Use photo": the person placed the photo in the round window. | `zoom`, `moved`, `source` (`library`, `system`) |
+| `client.photo.chosen` | The photo is the person's picture now. | `bytes`, `source` |
+| `client.photo.cancelled` | The photo page or the system's picker closed with no photo. | `stage` (`asking`, `grid`, `crop`, `system`) |
+| `client.photo.failed` | The picker, the file or the crop failed. | `reason` (`picker`, `file`, `crop`), `ref` |
 | `client.user.renamed` | Set display name succeeded. | |
 | `client.league.created` | Create league succeeded. | `size` |
 | `client.league.joined` | Join succeeded. | |
@@ -233,7 +236,7 @@ Lane globe adds each new `client.globe.*` row here in the push that adds the nat
 
 ### Controls
 
-The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged` and `client.ui.scrolled`. A test in the app (`app/test/game/design_rules_test.dart`) fails when this list and the code differ.
+The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged`, `client.ui.pinched` and `client.ui.scrolled`. A test in the app (`app/test/game/design_rules_test.dart`) fails when this list and the code differ.
 
 | Control | What it is |
 | --- | --- |
@@ -244,6 +247,7 @@ The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged` and `
 | `rules.gauge` | A gauge on the rules page: it fills by one point again. `metric`. |
 | `sign_in.google`, `sign_in.look_around`, `sign_in.test_account` | The last one is in dev builds only. |
 | `you.photo`, `you.choose_photo`, `you.character`, `you.name`, `you.team`, `you.team_again`, `you.continue` | "Who's playing?" `you.team_again` asks for another team name. |
+| `photo.close`, `photo.grid`, `photo.tile`, `photo.all_photos`, `photo.crop`, `photo.use`, `photo.another` | The photo page. `photo.tile` has `index`, never the photo. `photo.crop` is the move and zoom (`client.ui.pinched`). |
 | `start.league_name`, `start.name_idea`, `start.players_info`, `start.size`, `start.create` | `start.name_idea` (`index`) puts a suggested league name in the field. `start.size` is the minus and the plus of the count (`step`, `to`). |
 | `join.code`, `join.join`, `join.paste` | The six boxes of the invite code, Join, and "Paste code". |
 | `lobby.start_draft`, `lobby.leave`, `lobby.delete`, `lobby.delete_cancel`, `invite.copy`, `invite.share` | The lobby. |
