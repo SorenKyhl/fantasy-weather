@@ -3546,25 +3546,25 @@ struct RenderHealthTests {
     @Test func firstFrameWaitsForBothPresentationAndGPURegardlessOfAttachOrder() {
         var early = FirstGlobeFrame()
         early.presented(at:1)
-        #expect(!early.take(attached:true,visible:true))
+        #expect(early.take(attached:true,visible:true) == false)
         early.gpuCompleted()
-        #expect(!early.take(attached:false,visible:true))
-        #expect(early.take(attached:true,visible:true))
-        #expect(!early.take(attached:true,visible:true))
+        #expect(early.take(attached:false,visible:true) == false)
+        #expect(early.take(attached:true,visible:true) == true)
+        #expect(early.take(attached:true,visible:true) == false)
         early.newRenderer()
         early.gpuCompleted()
         early.presented(at:2)
-        #expect(!early.take(attached:true,visible:true))
+        #expect(early.take(attached:true,visible:true) == false)
 
         var late = FirstGlobeFrame()
         late.gpuCompleted()
         late.presented(at:0)
-        #expect(!late.take(attached:true,visible:true))
+        #expect(late.take(attached:true,visible:true) == false)
         late.presented(at:1)
-        #expect(!late.take(attached:true,visible:false))
-        #expect(!late.take(attached:true,visible:true))
+        #expect(late.take(attached:true,visible:false) == false)
+        #expect(late.take(attached:true,visible:true) == false)
         late.presented(at:2)
-        #expect(late.take(attached:true,visible:true))
+        #expect(late.take(attached:true,visible:true) == true)
     }
 
     @Test func retiredRendererCannotSupplyHalfTheProof() {
@@ -3572,12 +3572,12 @@ struct RenderHealthTests {
         frame.gpuCompleted()
         frame.newRenderer()
         frame.presented(at:1)
-        #expect(!frame.take(attached:true,visible:true))
+        #expect(frame.take(attached:true,visible:true) == false)
         frame.newRenderer()
         frame.gpuCompleted()
-        #expect(!frame.take(attached:true,visible:true))
+        #expect(frame.take(attached:true,visible:true) == false)
         frame.presented(at:2)
-        #expect(frame.take(attached:true,visible:true))
+        #expect(frame.take(attached:true,visible:true) == true)
     }
 
     @Test func recoveryMapCountCannotArmAStudyOrShortenItsDelay() {
