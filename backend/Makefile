@@ -20,7 +20,7 @@ export PORT := $(API_PORT)
 # Only a text on the emulator: the link is made, nothing is sent to that host.
 export INVITE_URL_BASE ?= https://fantasy-snowfall-dev.web.app/j/
 
-.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev sample-dev ios-app-dev debug-account-dev weather-maps-dev hosting-dev pun-key-dev
+.PHONY: help install dev dev-stop seed test test-unit test-emulator play-week stress-join lint typecheck build setup-dev deploy-dev sample-dev ios-app-dev debug-account-dev weather-maps-dev hosting-dev pun-key-dev domain-dev
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -104,6 +104,9 @@ weather-maps-dev: ## Make the weather maps bucket and its 5-minute job in a proj
 
 hosting-dev: ## Publish the invite link host (backend/hosting) to Firebase Hosting (dry run unless RUN=1 CONFIRM=<project id>)
 	@$(CLOUD) hosting
+
+domain-dev: ## Add the custom domain DOMAIN (and REDIRECT_DOMAIN) to the Hosting site and print its DNS records and state (dry run unless RUN=1 CONFIRM=<project id>)
+	@DOMAIN=$(DOMAIN) REDIRECT_DOMAIN=$(REDIRECT_DOMAIN) $(CLOUD) domain
 
 pun-key-dev: ## Store the OpenRouter key of OPENROUTER_KEY_FILE as a secret for fs-api (dry run unless RUN=1 CONFIRM=<project id>)
 	@OPENROUTER_KEY_FILE=$(OPENROUTER_KEY_FILE) $(CLOUD) pun-key

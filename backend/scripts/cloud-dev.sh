@@ -9,6 +9,8 @@
 #   scripts/cloud-dev.sh debug-account   make (or mark) the email and password account EMAIL as ours; its
 #                                  password goes to PASSWORD_OUT, a new file outside the repository
 #   scripts/cloud-dev.sh hosting   the invite link host (backend/hosting) on Firebase Hosting; safe to repeat
+#   scripts/cloud-dev.sh domain    add the custom domain DOMAIN (and REDIRECT_DOMAIN, which redirects to it) to the
+#                                  Hosting site, and print the DNS records and the certificate state; safe to repeat
 #   scripts/cloud-dev.sh pun-key   once: the OpenRouter key of OPENROUTER_KEY_FILE as the secret openrouter-api-key;
 #                                  with the secret there already, a new version of it. Release after it.
 #   scripts/cloud-dev.sh release   a new version of fs-api, the Firestore rules and the reference data
@@ -26,7 +28,7 @@
 set -euo pipefail
 
 MODE=${1:-}
-[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app || $MODE == debug-account || $MODE == weather-maps || $MODE == hosting || $MODE == pun-key ]] || { echo "Usage: $0 <setup|release|sample|ios-app|debug-account|weather-maps|hosting|pun-key>   (see the header of this file)" >&2; exit 2; }
+[[ $MODE == setup || $MODE == release || $MODE == sample || $MODE == ios-app || $MODE == debug-account || $MODE == weather-maps || $MODE == hosting || $MODE == pun-key || $MODE == domain ]] || { echo "Usage: $0 <setup|release|sample|ios-app|debug-account|weather-maps|hosting|pun-key|domain>   (see the header of this file)" >&2; exit 2; }
 for name in PROJECT_ID BILLING_ACCOUNT ACCOUNT REGION; do
   [[ -n ${!name:-} ]] || { echo "$name is not set." >&2; exit 2; }
 done
@@ -298,6 +300,10 @@ elif [[ $MODE == hosting ]]; then
   invite_host
 elif [[ $MODE == pun-key ]]; then
   pun_key
+elif [[ $MODE == domain ]]; then
+  [[ -n ${DOMAIN:-} ]] || { echo "DOMAIN is not set." >&2; exit 2; }
+  say "The custom domain $DOMAIN on the Hosting site${REDIRECT_DOMAIN:+, and $REDIRECT_DOMAIN as a redirect to it}"
+  with_token node "$BACKEND/scripts/cloud-rest.mjs" domain "$PROJECT_ID" "$DOMAIN" ${REDIRECT_DOMAIN:+"$REDIRECT_DOMAIN"}
 elif [[ $MODE == ios-app ]]; then
   [[ -n ${PLIST_OUT:-} ]] || { echo "PLIST_OUT is not set: the file to write, outside the repository." >&2; exit 2; }
   [[ $PLIST_OUT != "$(git -C "$BACKEND" rev-parse --show-toplevel)"/* ]] || { echo "PLIST_OUT must be outside the repository." >&2; exit 2; }

@@ -3,7 +3,7 @@
 // call with the access token cloud-dev.sh hands over, so the firebase CLI and its own
 // login are never used. Every step is safe to repeat.
 //
-//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app|debug-account|hosting> <project id>
+//   GOOGLE_OAUTH_ACCESS_TOKEN=… node scripts/cloud-rest.mjs <add-firebase|sign-in|rules|ios-app|debug-account|hosting|domain> <project id>
 import {createHash, randomBytes} from 'node:crypto'
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {join, relative} from 'node:path'
@@ -140,6 +140,21 @@ steps.hosting = async () => {
   await call('PATCH', `${api}/${version}?update_mask=status`, {status: 'FINALIZED'})
   await call('POST', `${api}/${site}/releases?versionName=${version}`, {})
   console.error(`Released ${Object.keys(files).length} files (${uploadRequiredHashes.length} new) to https://${project}.web.app: ${Object.keys(files).sort().join(' ')}`)
+}
+
+// Adds a custom domain to the Hosting site (or reads the one that is there), and prints what
+// Firebase says about it: the DNS records it asks for, and the state of the host and the
+// certificate. With a second domain name, that one redirects to the first.
+//   cloud-rest.mjs domain <project id> <domain> [<domain that redirects to it>]
+steps.domain = async () => {
+  const [main, redirect] = process.argv.slice(4)
+  if (!main) throw Error('domain needs <domain> [<domain that redirects to it>]')
+  const domains = `https://firebasehosting.googleapis.com/v1beta1/projects/${project}/sites/${project}/customDomains`
+  for (const [name, body] of [[main, {}], ...(redirect ? [[redirect, {redirectTarget: main}]] : [])]) {
+    if ((await call('GET', `${domains}/${name}`, undefined, [404])).status === 404) await call('POST', `${domains}?customDomainId=${name}`, body)
+    const {body: domain} = await call('GET', `${domains}/${name}`)
+    console.log(JSON.stringify({name, hostState: domain.hostState, ownershipState: domain.ownershipState, cert: domain.cert?.state, redirectTarget: domain.redirectTarget, requiredDnsUpdates: domain.requiredDnsUpdates, issues: domain.issues}, null, 1))
+  }
 }
 
 if (!steps[step]) throw Error(`Unknown step "${step}". One of: ${Object.keys(steps).join(', ')}`)
