@@ -265,9 +265,96 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// What a person sends to a friend: the code, ready to type.
+  /// An invite code: its length, and every character it can have (the
+  /// server's own: no 0, 1, I, L or O).
+  static const codeLength = 6;
+  static const codeAlphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+  /// The code in what a person typed, pasted or opened: the code of an
+  /// invite link, a short text that is a code alone (any case, spaces and
+  /// hyphens), or the word after "code" in a message.
+  static String codeIn(String text) {
+    String kept(String from) => from
+        .toUpperCase()
+        .split('')
+        .where(codeAlphabet.contains)
+        .take(codeLength)
+        .join();
+    // Both forms of the link: https://host/j/CODE and scheme://j/CODE.
+    final link = RegExp(r'/j/([A-Za-z0-9]+)').firstMatch(text)?[1];
+    if (link != null) return kept(link);
+    final alone = text.replaceAll(RegExp(r'[\s-]'), '');
+    if (alone.length <= codeLength + 2) return kept(alone);
+    // A message: only what follows the word "code", as in the app's own
+    // invite text. Any six letters of a sentence are not a code.
+    final said = RegExp(
+      '\\bcode\\W{0,3}([$codeAlphabet]{$codeLength})(?![A-Z0-9])',
+    ).firstMatch(text.toUpperCase().replaceAll('CODE', 'code'));
+    return said?[1] ?? '';
+  }
+
+  /// The code of the invite link that opened the app. The join page
+  /// starts with it.
+  String invited = '';
+
+  /// An invite link opened the app, or came while it runs ([cold] false).
+  /// The person goes to the join flow with the code filled: through
+  /// sign-in first when that is not done, and the code waits. A person
+  /// who is in a league stays there: one league for each person.
+  void openLink(String link, {required bool cold}) {
+    if (!RegExp(r'(^|/)j/').hasMatch(link)) return;
+    final code = codeIn(link.replaceFirst(RegExp(r'^[a-z]+://j/'), '/j/'));
+    final inLeague = leagueId != null && !looking;
+    tracker.track(
+      'client.invite.link_opened',
+      properties: {
+        'cold': cold,
+        'signed_in': account?.anonymous == false,
+        'valid': code.length == codeLength,
+        'in_league': inLeague,
+      },
+    );
+    if (inLeague) return;
+    invited = code;
+    intent = Goal.join;
+    // Before the first answer of the backend: the start goes on from here.
+    if (stage == Stage.loading || stage == Stage.stalled) return;
+    if (looking) {
+      looking = false;
+      _close();
+      leagueId = teamId = null;
+    }
+    _toJoin();
+    notifyListeners();
+  }
+
+  void _toJoin() {
+    failure = null;
+    stage = account == null || account!.anonymous
+        ? Stage.signIn
+        : displayName.isEmpty || teamName.isEmpty
+        ? Stage.you
+        : Stage.join;
+  }
+
+  /// Where an invite link goes. Its page opens the app in the join flow,
+  /// or says where to get the app.
+  static const inviteHost = String.fromEnvironment(
+    'INVITE_HOST',
+    defaultValue: 'fantasy-snowfall-dev.web.app',
+  );
+
+  // Where the server says invite links start (`app_config/mobile`): a
+  // later domain is the server's change, not a new build.
+  String? _inviteBase;
+
+  /// The link that opens this league's join flow.
+  String get inviteLink =>
+      '${_inviteBase ?? 'https://$inviteHost/j/'}$inviteCode';
+
+  /// What a person sends to a friend: the link, and the code to type.
   String get inviteText =>
-      'Join my Fantasy Snowfall league “${league?['name'] ?? ''}”. '
+      'Join my Fantasy Snow league “${league?['name'] ?? ''}”: $inviteLink\n'
       'Invite code: $inviteCode';
 
   /// The sizes a league can have.
@@ -345,11 +432,19 @@ class Session extends ChangeNotifier {
       }),
     );
     displayName = account?.name ?? '';
+    unawaited(
+      source.getDocument('app_config/mobile').then((config) {
+        final base = config?['invite_url_base'];
+        if (base is String && base.startsWith('https://')) _inviteBase = base;
+      }, onError: (Object _) {}),
+    );
     final mine = await _myLeague();
     if (mine != null) {
       _open(mine.$1, mine.$2);
     } else {
       stage = Stage.welcome;
+      // An invite link started the app: straight to the join flow.
+      if (invited.isNotEmpty) _toJoin();
       notifyListeners();
     }
   }
@@ -608,6 +703,13 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The person changes what was refused: its sentence goes.
+  void forget() {
+    if (failure == null) return;
+    failure = null;
+    notifyListeners();
+  }
+
   /// One step back.
   void back() {
     failure = null;
@@ -694,6 +796,30 @@ class Session extends ChangeNotifier {
     if (clean.isEmpty) return 'Enter a name.';
     if (clean.length > nameLimit) return 'Use $nameLimit characters or fewer.';
     return null;
+  }
+
+  /// How long the server's team name may take. Past it the app's own
+  /// list answers.
+  static const _suggestSeconds = 3;
+  static const suggestFor = Duration(seconds: _suggestSeconds);
+
+  /// A team name from the server, a pun on [name], that is none of [not].
+  /// Null when the server gave none in time: the caller has its own list.
+  /// Never an error for the person.
+  Future<String?> suggestTeam(String name, List<String> not) async {
+    if (account?.anonymous != false) return null;
+    try {
+      final answer = await api
+          .post('/team-names/suggest', {
+            if (name.trim().isNotEmpty) 'name': name.trim(),
+            if (not.isNotEmpty) 'not_these': not.take(20).toList(),
+          })
+          .timeout(suggestFor);
+      final found = answer['team_name'];
+      return found is String && nameProblem(found) == null ? found : null;
+    } on Exception {
+      return null;
+    }
   }
 
   Future<void> saveYou(String name, String team) => _run(() async {

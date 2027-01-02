@@ -165,6 +165,14 @@ Future<void> main() async {
         '/Library/Application Support/profile-photo.jpg',
       ),
     );
+    // An invite link: the one that started the app, and each one that
+    // comes while it runs. This observer is before the app's own, which
+    // would take the link for a page of a navigator.
+    final first = PlatformDispatcher.instance.defaultRouteName;
+    if (first != Navigator.defaultRouteName) {
+      session.openLink(first, cold: true);
+    }
+    WidgetsBinding.instance.addObserver(_Links(session));
     unawaited(session.begin());
   } else {
     sample = await SampleLeagueRepository.load();
@@ -172,6 +180,8 @@ Future<void> main() async {
   runApp(
     CupertinoApp(
       debugShowCheckedModeBanner: false,
+      // Never the link that started the app: the session has it.
+      initialRoute: Navigator.defaultRouteName,
       theme: const CupertinoThemeData(
         brightness: Brightness.dark,
         primaryColor: Ink.accentBright,
@@ -181,6 +191,18 @@ Future<void> main() async {
       ),
     ),
   );
+}
+
+class _Links with WidgetsBindingObserver {
+  _Links(this.session);
+
+  final Session session;
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation route) async {
+    session.openLink('${route.uri}', cold: false);
+    return true;
+  }
 }
 
 /// The live globe with the game above it.

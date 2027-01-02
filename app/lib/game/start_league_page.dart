@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'backend/session.dart';
 import 'design/design.dart';
 import 'forms.dart';
+import 'team_names.dart';
 
 /// Name a league and choose how many teams it has.
 class StartLeaguePage extends StatefulWidget {
@@ -25,6 +26,7 @@ class _StartLeaguePageState extends State<StartLeaguePage> {
   final _name = TextEditingController();
   String? _error;
   int _size = Session.sizes.last;
+  bool _info = false;
 
   @override
   void dispose() {
@@ -64,30 +66,70 @@ class _StartLeaguePageState extends State<StartLeaguePage> {
           error:
               _error ??
               switch (session.failure) {
-                final failure? => '${failure.userMessage} ${failure.ref}',
+                final failure? => failure.userMessage,
                 null => null,
               },
           onChanged: (_) => setState(() => _error = null),
           onSubmitted: (_) => _create(),
         ),
-        const Gap.h(Space.s20),
-        const ColumnLabel('Teams'),
-        const Gap.h(Space.s8),
-        Row(
+        const Gap.h(Space.s4),
+        Wrap(
+          spacing: Space.s8,
           children: [
-            for (final size in Session.sizes)
-              Padding(
-                padding: const EdgeInsets.only(right: Space.s8),
-                child: ChipButton(
-                  '$size',
-                  id: 'start.size',
-                  data: {'size': size},
-                  label: '$size teams',
-                  accent: size == _size,
-                  onTap: () => setState(() => _size = size),
-                ),
+            for (final (i, idea) in NameIdeas.leagues.take(4).indexed)
+              ChipButton(
+                idea,
+                id: 'start.name_idea',
+                data: {'index': i},
+                label: 'Use the name $idea',
+                onTap: () => setState(() {
+                  _name.text = idea;
+                  _error = null;
+                  session.forget();
+                }),
               ),
           ],
+        ),
+        const Gap.h(Space.s16),
+        Row(
+          children: [
+            const ColumnLabel('Players'),
+            RoundButton(
+              GameIcon.info,
+              id: 'start.players_info',
+              label: 'About players',
+              color: Ink.clear,
+              ink: Ink.soft,
+              onTap: () {
+                // The keyboard goes, so the card has room.
+                FocusManager.instance.primaryFocus?.unfocus();
+                setState(() => _info = !_info);
+              },
+            ),
+            const Spacer(),
+            CountStepper(
+              id: 'start.size',
+              value: _size,
+              values: Session.sizes,
+              unit: 'players',
+              onChanged: (size) => setState(() => _size = size),
+            ),
+          ],
+        ),
+        Appear(
+          child: _info
+              ? const Padding(
+                  key: ValueKey('info'),
+                  padding: EdgeInsets.only(top: Space.s8),
+                  child: InfoCard(
+                    title: 'Players',
+                    body:
+                        'Everyone in the league, you included. Each player '
+                        'has one team of 8 cities and plays another player '
+                        'each week.',
+                  ),
+                )
+              : null,
         ),
       ],
     );

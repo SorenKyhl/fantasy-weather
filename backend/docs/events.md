@@ -132,7 +132,7 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.moment.hit` | A take made its contact, on the frame that shows it. The haptic plays here, and only when `matched` is true: the slot and the cue are of the moment that has the screen, or of a take that a page plays in place. A contact that came late (after its moment ended, after a skip, for a cleared slot) has `matched` false, gets no haptic and is not in the moment's `hits`. | `cue`, `slot`, `index`, `ms`, `reduced`, `matched`, `moment` (when matched), `after` and `after_ms` (when not matched: the moment that ended last, and how long before) |
 | `client.moment.finished` | A moment ended, or could not take the screen (`shown` false). | `moment`, `shown`, `how` (`ended`, `skipped`, `replaced`, `failed`), `ms`, `hits`, `why` (`no_cues`, `globe_not_ready`, `globe_recovering`, `reduce_motion`, `no_model`) |
 | `client.field.edited` | A text field was edited: when the cursor leaves it, when the keyboard's action sends it, and when its page goes on. The text itself only for a name that the league sees (name, team name, league name), never a code. | `field`, `length`, `changed`, `by` (`blur`, `submit`, `leave`), `value` |
-| `client.form.refused` | The app refused what was typed, before any call. | `field`, `reason` (`empty`, `too_long`), `length` |
+| `client.form.refused` | The app refused what was typed, before any call. | `field`, `reason` (`empty`, `too_long`, `too_short` for an invite code), `length` |
 | `client.app.foregrounded` | The app is on the screen: at the start (`cold`) and each time it comes back. After 30 minutes away it starts a new `session_id`. | `away_ms`, `cold`, `reduce_motion` |
 | `client.app.backgrounded` | The app left the screen. | `foreground_ms` |
 | `client.telemetry.dropped` | The app had to drop events. | `count`, `reason` (`queue_full`, `other_account`, `signed_out`, `refused`, or `fields_cut` when an event had more than 30 properties: then `count` is the number of fields that were cut) |
@@ -157,6 +157,9 @@ The app sends these to `POST /events`. The server stores each in Firestore `/eve
 | `client.league.left` | Leave league succeeded, or the league was gone already when the app asked (`already_gone`). | `league_deleted`, `already_gone` |
 | `client.league.lost` | The league went away under the person: back to the start. | `reason` (`deleted`, `unreadable`), `ref` |
 | `client.invite.copied` | Copy on the invite code. | |
+| `client.invite.link_opened` | An invite link opened the app or came while it runs. Never the link or its code. | `cold`, `signed_in`, `valid` (the link had a whole code), `in_league` (the person is in a league: the link does nothing) |
+| `client.team_name.suggested` | The team name field took a suggested name. | `source` (`local`: the app's list, `server`), `ms`, `regenerated` |
+| `client.invite.pasted` | "Paste code" on the invite code page took the clipboard. Never the text. | `length` (characters of a code found), `full` |
 | `client.invite.share_opened` | Share on the invite code. | |
 | `client.invite.share_closed` | The share sheet closed. | `completed`, `activity` (`copy`, `save`, `print`, `messages`, `mail`, `airdrop`, `other`) |
 | `client.invite.share_failed` | The share sheet did not open. | `code` |
@@ -239,9 +242,9 @@ The `control` of `client.ui.tapped`, `client.ui.held`, `client.ui.dragged` and `
 | `step.back` | Back on a step of the way in. `screen` says which. |
 | `rules.continue` | |
 | `sign_in.google`, `sign_in.look_around`, `sign_in.test_account` | The last one is in dev builds only. |
-| `you.photo`, `you.choose_photo`, `you.character`, `you.name`, `you.team`, `you.continue` | "Who's playing?" |
-| `start.league_name`, `start.size`, `start.create` | |
-| `join.code`, `join.join` | |
+| `you.photo`, `you.choose_photo`, `you.character`, `you.name`, `you.team`, `you.team_again`, `you.continue` | "Who's playing?" `you.team_again` asks for another team name. |
+| `start.league_name`, `start.name_idea`, `start.players_info`, `start.size`, `start.create` | `start.name_idea` (`index`) puts a suggested league name in the field. `start.size` is the minus and the plus of the count (`step`, `to`). |
+| `join.code`, `join.join`, `join.paste` | The six boxes of the invite code, Join, and "Paste code". |
 | `lobby.start_draft`, `lobby.leave`, `lobby.delete`, `lobby.delete_cancel`, `invite.copy`, `invite.share` | The lobby. |
 | `draft.city`, `draft.pick`, `draft.done` | The draft board. |
 | `draft_done.choose` | "Choose my 7". |

@@ -17,6 +17,7 @@ class InputField extends StatefulWidget {
     this.capitals = TextCapitalization.words,
     this.autofocus = false,
     this.record = false,
+    this.trailing,
   });
 
   final String label;
@@ -33,6 +34,9 @@ class InputField extends StatefulWidget {
   /// True where the record may hold the text itself: a name that the
   /// person shows to the league. Never a code and never a password.
   final bool record;
+
+  /// A small button at the right edge, inside the field: another name.
+  final Widget? trailing;
 
   @override
   State<InputField> createState() => _InputFieldState();
@@ -105,7 +109,10 @@ class _InputFieldState extends State<InputField> {
             haptic: Haptic.none,
             child: Container(
               height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.only(
+                left: 16,
+                right: widget.trailing == null ? 16 : 4,
+              ),
               alignment: Alignment.centerLeft,
               decoration: BoxDecoration(
                 color: Ink.card,
@@ -119,21 +126,28 @@ class _InputFieldState extends State<InputField> {
                       : Ink.clear,
                 ),
               ),
-              child: EditableText(
-                controller: widget.controller,
-                focusNode: _focus,
-                autofocus: widget.autofocus,
-                style: Txt.row,
-                cursorColor: Ink.accentBright,
-                backgroundCursorColor: Ink.line,
-                selectionColor: Ink.accentWash,
-                textCapitalization: widget.capitals,
-                autocorrect: false,
-                onChanged: widget.onChanged,
-                onSubmitted: (text) {
-                  _say('submit');
-                  widget.onSubmitted?.call(text);
-                },
+              child: Row(
+                children: [
+                  Expanded(
+                    child: EditableText(
+                      controller: widget.controller,
+                      focusNode: _focus,
+                      autofocus: widget.autofocus,
+                      style: Txt.row,
+                      cursorColor: Ink.accentBright,
+                      backgroundCursorColor: Ink.line,
+                      selectionColor: Ink.accentWash,
+                      textCapitalization: widget.capitals,
+                      autocorrect: false,
+                      onChanged: widget.onChanged,
+                      onSubmitted: (text) {
+                        _say('submit');
+                        widget.onSubmitted?.call(text);
+                      },
+                    ),
+                  ),
+                  ?widget.trailing,
+                ],
               ),
             ),
           ),

@@ -203,7 +203,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Phoenix').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.text('Week 5 is locked. R-7K2M9QXA'), findsOneWidget);
+    // The sentence alone: the reference is for the log, not the person.
+    expect(find.text('Week 5 is locked.'), findsOneWidget);
+    expect(find.textContaining('R-7K2M9QXA'), findsNothing);
     expect(find.text('Saved'), findsNothing);
     expect(game.league!.next, before);
     // The person can go on: another tab, and back.

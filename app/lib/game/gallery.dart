@@ -977,6 +977,53 @@ final galleryEntries = <GalleryEntry>[
     (_) => const SeatDots(
       names: ['Lake Effect Mob', 'Squall Line', 'Heat Dome'],
       seats: 8,
+      characters: {1: CastModel.bearAvatar, 2: CastModel.sunAvatar},
+    ),
+  ),
+  GalleryEntry(
+    'CountStepper',
+    'a count in the middle, and one at its end',
+    (_) => Column(
+      children: [
+        CountStepper(
+          id: _id,
+          value: 4,
+          values: const [2, 4, 6, 8],
+          unit: 'players',
+          onChanged: (_) {},
+        ),
+        const Gap.h(Space.s12),
+        CountStepper(
+          id: _id,
+          value: 8,
+          values: const [2, 4, 6, 8],
+          unit: 'players',
+          onChanged: (_) {},
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'CodeBoxes',
+    'a full code, and one that a person types',
+    (_) => const Column(
+      children: [
+        CodeBoxes(code: 'K7M2QX', length: 6),
+        Gap.h(Space.s16),
+        CodeBoxes(code: 'K7M', length: 6, active: 3),
+      ],
+    ),
+  ),
+  GalleryEntry(
+    'CodeEntry',
+    'a code that no league has',
+    (_) => CodeEntry(
+      id: _id,
+      controller: TextEditingController(text: 'K7M2QX'),
+      length: 6,
+      alphabet: '23456789ABCDEFGHJKMNPQRSTUVWXYZ',
+      error: 'That invite code is not valid.',
+      autofocus: false,
     ),
   ),
   GalleryEntry(

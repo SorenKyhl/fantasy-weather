@@ -45,7 +45,7 @@ class SignInPage extends StatelessWidget {
       ),
       if (session.failure case final failure?) ...[
         const Gap.h(Space.s16),
-        NoticeLine('${failure.userMessage} ${failure.ref}'),
+        NoticeLine(failure.userMessage),
       ],
     ],
   );

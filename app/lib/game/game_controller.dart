@@ -490,7 +490,7 @@ class GameController extends ChangeNotifier {
       await change();
     } on ApiFailure catch (failure) {
       saved = false;
-      notice = '${failure.userMessage} ${failure.ref}'.trim();
+      notice = failure.userMessage;
       _did('client.lineup.refused', {
         'reason': failure.code,
         'ref': failure.ref,

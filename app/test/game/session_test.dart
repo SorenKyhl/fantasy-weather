@@ -462,7 +462,8 @@ void main() {
     expect(again.photos['team-1'], [9, 8, 7]);
     expect(
       again.inviteText,
-      'Join my Fantasy Snowfall league “Porch Forecasters”. '
+      'Join my Fantasy Snow league “Porch Forecasters”: '
+      'https://fantasy-snowfall-dev.web.app/j/K7M2QX\n'
       'Invite code: K7M2QX',
     );
   });

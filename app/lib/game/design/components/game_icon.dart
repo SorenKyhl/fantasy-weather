@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import 'icon_paths.dart';
+
 /// The line icons of the Paper boards, redrawn from their SVG path data.
 enum GameIcon {
   globe(24, 2),
@@ -15,7 +17,12 @@ enum GameIcon {
   drop(14, 0, width: 12),
   snowflake(14, 1.8),
   thermometer(14, 0, width: 8),
-  crown(14, 0, width: 18);
+  crown(14, 0, width: 18),
+  copy(18, 1.8),
+  info(18, 1.8),
+  again(18, 2),
+  close(16, 2.2),
+  minus(16, 2.2);
 
   const GameIcon(this.box, this.stroke, {double? width}) : width = width ?? box;
 
@@ -144,14 +151,8 @@ enum GameIcon {
             ..moveTo(7 - dx, 7 - dy)
             ..lineTo(7 + dx, 7 + dy);
         }
-      case thermometer:
-        p
-          ..addRRect(
-            RRect.fromLTRBR(2.3, 0.8, 5.7, 10.5, const Radius.circular(1.7)),
-          )
-          ..addOval(
-            Rect.fromCircle(center: const Offset(4, 10.2), radius: 3.2),
-          );
+      case copy || info || again || close || minus || thermometer:
+        return lateIconPath(this);
     }
     return p;
   }

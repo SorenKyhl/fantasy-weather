@@ -177,6 +177,8 @@ const pressables = [
   'Scrim',
   'ActionBanner',
   'InputField',
+  'CodeEntry',
+  'CountStepper',
   // WeekRow's own helper: it gives each of the row's targets its name.
   'target',
 ];
@@ -438,6 +440,8 @@ void main() {
       },
       // The one text field: it records `client.field.edited` itself.
       'lib/game/design/components/input_field.dart': {'EditableText'},
+      // The invite code's field, unseen under its boxes, inside a Tap.
+      'lib/game/design/components/code_entry.dart': {'EditableText'},
       // The system's own menu, over a part that cannot act (Finger).
       'lib/game/design/components/system_menu.dart': {'UiKitView'},
     };

@@ -25,8 +25,6 @@ class LobbyPage extends StatefulWidget {
 }
 
 class _LobbyPageState extends State<LobbyPage> {
-  bool _copied = false;
-
   // The one question of this page: asked only where to leave is to delete
   // the league, which cannot be undone.
   bool _asking = false;
@@ -65,13 +63,13 @@ class _LobbyPageState extends State<LobbyPage> {
           Headline(['Delete', '“$name”?']),
           const Gap.h(Space.s16),
           Text(
-            'You are the only team. The league and its invite code go '
+            'You are the only player. The league and its invite code go '
             'with you. You can’t undo this.',
             style: Txt.body.tint(Ink.soft),
           ),
           if (session.failure case final failure?) ...[
             const Gap.h(Space.s16),
-            NoticeLine('${failure.userMessage} ${failure.ref}'),
+            NoticeLine(failure.userMessage),
           ],
         ],
       );
@@ -85,7 +83,7 @@ class _LobbyPageState extends State<LobbyPage> {
               child: PillButton(
                 session.full
                     ? 'Start the draft'
-                    : 'Waiting for $open more ${open == 1 ? 'team' : 'teams'}',
+                    : 'Waiting for $open more ${open == 1 ? 'player' : 'players'}',
                 id: 'lobby.start_draft',
                 haptic: Haptic.confirm,
                 onTap: session.full && !session.busy
@@ -96,7 +94,7 @@ class _LobbyPageState extends State<LobbyPage> {
           : Text(
               session.full
                   ? 'The league’s owner starts the draft.'
-                  : 'Waiting for $open more ${open == 1 ? 'team' : 'teams'}',
+                  : 'Waiting for $open more ${open == 1 ? 'player' : 'players'}',
               textAlign: TextAlign.center,
               style: Txt.body.tint(Ink.soft),
             ),
@@ -109,25 +107,16 @@ class _LobbyPageState extends State<LobbyPage> {
       ),
       children: [
         Headline([name]),
-        const Gap.h(Space.s20),
-        GroupTitle('Teams', '${session.teams.length} of ${session.size}'),
         const Gap.h(Space.s8),
-        SeatDots(
-          names: [
-            for (final team in session.teams)
-              team.data['name'] as String? ?? '',
-          ],
-          seats: session.size,
-          photos: {
-            for (final (i, team) in session.teams.indexed)
-              if (session.photos[team.id] case final bytes?)
-                i: MemoryImage(bytes),
-          },
+        Text(
+          session.full
+              ? 'Everyone is in.'
+              : 'Send the link or the code to your friends.',
+          style: Txt.body.tint(Ink.soft),
         ),
         const Gap.h(Space.s20),
         CodeCard(
           code: session.inviteCode,
-          copied: _copied,
           onShare: switch (widget.share) {
             final share? => () {
               Telemetry.event('client.invite.share_opened');
@@ -140,12 +129,28 @@ class _LobbyPageState extends State<LobbyPage> {
               Clipboard.setData(ClipboardData(text: session.inviteCode)),
             );
             Telemetry.event('client.invite.copied');
-            setState(() => _copied = true);
+          },
+        ),
+        const Gap.h(Space.s12),
+        SeatDots(
+          names: [
+            for (final team in session.teams)
+              team.data['name'] as String? ?? '',
+          ],
+          seats: session.size,
+          photos: {
+            for (final (i, team) in session.teams.indexed)
+              if (session.photos[team.id] case final bytes?)
+                i: MemoryImage(bytes),
+          },
+          characters: {
+            for (final (i, team) in session.teams.indexed)
+              i: ?session.characters[team.id],
           },
         ),
         if (session.failure case final failure?) ...[
           const Gap.h(Space.s16),
-          NoticeLine('${failure.userMessage} ${failure.ref}'),
+          NoticeLine(failure.userMessage),
         ],
       ],
     );
