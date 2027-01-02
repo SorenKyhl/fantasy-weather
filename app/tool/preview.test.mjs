@@ -62,6 +62,11 @@ test('only the review, stills and seekable video are available', async t => {
   assert.ok(html.includes('id="cast-cues"') && html.includes('href="#cast-cues"'))
   const cues = [...links].filter(url => url.startsWith('/globe/cues/'))
   assert.equal(cues.length, 30)
+  assert.ok(html.includes('id="welcome"') && html.includes('href="#welcome"'))
+  for (const name of ['welcome.mp4', 'snow.png', 'rain.png', 'heat.png', 'cold.png']) {
+    assert.ok(links.has('/globe/mood/' + name))
+  }
+  assert.equal((await get('/globe/mood/globe-frames.csv')).status, 404)
   assert.ok(html.includes('id="rivalry"') && html.includes('href="#rivalry"'))
   for (const name of ['original','stare','flex','slump','reverse','mirror','shake','still']) {
     assert.ok(links.has('/globe/cues/rivalry/' + name + '.png'))

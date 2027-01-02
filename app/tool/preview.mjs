@@ -7,6 +7,7 @@ import {join, resolve} from 'node:path'
 import {homedir} from 'node:os'
 
 const captures = [
+  ...['welcome.mp4', 'snow.png', 'rain.png', 'heat.png', 'cold.png'].map(file => 'globe/mood/' + file),
   ...['original', 'stare', 'flex', 'slump', 'reverse', 'mirror', 'shake', 'still']
     .map(file => 'globe/cues/rivalry/' + file + '.png'),
   ...['alone', 'impact', 'cap', 'finish'].map(file => 'globe/cues/title/title-' + file + '.png'),

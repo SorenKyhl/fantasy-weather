@@ -168,6 +168,17 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
 .cast-shelf img { height:auto; margin-bottom:10px }
 .cast-shelf article > a { display:block; border-radius:14px }
 .cast-shelf .film-links { margin:0 }
+#welcome { display:grid; align-items:center; gap:18px 28px }
+#welcome video,#welcome img { width:100%; height:auto; aspect-ratio:2/3; object-fit:cover; object-position:50% 15% }
+#welcome video { max-width:37svh; justify-self:center }
+#welcome .grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0; text-align:center }
+@media (min-width:700px) {
+ #welcome { grid-template-columns:1fr 1fr }
+ #welcome .intro-weather { grid-column:1/-1 }
+ #welcome .grid { grid-template-columns:1fr 1fr; gap:14px }
+ #welcome img { aspect-ratio:5/6; object-position:50% 23% }
+ #welcome video { max-width:100% }
+}
 #rivalry img { height:auto; aspect-ratio:2; object-position:50% 51% }
 #title-gauge img { height:auto; aspect-ratio:1; object-position:50% 68% }
 #rivalry a,#title-gauge a { text-align:center }
@@ -232,11 +243,25 @@ footer { font-size:.87rem; padding-bottom:max(28px, env(safe-area-inset-bottom))
       <div class="eyebrow">City bars · iPhone 18 Pro simulator</div>
       <h1>Fantasy Snowfall</h1>
       <p>Tap a city to see its weather. Find the look controls in League settings. The recording shows the original single-team study.</p>
-      <nav aria-label="Review"><a href="#rivalry">Rivalries</a><a href="#title-gauge">Title</a><a href="#weather-props">Weather rewards</a><a href="#cast-cues">New moves</a><a href="#cast-order">Draft landing</a><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
+      <nav aria-label="Review"><a href="#welcome">Welcome</a><a href="#rivalry">Rivalries</a><a href="#title-gauge">Title</a><a href="#weather-props">Weather rewards</a><a href="#cast-cues">New moves</a><a href="#cast-order">Draft landing</a><a href="#polish">Gauge play</a><a href="#cast">Cast</a><a href="#gauges">Gauges</a><a href="#avatars">Avatars</a><a href="#cities">Cities</a><a href="#duels">Duels</a><a href="#city-weather">City weather</a><a href="#home">Home</a><a href="#teams">Teams</a><a href="#lightning">Weather</a><a href="#zoom">Zoom</a><a href="#bars">Bars</a><a href="#clouds">Clouds</a><a href="#look">A/B</a><a href="#textures">Detail</a><a href="#references">NASA</a><a href="#motion">Pinch</a><a href="#quality">Quality</a><a href="#timing">FPS</a><a href="#tour">Tour</a></nav>
     </div>
     <video src="/bars.mp4" poster="/study-skyline.jpg" aria-label="Silent simulator recording of the City bars switch, six comparisons and two city selections" controls playsinline muted preload="metadata"></video>
   </header>
 
+  <section id="welcome" aria-labelledby="welcome-heading">
+    <div class="intro-weather">
+      <div class="eyebrow">Welcome · iPhone 18 Pro simulator</div>
+      <h2 id="welcome-heading">Ten seconds of weather</h2>
+      <p>Tap a still to see the full frame.</p>
+    </div>
+    <video src="/globe/mood/welcome.mp4" poster="/globe/mood/rain.png" aria-label="Snow, a thunderstorm, rising heat and icy wind sweep across the globe" controls playsinline muted loop preload="metadata"></video>
+    <div class="grid">
+      <figure><a href="/globe/mood/snow.png"><img src="/globe/mood/snow.png" loading="lazy" width="1206" height="2622" alt="Flakes fall through a white band of clouds">Snow</a></figure>
+      <figure><a href="/globe/mood/rain.png"><img src="/globe/mood/rain.png" loading="lazy" width="1206" height="2622" alt="A bolt of lightning lights the storm below the mascot">Rain</a></figure>
+      <figure><a href="/globe/mood/heat.png"><img src="/globe/mood/heat.png" loading="lazy" width="1206" height="2622" alt="The mascot fans its face above the amber continents">Heat</a></figure>
+      <figure><a href="/globe/mood/cold.png"><img src="/globe/mood/cold.png" loading="lazy" width="1206" height="2622" alt="Wind streaks curl over the frosted Earth">Cold</a></figure>
+    </div>
+  </section>
   <section id="rivalry" aria-labelledby="rivalry-heading">
     <div class="eyebrow">Rivalries · iPhone 18 Pro simulator</div>
     <h2 id="rivalry-heading">Eight avatars, 64 matchups</h2>
