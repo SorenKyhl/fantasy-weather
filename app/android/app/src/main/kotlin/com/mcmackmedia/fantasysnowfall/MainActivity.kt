@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Bundle
 import com.github.dart_lang.jni.JniPlugin
 import com.github.dart_lang.jni_flutter.JniFlutterPlugin
 import io.flutter.embedding.android.FlutterActivity
@@ -22,6 +23,9 @@ class MainActivity : FlutterActivity() {
     private var share: ResultShare? = null
     private var device: MethodChannel? = null
     private var originalRate: Float? = null
+    private var restoringTask = false
+    private var flutterReady = false
+    private val pendingLinks = ArrayDeque<Intent>()
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
     private val changes = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
@@ -60,6 +64,32 @@ class MainActivity : FlutterActivity() {
             params.preferredRefreshRate = hint
             window.attributes = params
         }
+    }
+
+    // After process death Android can recreate the task with the original
+    // VIEW intent, then deliver the new invite separately through onNewIntent.
+    override fun onCreate(savedInstanceState: Bundle?) {
+        restoringTask = savedInstanceState != null
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun getInitialRoute(): String? =
+        if (restoringTask && intent.action == Intent.ACTION_VIEW) "/" else super.getInitialRoute()
+
+    override fun onNewIntent(intent: Intent) {
+        // Dart installs its link observer after backend startup, before runApp.
+        // Keep Flutter's own intent validation and navigation channel.
+        if (!flutterReady && intent.action == Intent.ACTION_VIEW && intent.data != null) {
+            pendingLinks.addLast(intent)
+        } else {
+            super.onNewIntent(intent)
+        }
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        flutterReady = true
+        while (pendingLinks.isNotEmpty()) super.onNewIntent(pendingLinks.removeFirst())
     }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {

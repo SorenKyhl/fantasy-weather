@@ -7,6 +7,7 @@
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"
+        android:networkSecurityConfig="${backendNetworkConfig}"
         android:icon="@mipmap/ic_launcher">
         <!-- Only an explicitly selected Dart backend may initialize Firebase.
              This is a merger removal rule, never a class to instantiate.
@@ -44,9 +45,10 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https"
-                    android:host="fantasy-snowfall-dev.web.app"
-                    android:pathPrefix="/j/" />
+                <data android:scheme="https" android:pathPrefix="/j/" />
+                <data android:host="fantasy-snowfall-dev.web.app" />
+                <data android:host="fantasysnow.com" />
+                <data android:host="www.fantasysnow.com" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

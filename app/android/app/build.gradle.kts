@@ -32,6 +32,12 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // Firebase Auth on the Android emulator reaches the Mac over HTTP.
+    // Keep this exception out of builds for the sample or a real backend.
+    if (emulatorBackend) {
+        sourceSets.getByName("main").res.srcDir("src/emulator/res")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -40,6 +46,8 @@ android {
     defaultConfig {
         applicationId = "com.mcmackmedia.fantasysnowfall"
         buildConfigField("boolean", "BACKEND_ENABLED", backendEnabled.toString())
+        manifestPlaceholders["backendNetworkConfig"] =
+            if (emulatorBackend) "@xml/emulator_network" else "@null"
         minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

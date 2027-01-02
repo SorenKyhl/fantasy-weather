@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = 'com.mcmackmedia.fantasysnowfall'
+ANDROID = '{http://schemas.android.com/apk/res/android}'
 TOOLS = Path(os.environ['GLOBE_TOOLS'])
 OUT = Path(os.environ['GLOBE_MEDIA'])/'validation'
 # Synthetic identifiers only. Never use or copy the user's registration.
@@ -52,11 +53,47 @@ def offline_project(copy):
     return android
 
 
+def check_invites(application):
+    """The verified hosts share one path. The website button uses its own scheme."""
+    activity, = [a for a in application.findall('activity')
+                 if a.get(ANDROID+'name') == PACKAGE+'.MainActivity']
+    if activity.get(ANDROID+'launchMode') != 'singleTop' or not any(
+            m.get(ANDROID+'name') == 'flutter_deeplinking_enabled' and m.get(ANDROID+'value') == 'true'
+            for m in activity.findall('meta-data')):
+        raise ValueError('Cold and warm invites must reach the same Flutter activity')
+    expected = {
+        'https': ({'fantasy-snowfall-dev.web.app', 'fantasysnow.com', 'www.fantasysnow.com'}, '/j/', 'true'),
+        'fantasysnowfall': ({'j'}, '/', 'false'),
+    }
+    for intent in activity.findall('intent-filter'):
+        if not any(a.get(ANDROID+'name') == 'android.intent.action.VIEW' for a in intent.findall('action')):
+            continue
+        categories = {c.get(ANDROID+'name') for c in intent.findall('category')}
+        if not {'android.intent.category.DEFAULT', 'android.intent.category.BROWSABLE'} <= categories:
+            raise ValueError('Missing browser intent category')
+        data = intent.findall('data')
+        scheme, = [d.get(ANDROID+'scheme') for d in data if ANDROID+'scheme' in d.attrib]
+        prefix, = [d.get(ANDROID+'pathPrefix') for d in data if ANDROID+'pathPrefix' in d.attrib]
+        hosts = {d.get(ANDROID+'host') for d in data if ANDROID+'host' in d.attrib}
+        if expected.pop(scheme, None) != (hosts, prefix, intent.get(ANDROID+'autoVerify', 'false')):
+            raise ValueError('Unexpected invite link filter for '+scheme)
+    if expected:
+        raise ValueError('Missing invite scheme: '+str(sorted(expected)))
+
+
 def main():
     OUT.mkdir(exist_ok=True,parents=True)
     copy=Path(tempfile.mkdtemp(prefix='backend-test-',dir=TOOLS))
     print('Offline project',copy,flush=True)
     android=offline_project(copy)
+    network = ET.parse(android/'app/src/emulator/res/xml/emulator_network.xml').getroot()
+    base, = network.findall('base-config')
+    local, = network.findall('domain-config')
+    domain, = local.findall('domain')
+    if (base.get('cleartextTrafficPermitted') != 'false' or
+            local.get('cleartextTrafficPermitted') != 'true' or
+            domain.text != '10.0.2.2' or domain.get('includeSubdomains') != 'false'):
+        raise ValueError('Only the Android emulator host may use local HTTP')
     script=copy/'probe.gradle'
     script.write_text("""
 gradle.projectsEvaluated {
@@ -108,7 +145,16 @@ gradle.projectsEvaluated {
             raise ValueError(label+' did not produce the app manifest')
         if 'com.google.firebase.provider.FirebaseInitProvider' in providers:
             raise ValueError(label+' starts Firebase before the Dart backend decision')
-        results.append(dict(case=label,backend=enabled,services=services,autoInit=False))
+        application = manifest.find('application')
+        check_invites(application)
+        emulator = label in ('emulator', 'emulator-first')
+        policy = application.get(ANDROID+'networkSecurityConfig', '@null')
+        if policy != ('@xml/emulator_network' if emulator else '@null'):
+            raise ValueError(label+' selects the wrong network policy')
+        if application.get(ANDROID+'usesCleartextTraffic') == 'true':
+            raise ValueError(label+' allows unrestricted cleartext')
+        results.append(dict(case=label,backend=enabled,services=services,autoInit=False,
+                            emulatorNetwork=emulator,inviteFilters=True))
         print(label,'OK',flush=True)
     (OUT/'backend-builds.json').write_text(json.dumps(results,indent=2)+'\n')
 

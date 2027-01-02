@@ -69,9 +69,19 @@ The [Gradle configuration](../android/app/build.gradle.kts) decodes the two back
 | Nonempty `BACKEND_EMULATOR` | Register plugins. The emulator backend wins over dev. Dart supplies its configuration. |
 | `BACKEND=dev` | Register plugins. Supply the Android app's private `app/android/app/google-services.json`, or the matching Android `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID` and `FIREBASE_PROJECT_ID` build settings. |
 
-The offline tests use fabricated values in a separate directory and never launch a backend. Each of eight builds checks the plugin switch, Google Services selection and merged manifest. All eight must keep the card provider and omit the Firebase startup provider. The lint exception for a missing class applies only to the manifest rule that removes that provider. The APK checks repeat the test on the packaged debug and release manifests.
+For the Android emulator, run the local demo services and build with `--dart-define=BACKEND_EMULATOR=10.0.2.2`. That address reaches the Mac's loopback. Firebase Auth uses HTTP there. Gradle includes [the exception for that address](../android/app/src/emulator/res/xml/emulator_network.xml) only in emulator backend builds. Sample and dev builds use Android's default policy.
+
+The [offline tests](../../labs/android/backends.py) use fabricated values in a separate directory and never launch a backend. Each of eight builds checks the plugin switch, Google Services selection, invite filters and network policy in the merged manifest. All eight must keep the card provider and omit the Firebase startup provider. The lint exception for a missing class applies only to the manifest rule that removes that provider. The APK checks repeat the test on the packaged debug and release manifests.
 
 For live authentication Michael will need the Android registration for this exact package and the SHA-1 fingerprint of each signing certificate in the existing project. For Google sign-in, configure the provider and the matching web client ID. Keep registration files, keys and user data out of git. See [Android Google sign-in setup](https://firebase.google.com/docs/auth/android/google-signin), the [Google Services plugin](https://developers.google.com/android/guides/google-services-plugin) and [Flutter Android integration](https://pub.dev/packages/google_sign_in_android).
+
+### Invite links
+
+The launch activity handles HTTPS paths starting with `/j/` on `fantasysnow.com`, `www.fantasysnow.com` and `fantasy-snowfall-dev.web.app`. Each host needs a valid HTTPS certificate and its own `/.well-known/assetlinks.json` for the installed signing key. [Android 11 and earlier require every declared host to verify](https://developer.android.com/training/app-links/add-applinks). A separate filter handles the website's `fantasysnowfall://j/CODE` button.
+
+Flutter reads a fresh launch from `defaultRouteName`. After process death, Android can restore a task with its original URL before sending the new invite to `onNewIntent`. MainActivity skips the stale URL. It holds incoming links until the first Flutter frame, when the Dart observer is ready. Flutter still validates and delivers each intent. A restored task receives the new link through the warm callback even when the process is new.
+
+Check `adb shell pm get-app-links com.mcmackmedia.fantasysnowfall`. Open a synthetic invite using `adb shell am start -W -a android.intent.action.VIEW -d "$TEST_INVITE_URL"` without a package override. On a fresh emulator the demo sign-in and name pages should lead to six filled boxes. Open a different invite while the app runs, then again after sending the app home and ending its saved process while keeping the task in Recents. Each time, check the new code and one `client.invite.link_opened` event with no code or URL. Stop before joining a league.
 
 ### Tracker device context
 
