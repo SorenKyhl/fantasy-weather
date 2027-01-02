@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createScorer, loadHistory, mondayOf, weekInfo, METHODS, POSITIONS} from '../public/scoring/index.js'
+import {createScorer, loadHistory, mondayOf, weekInfo, METHODS, POSITIONS, usualFlex} from '../public/scoring/index.js'
 
 const history = await loadHistory()
 
@@ -120,4 +120,16 @@ test('live reports fill recent weeks: week to date now, complete weeks only befo
   assert.equal(s.score('Buffalo', 'snow', day(21)).status, 'upcoming')
   assert.equal(s.score('Denver', 'snow', day(14)).points, null) // no reports yet
   assert.equal(s.score('Buffalo', 'snow', last).status, 'final')
+})
+
+test('usualFlex names the category that most often won, whatever the number of past years', () => {
+  const years = (...list) => list.flatMap(([winner, n]) => Array(n).fill({winner}))
+  assert.equal(usualFlex(years(['snow', 2], ['rain', 1])), 'Usually snow')
+  assert.equal(usualFlex(years(['temperature', 14], ['snow', 6])), 'Usually temp')
+  assert.equal(usualFlex(years(['rain', 9], ['snow', 6], ['temperature', 5])), 'Most often rain')
+  assert.equal(usualFlex(years(['rain', 10], ['snow', 10])), 'Usually rain or snow')
+  assert.equal(usualFlex(years(['temperature', 8], ['snow', 8], ['rain', 4])), 'Usually snow or temp')
+  assert.equal(usualFlex(years(['rain', 1], ['snow', 1], ['temperature', 1])), 'Mixed history')
+  assert.equal(usualFlex(years(['snowBelt', 2], ['sunBelt', 1], ['temperature', 2])), 'Usually snow')
+  assert.equal(usualFlex([]), null)
 })
